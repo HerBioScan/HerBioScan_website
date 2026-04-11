@@ -9,7 +9,7 @@ MODEL_PATH = "./models/best_bioclip_last_trans.pt"
 TEXT_FEATURES_PATH = "./models/class_text_features.pt"
 MODEL_NAME = "hf-hub:imageomics/bioclip-2"
 SPECIES_CSV = "./data/species_label_plantclef2021.csv"
-CLASS_METADATA_CSV = "./data/species_classification.csv"
+CLASS_METADATA_CSV = "./data/class_statistics_without_test.csv"
 
 if torch.cuda.is_available():
     device = torch.device("cuda")

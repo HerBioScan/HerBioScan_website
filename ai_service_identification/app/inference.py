@@ -13,14 +13,14 @@ import base64
 def get_metadata_map(SPECIES_CSV,CLASS_METADATA_CSV):
     label_df = pd.read_csv(SPECIES_CSV)
     class_df = pd.read_csv(CLASS_METADATA_CSV)
-    meta = pd.merge(label_df, class_df, left_on="class id", right_on="ClassIndex")
+    meta = pd.merge(label_df, class_df, left_on="class id", right_on="class_id")
 
     def get_freq_bin(count):
         if count <= 100: return "3. Less-seen (<=100)"
         if count <= 1000: return "2. Moderately-seen (<=1000)"
         return "1. Most-seen (>1000)"
 
-    meta['Frequency_Bin'] = meta['Total_Images'].apply(get_freq_bin)
+    meta['Frequency_Bin'] = meta['total_images'].apply(get_freq_bin)
     return meta.set_index('train label').to_dict('index')
 
 # ---------------- CLASS TEXT EMBEDDINGS ---------------- #
@@ -82,8 +82,8 @@ def topk_species_predictions(image_path, model, preprocess, class_text_features,
             "species": species_info.get('species', "Unknown Species"),
             "confidence": round(conf, 4),
             "Frequency_Bin": species_info.get('Frequency_Bin', 'Unknown'),
-            "category": species_info.get('Category', 'Unknown'),
-            "class_index": species_info.get('ClassIndex', None), #for sample images
+            "category": species_info.get('category', 'Unknown'),
+            "class_index": species_info.get('class_id', None), #for sample images
         })
 
     return results
