@@ -1,0 +1,14 @@
+```json
+{
+  "field_validation": {
+    "species": {"correct": false, "original": "Dipterocarpus spervius Bander.", "suggestion": "Dipterocarpus spervius"},
+    "genus": {"correct": true, "original": "Dipterocarpus", "suggestion": ""},
+    "family": {"correct": true, "original": "Dipterocarpaceae", "suggestion": ""},
+    "country": {"correct": true, "original": "Philippines", "suggestion": ""},
+    "region": {"correct": true, "original": "Luzon", "suggestion": ""},
+    "locality": {"correct": true, "original": "Santa maria: mavitae Laguna Prov.", "suggestion": ""},
+    "elevation": {"correct": false, "original": "", "suggestion": ""},
+    "coordinates": {"correct": false, "original": "", "suggestion": ""},
+    "institution": {"correct": true, "original": "FORESTRY BUREAU NO. HERBARIUM, BUREAU OF SCIENCE.", "suggestion": ""}
+  },
+  "confidence":
