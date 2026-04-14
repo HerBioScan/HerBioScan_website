@@ -151,3 +151,9 @@ you can change the order of migrations by simply changing the timestamp of the m
 
 1. run `php artisan serve` for the backend
 2. run `npm run dev` for the frontend
+
+
+# Data Analytics Setup
+
+1. run `npm install leaflet react-leaflet` 
+2. run `npm install -D @types/leaflet` 

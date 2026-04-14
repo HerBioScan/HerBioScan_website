@@ -9,7 +9,10 @@ use App\Http\Controllers\PredictController;
 Route::inertia('/', 'dashboard')->name('dashboard');
 Route::inertia('/identification', 'identification')->name('identification');
 Route::inertia('/digitalisation1', 'digitalisation1')->name('digitalisation1');
-
+Route::inertia('/map', 'map')->name('map');
+Route::inertia('/plantdetail', 'plantdetail')->name('plantdetail');
+Route::inertia('/job', 'job')->name('job');
+Route::inertia('/history', 'history')->name('history');
 
 // identification service route
 Route::post('/api/identify', [PredictController::class, 'identify']);
@@ -24,6 +27,8 @@ Route::get('/digitalisation', [DigitisationController::class, 'index'])
     ->name('digitalisation');
 Route::post('/digitalisation', [DigitisationController::class, 'store'])
     ->name('digitalisation.store');
+Route::get('/api/digitisation/jobs', [DigitisationController::class, 'jobsSummary'])
+    ->name('digitisation.jobs.index');
 Route::get('/api/digitisation/jobs/{externalJobId}/status', [DigitisationController::class, 'status'])
     ->name('digitisation.jobs.status');
 Route::post('/api/digitisation/jobs/{externalJobId}/submit', [DigitisationController::class, 'submitAcceptedBatch'])

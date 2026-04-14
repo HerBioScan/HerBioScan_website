@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { router } from "@inertiajs/react";
 import styled, { keyframes } from "styled-components";
 import {AppSidebar} from '@/components/app-sidebar'; 
+import { WorkflowStepper } from "@/components/workflow-stepper";
+import { buildMainWorkflowProgress } from "@/lib/workflow-progress";
 
 const pulse = keyframes`
   0% { opacity: 1; }
@@ -339,6 +341,18 @@ export default function Digitalisation() {
     iqc_reasons?: Array<{ code?: string | null; message?: string | null }> | null;
   };
 
+  type JobStatusPayload = {
+    status?: string | null;
+    leafmachine_status?: string | null;
+    iqc_status?: string | null;
+    ocr_status?: string | null;
+    ocr_progress_step?: string | null;
+    progress_step?: string | null;
+    leafmachine_progress_step?: string | null;
+    error_message?: string | null;
+    images?: JobImageResult[];
+  };
+
   const [images, setImages] = useState<(string | null)[]>([null]);
   const [files,  setFiles]  = useState<(File | null)[]>([null]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -349,14 +363,36 @@ export default function Digitalisation() {
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
   const [isValidating, setIsValidating] = useState(false);
   const [isSubmittingBatch, setIsSubmittingBatch] = useState(false);
+  const [workflowSnapshot, setWorkflowSnapshot] = useState({
+    iqcStatus: "pending",
+    ocrStatus: "pending",
+    leafmachineStatus: "pending",
+    ocrProgressStep: null as string | null,
+    leafmachineProgressStep: null as string | null,
+  });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pollIntervalRef = useRef<number | null>(null);
 
-  const csrfToken = useMemo(
-    () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '',
-    []
-  );
+  const resolveCsrfToken = (): string => {
+    const metaToken = document
+      .querySelector('meta[name="csrf-token"]')
+      ?.getAttribute('content')
+      ?.trim();
+
+    if (metaToken) {
+      return metaToken;
+    }
+
+    const xsrfCookie = document.cookie
+      .split('; ')
+      .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
+      ?.split('=')
+      .slice(1)
+      .join('=');
+
+    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
+  };
 
   const stopPolling = () => {
     if (pollIntervalRef.current !== null) {
@@ -377,6 +413,13 @@ export default function Digitalisation() {
     setCurrentJobId(null);
     setIsValidating(false);
     setIsSubmittingBatch(false);
+    setWorkflowSnapshot({
+      iqcStatus: "pending",
+      ocrStatus: "pending",
+      leafmachineStatus: "pending",
+      ocrProgressStep: null,
+      leafmachineProgressStep: null,
+    });
   };
 
   const failureStageFromReasons = (reasons?: JobImageResult['iqc_reasons']) => {
@@ -428,8 +471,18 @@ export default function Digitalisation() {
           throw new Error(payload.message || 'Failed to retrieve quality-check status.');
         }
 
-        const latestIqcStatus = ((payload.iqc_status as string | null) ?? '').toLowerCase();
-        const imageResults = Array.isArray(payload.images) ? payload.images as JobImageResult[] : [];
+        const typedPayload = payload as JobStatusPayload;
+        const latestIqcStatus = ((typedPayload.iqc_status as string | null) ?? '').toLowerCase();
+        const imageResults = Array.isArray(typedPayload.images) ? typedPayload.images as JobImageResult[] : [];
+
+        setWorkflowSnapshot({
+          iqcStatus: (typedPayload.iqc_status ?? 'pending').toLowerCase(),
+          ocrStatus: (typedPayload.ocr_status ?? 'pending').toLowerCase(),
+          leafmachineStatus: (typedPayload.leafmachine_status ?? typedPayload.status ?? 'pending').toLowerCase(),
+          ocrProgressStep: typedPayload.ocr_progress_step ?? null,
+          leafmachineProgressStep: typedPayload.leafmachine_progress_step ?? typedPayload.progress_step ?? null,
+        });
+
         const nextStates: Record<number, SlotIqcState> = {};
         const nextFailureStages: Record<number, string> = {};
 
@@ -522,7 +575,13 @@ export default function Digitalisation() {
 
     const activeSlots = uploadEntries.map(entry => entry.index);
     const name = runName.trim() || `Run ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`;
+    const csrfToken = resolveCsrfToken();
     const data = new FormData();
+
+    if (csrfToken !== '') {
+      data.append('_token', csrfToken);
+    }
+
     data.append('run_name', name);
     uploadEntries.forEach(({ file }) => data.append('files[]', file));
 
@@ -531,6 +590,13 @@ export default function Digitalisation() {
     setIsValidating(true);
     setStatusMsg({ type: 'success', text: `Uploaded ${uploadEntries.length} image(s). Running quality check...` });
     setSlotStates(Object.fromEntries(activeSlots.map(slot => [slot, 'queued' as SlotIqcState])));
+    setWorkflowSnapshot({
+      iqcStatus: 'queued',
+      ocrStatus: 'pending',
+      leafmachineStatus: 'pending',
+      ocrProgressStep: null,
+      leafmachineProgressStep: 'upload_received',
+    });
 
     try {
       const response = await fetch('/digitalisation', {
@@ -538,9 +604,12 @@ export default function Digitalisation() {
         headers: {
           'Accept': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
-          'X-CSRF-TOKEN': csrfToken,
+          ...(csrfToken !== '' ? {
+            'X-CSRF-TOKEN': csrfToken,
+            'X-XSRF-TOKEN': csrfToken,
+          } : {}),
         },
-        credentials: 'same-origin',
+        credentials: 'include',
         body: data,
       });
 
@@ -613,14 +682,25 @@ export default function Digitalisation() {
     }
 
     setIsSubmittingBatch(true);
+    setWorkflowSnapshot((current) => ({
+      ...current,
+      ocrStatus: 'queued',
+      ocrProgressStep: 'ocr_queued',
+      leafmachineProgressStep: current.leafmachineProgressStep ?? 'quality_check_pass_dual_submitted',
+    }));
+
+    const csrfToken = resolveCsrfToken();
     void fetch(`/api/digitisation/jobs/${encodeURIComponent(currentJobId)}/submit`, {
       method: 'POST',
       headers: {
         'Accept': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
-        'X-CSRF-TOKEN': csrfToken,
+        ...(csrfToken !== '' ? {
+          'X-CSRF-TOKEN': csrfToken,
+          'X-XSRF-TOKEN': csrfToken,
+        } : {}),
       },
-      credentials: 'same-origin',
+      credentials: 'include',
     })
       .then(async (response) => {
         const payload = await response.json().catch(() => ({}));
@@ -716,6 +796,14 @@ export default function Digitalisation() {
   }).length;
   const isValidatingAny = isValidating;
   const canProceed = acceptedSlots > 0;
+  const workflowProgress = buildMainWorkflowProgress({
+    hasUploadedImages: files.some((file) => file !== null),
+    iqcStatus: workflowSnapshot.iqcStatus,
+    ocrStatus: workflowSnapshot.ocrStatus,
+    leafmachineStatus: workflowSnapshot.leafmachineStatus,
+    ocrProgressStep: workflowSnapshot.ocrProgressStep,
+    leafmachineProgressStep: workflowSnapshot.leafmachineProgressStep,
+  });
 
   return (
     <PageContainer>
@@ -726,6 +814,9 @@ export default function Digitalisation() {
           <Header>
             <h1>Plant Digitisation</h1>
             <p>Upload a specimen image</p>
+
+            <WorkflowStepper steps={workflowProgress.steps} />
+
           </Header>
 
           <LayoutGrid>

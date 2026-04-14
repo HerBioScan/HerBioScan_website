@@ -53,10 +53,25 @@ class DigitisationOutputArtifactService
                 continue;
             }
 
+            $sourcePathHash = hash('sha256', $sourcePath);
+
             $record = ExtractJobArtifact::firstOrNew([
                 'job_id' => $job->getKey(),
-                'source_path' => $sourcePath,
+                'source_path_hash' => $sourcePathHash,
             ]);
+
+            if ($record->exists && $record->source_path !== $sourcePath) {
+                Log::warning('DigitisationOutputArtifactService: source path hash collision detected', [
+                    'job_id' => $job->external_job_id,
+                    'source_path' => $sourcePath,
+                    'existing_source_path' => $record->source_path,
+                ]);
+
+                $summary['failed']++;
+                continue;
+            }
+
+            $record->source_path = $sourcePath;
 
             $record->kind = $this->nullableString($artifact['kind'] ?? null);
             $record->media_type = $this->nullableString($artifact['media_type'] ?? null);
