@@ -166,7 +166,7 @@ export default function PlantDetails() {
               <label><Leaf size={14} /> Species Name</label>
               <p>{specimenData.name}</p>
             </InfoItem>
-            <InfoItem>
+            {/* <InfoItem>
               <label><Calendar size={14} /> Collection Date</label>
               <p>{specimenData.date}</p>
             </InfoItem>
@@ -177,10 +177,10 @@ export default function PlantDetails() {
             <InfoItem>
               <label><MapPin size={14} /> Location</label>
               <p>{specimenData.location}</p>
-            </InfoItem>
+            </InfoItem> */}
             
             <div style={{ gridColumn: '1 / -1', marginTop: '1rem' }}>
-              <label>Digitization Notes</label>
+              <label>Description</label>
               <p style={{ lineHeight: '1.7', color: '#7f8c8d', marginTop: '0.6rem', fontWeight: '400' }}>
                 {specimenData.notes}
               </p>

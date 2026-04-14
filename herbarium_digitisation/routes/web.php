@@ -12,6 +12,7 @@ Route::inertia('/digitalisation1', 'digitalisation1')->name('digitalisation1');
 Route::inertia('/map', 'map')->name('map');
 Route::inertia('/plantdetail', 'plantdetail')->name('plantdetail');
 Route::inertia('/job', 'job')->name('job');
+Route::inertia('/history', 'history')->name('history');
 
 // identification service route
 Route::post('/api/identify', [PredictController::class, 'identify']);
