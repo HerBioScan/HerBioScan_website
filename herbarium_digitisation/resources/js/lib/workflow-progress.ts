@@ -135,7 +135,7 @@ export const serviceProgressPercent = (status?: string | null, progressStep?: st
   }
 
   if (normalizedStatus === "accepted") {
-    return 50;
+    return 25;
   }
 
   if (normalizedStatus === "queued") {
@@ -151,7 +151,7 @@ export const serviceProgressPercent = (status?: string | null, progressStep?: st
   }
 
   if (normalizedStep.includes("submitted") || normalizedStep.includes("accepted")) {
-    return 50;
+    return 25;
   }
 
   if (normalizedStep.includes("queued") || normalizedStep.includes("dispatch")) {

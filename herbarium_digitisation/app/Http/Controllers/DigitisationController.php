@@ -74,6 +74,14 @@ class DigitisationController extends Controller
                 ->select(['image_id', 'job_id'])
                 ->orderBy('image_id'),
         ])
+            ->where(function ($query) {
+                $query->whereNotNull('ocr_progress_step')
+                    ->orWhere(function ($statusQuery) {
+                        $statusQuery->whereNotNull('ocr_status')
+                            ->where('ocr_status', '!=', 'pending');
+                    })
+                    ->orWhere('progress_step', 'like', '%submitted%');
+            })
             ->orderByDesc('created_at')
             ->paginate($perPage);
 
