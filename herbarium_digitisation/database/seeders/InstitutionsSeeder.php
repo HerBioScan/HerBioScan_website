@@ -13,6 +13,17 @@ class InstitutionsSeeder extends Seeder
      */
     public function run(): void
     {
-        Institutions::factory()->count(5)->create();
+        $file = base_path('database/data/preserved_specimen_mock_data/institutions.json');
+        $data = json_decode(file_get_contents($file), true);
+
+        foreach ($data as $item) {
+            Institutions::create([
+                'institution_id' => $item['institution_id'],
+                'institution_name' => $item['institution_name'],
+                'address' => $item['address'],
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
     }
 }
