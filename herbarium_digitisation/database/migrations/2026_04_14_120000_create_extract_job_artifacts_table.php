@@ -21,6 +21,8 @@ return new class extends Migration
 
             // Relative path reported by LeafMachine2 in the final callback.
             $table->string('source_path', 1024);
+            // SHA-256 hex digest of source_path, used for MySQL-safe uniqueness.
+            $table->string('source_path_hash', 64);
             $table->string('kind', 80)->nullable();
             $table->string('media_type', 40)->nullable();
             $table->string('extension', 20)->nullable();
@@ -37,7 +39,7 @@ return new class extends Migration
             $table->timestamps();
 
             // Callback retries must not duplicate artifact records.
-            $table->unique(['job_id', 'source_path']);
+            $table->unique(['job_id', 'source_path_hash']);
             $table->index(['job_id', 'kind']);
             $table->index(['job_id', 'storage_status']);
         });

@@ -18,6 +18,15 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
+        if (env('APP_ENV') === 'local') {
+            // Local setups can serve the UI under varying host/port combinations.
+            // Keep IQC-triggering POST endpoints resilient to CSRF cookie drift in dev.
+            $middleware->validateCsrfTokens(except: [
+                'digitalisation',
+                'api/digitisation/jobs/*/submit',
+            ]);
+        }
+
         $middleware->web(append: [
             HandleAppearance::class,
             HandleInertiaRequests::class,

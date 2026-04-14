@@ -13,6 +13,7 @@ class ExtractJobArtifact extends Model
     protected $fillable = [
         'job_id',
         'source_path',
+        'source_path_hash',
         'kind',
         'media_type',
         'extension',
@@ -29,6 +30,13 @@ class ExtractJobArtifact extends Model
         'source_size_bytes' => 'integer',
         'stored_size_bytes' => 'integer',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $artifact): void {
+            $artifact->source_path_hash = hash('sha256', (string) $artifact->source_path);
+        });
+    }
 
     public function job(): BelongsTo
     {

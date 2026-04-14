@@ -1,7 +1,12 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import styled from "styled-components";
 import { Link } from '@inertiajs/react';
 import { AppSidebar } from '@/components/app-sidebar';
+import {
+  buildMainWorkflowProgress,
+  normalizeWorkflowStatus,
+  serviceProgressPercent,
+} from "@/lib/workflow-progress";
 
 interface BarFillProps {
   $width: number;
@@ -9,8 +14,39 @@ interface BarFillProps {
 }
 
 interface StatusProps {
-  $isComplete: boolean;
+  $tone: 'ready' | 'processing' | 'failed';
 }
+
+type JobSummaryItem = {
+  job_id: string;
+  run_name: string | null;
+  iqc_status: string;
+  ocr_status: string;
+  ocr_progress_step: string | null;
+  ocr_error_message: string | null;
+  leafmachine_status: string;
+  leafmachine_progress_step: string | null;
+  error_message: string | null;
+  uploaded_images_count: number;
+  accepted_images_count: number;
+  rejected_images_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+  is_active: boolean;
+  preview_url: string | null;
+};
+
+type JobsSummaryResponse = {
+  data: JobSummaryItem[];
+  meta?: {
+    current_page?: number;
+    last_page?: number;
+    per_page?: number;
+    total?: number;
+  };
+};
+
+const POLL_INTERVAL_MS = 4000;
 
 const PageContainer = styled.div`
   display: flex;
@@ -81,15 +117,27 @@ const StatusBadge = styled.div<StatusProps>`
   position: absolute;
   top: 1rem;
   right: 1rem;
-  background: ${props => props.$isComplete ? '#dcfce7' : '#fff7ed'};
-  color: ${props => props.$isComplete ? '#166534' : '#9a3412'};
+  background: ${props => {
+    if (props.$tone === 'ready') return '#dcfce7';
+    if (props.$tone === 'failed') return '#fee2e2';
+    return '#fff7ed';
+  }};
+  color: ${props => {
+    if (props.$tone === 'ready') return '#166534';
+    if (props.$tone === 'failed') return '#991b1b';
+    return '#9a3412';
+  }};
   padding: 0.25rem 0.6rem;
   border-radius: 1rem;
   font-size: 9px;
   font-weight: 800;
   text-transform: uppercase;
   z-index: 5;
-  border: 1px solid ${props => props.$isComplete ? '#bbf7d0' : '#ffedd5'};
+  border: 1px solid ${props => {
+    if (props.$tone === 'ready') return '#bbf7d0';
+    if (props.$tone === 'failed') return '#fecaca';
+    return '#ffedd5';
+  }};
 `;
 
 const CardTitleArea = styled.div`
@@ -110,8 +158,8 @@ const CardTitleArea = styled.div`
     font-size: 1rem;
     font-weight: 700;
     color: ${props => props.theme.text};
-    font-style: italic;
     margin: 0;
+    line-height: 1.3;
   }
 `;
 
@@ -129,6 +177,14 @@ const CardImageStage = styled.div`
     height: 100%;
     object-fit: cover;
   }
+`;
+
+const EmptyImageText = styled.span`
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: ${props => props.theme.mutedText};
 `;
 
 const ProgressFooter = styled.div`
@@ -187,12 +243,87 @@ const BarFill = styled.div<BarFillProps>`
   transition: width 0.8s ease-in-out;
 `;
 
+const InlineMeta = styled.div`
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: ${props => props.theme.mutedText};
+`;
+
+const Banner = styled.div<{ $tone: 'error' | 'info' }>`
+  border-radius: 0.8rem;
+  border: 1px solid ${props => props.$tone === 'error' ? '#fecaca' : '#dbeafe'};
+  background: ${props => props.$tone === 'error' ? '#fef2f2' : '#eff6ff'};
+  color: ${props => props.$tone === 'error' ? '#991b1b' : '#1d4ed8'};
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 1rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+`;
+
 export default function HistoryPage() {
-  const historyItems = [
-    { id: 1, name: "Quercus alba", ocr: 100, lm2: 100, img: "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?q=80&w=300" },
-    { id: 2, name: "Acer saccharum", ocr: 100, lm2: 45, img: "https://images.unsplash.com/photo-1502082553048-f009c37129b9?q=80&w=300" },
-    { id: 3, name: "Fagus grandifolia", ocr: 20, lm2: 100, img: "https://images.unsplash.com/photo-1523712999610-f77fbcfc3843?q=80&w=300" },
-  ];
+  const [jobs, setJobs] = useState<JobSummaryItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timerId: number | null = null;
+
+    const poll = async () => {
+      try {
+        const response = await fetch('/api/digitisation/jobs?per_page=24', {
+          headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          credentials: 'same-origin',
+        });
+
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error((payload as { message?: string }).message || 'Failed to load jobs.');
+        }
+
+        if (cancelled) {
+          return;
+        }
+
+        const typedPayload = payload as JobsSummaryResponse;
+        const nextJobs = Array.isArray(typedPayload.data) ? typedPayload.data : [];
+
+        setJobs(nextJobs);
+        setError(null);
+
+        if (nextJobs.length === 0 || nextJobs.some((job) => job.is_active)) {
+          timerId = window.setTimeout(() => {
+            void poll();
+          }, POLL_INTERVAL_MS);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to load jobs.');
+
+          timerId = window.setTimeout(() => {
+            void poll();
+          }, POLL_INTERVAL_MS);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void poll();
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, []);
 
   return (
     <PageContainer>
@@ -204,61 +335,105 @@ export default function HistoryPage() {
             <p>Review and access specific module details</p>
           </Header>
 
+          {error ? <Banner $tone="error">{error}</Banner> : null}
+
+          {loading && jobs.length === 0 ? (
+            <Banner $tone="info">Loading job cards...</Banner>
+          ) : null}
+
           <HistoryGrid>
-            {historyItems.map((item) => {
-              const isOcrDone = item.ocr === 100;
-              const isLm2Done = item.lm2 === 100;
-              const isFullyComplete = isOcrDone && isLm2Done;
+            {jobs.map((item) => {
+              const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
+              const leafmachineProgress = serviceProgressPercent(item.leafmachine_status, item.leafmachine_progress_step);
+
+              const workflow = buildMainWorkflowProgress({
+                hasUploadedImages: item.uploaded_images_count > 0,
+                iqcStatus: item.iqc_status,
+                ocrStatus: item.ocr_status,
+                leafmachineStatus: item.leafmachine_status,
+                ocrProgressStep: item.ocr_progress_step,
+                leafmachineProgressStep: item.leafmachine_progress_step,
+              });
+
+              const isOcrDone = normalizeWorkflowStatus(item.ocr_status) === 'completed';
+              const isLm2Done = normalizeWorkflowStatus(item.leafmachine_status) === 'completed';
+              const canOpenDetails = item.iqc_status === 'completed' || ocrProgress > 0 || leafmachineProgress > 0;
+              const detailsHref = canOpenDetails
+                ? `/digitalisation1?job_id=${encodeURIComponent(item.job_id)}`
+                : '#';
+
+              let badgeTone: StatusProps['$tone'] = 'processing';
+              if (workflow.isCompleted) {
+                badgeTone = 'ready';
+              } else if (workflow.isFailed) {
+                badgeTone = 'failed';
+              }
+
+              const statusText = workflow.isCompleted
+                ? 'Ready'
+                : workflow.isFailed
+                  ? 'Failed'
+                  : 'Processing';
 
               return (
-                <HistoryCard key={item.id}>
-                  <StatusBadge $isComplete={isFullyComplete}>
-                    {isFullyComplete ? "● Ready" : "Processing"}
+                <HistoryCard key={item.job_id}>
+                  <StatusBadge $tone={badgeTone}>
+                    {statusText}
                   </StatusBadge>
                   
                   <CardTitleArea>
-                    <div className="species-label">Identified Species</div>
-                    <h3>{item.name}</h3>
+                    <div className="species-label">Run Name</div>
+                    <h3>{item.run_name || `Job ${item.job_id.slice(0, 8)}`}</h3>
                   </CardTitleArea>
 
                   <CardImageStage>
-                    <img src={item.img} alt={item.name} />
+                    {item.preview_url ? (
+                      <img src={item.preview_url} alt={item.run_name || item.job_id} />
+                    ) : (
+                      <EmptyImageText>No preview</EmptyImageText>
+                    )}
                   </CardImageStage>
 
                   <ProgressFooter>
+                    <InlineMeta>
+                      Accepted: {item.accepted_images_count} | Rejected: {item.rejected_images_count}
+                    </InlineMeta>
+
                     {/* OCR LINK SECTION */}
                     <ClickableModule 
-                      href={isOcrDone ? `/digitalisation1` : "#"} 
-                      // href={isOcrDone ? `/ocr-details/${item.id}` : "#"} 
-                      $enabled={isOcrDone}
+                      href={detailsHref}
+                      $enabled={canOpenDetails}
                     >
                       <label>
                         <span>OCR Module {isOcrDone && "→"}</span>
-                        <span className="action-text">{isOcrDone ? "VIEW DETAILS" : `${item.ocr}%`}</span>
+                        <span className="action-text">{canOpenDetails ? "VIEW DETAILS" : `${ocrProgress}%`}</span>
                       </label>
                       <BarBg>
-                        <BarFill $width={item.ocr} $color={isOcrDone ? "#4a6741" : "#5d7356"} />
+                        <BarFill $width={ocrProgress} $color={isOcrDone ? "#4a6741" : "#5d7356"} />
                       </BarBg>
                     </ClickableModule>
 
                     {/* LEAF MACHINE LINK SECTION */}
                     <ClickableModule 
-                      href={isLm2Done ? `/digitalisation${item.id}` : "#"} 
-                      // href={isLm2Done ? `/ml-details/${item.id}` : "#"} 
-                      $enabled={isLm2Done}
+                      href={detailsHref}
+                      $enabled={canOpenDetails}
                     >
                       <label>
                         <span>LeafMachine Module {isLm2Done && "→"}</span>
-                        <span className="action-text">{isLm2Done ? "VIEW DETAILS" : `${item.lm2}%`}</span>
+                        <span className="action-text">{canOpenDetails ? "VIEW DETAILS" : `${leafmachineProgress}%`}</span>
                       </label>
                       <BarBg>
-                        <BarFill $width={item.lm2} $color={isLm2Done ? "#4a6741" : "#5d7356"} />
+                        <BarFill $width={leafmachineProgress} $color={isLm2Done ? "#4a6741" : "#5d7356"} />
                       </BarBg>
                     </ClickableModule>
                   </ProgressFooter>
                 </HistoryCard>
               );
             })}
+
+            {!loading && jobs.length === 0 ? (
+              <Banner $tone="info">No jobs yet. Submit a batch from the digitisation page to create your first card.</Banner>
+            ) : null}
           </HistoryGrid>
         </ContentWrapper>
       </MainContent>

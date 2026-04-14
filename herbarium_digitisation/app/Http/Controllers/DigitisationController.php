@@ -62,6 +62,66 @@ class DigitisationController extends Controller
     }
 
     /**
+     * Return recent digitisation jobs for the Job page cards.
+     */
+    public function jobsSummary(Request $request): JsonResponse
+    {
+        $perPage = (int) $request->integer('per_page', 12);
+        $perPage = min(max($perPage, 1), 50);
+
+        $jobs = ExtractJob::with([
+            'images' => fn($query) => $query
+                ->select(['image_id', 'job_id'])
+                ->orderBy('image_id'),
+        ])
+            ->orderByDesc('created_at')
+            ->paginate($perPage);
+
+        $items = $jobs->getCollection()->map(function (ExtractJob $job) {
+            $firstImage = $job->images->first();
+
+            $leafmachineStatus = strtolower((string) ($job->status ?? 'pending'));
+            $ocrStatus = strtolower((string) ($job->ocr_status ?? 'pending'));
+            $leafmachineTerminal = in_array($leafmachineStatus, ['completed', 'failed'], true);
+            $ocrTerminal = in_array($ocrStatus, ['completed', 'failed'], true);
+
+            return [
+                'job_id' => $job->external_job_id,
+                'run_name' => $job->job_name,
+                'iqc_status' => $job->iqc_status ?? 'pending',
+                'ocr_status' => $job->ocr_status ?? 'pending',
+                'ocr_progress_step' => $job->ocr_progress_step,
+                'ocr_error_message' => $job->ocr_error_message,
+                'leafmachine_status' => $job->status ?? 'pending',
+                'leafmachine_progress_step' => $job->progress_step,
+                'error_message' => $job->error_message,
+                'uploaded_images_count' => $job->images->count(),
+                'accepted_images_count' => (int) ($job->accepted_images_count ?? 0),
+                'rejected_images_count' => (int) ($job->rejected_images_count ?? 0),
+                'created_at' => $job->created_at?->toIso8601String(),
+                'updated_at' => $job->updated_at?->toIso8601String(),
+                'is_active' => !($leafmachineTerminal && $ocrTerminal),
+                'preview_url' => $firstImage
+                    ? route('digitisation.jobs.images.preview', [
+                        'externalJobId' => $job->external_job_id,
+                        'imageId' => $firstImage->image_id,
+                    ])
+                    : null,
+            ];
+        })->values();
+
+        return response()->json([
+            'data' => $items,
+            'meta' => [
+                'current_page' => $jobs->currentPage(),
+                'last_page' => $jobs->lastPage(),
+                'per_page' => $jobs->perPage(),
+                'total' => $jobs->total(),
+            ],
+        ]);
+    }
+
+    /**
      * Receive a validated job submission, forward it to the microservice,
      * and persist the initial job record.
      */
@@ -161,13 +221,16 @@ class DigitisationController extends Controller
         return response()->json([
             'job_id' => $job->external_job_id,
             'status' => $job->status,
+            'leafmachine_status' => $job->status,
             'iqc_status' => $job->iqc_status,
             'ocr_status' => $job->ocr_status,
             'ocr_progress_step' => $job->ocr_progress_step,
             'ocr_error_message' => $job->ocr_error_message,
             'progress_step' => $job->progress_step,
+            'leafmachine_progress_step' => $job->progress_step,
             'accepted_images_count' => $job->accepted_images_count ?? 0,
             'rejected_images_count' => $job->rejected_images_count ?? 0,
+            'uploaded_images_count' => $job->images->count(),
             'error_message' => $job->error_message,
             'images' => $job->images->map(fn($image) => [
                 'image_id' => $image->image_id,
@@ -320,11 +383,16 @@ class DigitisationController extends Controller
 
         return response()->json([
             'job_id' => $job->external_job_id,
+            'status' => $job->status,
+            'iqc_status' => $job->iqc_status ?? 'pending',
             'ocr_status' => $job->ocr_status ?? 'pending',
             'ocr_progress_step' => $job->ocr_progress_step,
             'ocr_error_message' => $job->ocr_error_message,
             'leafmachine_status' => $job->status ?? 'pending',
             'leafmachine_progress_step' => $job->progress_step,
+            'uploaded_images_count' => $job->images->count(),
+            'accepted_images_count' => (int) ($job->accepted_images_count ?? 0),
+            'rejected_images_count' => (int) ($job->rejected_images_count ?? 0),
             'leafmachine_started_at' => $job->started_at?->toIso8601String(),
             'leafmachine_completed_at' => $job->completed_at?->toIso8601String(),
             'leafmachine_failed_at' => $job->failed_at?->toIso8601String(),
