@@ -423,21 +423,37 @@ class DigitisationController extends Controller
             ], 404);
         }
 
+        $resultsData = [];
+        if (is_array($job->callback_payload ?? null) && is_array($job->callback_payload['results_data'] ?? null)) {
+            $resultsData = array_values(
+                array_filter($job->callback_payload['results_data'], fn($entry) => is_array($entry))
+            );
+        }
+
         $measurements = $job->measurements
             ->sortBy('measurement_id')
-            ->map(fn($m) => [
-                'measurement_id' => $m->measurement_id,
-                'component_name' => $m->component_name,
-                'component_type' => $m->component_type,
-                'perimeter' => $m->perimeter,
-                'area' => $m->area,
-                'bbox_min_long_side' => $m->bbox_min_long_side,
-                'bbox_min_short_side' => $m->bbox_min_short_side,
-                'units' => $m->units,
-                'conversion_factor' => $m->conversion_factor,
-                'aspect_ratio' => $m->aspect_ratio,
-            ])
-            ->values();
+            ->values()
+            ->map(function ($m, int $index) use ($resultsData) {
+                $sourceFilename = null;
+                $sourceRow = $resultsData[$index] ?? null;
+                if (is_array($sourceRow)) {
+                    $sourceFilename = $this->resolveMeasurementSourceFilename($sourceRow);
+                }
+
+                return [
+                    'measurement_id' => $m->measurement_id,
+                    'component_name' => $m->component_name,
+                    'component_type' => $m->component_type,
+                    'perimeter' => $m->perimeter,
+                    'area' => $m->area,
+                    'bbox_min_long_side' => $m->bbox_min_long_side,
+                    'bbox_min_short_side' => $m->bbox_min_short_side,
+                    'units' => $m->units,
+                    'conversion_factor' => $m->conversion_factor,
+                    'aspect_ratio' => $m->aspect_ratio,
+                    'source_filename' => $sourceFilename,
+                ];
+            });
 
         $segmentationArtifacts = $job->artifacts
             ->filter(fn($artifact) => $this->isSegmentedArtifact($artifact))
@@ -693,6 +709,34 @@ class DigitisationController extends Controller
 
         // If model omitted/invalid correct flag, prefer suggestion when present.
         return $suggestion !== '' ? $suggestion : $original;
+    }
+
+    private function resolveMeasurementSourceFilename(array $record): ?string
+    {
+        $candidateKeys = [
+            'filename',
+            'image_filename',
+            'source_image',
+            'image',
+            'image_path',
+            'source_path',
+        ];
+
+        foreach ($candidateKeys as $key) {
+            $value = $record[$key] ?? null;
+            if (!is_string($value)) {
+                continue;
+            }
+
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                continue;
+            }
+
+            return basename(str_replace('\\', '/', $trimmed));
+        }
+
+        return null;
     }
 
     private function normalizeScalarString(mixed $value): string
