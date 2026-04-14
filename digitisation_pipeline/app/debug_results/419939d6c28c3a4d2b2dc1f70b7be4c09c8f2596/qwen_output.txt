@@ -1,0 +1,16 @@
+```json
+{
+  "field_validation": {
+    "species": {"correct": false, "original": "", "suggestion": "Dipterocarpus validus"},
+    "genus": {"correct": true, "original": "Dipterocarpus", "suggestion": ""},
+    "family": {"correct": true, "original": "Dipterocarpaceae", "suggestion": ""},
+    "country": {"correct": true, "original": "Sabah", "suggestion": ""},
+    "region": {"correct": true, "original": "Sandakan", "suggestion": ""},
+    "locality": {"correct": true, "original": "Sg Manalunan, Kertan", "suggestion": ""},
+    "elevation": {"correct": true, "original": "80 m.a.s.l.", "suggestion": ""},
+    "coordinates": {"correct": false, "original": "", "suggestion": ""},
+    "institution": {"correct": true, "original": "Herbarium of the Forest Department Sandakan", "suggestion": ""}
+  },
+  "confidence": 0.95
+}
+```
