@@ -6,25 +6,32 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use App\Models\Inferences;
 use App\Models\User;
+use Illuminate\Support\Facades\Storage;
+
+
 
 class PredictController extends Controller
 {
-
+    
     public function identify(Request $request)
     {
-
+        $baseUrl = config('services.identification_pipeline.url');
         if (!$request->hasFile('file')) {
             return response()->json(['error' => 'No file uploaded'], 400);
         }
 
         $file = $request->file('file');
+        // Save the file to storage/app/public/identification_uploads
+        $path=$file->store('identification_uploads','public');
+        //get the URL for the forntend
+        $fileURL =Storage::url($path);
 
         // Send file to FastAPI
         $response = Http::attach(
             'file',
             file_get_contents($file->getRealPath()),
             $file->getClientOriginalName()
-        )->post('http://127.0.0.1:8001/predict');
+        )->post($baseUrl .'/predict');
 
         if (!$response->successful()) {
             return response()->json(['error' => 'AI service failed'], 500);
@@ -42,12 +49,14 @@ class PredictController extends Controller
         });
 
         return response()->json([
-            'predictions' => $formatted
+            'predictions' => $formatted,
+            'save_path'=>$fileURL
         ]);
     }
     
     public function heatmap(Request $request)
     {
+        $baseUrl = config('services.identification_pipeline.url');
         if (!$request->hasFile('file')) {
             return response()->json(['error' => 'No file uploaded'], 400);
         }
@@ -58,7 +67,7 @@ class PredictController extends Controller
             'file',
             file_get_contents($file->getRealPath()),
             $file->getClientOriginalName()
-        )->post('http://127.0.0.1:8001/heatmap');
+        )->post($baseUrl .'/heatmap');
 
         if (!$response->successful()) {
             return response()->json(['error' => 'Heatmap generation failed'], 500);
@@ -73,12 +82,14 @@ class PredictController extends Controller
     {
         $request->validate([
             'predicted_label' => 'required|string',
-            'confidence_score' => 'required|numeric'
+            'confidence_score' => 'required|numeric',
+            'inference_image_path' => 'required|string'
         ]);
 
         $inference = Inferences::create([
             'predicted_label' => $request->predicted_label,
             'confidence_score' => $request->confidence_score,
+            'inference_image_path' =>$request->inference_image_path,
             'user_id' =>User::inRandomOrder()->first()?->user_id,
         ]);
 
@@ -86,5 +97,13 @@ class PredictController extends Controller
             'message' => 'Inference saved',
             'data' => $inference
         ]);
+    }
+
+    public function history()
+    {
+        // Retrieve inferences, perhaps ordering by newest first
+        $history = Inferences::orderBy('created_at', 'desc')->get();
+
+        return response()->json($history);
     }
 }

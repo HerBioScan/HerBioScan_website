@@ -2,26 +2,12 @@
 
 import torch
 import open_clip
-import pandas as pd
 from PIL import Image
-import math
-import torch.nn.functional as F
-import numpy as np
 import cv2
+import numpy as np
 import base64
-
-def get_metadata_map(SPECIES_CSV,CLASS_METADATA_CSV):
-    label_df = pd.read_csv(SPECIES_CSV)
-    class_df = pd.read_csv(CLASS_METADATA_CSV)
-    meta = pd.merge(label_df, class_df, left_on="class id", right_on="class_id")
-
-    def get_freq_bin(count):
-        if count <= 100: return "3. Less-seen (<=100)"
-        if count <= 1000: return "2. Moderately-seen (<=1000)"
-        return "1. Most-seen (>1000)"
-
-    meta['Frequency_Bin'] = meta['total_images'].apply(get_freq_bin)
-    return meta.set_index('train label').to_dict('index')
+from pytorch_grad_cam import GradCAMPlusPlus
+from pytorch_grad_cam.utils.image import show_cam_on_image
 
 # ---------------- CLASS TEXT EMBEDDINGS ---------------- #
 @torch.no_grad()
@@ -34,7 +20,6 @@ def build_class_text_embeddings(model, class_names, device):
     text_features = text_features / text_features.norm(dim=-1, keepdim=True)
     return text_features
 
-##updated inference code
 
 def topk_species_predictions(image_path, model, preprocess, class_text_features, unique_labels, meta_map, k=5):
     model.eval()
@@ -89,76 +74,203 @@ def topk_species_predictions(image_path, model, preprocess, class_text_features,
     return results
 
 
-def generate_attention_heatmap(image_path, model, preprocess):
-    """
-    Generates an attention heatmap for a given image and model.
-    Returns a Base64 string ready for HTML <img src="data:image/png;base64,...">.
-    """
+# def generate_attention_heatmap(image, model, preprocess, class_text_features):
+#     """
+#     Generates a Grad-CAM heatmap for the top-predicted class.
+#     Returns a Base64 data URL.
+#     """
+
+#     model.eval()
+#     device = next(model.parameters()).device
+
+#     # 1. Preprocess image
+#     if isinstance(image, Image.Image):
+#         raw_img = image
+#     else:
+#         raw_img = Image.open(image).convert("RGB")
+    
+#     processed = preprocess(raw_img)
+#     if isinstance(processed, dict):
+#         input_tensor = processed['pixel_values'].unsqueeze(0).to(device)
+#     else:
+#         input_tensor = processed.unsqueeze(0).to(device)
+
+#     # 2. Get top-1 prediction (zero-shot) — keep this separate
+#     with torch.no_grad():
+#         image_features = model.encode_image(input_tensor)
+#         image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+
+#         text_features = class_text_features.to(device)
+#         text_features = text_features / text_features.norm(dim=-1, keepdim=True)
+
+#         logits = (image_features @ text_features.T) * model.logit_scale.exp()
+#         probs = logits.softmax(dim=-1)
+#         top1_idx = probs.argmax(dim=-1).item()
+
+#     # 3. Prepare Grad-CAM (Block 8)
+#     vision_model = model.visual
+#     target_layers = [vision_model.transformer.resblocks[8].ln_1]
+
+#     def reshape_transform(tensor, height=16, width=16):
+#         result = tensor[:, 1:, :]
+#         result = result.reshape(tensor.size(0), height, width, result.shape[2])
+#         result = result.transpose(2, 3).transpose(1, 2)
+#         return result
+
+#     # Custom target for CLIP (KEY FIX)
+#     class ClipOutputTarget:
+#         def __init__(self, class_idx, text_features, model):
+#             self.class_idx = class_idx
+#             self.text_features = text_features
+#             self.model = model
+
+#         def __call__(self, model_output):
+#             image_features = model_output
+#             image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+
+#             text_features = self.text_features.to(image_features.device)
+#             text_features = text_features / text_features.norm(dim=-1, keepdim=True)
+
+#             logits = (image_features @ text_features.T) * self.model.logit_scale.exp()
+#             if logits.dim() == 1:
+#                 return logits[self.class_idx]
+#             else:
+#                 return logits[:, self.class_idx]
+
+#     cam = GradCAMPlusPlus(
+#         model=vision_model,
+#         target_layers=target_layers,
+#         reshape_transform=reshape_transform
+#     )
+
+#     targets = [ClipOutputTarget(top1_idx, class_text_features, model)]
+
+#     # 4. Generate heatmap
+#     grayscale_cam = cam(input_tensor=input_tensor, targets=targets)[0, :]
+
+#     # 5. Resize and overlay
+#     img_np = np.array(raw_img)
+#     heatmap_resized = cv2.resize(grayscale_cam, (img_np.shape[1], img_np.shape[0]))
+
+#     # Normalize for stability
+#     heatmap_resized = (heatmap_resized - heatmap_resized.min()) / (
+#         heatmap_resized.max() - heatmap_resized.min() + 1e-8
+#     )
+
+#     heatmap_colored = cv2.applyColorMap(
+#         np.uint8(255 * heatmap_resized),
+#         cv2.COLORMAP_JET
+#     )
+#     heatmap_colored = cv2.cvtColor(heatmap_colored, cv2.COLOR_BGR2RGB)
+
+#     overlay = cv2.addWeighted(img_np, 0.6, heatmap_colored, 0.4, 0)
+
+#     # 6. Encode to Base64
+#     success, buffer = cv2.imencode(".png", overlay)
+#     if not success:
+#         raise ValueError("Failed to encode heatmap image")
+
+#     heatmap_base64 = base64.b64encode(buffer).decode("utf-8")
+#     return f"data:image/png;base64,{heatmap_base64}"
+
+
+# Custom CLIP target
+class ClipOutputTarget:
+    def __init__(self, text_features, class_idx):
+        self.text_features = text_features
+        self.class_idx = class_idx
+
+    def __call__(self, model_output):
+        # model_output = image_features [1, D]
+        return (model_output @ self.text_features[self.class_idx]).sum()
+
+
+def generate_attention_heatmap(image, model, preprocess, class_text_features):
     model.eval()
     device = next(model.parameters()).device
-    attn_weights_all = []
+    vision_model = model.visual
 
-    # Hook to capture attention weights
-    def capture_attention(module, input):
-        x = input[0]
-        B, N, C = x.shape
-        qkv = F.linear(x, module.in_proj_weight, module.in_proj_bias)
-        qkv = qkv.reshape(B, N, 3, module.num_heads, C // module.num_heads)
-        qkv = qkv.permute(2, 0, 3, 1, 4)
-        q, k = qkv[0], qkv[1]
-        attn = (q @ k.transpose(-2, -1)) * ((C // module.num_heads) ** -0.5)
-        attn = attn.softmax(dim=-1)
-        attn_weights_all.append(attn.detach())
+    # ==============================
+    # 1. Load Image
+    # ==============================
+    if isinstance(image, Image.Image):
+        raw_img = image
+    else:
+        raw_img = Image.open(image).convert("RGB")
 
-    # Register hooks
-    handles = [
-        block.attn.register_forward_pre_hook(capture_attention)
-        for block in model.visual.transformer.resblocks
-    ]
+    img_np = np.array(raw_img)
+    input_tensor = preprocess(raw_img).unsqueeze(0).to(device)
 
-    try:
-        # Load and preprocess image
-        raw_img = image_path
-        processed = preprocess(raw_img)
-        input_tensor = (
-            processed['pixel_values'].unsqueeze(0).to(device)
-            if isinstance(processed, dict)
-            else processed.unsqueeze(0).to(device)
-        )
+    # ==============================
+    # 2. Get CLIP Prediction
+    # ==============================
+    with torch.no_grad():
+        image_features = model.encode_image(input_tensor)
+        image_features /= image_features.norm(dim=-1, keepdim=True)
 
-        with torch.no_grad():
-            _ = model.encode_image(input_tensor)
+        text_features = class_text_features.to(device)
+        text_features /= text_features.norm(dim=-1, keepdim=True)
 
-        # Attention rollout
-        num_tokens = attn_weights_all[0].size(-1)
-        result = torch.eye(num_tokens).to(device)
-        for attn in attn_weights_all:
-            attn_avg = attn.mean(dim=1)[0]
-            attn_res = attn_avg + torch.eye(num_tokens).to(device)
-            result = (attn_res / attn_res.sum(dim=-1, keepdim=True)) @ result
+        logits = (image_features @ text_features.T) * model.logit_scale.exp()
+        probs = logits.softmax(dim=-1)
 
-        mask = result[0, 1:]
-        grid_size = int(math.sqrt(mask.shape[0]))
-        mask = mask.reshape(grid_size, grid_size).cpu().numpy()
-        mask = (mask - mask.min()) / (mask.max() - mask.min() + 1e-8)
+        top1_idx = probs.argmax(dim=-1).item()
 
-        # Resize mask and create overlay
-        img_np = np.array(raw_img)
-        mask_resized = cv2.resize(mask, (img_np.shape[1], img_np.shape[0]))
-        heatmap = cv2.applyColorMap(np.uint8(255 * mask_resized), cv2.COLORMAP_JET)
-        heatmap = cv2.cvtColor(heatmap, cv2.COLOR_BGR2RGB)
-        overlay = cv2.addWeighted(img_np, 0.6, heatmap, 0.4, 0)
+    # ==============================
+    # 3. Grad-CAM Setup
+    # ==============================
+    #  Better layer than ln_1
+    target_layers = [vision_model.transformer.resblocks[9].ln_2]
 
-        # Encode as Base64
-        success, buffer = cv2.imencode(".png", overlay)
-        if not success:
-            raise ValueError("Failed to encode heatmap image")
-        heatmap_base64 = base64.b64encode(buffer).decode("utf-8")
-        print("Received image:", image_path)
-        print("Overlay shape:", overlay.shape)
-        # Return full data URL
-        return f"data:image/png;base64,{heatmap_base64}"
+    def reshape_transform(tensor, height=16, width=16):
+        result = tensor[:, 1:, :]  # remove CLS token
+        result = result.reshape(tensor.size(0), height, width, tensor.size(2))
+        result = result.transpose(2, 3).transpose(1, 2)
+        return result
 
-    finally:
-        for h in handles:
-            h.remove()
+    # Use correct CLIP target
+    targets = [ClipOutputTarget(text_features, top1_idx)]
+
+    cam = GradCAMPlusPlus(
+        model=vision_model,
+        target_layers=target_layers,
+        reshape_transform=reshape_transform
+    )
+
+    # ==============================
+    # 4. Generate CAM
+    # ==============================
+    grayscale_cam = cam(input_tensor=input_tensor, targets=targets)[0]
+
+    # ==============================
+    # 5. Resize + Normalize
+    # ==============================
+    heatmap_resized = cv2.resize(
+        grayscale_cam, (img_np.shape[1], img_np.shape[0])
+    )
+
+    heatmap_resized = (heatmap_resized - heatmap_resized.min()) / (
+        heatmap_resized.max() - heatmap_resized.min() + 1e-8
+    )
+
+    # ==============================
+    # 6. Overlay
+    # ==============================
+    visualization = show_cam_on_image(
+        img_np.astype(np.float32) / 255.0,
+        heatmap_resized,
+        use_rgb=True
+    )
+
+    # ==============================
+    # 7. Encode Base64
+    # ==============================
+    visualization_bgr = cv2.cvtColor(visualization, cv2.COLOR_RGB2BGR)
+    success, buffer = cv2.imencode(".png", visualization_bgr)
+
+    if not success:
+        raise ValueError("Failed to encode heatmap")
+
+    heatmap_base64 = base64.b64encode(buffer).decode("utf-8")
+
+    return f"data:image/png;base64,{heatmap_base64}"

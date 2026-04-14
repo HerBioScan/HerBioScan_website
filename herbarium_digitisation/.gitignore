@@ -29,3 +29,6 @@ yarn-error.log
 .venv
 /uploads
 /package-lock.json
+
+#Ignore user-uploaded identification image
+/storage/app/public/identification_uploads

@@ -82,7 +82,14 @@ return [
     'ocr_pipeline' => [
         'url' => env('OCR_PIPELINE_URL', 'http://127.0.0.1:8002'),
     ],
-
+    /*
+    |--------------------------------------------------------------------------
+    | Identification Pipeline Microservice
+    |--------------------------------------------------------------------------
+    */
+    'identification_pipeline' => [
+        'url' => env('IDENTIFICATION_API_URL', 'http://127.0.0.1:8001'),
+    ],
     /*
     |--------------------------------------------------------------------------
     | Digitisation Output Storage

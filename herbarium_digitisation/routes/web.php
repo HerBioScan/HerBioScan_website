@@ -19,6 +19,8 @@ Route::post('/api/identify', [PredictController::class, 'identify']);
 Route::post('/api/heatmap', [PredictController::class, 'heatmap']);
 // save inferenve result
 Route::post('/api/inference/save', [PredictController::class, 'store']);
+// database endpoint to fetch all result
+Route::get('/api/history', [PredictController::class, 'history']);
 
 
 
