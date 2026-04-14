@@ -80,6 +80,11 @@ class ExtractJob extends Model
         return $this->hasMany(ExtractJobImage::class, 'job_id', 'job_id');
     }
 
+    public function artifacts(): HasMany
+    {
+        return $this->hasMany(ExtractJobArtifact::class, 'job_id', 'job_id');
+    }
+
     // ─── Status helpers ───────────────────────────────────────────────────────
 
     public function isTerminal(): bool

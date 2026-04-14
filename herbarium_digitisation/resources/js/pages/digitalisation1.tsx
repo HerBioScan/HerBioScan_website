@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import styled, { keyframes } from "styled-components";
 import { AppSidebar } from "@/components/app-sidebar";
 
@@ -23,6 +23,38 @@ type OcrResultsResponse = {
   leafmachine_completed_at: string | null;
   leafmachine_failed_at: string | null;
   images: OcrImageResult[];
+};
+
+type PersistedMeasurement = {
+  measurement_id: number;
+  component_name: string | null;
+  component_type: string | null;
+  perimeter: number | null;
+  area: number | null;
+  bbox_min_long_side: number | null;
+  bbox_min_short_side: number | null;
+  units: number | null;
+  conversion_factor: number | null;
+  aspect_ratio: string | null;
+};
+
+type SegmentationArtifact = {
+  artifact_id: number;
+  source_path: string;
+  kind: string | null;
+  media_type: string | null;
+  mime_type: string | null;
+  size_bytes: number | null;
+  storage_status: string;
+  preview_url: string | null;
+};
+
+type PersistedOutputsResponse = {
+  job_id: string;
+  leafmachine_status: string;
+  results_imported_at: string | null;
+  measurements: PersistedMeasurement[];
+  segmentation_artifacts: SegmentationArtifact[];
 };
 
 type EditableDetails = Record<string, string>;
@@ -348,6 +380,109 @@ const SaveMessage = styled.p<{ $tone: "success" | "error" }>`
   color: ${({ $tone }) => ($tone === "success" ? "#166534" : "#b91c1c")};
 `;
 
+const OutputsSection = styled.section`
+  margin-top: 1.5rem;
+  background: white;
+  border-radius: 1.5rem;
+  border: 1px solid #f3f4f6;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  padding: 1.5rem;
+`;
+
+const OutputsTitle = styled.h3`
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #9ca3af;
+`;
+
+const OutputsGrid = styled.div`
+  margin-top: 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1rem;
+`;
+
+const OutputCard = styled.div`
+  border: 1px solid #e5e7eb;
+  border-radius: 1rem;
+  padding: 0.9rem;
+  min-height: 220px;
+`;
+
+const OutputCardTitle = styled.h4`
+  margin: 0 0 0.55rem 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #6b7280;
+`;
+
+const SegmentationGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 0.55rem;
+`;
+
+const SegmentationThumbLink = styled.a`
+  display: block;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.6rem;
+  overflow: hidden;
+  background: #f9fafb;
+  text-decoration: none;
+  height: 96px;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+`;
+
+const TableWrap = styled.div`
+  max-height: 300px;
+  overflow: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.6rem;
+`;
+
+const MeasurementTable = styled.table`
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 520px;
+
+  th,
+  td {
+    padding: 0.45rem 0.55rem;
+    border-bottom: 1px solid #f3f4f6;
+    font-size: 0.74rem;
+    text-align: left;
+    color: #374151;
+    white-space: nowrap;
+  }
+
+  th {
+    position: sticky;
+    top: 0;
+    background: #f9fafb;
+    font-size: 0.7rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #6b7280;
+  }
+`;
+
+const EmptyOutputText = styled.p`
+  margin: 0;
+  font-size: 0.8rem;
+  color: #6b7280;
+`;
+
 function toneForStatus(status: string): "ok" | "warn" | "error" {
   if (status === "completed") return "ok";
   if (status === "failed") return "error";
@@ -433,15 +568,45 @@ export default function Digitalisation1() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [formData, setFormData] = useState<EditableDetails>({});
+  const [outputs, setOutputs] = useState<PersistedOutputsResponse | null>(null);
+  const [outputsError, setOutputsError] = useState<string | null>(null);
   const csrfToken = useMemo(
     () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? "",
     []
   );
 
+  const fetchOutputs = useCallback(async (): Promise<void> => {
+    if (!jobId) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/digitisation/jobs/${encodeURIComponent(jobId)}/outputs`, {
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        credentials: "same-origin",
+      });
+
+      const payload = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(payload.message || "Failed to load persisted outputs.");
+      }
+
+      setOutputs(payload as PersistedOutputsResponse);
+      setOutputsError(null);
+    } catch (err) {
+      setOutputsError(err instanceof Error ? err.message : "Failed to load persisted outputs.");
+    }
+  }, [jobId]);
+
   useEffect(() => {
     if (!jobId) {
       setLoading(false);
       setError("Missing job id. Return to Digitisation and submit a validated batch.");
+      setOutputs(null);
       return;
     }
 
@@ -471,6 +636,7 @@ export default function Digitalisation1() {
         const typedPayload = payload as OcrResultsResponse;
         setData(typedPayload);
         setError(null);
+        await fetchOutputs();
         return `${typedPayload.ocr_status}|${typedPayload.leafmachine_status}`;
       } catch (err) {
         if (!cancelled) {
@@ -511,7 +677,7 @@ export default function Digitalisation1() {
         window.clearTimeout(timerId);
       }
     };
-  }, [jobId]);
+  }, [jobId, fetchOutputs]);
 
   const cards = data?.images ?? [];
   const statusText = data?.ocr_status ?? "pending";
@@ -520,6 +686,9 @@ export default function Digitalisation1() {
   const leafmachineTone = toneForStatus(leafmachineStatus);
   const leafmachineProgress = leafmachineProgressPercent(leafmachineStatus, leafmachineStep);
   const leafmachineEta = formatEta(data?.leafmachine_started_at ?? null, leafmachineProgress, leafmachineStatus);
+  const measurements = outputs?.measurements ?? [];
+  const segmentationArtifacts = outputs?.segmentation_artifacts ?? [];
+  const storedSegmentations = segmentationArtifacts.filter((artifact) => Boolean(artifact.preview_url));
 
   useEffect(() => {
     if (cards.length === 0) {
@@ -747,6 +916,80 @@ export default function Digitalisation1() {
               </Form>
             </DetailsSidebar>
           </LayoutGrid>
+
+          <OutputsSection>
+            <OutputsTitle>Persisted Outputs</OutputsTitle>
+            {outputsError ? <ErrorText>{outputsError}</ErrorText> : null}
+
+            <OutputsGrid>
+              <OutputCard>
+                <OutputCardTitle>Segmented Images</OutputCardTitle>
+
+                {storedSegmentations.length === 0 ? (
+                  <EmptyOutputText>
+                    {leafmachineStatus === "completed"
+                      ? "No persisted segmented images were found for this job."
+                      : "Segmented images will appear here once LeafMachine output persistence completes."}
+                  </EmptyOutputText>
+                ) : (
+                  <SegmentationGrid>
+                    {storedSegmentations.map((artifact) => (
+                      <SegmentationThumbLink
+                        key={artifact.artifact_id}
+                        href={artifact.preview_url ?? "#"}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={artifact.source_path}
+                      >
+                        <img
+                          src={artifact.preview_url ?? ""}
+                          alt={artifact.source_path}
+                          loading="lazy"
+                        />
+                      </SegmentationThumbLink>
+                    ))}
+                  </SegmentationGrid>
+                )}
+              </OutputCard>
+
+              <OutputCard>
+                <OutputCardTitle>Measurements</OutputCardTitle>
+
+                {measurements.length === 0 ? (
+                  <EmptyOutputText>
+                    {leafmachineStatus === "completed"
+                      ? "No measurements are available for this job."
+                      : "Measurements will appear here after LeafMachine finishes processing."}
+                  </EmptyOutputText>
+                ) : (
+                  <TableWrap>
+                    <MeasurementTable>
+                      <thead>
+                        <tr>
+                          <th>Component</th>
+                          <th>Type</th>
+                          <th>Area</th>
+                          <th>Perimeter</th>
+                          <th>Aspect</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {measurements.map((measurement) => (
+                          <tr key={measurement.measurement_id}>
+                            <td>{measurement.component_name ?? "-"}</td>
+                            <td>{measurement.component_type ?? "-"}</td>
+                            <td>{measurement.area ?? "-"}</td>
+                            <td>{measurement.perimeter ?? "-"}</td>
+                            <td>{measurement.aspect_ratio ?? "-"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </MeasurementTable>
+                  </TableWrap>
+                )}
+              </OutputCard>
+            </OutputsGrid>
+          </OutputsSection>
         </ContentWrapper>
       </MainContent>
     </PageContainer>

@@ -83,4 +83,18 @@ return [
         'url' => env('OCR_PIPELINE_URL', 'http://127.0.0.1:8002'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Digitisation Output Storage
+    |--------------------------------------------------------------------------
+    |
+    | Durable storage for post-processed output artifacts copied from
+    | LeafMachine2 after job completion.
+    |
+    */
+    'digitisation_outputs' => [
+        'disk' => env('DIGITISATION_OUTPUTS_DISK', env('FILESYSTEM_DISK', 'local')),
+        'prefix' => env('DIGITISATION_OUTPUTS_PREFIX', 'digitisation/outputs'),
+    ],
+
 ];

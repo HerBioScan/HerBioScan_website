@@ -5,14 +5,17 @@ namespace App\Http\Controllers;
 use App\Http\Requests\SubmitDigitisationJobRequest;
 use App\Jobs\DispatchImageQualityCheckJob;
 use App\Models\ExtractJob;
+use App\Models\ExtractJobArtifact;
 use App\Services\LeafMachine2Service;
 use App\Services\OcrPipelineService;
 use App\Services\UploadStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -329,6 +332,114 @@ class DigitisationController extends Controller
         ]);
     }
 
+    /**
+     * Return persisted outputs (measurements + segmented artifacts) for display.
+     */
+    public function outputs(string $externalJobId): JsonResponse
+    {
+        $job = ExtractJob::with(['measurements', 'artifacts' => fn($query) => $query->orderBy('artifact_id')])
+            ->where('external_job_id', $externalJobId)
+            ->first();
+
+        if (!$job) {
+            return response()->json([
+                'message' => 'Digitisation job not found.',
+            ], 404);
+        }
+
+        $measurements = $job->measurements
+            ->sortBy('measurement_id')
+            ->map(fn($m) => [
+                'measurement_id' => $m->measurement_id,
+                'component_name' => $m->component_name,
+                'component_type' => $m->component_type,
+                'perimeter' => $m->perimeter,
+                'area' => $m->area,
+                'bbox_min_long_side' => $m->bbox_min_long_side,
+                'bbox_min_short_side' => $m->bbox_min_short_side,
+                'units' => $m->units,
+                'conversion_factor' => $m->conversion_factor,
+                'aspect_ratio' => $m->aspect_ratio,
+            ])
+            ->values();
+
+        $segmentationArtifacts = $job->artifacts
+            ->filter(fn($artifact) => $this->isSegmentedArtifact($artifact))
+            ->map(fn($artifact) => [
+                'artifact_id' => $artifact->artifact_id,
+                'source_path' => $artifact->source_path,
+                'kind' => $artifact->kind,
+                'media_type' => $artifact->media_type,
+                'mime_type' => $artifact->mime_type,
+                'size_bytes' => $artifact->stored_size_bytes ?? $artifact->source_size_bytes,
+                'storage_status' => $artifact->storage_status,
+                'preview_url' => $artifact->isStored()
+                    ? route('digitisation.jobs.artifacts.preview', [
+                        'externalJobId' => $job->external_job_id,
+                        'artifactId' => $artifact->artifact_id,
+                    ])
+                    : null,
+            ])
+            ->values();
+
+        return response()->json([
+            'job_id' => $job->external_job_id,
+            'leafmachine_status' => $job->status,
+            'results_imported_at' => $job->results_imported_at?->toIso8601String(),
+            'measurements' => $measurements,
+            'segmentation_artifacts' => $segmentationArtifacts,
+        ]);
+    }
+
+    /**
+     * Stream a persisted segmented output image from Laravel-managed storage.
+     */
+    public function artifactPreview(string $externalJobId, int $artifactId): StreamedResponse|JsonResponse
+    {
+        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+
+        if (!$job) {
+            return response()->json([
+                'message' => 'Digitisation job not found.',
+            ], 404);
+        }
+
+        $artifact = $job->artifacts()->where('artifact_id', $artifactId)->first();
+        if (!$artifact || !$artifact->isStored()) {
+            return response()->json([
+                'message' => 'Segmented artifact not available.',
+            ], 404);
+        }
+
+        $disk = Storage::disk((string) $artifact->storage_disk);
+        $path = (string) $artifact->storage_path;
+
+        if (!$disk->exists($path)) {
+            return response()->json([
+                'message' => 'Segmented artifact file is missing on disk.',
+            ], 404);
+        }
+
+        $stream = $disk->readStream($path);
+        if (!is_resource($stream)) {
+            return response()->json([
+                'message' => 'Failed to read segmented artifact file.',
+            ], 500);
+        }
+
+        $mimeType = is_string($artifact->mime_type) && $artifact->mime_type !== ''
+            ? $artifact->mime_type
+            : 'application/octet-stream';
+
+        return response()->stream(function () use ($stream) {
+            fpassthru($stream);
+            fclose($stream);
+        }, 200, [
+            'Content-Type' => $mimeType,
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+        ]);
+    }
+
     public function imagePreview(string $externalJobId, int $imageId): BinaryFileResponse|JsonResponse
     {
         $job = ExtractJob::where('external_job_id', $externalJobId)->first();
@@ -429,6 +540,21 @@ class DigitisationController extends Controller
         }
 
         return $normalized;
+    }
+
+    private function isSegmentedArtifact(ExtractJobArtifact $artifact): bool
+    {
+        $mediaType = strtolower((string) ($artifact->media_type ?? ''));
+        if ($mediaType !== 'image') {
+            return false;
+        }
+
+        $kind = strtolower((string) ($artifact->kind ?? ''));
+        if (str_starts_with($kind, 'segmentation')) {
+            return true;
+        }
+
+        return str_contains(strtolower((string) ($artifact->source_path ?? '')), 'segmentation');
     }
 
     private function extractEditableDetails(array $llmVerified): array
