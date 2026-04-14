@@ -17,7 +17,7 @@ class HerbariumSheetsSeeder extends Seeder
     {
         $file = base_path('database/data/preserved_specimen_mock_data/herbarium_sheets.json');
         $data = json_decode(file_get_contents($file), true);
-
+        
         $validSheets = [];
 
         foreach ($data as $item) {
@@ -44,8 +44,14 @@ class HerbariumSheetsSeeder extends Seeder
                 continue;
             }
 
-            // Only English content (simple ASCII check)
-            if (!preg_match('/^[\x00-\x7F]+$/', $item['locality'] ?? '')) {
+            // ---------- English filter ----------
+            // Remove only if contains Chinese characters
+            $textToCheck = 
+                ($item['locality'] ?? '') . ' ' .
+                ($item['country'] ?? '') . ' ' .
+                ($item['plant_description'] ?? '');
+
+            if (preg_match('/[\x{4e00}-\x{9fff}]/u', $textToCheck)) {
                 continue;
             }
 
@@ -61,27 +67,33 @@ class HerbariumSheetsSeeder extends Seeder
 
         $finalSelection = [];
 
-        // First: one per species
+        // Step 1: Ensure one sheet per species
         foreach ($groupedBySpecies as $speciesSheets) {
             $finalSelection[] = $speciesSheets[0];
         }
 
-        // Then fill up to 200 total
+        // Step 2: Fill up to 200 records
         foreach ($validSheets as $sheet) {
+
             if (count($finalSelection) >= 200) {
                 break;
             }
 
-            if (!in_array($sheet, $finalSelection)) {
+            // Prevent duplicates
+            if (!in_array($sheet, $finalSelection, true)) {
                 $finalSelection[] = $sheet;
             }
+        }
+
+        // ---------- If still <200 (rare case), just take first 200 valid ----------
+        if (count($finalSelection) < 200) {
+            $finalSelection = array_slice($validSheets, 0, 200);
         }
 
         // ---------- Insert ----------
         foreach ($finalSelection as $item) {
 
             HerbariumSheets::create([
-                'sheet_id' => $item['sheet_id'],
                 'family_name' => $item['family_name'],
                 'scientific_name' => $item['scientific_name'],
                 'collector_name' => $item['collector_name'],
@@ -100,7 +112,5 @@ class HerbariumSheetsSeeder extends Seeder
                 'updated_at' => now(),
             ]);
         }
-
-        echo "Loaded " . count($finalSelection) . " herbarium sheets.\n";
     }
 }

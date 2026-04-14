@@ -18,7 +18,6 @@ class PlantSpeciesSeeder extends Seeder
 
         foreach ($data as $item) {
             PlantSpecies::create([
-                'plant_id' => $item['plant_id'],
                 'scientific_name' => $item['scientific_name'],
                 'sample_image_path' => $item['sample_image_path'],
                 'created_at' => now(),

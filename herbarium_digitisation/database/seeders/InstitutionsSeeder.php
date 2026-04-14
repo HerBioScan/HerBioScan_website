@@ -18,7 +18,6 @@ class InstitutionsSeeder extends Seeder
 
         foreach ($data as $item) {
             Institutions::create([
-                'institution_id' => $item['institution_id'],
                 'institution_name' => $item['institution_name'],
                 'address' => $item['address'],
                 'created_at' => now(),
