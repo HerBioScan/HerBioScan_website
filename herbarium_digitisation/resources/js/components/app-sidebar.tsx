@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import styled from "styled-components";
-import { Home, Search, FileText, Moon, Sun, MapPinned, Archive } from "lucide-react";
+import { Home, Search, FileText, Moon, Sun, MapPinned, Archive, History } from "lucide-react";
 import { usePage, Link } from "@inertiajs/react";
 
 const SidebarContainer = styled.aside`
@@ -234,6 +234,10 @@ export function AppSidebar () {
 
         <NavLink href="/job" className={url === '/job' ? 'active' : ''}>
           <Archive size={18} /> Job
+        </NavLink>
+
+        <NavLink href="/history" className={url === '/history' ? 'active' : ''}>
+          <History size={18} /> History
         </NavLink>
       </Nav>
 
