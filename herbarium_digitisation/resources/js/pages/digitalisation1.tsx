@@ -43,6 +43,7 @@ type PersistedMeasurement = {
   units: number | null;
   conversion_factor: number | null;
   aspect_ratio: string | null;
+  source_filename?: string | null;
 };
 
 type SegmentationArtifact = {
@@ -461,6 +462,13 @@ const EmptyOutputText = styled.p`
   color: #6b7280;
 `;
 
+const FilterCaption = styled.p`
+  margin: 0.35rem 0 0 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #6b7280;
+`;
+
 function toneForStatus(status: string): "ok" | "warn" | "error" {
   if (status === "completed") return "ok";
   if (status === "failed") return "error";
@@ -491,6 +499,43 @@ function labelizeField(key: string): string {
   return key
     .replace(/_/g, " ")
     .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function normalizedStem(value: string | null | undefined): string {
+  if (!value) {
+    return "";
+  }
+
+  const normalized = value.replace(/\\/g, "/");
+  const base = normalized.split("/").pop() ?? normalized;
+  const withoutExt = base.replace(/\.[^.]+$/, "");
+  return withoutExt.trim().toLowerCase();
+}
+
+function buildImageTokens(image: OcrImageResult | null): string[] {
+  if (!image) {
+    return [];
+  }
+
+  const tokens = new Set<string>();
+
+  [image.original_filename, image.stored_path]
+    .map((value) => normalizedStem(value))
+    .filter((value) => value !== "")
+    .forEach((value) => {
+      tokens.add(value);
+    });
+
+  return Array.from(tokens);
+}
+
+function containsImageToken(value: string | null | undefined, tokens: string[]): boolean {
+  if (!value || tokens.length === 0) {
+    return false;
+  }
+
+  const haystack = value.toLowerCase();
+  return tokens.some((token) => haystack.includes(token));
 }
 
 export default function Digitalisation1() {
@@ -652,6 +697,40 @@ export default function Digitalisation1() {
   }, [cards, selectedImageId]);
 
   const selectedCard = cards.find((card) => card.image_id === selectedImageId) ?? null;
+  const selectedImageTokens = useMemo(() => buildImageTokens(selectedCard), [selectedCard]);
+
+  const filteredSegmentations = useMemo(() => {
+    if (!selectedCard) {
+      return storedSegmentations;
+    }
+
+    return storedSegmentations.filter((artifact) =>
+      containsImageToken(artifact.source_path, selectedImageTokens)
+    );
+  }, [selectedCard, storedSegmentations, selectedImageTokens]);
+
+  const filteredMeasurements = useMemo(() => {
+    if (!selectedCard) {
+      return measurements;
+    }
+
+    if (selectedImageTokens.length === 0) {
+      return [];
+    }
+
+    const bySourceFilename = measurements.filter((measurement) =>
+      containsImageToken(measurement.source_filename, selectedImageTokens)
+    );
+
+    if (bySourceFilename.length > 0) {
+      return bySourceFilename;
+    }
+
+    return measurements.filter((measurement) =>
+      containsImageToken(measurement.component_name, selectedImageTokens)
+      || containsImageToken(measurement.component_type, selectedImageTokens)
+    );
+  }, [measurements, selectedCard, selectedImageTokens]);
 
   useEffect(() => {
     if (!selectedCard) {
@@ -861,21 +940,28 @@ export default function Digitalisation1() {
 
           <OutputsSection>
             <OutputsTitle>Persisted Outputs</OutputsTitle>
+            <FilterCaption>
+              {selectedCard
+                ? `Filtered by selected image: ${selectedCard.original_filename}`
+                : "Select an image to filter segmented outputs and measurements."}
+            </FilterCaption>
             {outputsError ? <ErrorText>{outputsError}</ErrorText> : null}
 
             <OutputsGrid>
               <OutputCard>
                 <OutputCardTitle>Segmented Images</OutputCardTitle>
 
-                {storedSegmentations.length === 0 ? (
+                {filteredSegmentations.length === 0 ? (
                   <EmptyOutputText>
-                    {leafmachineStatus === "completed"
-                      ? "No persisted segmented images were found for this job."
-                      : "Segmented images will appear here once LeafMachine output persistence completes."}
+                    {!selectedCard
+                      ? "Select an image to view its segmented outputs."
+                      : leafmachineStatus === "completed"
+                        ? "No segmented images matched the selected image."
+                        : "Segmented images will appear here once LeafMachine output persistence completes."}
                   </EmptyOutputText>
                 ) : (
                   <SegmentationGrid>
-                    {storedSegmentations.map((artifact) => (
+                    {filteredSegmentations.map((artifact) => (
                       <SegmentationThumbLink
                         key={artifact.artifact_id}
                         href={artifact.preview_url ?? "#"}
@@ -897,11 +983,13 @@ export default function Digitalisation1() {
               <OutputCard>
                 <OutputCardTitle>Measurements</OutputCardTitle>
 
-                {measurements.length === 0 ? (
+                {filteredMeasurements.length === 0 ? (
                   <EmptyOutputText>
-                    {leafmachineStatus === "completed"
-                      ? "No measurements are available for this job."
-                      : "Measurements will appear here after LeafMachine finishes processing."}
+                    {!selectedCard
+                      ? "Select an image to view its measurements."
+                      : leafmachineStatus === "completed"
+                        ? "No measurements matched the selected image."
+                        : "Measurements will appear here after LeafMachine finishes processing."}
                   </EmptyOutputText>
                 ) : (
                   <TableWrap>
@@ -916,7 +1004,7 @@ export default function Digitalisation1() {
                         </tr>
                       </thead>
                       <tbody>
-                        {measurements.map((measurement) => (
+                        {filteredMeasurements.map((measurement) => (
                           <tr key={measurement.measurement_id}>
                             <td>{measurement.component_name ?? "-"}</td>
                             <td>{measurement.component_type ?? "-"}</td>

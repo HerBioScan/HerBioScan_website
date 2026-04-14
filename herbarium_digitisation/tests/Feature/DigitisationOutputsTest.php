@@ -13,6 +13,14 @@ it('returns persisted measurements and segmented artifacts for a job', function 
         'job_name' => 'Segmented Run',
         'status' => 'completed',
         'result_files' => ['run/Data/Measurements/run_MEASUREMENTS.csv'],
+        'callback_payload' => [
+            'results_data' => [
+                [
+                    'filename' => 'leaf.png',
+                    'component_name' => 'leaf',
+                ],
+            ],
+        ],
     ]);
 
     PlantMeasurement::create([
@@ -60,6 +68,7 @@ it('returns persisted measurements and segmented artifacts for a job', function 
     $response->assertOk()
         ->assertJsonPath('job_id', $job->external_job_id)
         ->assertJsonPath('measurements.0.component_name', 'leaf')
+        ->assertJsonPath('measurements.0.source_filename', 'leaf.png')
         ->assertJsonPath('segmentation_artifacts.0.artifact_id', $segmentedArtifact->artifact_id)
         ->assertJsonPath('segmentation_artifacts.0.storage_status', 'stored');
 
