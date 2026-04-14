@@ -116,18 +116,19 @@ const CardTitleArea = styled.div`
 `;
 
 const CardImageStage = styled.div`
-  height: 180px;
+  height: 400px;
   background: ${props => props.theme.background};
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   position: relative;
+  padding: 12px;
 
   img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
   }
 `;
 
@@ -189,7 +190,7 @@ const BarFill = styled.div<BarFillProps>`
 
 export default function HistoryPage() {
   const historyItems = [
-    { id: 1, name: "Quercus alba", ocr: 100, lm2: 100, img: "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?q=80&w=300" },
+    { id: 1, name: "Quercus alba", ocr: 100, lm2: 100, img: "/sample/373/1.jpg" },
     { id: 2, name: "Acer saccharum", ocr: 100, lm2: 45, img: "https://images.unsplash.com/photo-1502082553048-f009c37129b9?q=80&w=300" },
     { id: 3, name: "Fagus grandifolia", ocr: 20, lm2: 100, img: "https://images.unsplash.com/photo-1523712999610-f77fbcfc3843?q=80&w=300" },
   ];
