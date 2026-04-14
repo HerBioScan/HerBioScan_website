@@ -9,12 +9,11 @@ use RuntimeException;
 class LeafMachine2Service
 {
     private string $baseUrl;
-    private string $apiKey;
 
-    public function __construct()
-    {
+    public function __construct(
+        private readonly UploadStorageService $uploadStorage,
+    ) {
         $this->baseUrl = rtrim(config('services.leafmachine2.url'), '/');
-        $this->apiKey  = config('services.leafmachine2.api_key');
     }
 
     /**
@@ -34,8 +33,7 @@ class LeafMachine2Service
         array $files,
         array $configOverrides = []
     ): array {
-        $request = Http::withHeader('X-API-Key', $this->apiKey)
-            ->timeout(30)
+        $request = Http::timeout(30)
             ->asMultipart();
 
         // Attach each uploaded file as a separate 'files' part
@@ -65,6 +63,59 @@ class LeafMachine2Service
     }
 
     /**
+     * Submit images that are already stored on disk.
+     *
+     * @param  array<int, array{stored_path:string, original_filename:string}> $images
+     */
+    public function submitStoredImages(
+        string $jobId,
+        string $runName,
+        array $images,
+        array $configOverrides = []
+    ): array {
+        $request = Http::timeout(30)
+            ->asMultipart();
+
+        $attachedCount = 0;
+
+        foreach ($images as $image) {
+            $absolutePath = $this->uploadStorage->absolutePath($image['stored_path']);
+
+            if (!file_exists($absolutePath)) {
+                throw new RuntimeException("LeafMachine2 submission file not found: {$absolutePath}");
+            }
+
+            $request = $request->attach(
+                'files',
+                fopen($absolutePath, 'rb'),
+                $image['original_filename']
+            );
+
+            $attachedCount++;
+        }
+
+        if ($attachedCount === 0) {
+            throw new RuntimeException('LeafMachine2 submission aborted: no files were attached.');
+        }
+
+        $payload = ['job_id' => $jobId, 'run_name' => $runName];
+
+        if (!empty($configOverrides)) {
+            $payload['config_overrides'] = json_encode($configOverrides);
+        }
+
+        $response = $request->post("{$this->baseUrl}/api/v1/jobs/upload", $payload);
+
+        if (!$response->successful()) {
+            throw new RuntimeException(
+                "LeafMachine2 stored-image submission failed [{$response->status()}]: {$response->body()}"
+            );
+        }
+
+        return $response->json();
+    }
+
+    /**
      * Download a result file from the microservice and return the raw response
      * so the caller can stream it directly to the browser.
      *
@@ -78,8 +129,7 @@ class LeafMachine2Service
     {
         $encodedFilename = rawurlencode($filename);
 
-        $response = Http::withHeader('X-API-Key', $this->apiKey)
-            ->timeout(120)
+        $response = Http::timeout(120)
             ->get("{$this->baseUrl}/api/v1/jobs/{$jobId}/results/{$encodedFilename}");
 
         if (!$response->successful()) {

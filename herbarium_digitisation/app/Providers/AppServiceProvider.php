@@ -5,8 +5,13 @@ namespace App\Providers;
 use App\Models\ExtractJob;
 use App\Policies\DigitisationJobPolicy;
 use App\Services\DigitisationJobStateService;
+use App\Services\ImageQualityCheckService;
+use App\Services\ImageQualityCheckStateService;
 use App\Services\LeafMachine2Service;
+use App\Services\OcrJobStateService;
+use App\Services\OcrPipelineService;
 use App\Services\ResultProcessingService;
+use App\Services\UploadStorageService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -21,11 +26,21 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->singleton(UploadStorageService::class);
+
         // LeafMachine2 HTTP client — singleton, cheap to reuse
         $this->app->singleton(LeafMachine2Service::class);
 
         // State service — stateless, singleton is safe
         $this->app->singleton(DigitisationJobStateService::class);
+
+        // IQC HTTP client and state service
+        $this->app->singleton(ImageQualityCheckService::class);
+        $this->app->singleton(ImageQualityCheckStateService::class);
+
+        // OCR HTTP client and callback state service
+        $this->app->singleton(OcrPipelineService::class);
+        $this->app->singleton(OcrJobStateService::class);
 
         // ResultProcessingService depends on LeafMachine2Service
         $this->app->singleton(ResultProcessingService::class, function ($app) {

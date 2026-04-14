@@ -16,11 +16,26 @@ Route::inertia('/job', 'job')->name('job');
 // identification service route
 Route::post('/api/identify', [PredictController::class, 'identify']);
 Route::post('/api/heatmap', [PredictController::class, 'heatmap']);
+// save inferenve result
+Route::post('/api/inference/save', [PredictController::class, 'store']);
+
+
+
 // ─── Digitisation ────────────────────────────────────────────────────────────
 Route::get('/digitalisation', [DigitisationController::class, 'index'])
     ->name('digitalisation');
 Route::post('/digitalisation', [DigitisationController::class, 'store'])
     ->name('digitalisation.store');
+Route::get('/api/digitisation/jobs/{externalJobId}/status', [DigitisationController::class, 'status'])
+    ->name('digitisation.jobs.status');
+Route::post('/api/digitisation/jobs/{externalJobId}/submit', [DigitisationController::class, 'submitAcceptedBatch'])
+    ->name('digitisation.jobs.submit');
+Route::get('/api/digitisation/jobs/{externalJobId}/ocr-results', [DigitisationController::class, 'ocrResults'])
+    ->name('digitisation.jobs.ocr-results');
+Route::get('/api/digitisation/jobs/{externalJobId}/images/{imageId}/preview', [DigitisationController::class, 'imagePreview'])
+    ->name('digitisation.jobs.images.preview');
+Route::post('/api/digitisation/jobs/{externalJobId}/images/{imageId}/details', [DigitisationController::class, 'saveImageDetails'])
+    ->name('digitisation.jobs.images.details.save');
 
 // Result file proxy-download
 Route::get('/digitalisation/{job}/results/{filename}', [DigitisationResultController::class, 'download'])

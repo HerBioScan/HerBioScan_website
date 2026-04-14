@@ -1,4 +1,3 @@
-venv/
+identification_venv/
 __pycache__/
-best_bioclip_last_trans.pt
-class_text_features.pt
+models/

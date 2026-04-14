@@ -52,4 +52,35 @@ return [
         'callback_token' => env('LM2_CALLBACK_TOKEN'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Image Quality Check (IQC) Microservice
+    |--------------------------------------------------------------------------
+    |
+    | Pre-flight quality checks for uploaded images. Laravel stores uploads,
+    | dispatches IQC asynchronously, then accepts/rejects each image from the
+    | callback payload before submitting accepted images downstream.
+    |
+    */
+    'image_quality_check' => [
+        'url'            => env('IQC_SERVICE_URL'),
+        'api_key'        => env('IQC_API_KEY'),
+        'callback_token' => env('IQC_CALLBACK_TOKEN'),
+        'uploads_dir'    => env('DIGITISATION_UPLOADS_DIR', base_path('uploads')),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | OCR Pipeline Microservice
+    |--------------------------------------------------------------------------
+    |
+    | OCR extraction pipeline used after IQC is accepted. Laravel submits the
+    | accepted images and receives asynchronous callbacks with per-image
+    | llm_verified fields.
+    |
+    */
+    'ocr_pipeline' => [
+        'url' => env('OCR_PIPELINE_URL', 'http://127.0.0.1:8002'),
+    ],
+
 ];
