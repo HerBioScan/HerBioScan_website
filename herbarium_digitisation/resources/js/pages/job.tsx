@@ -107,7 +107,7 @@ const HistoryCard = styled.div`
   position: relative;
 
   &:hover {
-    transform: translateY(-8px);
+    // transform: translateY(-8px);
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
     border-color: ${props => props.theme.accent};
   }
