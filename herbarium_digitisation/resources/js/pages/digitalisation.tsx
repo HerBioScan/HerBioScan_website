@@ -156,6 +156,78 @@ const ThumbNumber = styled.span`
   color: #d1d5db;
 `;
 
+const StepperContainer = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 2.5rem 0 1rem 0;
+  width: 100%;
+  padding: 0 0.5rem;
+`;
+
+const StepWrapper = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  z-index: 2;
+  min-width: 80px; /* Ensures text doesn't bunch up */
+`;
+
+const StepCircle = styled.div<{ $active?: boolean; $completed?: boolean }>`
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.85rem;
+  transition: all 0.3s ease;
+  background-color: white;
+  
+  /* Completed: Shows Checkmark, Solid Green */
+  ${props => props.$completed && `
+    background-color: #5d7356; 
+    color: white;
+    border: 2px solid #5d7356;
+  `}
+
+  /* Active: Shows Number, Double Ring Green */
+  ${props => props.$active && !props.$completed && `
+    color: #5d7356;
+    background-color: white;
+    border: 1px solid #5d7356;
+    box-shadow: 0 0 0 2px white, 0 0 0 4px #5d7356; 
+  `}
+
+  /* Pending: Shows Number, Light Grey */
+  ${props => !props.$active && !props.$completed && `
+    color: #d1d5db;
+    border: 2px solid #f3f4f6;
+  `}
+`;
+
+const StepLine = styled.div<{ $completed?: boolean }>`
+  height: 2px;
+  flex: 1; 
+  background-color: ${props => props.$completed ? "#5d7356" : "#e5e7eb"};
+  margin: 0 -20px; /* Pulls line closer to circles */
+  transform: translateY(-12px); /* Aligns line vertically with center of circles */
+  z-index: 1;
+`;
+
+const StepText = styled.span<{ $active?: boolean; $completed?: boolean }>`
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-top: 1rem;
+  letter-spacing: 0.05em;
+  color: ${props => (props.$active || props.$completed) ? "#5d7356" : "#d1d5db"};
+  transition: color 0.3s ease;
+`;
+
+
 const PreviewContainer = styled.div`
   flex: 1;
   position: relative;
@@ -726,6 +798,39 @@ export default function Digitalisation() {
           <Header>
             <h1>Plant Digitisation</h1>
             <p>Upload a specimen image</p>
+
+            <StepperContainer>
+              {/* Step 1 */}
+              <StepWrapper>
+                <StepCircle $completed>1</StepCircle>
+                <StepText $completed>Step1</StepText>
+              </StepWrapper>
+              
+              <StepLine $completed />
+              
+              {/* Step 2 */}
+              <StepWrapper>
+                <StepCircle $completed>2</StepCircle>
+                <StepText $completed>Step2</StepText>
+              </StepWrapper>
+              
+              <StepLine $completed />
+              
+              {/* Step 3 - Current */}
+              <StepWrapper>
+                <StepCircle $active>3</StepCircle>
+                <StepText $active>Step3</StepText>
+              </StepWrapper>
+              
+              <StepLine />
+              
+              {/* Step 4 */}
+              <StepWrapper>
+                <StepCircle>4</StepCircle>
+                <StepText>Step4</StepText>
+              </StepWrapper>
+            </StepperContainer>
+
           </Header>
 
           <LayoutGrid>

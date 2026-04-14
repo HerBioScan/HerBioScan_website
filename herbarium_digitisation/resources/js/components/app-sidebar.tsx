@@ -1,17 +1,20 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import styled from "styled-components";
-import { Home, Search, FileText } from "lucide-react";
+import { Home, Search, FileText, Moon, Sun, MapPinned, Archive } from "lucide-react";
 import { usePage, Link } from "@inertiajs/react";
 
 const SidebarContainer = styled.aside`
   width: 16rem;
   height: 100vh;
-  background: #f2ede4;
+  /* Dynamic Background */
+  background: ${props => props.theme.sidebar};
   position: fixed;
   display: flex;
   flex-direction: column;
   padding: 1rem;
   box-sizing: border-box;
+  transition: all 0.3s ease-in-out;
+  border-right: 1px solid ${props => props.theme.background};
 `;
 
 const Brand = styled.div`
@@ -22,7 +25,7 @@ const Brand = styled.div`
 `;
 
 const BrandIcon = styled.div`
-  background: #4a6741;
+  background: ${props => props.theme.accent};
   padding: 0.6rem;
   border-radius: 0.75rem;
   display: flex;
@@ -35,8 +38,20 @@ const BrandText = styled.div`
   display: flex;
   flex-direction: column;
   line-height: 1.2;
-  span:first-child { color: #4a6741; font-weight: 800; font-size: 1.1rem; letter-spacing: 0.02em; }
-  span:last-child { font-size: 9px; color: #8c92ac; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
+  span:first-child { 
+    color: ${props => props.theme.accent}; 
+    font-weight: 800; 
+    font-size: 1.1rem; 
+    letter-spacing: 0.02em; 
+  }
+  span:last-child { 
+    font-size: 9px; 
+    color: ${props => props.theme.text}; 
+    opacity: 0.6;
+    font-weight: 600; 
+    letter-spacing: 0.1em; 
+    text-transform: uppercase; 
+  }
 `;
 
 const Nav = styled.nav`
@@ -50,7 +65,8 @@ const Nav = styled.nav`
 const NavSection = styled.p`
   font-size: 10px;
   font-weight: 800;
-  color: #9ca3af;
+  color: ${props => props.theme.text};
+  opacity: 0.5;
   padding: 0 1rem;
   margin-bottom: 0.5rem;
   text-transform: uppercase;
@@ -66,32 +82,52 @@ const NavLink = styled(Link)`
   font-weight: 600;
   font-size: 0.9rem;
   text-decoration: none;
-  color: #4b5563;
+  color: ${props => props.theme.text};
+  opacity: 0.8;
   transition: all 0.2s ease-in-out;
 
-  /* HOVER State: Light background, dark text */
   &:hover {
-    background: #ffffff90; /* Light semi-transparent white */
-    color: #4a6741;
-    svg { color: #4a6741; }
+    background: ${props => props.theme.background};
+    color: ${props => props.theme.accent};
+    opacity: 1;
+    svg { color: ${props => props.theme.accent}; }
   }
 
-  /* ACTIVE State: Solid Green */
   &.active {
-    background: #4a6741;
+    background: ${props => props.theme.accent};
     color: white;
+    opacity: 1;
     box-shadow: 0 4px 12px rgba(74, 103, 65, 0.2);
     svg { color: white; }
     
-    /* Ensure hover doesn't change active state back to light */
     &:hover {
-        background: #4a6741;
+        background: ${props => props.theme.accent};
         color: white;
-        svg { color: white; }
     }
   }
 
-  svg { width: 1.1rem; height: 1.1rem; color: #4b5563; }
+  svg { width: 1.1rem; height: 1.1rem; color: inherit; }
+`;
+
+/* Dark Mode Toggle Styles */
+const ThemeToggleBtn = styled.button`
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 1.2rem;
+  margin-bottom: 1rem;
+  border-radius: 12px;
+  border: 1px solid ${props => props.theme.background};
+  background: ${props => props.theme.background};
+  color: ${props => props.theme.text};
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.85rem;
+  transition: all 0.2s;
+
+  &:hover {
+    border-color: ${props => props.theme.accent};
+  }
 `;
 
 const AccountBox = styled(Link)`
@@ -100,18 +136,18 @@ const AccountBox = styled(Link)`
   align-items: center;
   gap: 0.75rem;
   border-radius: 1.25rem;
-  /* Updated to a lighter, subtle background to match image 2 */
-  background: #ede8dc; 
+  background: ${props => props.theme.background}; 
   cursor: pointer;
   margin-top: auto;
   margin-bottom: 1rem;
+  text-decoration: none;
 `;
 
 const Avatar = styled.div`
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 50%;
-  background: #4a6741;
+  background: ${props => props.theme.accent};
   color: white;
   font-weight: bold;
   font-size: 0.85rem;
@@ -124,22 +160,42 @@ const Info = styled.div`
   display: flex;
   flex-direction: column;
   line-height: 1.3;
-  p:first-child { font-size: 0.85rem; font-weight: 800; color: #4a6741; margin: 0; }
+  p:first-child { 
+    font-size: 0.85rem; 
+    font-weight: 800; 
+    color: ${props => props.theme.text}; 
+    margin: 0; 
+  }
   p:last-child { 
     font-size: 8px; 
     font-weight: 600; 
-    color: #6b7280; 
+    color: ${props => props.theme.text}; 
     margin: 0; 
     text-transform: uppercase; 
-    opacity: 0.8;
+    opacity: 0.6;
   }
 `;
 
 export function AppSidebar () {
   const { url } = usePage();
-  
+  const [isDark, setIsDark] = useState(document.documentElement.classList.contains('dark'));
+
   const fullName = sessionStorage.getItem("loggedUserName") || "Admin";
   const email = sessionStorage.getItem("loggedUserEmail") || "ADMIN123@GMAIL.COM";
+
+  // Updates the HTML class which our app.tsx Observer is watching
+  const toggleTheme = () => {
+    const html = document.documentElement;
+    if (html.classList.contains('dark')) {
+      html.classList.remove('dark');
+      localStorage.setItem('appearance', 'light');
+      setIsDark(false);
+    } else {
+      html.classList.add('dark');
+      localStorage.setItem('appearance', 'dark');
+      setIsDark(true);
+    }
+  };
 
   return (
     <SidebarContainer>
@@ -156,28 +212,38 @@ export function AppSidebar () {
       <Nav>
         <NavSection>Main Menu</NavSection>
 
-        <NavLink href="/" className={url === '/' || url === '/dashboard' ? 'active' : ''}>
-          <Home size={18} />
-          Home
+        <NavLink href="/" className={(url === '/' || url === '/dashboard') ? 'active' : ''}>
+          <Home size={18} /> Home
         </NavLink>
 
         <NavLink href="/identification" className={url === '/identification' ? 'active' : ''}>
-          <Search size={18} />
-          Identification
+          <Search size={18} /> Identification
         </NavLink>
 
         <NavLink href="/digitalisation" className={url === '/digitalisation' ? 'active' : ''}>
-          <FileText size={18} />
-          Digitisation
+          <FileText size={18} /> Digitisation
         </NavLink>
 
-        <NavLink href="/digitalisation1" className={url === '/digitalisation1' ? 'active' : ''}>
-          <FileText size={18} />
-          Digitisation
+        {/* <NavLink href="/digitalisation1" className={url === '/digitalisation1' ? 'active' : ''}>
+          <FileText size={18} /> Digitisation
+        </NavLink> */}
+
+        <NavLink href="/map" className={url === '/map' ? 'active' : ''}>
+          <MapPinned size={18} /> Map
+        </NavLink>
+
+        <NavLink href="/job" className={url === '/job' ? 'active' : ''}>
+          <Archive size={18} /> Job
         </NavLink>
       </Nav>
 
-      <AccountBox href="/register">
+      {/* Theme Toggle Button */}
+      <ThemeToggleBtn onClick={toggleTheme}>
+        {isDark ? <Sun size={16} /> : <Moon size={16} />}
+        {isDark ? 'Light Mode' : 'Dark Mode'}
+      </ThemeToggleBtn>
+
+      <AccountBox href="/profile">
         <Avatar>{fullName.substring(0, 2).toUpperCase()}</Avatar>
         <Info>
           <p>{fullName}</p>

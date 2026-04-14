@@ -9,7 +9,9 @@ use App\Http\Controllers\PredictController;
 Route::inertia('/', 'dashboard')->name('dashboard');
 Route::inertia('/identification', 'identification')->name('identification');
 Route::inertia('/digitalisation1', 'digitalisation1')->name('digitalisation1');
-
+Route::inertia('/map', 'map')->name('map');
+Route::inertia('/plantdetail', 'plantdetail')->name('plantdetail');
+Route::inertia('/job', 'job')->name('job');
 
 // identification service route
 Route::post('/api/identify', [PredictController::class, 'identify']);
