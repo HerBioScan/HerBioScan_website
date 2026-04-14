@@ -9,6 +9,8 @@ digitisation_pipeline/results
 digitisation_pipeline/results_debug
 digitisation_pipeline/ocr-env
 digitisation_pipeline/app/gbif_vector_db
+digitisation_pipeline/models
+digitisation_pipeline/hf_cache
 
 digitisation_pipeline/ner-models
 digitisation_pipeline/__pycache__

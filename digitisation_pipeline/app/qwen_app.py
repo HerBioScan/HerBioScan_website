@@ -22,7 +22,18 @@ os.environ["HF_HUB_OFFLINE"] = "1"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 PIPELINE_ROOT = os.path.dirname(APP_DIR)
 TEXT_MODEL_PATH = os.path.join(PIPELINE_ROOT, "weights", "best_text_detection.pt")
-MODEL_NAME=r"C:\Users\maxmi\.cache\huggingface\hub\models--Qwen--Qwen2.5-VL-3B-Instruct\snapshots\66285546d2b821cf421d4f5eb2576359d3770cd3"
+# MODEL_NAME=r"C:\Users\maxmi\.cache\huggingface\hub\models--Qwen--Qwen2.5-VL-3B-Instruct\snapshots\66285546d2b821cf421d4f5eb2576359d3770cd3"
+
+# 
+
+
+HF_CACHE = os.path.join(r"..\hf_cache")
+MODEL_PATH = os.path.join(r"..\models", "qwen-vl")
+
+os.environ["HF_HOME"] = HF_CACHE
+os.environ["TRANSFORMERS_CACHE"] = HF_CACHE
+
+MODEL_NAME = os.path.join(MODEL_PATH)
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
