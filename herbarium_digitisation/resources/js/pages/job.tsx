@@ -164,7 +164,7 @@ const CardTitleArea = styled.div`
 `;
 
 const CardImageStage = styled.div`
-  height: 180px;
+  height: 400px;
   background: ${props => props.theme.background};
   display: flex;
   align-items: center;
@@ -175,7 +175,7 @@ const CardImageStage = styled.div`
   img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
   }
 `;
 
