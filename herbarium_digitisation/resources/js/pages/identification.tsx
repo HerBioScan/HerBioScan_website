@@ -6,7 +6,7 @@ import { ChevronRight, Image as ImageIcon, X, Maximize2 } from "lucide-react";
 
 const PageContainer = styled.div`
   display: flex;
-  background: #f3f4f6;
+  background:${props => props.theme.background};
   min-height: 100vh;
 `;
 
@@ -28,12 +28,12 @@ const Header = styled.header`
   h1 {
     font-size: 1.875rem;
     font-weight: 800;
-    color: #4a6741;
+    color: ${props => props.theme.brandText};
     margin: 0;
   }
 
   p {
-    color: #9ca3af;
+    color:${props => props.theme.mutedText};
     font-size: 0.75rem;
     letter-spacing: 0.15em;
     text-transform: uppercase;
@@ -62,10 +62,10 @@ const LeftColumn = styled.div`
 `;
 
 const Card = styled.div<{ $height?: string; $isColumn?: boolean; $center?: boolean }>`
-  background: white;
+  background: ${props => props.theme.cardBg};
   border-radius: 1.5rem;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.mutedText}20;
   padding: 1.5rem;
   display: flex;
   position: relative;
@@ -93,23 +93,22 @@ const TabButton = styled.button<{ $active: boolean }>`
   text-transform: uppercase;
   letter-spacing: 0.05em;
   border-radius: 0.75rem;
-  border: 1px solid ${props => props.$active ? 'transparent' : '#f3f4f6'};
-  background: ${props => props.$active ? '#ecece4' : 'white'};
-  color: ${props => props.$active ? '#4a6741' : '#6b7280'};
+  border: 1px solid ${props => props.$active ? 'transparent' : props.theme.mutedText + '40'};
+  background: ${props => props.$active ? props.theme.accent : props.theme.cardBg};
+  color: ${props => props.$active ? '#ffffff' : props.theme.mutedText};
   cursor: pointer;
   box-shadow: ${props => props.$active ? 'none' : '0 2px 4px rgba(0,0,0,0.05)'};
   transition: all 0.2s ease-in-out;
 
   &:hover {
-    background: #f5f5f0;
-    border-color: #e5e7eb;
+    background: ${props => props.$active ? props.theme.accent : props.theme.navHover};
   }
 `;
 
 const Dropzone = styled.div<{ $canClick: boolean }>`
   flex: 1;
-  background: #f9f9f7;
-  border: 1px solid #f3f4f6;
+  background: ${props => props.theme.background};
+  border: 1px solid ${props => props.theme.mutedText}40;
   border-radius: 1.25rem;
   display: flex;
   align-items: center;
@@ -119,12 +118,12 @@ const Dropzone = styled.div<{ $canClick: boolean }>`
   transition: all 0.2s;
 
   &:hover {
-    background: ${props => props.$canClick ? '#f3f3ef' : '#f9f9f7'};
+    background: ${props => props.$canClick ? props.theme.navHover : props.theme.background};
   }
 `;
 
 const EmptyStateText = styled.p`
-  color: #7e91aa;
+  color: ${props => props.theme.mutedText};
   font-size: 1.1rem;
   font-weight: 500;
   text-align: center;
@@ -158,19 +157,19 @@ const ResultsList = styled.div`
   overflow-x: visible; 
 
   &::-webkit-scrollbar { width: 5px; }
-  &::-webkit-scrollbar-thumb { background: #e5e7eb; border-radius: 20px; }
+  &::-webkit-scrollbar-thumb { background: ${props => props.theme.mutedText}40; border-radius: 20px; }
 `;
 
 const ResultCardContainer = styled.div`
-  background: white;
+  background: ${props => props.theme.cardBg};
   border-radius: 1.25rem;
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.mutedText}20;
   transition: all 0.3s ease;
   overflow: hidden;
 
   &:hover {
-    border-color: #a3b18a;
-    box-shadow: 0 8px 15px rgba(0, 0, 0, 0.05);
+    border-color: ${props => props.theme.accent};
+    // box-shadow: 0 8px 15px rgba(0, 0, 0, 0.05);
   }
 `;
 
@@ -184,7 +183,7 @@ const ResultMainRow = styled.div`
 
 
 const ToggleIcon = styled.div<{ $isExpanded: boolean }>`
-  color: #9ca3af;
+  color: ${props => props.theme.mutedText};
   transition: transform 0.3s ease;
   transform: rotate(${props => props.$isExpanded ? '90deg' : '0deg'});
   display: flex;
@@ -193,12 +192,12 @@ const ToggleIcon = styled.div<{ $isExpanded: boolean }>`
 
 const SpeciesInfo = styled.div`
   flex: 1;
-  h4 { font-size: 9px; font-weight: 800; color: #9ca3af; text-transform: uppercase; margin: 0; }
-  p { font-size: 1.1rem; font-weight: 700; font-style: italic; color: #374151; margin: 2px 0; }
+  h4 { font-size: 9px; font-weight: 800; color: ${props => props.theme.mutedText}; text-transform: uppercase; margin: 0; }
+  p { font-size: 1.1rem; font-weight: 700; font-style: italic; color: ${props => props.theme.text}; margin: 2px 0; }
 `;
 
 const ScoreText = styled.span`
-  color: #4a6741;
+  color: ${props => props.theme.accent};
   font-weight: 800;
   font-size: 0.95rem;
 `;
@@ -208,7 +207,7 @@ const ExpandedDetails = styled.div<{ $isExpanded: boolean }>`
   opacity: ${props => props.$isExpanded ? '1' : '0'};
   padding: ${props => props.$isExpanded ? '0 1rem 1.25rem 2.85rem' : '0 1rem 0 2.85rem'};
   transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-  background: #fcfcfb;
+  background: ${props => props.theme.background}50;
 `;
 
 const ReferenceGrid = styled.div`
@@ -220,21 +219,21 @@ const ReferenceGrid = styled.div`
 const RefSquare = styled.div`
   width: 65px;
   height: 65px;
-  background: #f3f4f6;
+  background: ${props => props.theme.background};
   border-radius: 10px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid ${props => props.theme.mutedText}30;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #cbd5e1;
+  color: ${props => props.theme.mutedText};
   cursor: pointer;
   position: relative;
   transition: all 0.2s ease;
 
   &:hover {
-    border-color: #a3b18a;
-    color: #4a6741;
-    background: #f0f4ee;
+    border-color: ${props => props.theme.accent};
+    color: ${props => props.theme.accent};
+    // background: #f0f4ee;
   }
 
   .hover-icon {
@@ -251,7 +250,7 @@ const RefSquare = styled.div`
 const ProgressBar = styled.div<{ $width: number }>`
   width: 100%;
   height: 5px;
-  background: #f3f4f6;
+  background: ${props => props.theme.mutedText}20;
   border-radius: 999px;
   overflow: hidden;
   margin-top: 0.5rem;
@@ -259,7 +258,7 @@ const ProgressBar = styled.div<{ $width: number }>`
   div {
     width: ${props => props.$width}%;
     height: 100%;
-    background: #5d7356;
+    background: ${props => props.theme.secondaryGreen};
     transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
   }
 `;
@@ -276,7 +275,7 @@ const ModalOverlay = styled.div`
 `;
 
 const ModalContent = styled.div`
-  background: white;
+  background: ${props => props.theme.cardBg};
   padding: 2rem;
   border-radius: 2rem;
   max-width: 450px;
@@ -290,14 +289,14 @@ const ModalClose = styled.button`
   position: absolute;
   top: 1.25rem;
   right: 1.25rem;
-  background: #f3f4f6;
+  background: ${props => props.theme.background};
   border: none;
   border-radius: 50%;
   padding: 0.5rem;
   cursor: pointer;
-  color: #6b7280;
+  color: ${props => props.theme.mutedText};
   transition: all 0.2s;
-  &:hover { background: #e5e7eb; color: #111827; }
+  &:hover { background: #e5e7eb; color: ${props => props.theme.text}; }
 `;
 
 const LegendContainer = styled.div`
@@ -315,7 +314,7 @@ const LegendItem = styled.div`
   gap: 0.75rem;
   font-size: 0.75rem;
   font-weight: 600;
-  color: #4b5563;
+  color: ${props => props.theme.text};
   white-space: nowrap;
 `;
 
@@ -349,9 +348,9 @@ const SkeletonCard = styled.div`
   border-radius: 10px;
   background: linear-gradient(
     90deg,
-    #f3f4f6 25%,
-    #e5e7eb 37%,
-    #f3f4f6 63%
+    ${props => props.theme.cardBg} 25%,
+    ${props => props.theme.background} 37%,
+    ${props => props.theme.cardBg} 63%
   );
   background-size: 400% 100%;
   animation: shimmer 1.4s ease infinite;

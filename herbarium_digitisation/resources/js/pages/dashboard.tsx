@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 const PageContainer = styled.div`
   display: flex;
-  background: #f3f4f6;
+  background: ${props => props.theme.background};
   min-height: 100vh;
   width: 100%;
 `;
@@ -24,16 +24,16 @@ const MainContent = styled.main`
 `;
 
 const AboutSection = styled.section`
-  background: white;
+  background: ${props => props.theme.cardBg};
   padding: 2.5rem;
   border-radius: 1.5rem;
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.background};
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   width: 100%;
   box-sizing: border-box;
   
   h2 {
-    color: #4a6741;
+    color: ${props => props.theme.accent};
     font-size: 1.875rem;
     font-weight: 800;
     margin: 0 0 1rem 0;
@@ -87,7 +87,7 @@ const GalleryImage = styled.div<GalleryImageProps>`
 `;
 
 const IconButton = styled.button`
-  background: white;
+  background: ${props => props.theme.cardBg};
   border: none;
   width: 45px;
   height: 45px;
@@ -97,13 +97,13 @@ const IconButton = styled.button`
   justify-content: center;
   cursor: pointer;
   box-shadow: 0 4px 6px rgba(0,0,0,0.05);
-  color: #5d7356;
+  color: ${props => props.theme.secondaryGreen};
   transition: all 0.2s;
   z-index: 2;
   flex-shrink: 0;
 
   &:hover {
-    background: #5d7356;
+    background: ${props => props.theme.secondaryGreen};
     color: white;
     transform: scale(1.1);
   }
@@ -117,10 +117,10 @@ const SpeciesGrid = styled.div`
 `;
 
 const SpeciesCard = styled.div`
-  background: white;
+  background: ${props => props.theme.cardBg};
   border-radius: 1.25rem;
   overflow: hidden;
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.background};
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   transition: transform 0.2s, box-shadow 0.2s;
 
@@ -133,7 +133,7 @@ const SpeciesCard = styled.div`
     height: 200px;
     width: 100%;
     background: #fdfcf9;
-    border-bottom: 1px solid #f3f4f6;
+    border-bottom: 1px solid ${props => props.theme.background};
     overflow: hidden;
     
     img {
@@ -148,21 +148,21 @@ const SpeciesCard = styled.div`
     h3 { 
       margin: 0; 
       font-size: 1.1rem; 
-      color: #374151; 
+      color: ${props => props.theme.text};
       font-weight: 700;
     }
     span { 
       display: block;
       margin-top: 0.25rem;
       font-size: 0.85rem; 
-      color: #9ca3af; 
+      color: ${props => props.theme.mutedText};
       font-style: italic; 
     }
   }
 `;
 
 const SectionTitle = styled.h3`
-  color: #9ca3af; 
+  color: ${props => props.theme.mutedText}; 
   text-transform: uppercase; 
   font-size: 0.75rem; 
   letter-spacing: 0.2em; 
