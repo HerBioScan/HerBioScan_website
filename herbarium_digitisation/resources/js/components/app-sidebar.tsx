@@ -216,29 +216,29 @@ export function AppSidebar () {
           <Home size={18} /> Home
         </NavLink>
 
+        <NavLink href="/map" className={url === '/map' ? 'active' : ''}>
+          <MapPinned size={18} /> Map
+        </NavLink>
+
         <NavLink href="/identification" className={url === '/identification' ? 'active' : ''}>
           <Search size={18} /> Identification
+        </NavLink>
+
+        <NavLink href="/history" className={url === '/history' ? 'active' : ''}>
+          <History size={18} /> History
         </NavLink>
 
         <NavLink href="/digitalisation" className={url === '/digitalisation' ? 'active' : ''}>
           <FileText size={18} /> Digitisation
         </NavLink>
 
-        {/* <NavLink href="/digitalisation1" className={url === '/digitalisation1' ? 'active' : ''}>
-          <FileText size={18} /> Digitisation
-        </NavLink> */}
-
-        <NavLink href="/map" className={url === '/map' ? 'active' : ''}>
-          <MapPinned size={18} /> Map
-        </NavLink>
-
         <NavLink href="/job" className={url === '/job' ? 'active' : ''}>
           <Archive size={18} /> Job
         </NavLink>
 
-        <NavLink href="/history" className={url === '/history' ? 'active' : ''}>
-          <History size={18} /> History
-        </NavLink>
+        {/* <NavLink href="/digitalisation1" className={url === '/digitalisation1' ? 'active' : ''}>
+          <FileText size={18} /> Digitisation
+        </NavLink> */}
       </Nav>
 
       {/* Theme Toggle Button */}
