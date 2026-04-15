@@ -5,6 +5,8 @@ use App\Http\Controllers\DigitisationResultController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
 use App\Http\Controllers\PredictController;
+use App\Http\Controllers\MapController;
+use App\Http\Controllers\DetailsController;
 
 Route::inertia('/', 'dashboard')->name('dashboard');
 Route::inertia('/identification', 'identification')->name('identification');
@@ -13,6 +15,7 @@ Route::inertia('/map', 'map')->name('map');
 Route::inertia('/plantdetail', 'plantdetail')->name('plantdetail');
 Route::inertia('/job', 'job')->name('job');
 Route::inertia('/history', 'history')->name('history');
+
 
 // identification service route
 Route::post('/api/identify', [PredictController::class, 'identify']);
@@ -23,6 +26,10 @@ Route::post('/api/inference/save', [PredictController::class, 'store']);
 Route::get('/api/history', [PredictController::class, 'history']);
 
 
+// map
+Route::get('/herbarium-sheets', [MapController::class, 'getSpecimens']);
+// plant detail
+Route::get('/plant-details', [DetailsController::class, 'show']);
 
 // ─── Digitisation ────────────────────────────────────────────────────────────
 Route::get('/digitalisation', [DigitisationController::class, 'index'])

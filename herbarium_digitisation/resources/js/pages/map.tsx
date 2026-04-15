@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect } from "react";
 import styled from "styled-components";
-import { MapContainer, TileLayer, Marker, Popup, ZoomControl, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, ZoomControl, useMap, Tooltip } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { AppSidebar } from '@/components/app-sidebar';
 import { RotateCcw, Search, X } from "lucide-react";
+import axios from "axios";
+import { router } from '@inertiajs/react';
 
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
@@ -189,6 +191,42 @@ const RangeInput = styled.input`
   }
 `;
 
+const ViewDetailsButton = styled.button`
+  align-self: flex-end; /* Moves button to the right */
+  margin-top: 20px;
+  padding: 8px 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  color: #5d7356; 
+  border: 1.5px solid #5d7356;
+  border-radius: 30px;
+
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+  &:hover {
+    background: #5d7356;
+    color: white;
+    box-shadow: 0 4px 10px rgba(93, 115, 86, 0.2);
+    transform: translateY(-1px);
+
+    svg {
+      transform: translateX(4px);
+    }
+  }
+
+  svg {
+    transition: transform 0.2s ease;
+  }
+`;
+
 const DefaultIcon = L.icon({
   iconUrl: markerIcon,
   shadowUrl: markerShadow,
@@ -204,30 +242,45 @@ const MALAYSIA_BOUNDS: L.LatLngBoundsExpression = [
 
 function MapRecenter({ markers, reset }: { markers: any[], reset?: boolean }) {
   const map = useMap();
+
   useEffect(() => {
-    if (reset || (markers.length > 0 && markers.length === 6)) { 
-      map.fitBounds(MALAYSIA_BOUNDS, { padding: [100, 100], duration: 1.5 });
-    } else if (markers.length > 0 && markers.length < 6) {
-      const first = markers[0].coords;
-      map.flyTo([first[0], first[1]], 8, { duration: 1.5 });
+    if (reset || markers.length === 0) {
+      map.fitBounds(MALAYSIA_BOUNDS, { padding: [50, 50], duration: 1.5 });
+    } else if (markers.length > 0) {
+      const bounds = L.latLngBounds(markers.map(m => m.coords as [number, number]));
+
+      if (markers.length === 1) {
+        map.flyTo(markers[0].coords, 10, { duration: 1.5 });
+      } else {
+        map.fitBounds(bounds, { padding: [70, 70], duration: 1.5 });
+      }
     }
   }, [markers, map, reset]);
+
   return null;
 }
 
 export default function PlantDetails() {
-  const allSpecies = [
-    { id: 1, name: "Rafflesia arnoldii", year: 2021, coords: [3.139, 101.6869], location: "Selangor" },
-    { id: 2, name: "Rafflesia arnoldii", year: 2022, coords: [5.414, 100.328], location: "Penang" },
-    { id: 3, name: "Nepenthes rajah", year: 2015, coords: [6.15, 116.5], location: "Sabah" },
-    { id: 4, name: "Phalaenopsis amabilis", year: 2024, coords: [1.553, 110.359], location: "Sarawak" },
-    { id: 5, name: "Durio zibethinus", year: 2018, coords: [2.189, 102.250], location: "Melaka" },
-    { id: 6, name: "Rhizophora apiculata", year: 2005, coords: [4.846, 100.738], location: "Perak" }
-  ];
+  const [allSpecies, setAllSpecies] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const response = await axios.get('/herbarium-sheets');
+        setAllSpecies(response.data);
+        setLoading(false);
+      } catch (error) {
+        console.error("Database connection failed:", error);
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, []);
 
   const [filterMode, setFilterMode] = useState<"single" | "range">("single");
   const [year, setYear] = useState<number | "all">("all");
-  const [range, setRange] = useState({ min: 2000, max: 2026 });
+  const [range, setRange] = useState({ min: 1950, max: 2026 });
 
   const [searchTerm, setSearchTerm] = useState("");
   const [filterTerm, setFilterTerm] = useState(""); 
@@ -251,7 +304,7 @@ export default function PlantDetails() {
     
     let matchesYear = true;
     if (filterMode === "single") {
-      matchesYear = year === "all" || s.year === year;
+      matchesYear = year === "all" || s.year <= year; 
     } else {
       matchesYear = s.year >= range.min && s.year <= range.max;
     }
@@ -270,7 +323,7 @@ export default function PlantDetails() {
     setFilterTerm("");
     setSelectedSpecimen(null);
     setYear("all");
-    setRange({ min: 2000, max: 2026 });
+    setRange({ min: 1950, max: 2026 });
     setFilterMode("single");
     setIsResetting(true);
     setTimeout(() => setIsResetting(false), 1500);
@@ -283,15 +336,66 @@ export default function PlantDetails() {
         <MapSection>
           <MapContainer bounds={MALAYSIA_BOUNDS} zoomControl={false} style={{ height: "100%", width: "100%" }}>
             <ZoomControl position="topleft" />
-            <TileLayer url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}" />
+            <TileLayer 
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}" 
+              maxZoom={15} 
+            />
             <MapRecenter markers={visibleMarkers} reset={isResetting} />
             {visibleMarkers.map((specimen) => (
               <Marker 
                 key={specimen.id} 
                 position={specimen.coords as [number, number]}
-                eventHandlers={{ click: () => setSelectedSpecimen(specimen) }}
+                eventHandlers={{ 
+                  click: () => {
+                    setSelectedSpecimen(null);
+                    setTimeout(() => setSelectedSpecimen(specimen), 10);
+                  } 
+                }}
               >
-                <Popup><strong>{specimen.name}</strong></Popup>
+                <Tooltip 
+                  direction="top" 
+                  offset={[0, -20]} 
+                  opacity={1}
+                  className="custom-tooltip" 
+                >
+                  <div style={{ 
+                    textAlign: 'center', 
+                    width: '180px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    padding: '8px'
+                  }}>
+                    <strong style={{ 
+                      fontSize: '0.9rem', 
+                      marginBottom: '8px',
+                      color: '#333',
+                      width: '100%',
+                      wordBreak: 'break-word',
+                      whiteSpace: 'normal'
+                    }}>
+                      {specimen.name}
+                    </strong>
+                    
+                    {specimen.image && (
+                      <div style={{ 
+                        width: '100%', 
+                        height: '140px', 
+                        backgroundColor: '#f9f9f9',
+                        borderRadius: '4px',
+                        overflow: 'hidden',
+                        display: 'flex',
+                        justifyContent: 'center'
+                      }}>
+                        <img 
+                          src={specimen.image} 
+                          alt={specimen.name} 
+                          style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }} 
+                        />
+                      </div>
+                    )}
+                  </div>
+                </Tooltip>
               </Marker>
             ))}
           </MapContainer>
@@ -322,24 +426,85 @@ export default function PlantDetails() {
             )}
           </PanelSection>
 
-          <SpecimenCard style={{ opacity: selectedSpecimen ? 1 : 0.5, borderStyle: selectedSpecimen ? 'solid' : 'dashed' }}>
+          <SpecimenCard style={{ 
+              opacity: selectedSpecimen ? 1 : 0.5, 
+              borderStyle: selectedSpecimen ? 'solid' : 'dashed',
+              display: 'flex',
+              flexDirection: 'column',
+              height: 'auto'
+          }}>
             {selectedSpecimen ? (
               <div style={{ textAlign: 'left', width: '100%' }}>
-                <h4 style={{ margin: '0 0 8px 0', color: '#3b82f6' }}>{selectedSpecimen.name}</h4>
-                <p><b>State:</b> {selectedSpecimen.location}</p>
-                <p><b>Year:</b> {selectedSpecimen.year}</p>
+                
+                {/* 1. Direct HTTPS Image Rendering */}
+                {selectedSpecimen.image ? (
+                  <img 
+                    key={selectedSpecimen.id}
+                    src={selectedSpecimen.image} 
+                    alt={selectedSpecimen.name} 
+                    style={{ 
+                      width: '100%', 
+                      height: '200px', 
+                      objectFit: 'contain', 
+                      borderRadius: '8px', 
+                      marginBottom: '12px',
+                      backgroundColor: '#f8f9fa' 
+                    }} 
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = 'https://via.placeholder.com/300x400?text=Image+Not+Found';
+                    }}
+                  />
+                ) : (
+                  <div style={{ height: '200px', background: '#f0f0f0', borderRadius: '8px', marginBottom: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.7rem' }}>
+                    No Image Available
+                  </div>
+                )}
+
+                {/* 2. Details Section */}
+                <h4 style={{ margin: '0 0 4px 0', color: '#3b82f6', fontSize: '1rem' }}>{selectedSpecimen.name}</h4>
+                <p style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#666', marginBottom: '8px' }}>{selectedSpecimen.family}</p>
+                
+                <div style={{ fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                  <p><b>Collector:</b> {selectedSpecimen.collector}</p>
+                  <p><b>Locality:</b> {selectedSpecimen.location}, {selectedSpecimen.country}</p>
+                  <p><b>Date:</b> {selectedSpecimen.full_date}</p>
+                </div>
+                <ViewDetailsButton
+                  onClick={() => {
+                    router.get('/plant-details', {
+                      scientific_name: selectedSpecimen.name
+                    });
+                  }}
+                >
+                  View Details
+                  <svg 
+                    width="16" 
+                    height="16" 
+                    viewBox="0 0 24 24" 
+                    fill="none" 
+                    stroke="currentColor" 
+                    strokeWidth="2.5" 
+                    strokeLinecap="round" 
+                    strokeLinejoin="round"
+                  >
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                    <polyline points="12 5 19 12 12 19"></polyline>
+                  </svg>
+                </ViewDetailsButton>
               </div>
-            ) : "Click a marker to view details"}
+            ) : (
+              <div style={{ padding: '20px' }}>Click a marker to view specimen details</div>
+            )}
           </SpecimenCard>
 
           <SliderWrapper>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label style={{ margin: 0 }}>Year Filter</label>
+              <label style={{ margin: 0 }}>Timeline View</label>
               <ModeToggle>
                 <button 
                   onClick={() => setFilterMode("single")}
                   style={{ background: filterMode === "single" ? '#5d7356' : 'transparent', color: filterMode === "single" ? 'white' : 'inherit' }}
-                >SINGLE</button>
+                >CUMULATIVE</button>
                 <button 
                   onClick={() => setFilterMode("range")}
                   style={{ background: filterMode === "range" ? '#5d7356' : 'transparent', color: filterMode === "range" ? 'white' : 'inherit' }}
@@ -349,25 +514,34 @@ export default function PlantDetails() {
 
             {filterMode === "single" ? (
               <>
-                <label><span className="year-badge">{year === "all" ? "ALL" : year}</span></label>
+                <label>
+                  <span className="year-badge">
+                    {year === "all" ? "All History" : `1950 — ${year}`}
+                  </span>
+                </label>
                 <RangeInput
-                  type="range" min="1999" max="2026" 
-                  value={year === "all" ? 1999 : year}
+                  type="range" 
+                  min="1949" 
+                  max="2026" 
+                  value={year === "all" ? 1949 : year}
                   onChange={(e) => {
                       const val = parseInt(e.target.value);
-                      setYear(val === 1999 ? "all" : val);
+                      setYear(val === 1949 ? "all" : val);
                   }}
                 />
+                <div style={{ fontSize: '0.65rem', opacity: 0.6, textAlign: 'center' }}>
+                  Slide to see collection growth over time
+                </div>
               </>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <label><span className="year-badge">{range.min} — {range.max}</span></label>
-                <div style={{ fontSize: '0.65rem', opacity: 0.6 }}>FROM:</div>
+                <div style={{ fontSize: '0.65rem', opacity: 0.6 }}>START YEAR:</div>
                 <RangeInput 
-                  type="range" min="2000" max={range.max} value={range.min} 
+                  type="range" min="1950" max={range.max} value={range.min} 
                   onChange={(e) => setRange({ ...range, min: parseInt(e.target.value) })}
                 />
-                <div style={{ fontSize: '0.65rem', opacity: 0.6 }}>TO:</div>
+                <div style={{ fontSize: '0.65rem', opacity: 0.6 }}>END YEAR:</div>
                 <RangeInput 
                   type="range" min={range.min} max="2026" value={range.max} 
                   onChange={(e) => setRange({ ...range, max: parseInt(e.target.value) })}
