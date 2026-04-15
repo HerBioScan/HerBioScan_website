@@ -19,6 +19,7 @@ type OcrResultsResponse = {
   status: string;
   iqc_status: string;
   ocr_status: string;
+  ocr_engine?: string | null;
   ocr_progress_step: string | null;
   ocr_error_message: string | null;
   leafmachine_status: string;
@@ -837,6 +838,9 @@ export default function Digitalisation1() {
             </div>
             <StatusBadge $tone={toneForStatus(statusText)}>
               OCR: {statusText}
+            </StatusBadge>
+            <StatusBadge $tone="warn">
+              Engine: {data?.ocr_engine === 'qwen' ? 'Qwen OCR' : data?.ocr_engine === 'tesseract' ? 'Tesseract OCR' : (data?.ocr_engine ?? 'Default')}
             </StatusBadge>
             <StatusBadge $tone={leafmachineTone}>
               LeafMachine: {leafmachineStatus}

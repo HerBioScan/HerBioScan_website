@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { router } from "@inertiajs/react";
+import { router, usePage } from "@inertiajs/react";
 import styled, { keyframes } from "styled-components";
 import {AppSidebar} from '@/components/app-sidebar'; 
 import { WorkflowStepper } from "@/components/workflow-stepper";
@@ -282,6 +282,34 @@ const RunNameInput = styled.input`
   &:focus { border-color: #4a6741; }
 `;
 
+const SelectLabel = styled.label`
+  display: block;
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #9ca3af;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 0.35rem;
+`;
+
+const OcrEngineSelect = styled.select`
+  width: 100%;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.6rem;
+  border: 1.5px solid #e5e7eb;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #374151;
+  outline: none;
+  margin-bottom: 0.75rem;
+  box-sizing: border-box;
+  background: #fff;
+
+  &:focus {
+    border-color: #4a6741;
+  }
+`;
+
 const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
   margin-top: 0.75rem;
   padding: 0.65rem 0.9rem;
@@ -332,6 +360,16 @@ const DeleteButton = styled.button`
 
 export default function Digitalisation() {
 
+  type OcrConfigProps = {
+    default_engine?: string | null;
+    engines?: string[] | null;
+    fallback_policy?: string | null;
+  };
+
+  type PageProps = {
+    ocrConfig?: OcrConfigProps;
+  };
+
   type SlotIqcState = 'idle' | 'queued' | 'running' | 'accepted' | 'rejected';
 
   type JobImageResult = {
@@ -353,10 +391,26 @@ export default function Digitalisation() {
     images?: JobImageResult[];
   };
 
+  const page = usePage<PageProps>();
+  const configuredEngines = Array.isArray(page.props.ocrConfig?.engines)
+    ? page.props.ocrConfig?.engines.filter((engine): engine is string => typeof engine === 'string' && engine.trim() !== '')
+      .map((engine) => engine.trim().toLowerCase())
+    : [];
+  const allowedOcrEngines = configuredEngines.length > 0
+    ? Array.from(new Set(configuredEngines))
+    : ['tesseract', 'qwen'];
+  const configuredDefaultEngine = typeof page.props.ocrConfig?.default_engine === 'string'
+    ? page.props.ocrConfig.default_engine.trim().toLowerCase()
+    : '';
+  const defaultOcrEngine = allowedOcrEngines.includes(configuredDefaultEngine)
+    ? configuredDefaultEngine
+    : allowedOcrEngines[0];
+
   const [images, setImages] = useState<(string | null)[]>([null]);
   const [files,  setFiles]  = useState<(File | null)[]>([null]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [runName, setRunName] = useState('');
+  const [selectedOcrEngine, setSelectedOcrEngine] = useState(defaultOcrEngine);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [slotStates, setSlotStates] = useState<Record<number, SlotIqcState>>({});
   const [slotFailureStages, setSlotFailureStages] = useState<Record<number, string>>({});
@@ -405,6 +459,16 @@ export default function Digitalisation() {
   useEffect(() => {
     return () => stopPolling();
   }, []);
+
+  useEffect(() => {
+    setSelectedOcrEngine((current) => {
+      if (allowedOcrEngines.includes(current)) {
+        return current;
+      }
+
+      return defaultOcrEngine;
+    });
+  }, [defaultOcrEngine, allowedOcrEngines.join('|')]);
 
   const resetIqcState = () => {
     stopPolling();
@@ -694,6 +758,7 @@ export default function Digitalisation() {
       method: 'POST',
       headers: {
         'Accept': 'application/json',
+        'Content-Type': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
         ...(csrfToken !== '' ? {
           'X-CSRF-TOKEN': csrfToken,
@@ -701,6 +766,10 @@ export default function Digitalisation() {
         } : {}),
       },
       credentials: 'include',
+      body: JSON.stringify({
+        ocr_engine: selectedOcrEngine,
+        fallback_policy: 'none',
+      }),
     })
       .then(async (response) => {
         const payload = await response.json().catch(() => ({}));
@@ -896,6 +965,20 @@ export default function Digitalisation() {
                 value={runName}
                 onChange={e => setRunName(e.target.value)}
               />
+
+              <SelectLabel htmlFor="ocr-engine-select">OCR Engine</SelectLabel>
+              <OcrEngineSelect
+                id="ocr-engine-select"
+                value={selectedOcrEngine}
+                onChange={(event) => setSelectedOcrEngine(event.target.value)}
+                disabled={isSubmittingBatch}
+              >
+                {allowedOcrEngines.map((engine) => (
+                  <option key={engine} value={engine}>
+                    {engine === 'qwen' ? 'Qwen OCR' : engine === 'tesseract' ? 'Tesseract OCR' : engine}
+                  </option>
+                ))}
+              </OcrEngineSelect>
 
               <NextButton onClick={handleNextStep} disabled={!canProceed || isSubmittingBatch || isValidatingAny}>
                 {isSubmittingBatch ? 'Submitting Batch…' : canProceed ? 'Next Step' : isValidatingAny ? 'Validating…' : 'Waiting For Validation'}

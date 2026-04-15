@@ -109,6 +109,9 @@ php artisan queue:work --queue=iqc,default
 # OCR Pipeline Microservice
 
 The OCR service runs OCR -> NER -> LLM verification and sends async callbacks to Laravel.
+It now supports plug-and-play OCR engines via request fields:
+- `ocr_engine`: `tesseract` (default) or `qwen`
+- `fallback_policy`: `per_image` (default) or `none`
 
 ### 1. Go to the OCR pipeline directory
 ```
@@ -137,10 +140,26 @@ cd app
 python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 ```
 
+### 6. (Optional) Run the Qwen OCR service for `ocr_engine=qwen`
+```
+python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003
+```
+
+### 7. OCR engine environment variables
+Set these in the OCR pipeline environment when needed:
+```
+OCR_DEFAULT_ENGINE=tesseract
+OCR_FALLBACK_POLICY=per_image
+QWEN_SERVICE_URL=http://127.0.0.1:8003
+QWEN_REQUEST_TIMEOUT=180
+OCR_CALLBACK_TIMEOUT=20
+```
+
 ## Database Setup
 
 1. `php artisan migrate` creates the database schema
-2. `php artisan migrate:fresh` drops whatever schema that has been created and reruns all migrations
+2. `php artisan db:seed` runs the seeder 
+3. `php artisan migrate:fresh --seed` drops whatever schema that has been created and reruns all migrations with seed
 
 - ! please note that all migration files are ran in the order that you see in the file directory, from earliest timestamp to latest. this means that 
 you can change the order of migrations by simply changing the timestamp of the migration file !

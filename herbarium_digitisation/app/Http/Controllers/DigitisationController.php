@@ -43,6 +43,7 @@ class DigitisationController extends Controller
                 'run_name'            => $job->job_name,
                 'status'              => $job->status,
                 'iqc_status'          => $job->iqc_status,
+                'ocr_engine'          => $job->ocr_engine,
                 'progress_step'       => $job->progress_step,
                 'error_message'       => $job->error_message,
                 'result_files'        => $job->result_files,
@@ -56,6 +57,11 @@ class DigitisationController extends Controller
 
         return Inertia::render('digitalisation', [
             'jobs'    => $jobs,
+            'ocrConfig' => [
+                'default_engine' => $this->defaultOcrEngine(),
+                'engines' => $this->allowedOcrEngines(),
+                'fallback_policy' => $this->ocrFallbackPolicy(),
+            ],
             'isAdmin' => false,
             'userId'  => 0,
         ]);
@@ -98,6 +104,7 @@ class DigitisationController extends Controller
                 'run_name' => $job->job_name,
                 'iqc_status' => $job->iqc_status ?? 'pending',
                 'ocr_status' => $job->ocr_status ?? 'pending',
+                'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
                 'ocr_progress_step' => $job->ocr_progress_step,
                 'ocr_error_message' => $job->ocr_error_message,
                 'leafmachine_status' => $job->status ?? 'pending',
@@ -144,6 +151,7 @@ class DigitisationController extends Controller
             'job_name'         => $request->input('run_name'),
             'status'           => 'pending',
             'iqc_status'       => 'pending',
+            'ocr_engine'       => $this->defaultOcrEngine(),
             'progress_step'    => 'upload_received',
             'config_overrides' => $request->sanitizedConfigOverrides() ?: null,
         ]);
@@ -232,6 +240,7 @@ class DigitisationController extends Controller
             'leafmachine_status' => $job->status,
             'iqc_status' => $job->iqc_status,
             'ocr_status' => $job->ocr_status,
+            'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
             'ocr_progress_step' => $job->ocr_progress_step,
             'ocr_error_message' => $job->ocr_error_message,
             'progress_step' => $job->progress_step,
@@ -303,16 +312,45 @@ class DigitisationController extends Controller
             ->values()
             ->all();
 
+        $selectedEngine = strtolower(trim((string) $request->input('ocr_engine', $this->defaultOcrEngine())));
+        $allowedEngines = $this->allowedOcrEngines();
+
+        if (!in_array($selectedEngine, $allowedEngines, true)) {
+            return response()->json([
+                'message' => 'Invalid OCR engine selected.',
+                'errors' => [
+                    'ocr_engine' => [
+                        'Selected OCR engine is not supported.',
+                    ],
+                ],
+            ], 422);
+        }
+
+        $fallbackPolicy = strtolower(trim((string) $request->input('fallback_policy', $this->ocrFallbackPolicy())));
+        if (!in_array($fallbackPolicy, ['none', 'per_image'], true)) {
+            return response()->json([
+                'message' => 'Invalid OCR fallback policy selected.',
+                'errors' => [
+                    'fallback_policy' => [
+                        'Selected OCR fallback policy is not supported.',
+                    ],
+                ],
+            ], 422);
+        }
+
         $errors = [];
 
         try {
             $this->ocr->submitStoredImages(
                 $job->external_job_id,
-                $acceptedImages
+                $acceptedImages,
+                $selectedEngine,
+                $fallbackPolicy,
             );
 
             $job->update([
                 'ocr_status' => 'queued',
+                'ocr_engine' => $selectedEngine,
                 'ocr_progress_step' => 'ocr_queued',
                 'ocr_error_message' => null,
                 'ocr_started_at' => $job->ocr_started_at ?? now(),
@@ -353,6 +391,8 @@ class DigitisationController extends Controller
 
         return response()->json([
             'message' => 'Accepted images submitted to OCR and LeafMachine as one batch.',
+            'ocr_engine' => $selectedEngine,
+            'ocr_fallback_policy' => $fallbackPolicy,
             'submitted_images_count' => count($acceptedImages),
             'rejected_images' => $rejectedNames,
         ]);
@@ -394,6 +434,7 @@ class DigitisationController extends Controller
             'status' => $job->status,
             'iqc_status' => $job->iqc_status ?? 'pending',
             'ocr_status' => $job->ocr_status ?? 'pending',
+            'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
             'ocr_progress_step' => $job->ocr_progress_step,
             'ocr_error_message' => $job->ocr_error_message,
             'leafmachine_status' => $job->status ?? 'pending',
@@ -737,6 +778,50 @@ class DigitisationController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function allowedOcrEngines(): array
+    {
+        $configured = config('services.ocr_pipeline.engines', ['tesseract', 'qwen']);
+
+        if (is_string($configured)) {
+            $configured = explode(',', $configured);
+        }
+
+        $normalized = collect(is_array($configured) ? $configured : [])
+            ->filter(fn($value) => is_string($value) && trim($value) !== '')
+            ->map(fn($value) => strtolower(trim((string) $value)))
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($normalized === []) {
+            return ['tesseract'];
+        }
+
+        return $normalized;
+    }
+
+    private function defaultOcrEngine(): string
+    {
+        $allowed = $this->allowedOcrEngines();
+        $default = strtolower(trim((string) config('services.ocr_pipeline.default_engine', 'tesseract')));
+
+        return in_array($default, $allowed, true)
+            ? $default
+            : $allowed[0];
+    }
+
+    private function ocrFallbackPolicy(): string
+    {
+        $policy = strtolower(trim((string) config('services.ocr_pipeline.fallback_policy', 'per_image')));
+
+        return in_array($policy, ['none', 'per_image'], true)
+            ? $policy
+            : 'per_image';
     }
 
     private function normalizeScalarString(mixed $value): string

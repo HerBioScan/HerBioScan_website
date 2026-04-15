@@ -30,6 +30,12 @@ TEXT_MODEL_PATH = os.path.join(PIPELINE_ROOT, "weights", "best_text_detection.pt
 HF_CACHE = os.path.join(r"..\hf_cache")
 MODEL_PATH = os.path.join(r"..\models", "qwen-vl")
 
+# Keep visual token count bounded for model variants that error above ~1280 tokens.
+QWEN_MIN_PIXELS = int(os.getenv("QWEN_MIN_PIXELS", str(256 * 28 * 28)))
+QWEN_MAX_PIXELS = int(os.getenv("QWEN_MAX_PIXELS", str(1280 * 28 * 28)))
+QWEN_GPU_INDEX = int(os.getenv("QWEN_GPU_INDEX", "0"))
+QWEN_DEVICE_MODE = os.getenv("QWEN_DEVICE_MODE", "gpu").strip().lower()
+
 os.environ["HF_HOME"] = HF_CACHE
 os.environ["TRANSFORMERS_CACHE"] = HF_CACHE
 
@@ -50,18 +56,56 @@ async def lifespan(app: FastAPI):
     app.state.qwen_processor = AutoProcessor.from_pretrained(
         MODEL_NAME,
         local_files_only=True,
+        min_pixels=QWEN_MIN_PIXELS,
+        max_pixels=QWEN_MAX_PIXELS,
     )
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    gpu_available = torch.cuda.is_available()
+    prefer_gpu = QWEN_DEVICE_MODE in {"gpu", "cuda", "gpu_only"}
+    use_auto_map = QWEN_DEVICE_MODE == "auto"
+
+    if QWEN_DEVICE_MODE == "gpu_only" and not gpu_available:
+        raise RuntimeError("QWEN_DEVICE_MODE=gpu_only but CUDA is not available.")
+
+    load_dtype = torch.float16 if gpu_available else torch.float32
+
+    if prefer_gpu and gpu_available:
+        # Keep model weights on a single GPU to avoid disk offloading by device_map="auto".
+        model_kwargs = {
+            "device_map": {"": QWEN_GPU_INDEX},
+            "low_cpu_mem_usage": True,
+        }
+        app.state.device = f"cuda:{QWEN_GPU_INDEX}"
+    elif use_auto_map:
+        model_kwargs = {
+            "device_map": "auto",
+            "low_cpu_mem_usage": True,
+        }
+        app.state.device = "cuda" if gpu_available else "cpu"
+    else:
+        model_kwargs = {}
+        app.state.device = "cpu"
 
     app.state.qwen_model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
         MODEL_NAME,
         local_files_only=True,
-        torch_dtype=torch.float16 if device == "cuda" else torch.float32,
-        device_map="auto",
+        torch_dtype=load_dtype,
+        **model_kwargs,
     )
 
+    if model_kwargs == {}:
+        app.state.qwen_model = app.state.qwen_model.to(app.state.device)
+
+    # Some checkpoints carry sampling defaults that are incompatible with
+    # deterministic generate(do_sample=False), causing noisy warning logs.
+    generation_config = app.state.qwen_model.generation_config
+    for key in ("temperature", "top_p", "top_k"):
+        if hasattr(generation_config, key):
+            setattr(generation_config, key, None)
+
     app.state.qwen_model.eval()
+
+    print(f"Qwen model device mode: {QWEN_DEVICE_MODE}, runtime device: {app.state.device}")
 
     print("Qwen model loaded.")
 
@@ -119,7 +163,7 @@ async def qwen_ocr(request: Request, file: UploadFile = File(...)):
             qwen_model,
             image,
             "debug_results",
-            device,
+            request.app.state.device,
             filename=file.filename
         )
 

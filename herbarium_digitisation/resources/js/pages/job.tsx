@@ -22,6 +22,7 @@ type JobSummaryItem = {
   run_name: string | null;
   iqc_status: string;
   ocr_status: string;
+  ocr_engine: string | null;
   ocr_progress_step: string | null;
   ocr_error_message: string | null;
   leafmachine_status: string;
@@ -345,6 +346,11 @@ export default function HistoryPage() {
             {jobs.map((item) => {
               const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
               const leafmachineProgress = serviceProgressPercent(item.leafmachine_status, item.leafmachine_progress_step);
+              const engineLabel = item.ocr_engine === 'qwen'
+                ? 'Qwen OCR'
+                : item.ocr_engine === 'tesseract'
+                  ? 'Tesseract OCR'
+                  : (item.ocr_engine ?? 'Default');
 
               const workflow = buildMainWorkflowProgress({
                 hasUploadedImages: item.uploaded_images_count > 0,
@@ -397,6 +403,9 @@ export default function HistoryPage() {
                   <ProgressFooter>
                     <InlineMeta>
                       Accepted: {item.accepted_images_count} | Rejected: {item.rejected_images_count}
+                    </InlineMeta>
+                    <InlineMeta>
+                      OCR Engine: {engineLabel}
                     </InlineMeta>
 
                     {/* OCR LINK SECTION */}

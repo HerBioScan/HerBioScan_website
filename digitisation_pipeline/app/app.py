@@ -1,10 +1,10 @@
 import os
 import json
 from uuid import uuid4
-from typing import Any
+from typing import Any, Optional
 
 import requests
-from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks
+from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, HTTPException
 
 try:
     from .ner_engine import NEREngine
@@ -115,13 +115,89 @@ UPLOAD_DIR = os.path.join(PROJECT_ROOT, "herbarium_digitisation", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 OCR_CALLBACK_BASE_URL = os.getenv("OCR_CALLBACK_URL", "http://127.0.0.1:8000/api/internal/ocr/jobs")
+OCR_CALLBACK_TIMEOUT = int(os.getenv("OCR_CALLBACK_TIMEOUT", "20"))
+
+OCR_DEFAULT_ENGINE = os.getenv("OCR_DEFAULT_ENGINE", "tesseract")
+OCR_FALLBACK_POLICY = os.getenv("OCR_FALLBACK_POLICY", "none")
+QWEN_SERVICE_URL = os.getenv("QWEN_SERVICE_URL", "http://127.0.0.1:8003")
+QWEN_REQUEST_TIMEOUT = int(os.getenv("QWEN_REQUEST_TIMEOUT", "180"))
+
+SUPPORTED_OCR_ENGINES = {"tesseract", "qwen"}
+SUPPORTED_FALLBACK_POLICIES = {"none", "per_image"}
+
+
+def _normalize_engine(raw_engine: Optional[str]) -> str:
+    value = (raw_engine or "").strip().lower()
+    if value in SUPPORTED_OCR_ENGINES:
+        return value
+
+    fallback = (OCR_DEFAULT_ENGINE or "tesseract").strip().lower()
+    return fallback if fallback in SUPPORTED_OCR_ENGINES else "tesseract"
+
+
+def _normalize_fallback_policy(raw_policy: Optional[str]) -> str:
+    value = (raw_policy or "").strip().lower()
+    if value in SUPPORTED_FALLBACK_POLICIES:
+        return value
+
+    fallback = (OCR_FALLBACK_POLICY or "per_image").strip().lower()
+    return fallback if fallback in SUPPORTED_FALLBACK_POLICIES else "per_image"
+
+
+def _extract_json_object(raw_text: str) -> dict[str, Any]:
+    if raw_text.strip() == "":
+        return {}
+
+    try:
+        parsed = json.loads(raw_text)
+        return parsed if isinstance(parsed, dict) else {}
+    except json.JSONDecodeError:
+        pass
+
+    start = raw_text.find("{")
+    end = raw_text.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        return {}
+
+    try:
+        parsed = json.loads(raw_text[start:end + 1])
+        return parsed if isinstance(parsed, dict) else {}
+    except json.JSONDecodeError:
+        return {}
+
+
+def _normalize_qwen_llm_verified(raw_result: str, metrics: Any) -> dict[str, Any]:
+    parsed = _extract_json_object(raw_result)
+
+    field_validation = parsed.get("field_validation") if isinstance(parsed.get("field_validation"), dict) else {}
+
+    confidence_raw = parsed.get("confidence", 0)
+    try:
+        confidence = float(confidence_raw)
+    except (TypeError, ValueError):
+        confidence = 0.0
+
+    payload: dict[str, Any] = {
+        "field_validation": field_validation,
+        "confidence": max(0.0, min(confidence, 1.0)),
+    }
+
+    if isinstance(metrics, dict):
+        payload["qwen_metrics"] = metrics
+
+    if parsed and "field_validation" not in parsed:
+        payload["raw_structured_output"] = parsed
+    elif not parsed and raw_result.strip() != "":
+        payload["raw_output"] = raw_result
+
+    return payload
 
 
 def _callback_payload(job_id: str, payload: dict[str, Any]) -> None:
     callback_url = f"{OCR_CALLBACK_BASE_URL.rstrip('/')}/{job_id}/status"
 
     try:
-        requests.post(callback_url, json=payload, timeout=20)
+        requests.post(callback_url, json=payload, timeout=OCR_CALLBACK_TIMEOUT)
     except Exception as exc:
         print(f"OCR callback failed for job {job_id}: {exc}")
 
@@ -136,24 +212,139 @@ def _save_upload(file: UploadFile, job_id: str) -> str:
     return path
 
 
-def _run_batch(job_id: str, image_entries: list[dict[str, str]]) -> None:
+def _run_tesseract_image(absolute_path: str) -> dict[str, Any]:
+    raw_results = orchestrator.process_images([absolute_path])
+
+    if not raw_results:
+        raise RuntimeError("Tesseract pipeline returned no result.")
+
+    result = raw_results[0]
+    if not isinstance(result, dict):
+        raise RuntimeError("Tesseract pipeline returned invalid result payload.")
+
+    return result
+
+
+def _run_qwen_image(absolute_path: str, filename: str) -> dict[str, Any]:
+    endpoint = f"{QWEN_SERVICE_URL.rstrip('/')}/qwen-ocr"
+
+    with open(absolute_path, "rb") as stream:
+        response = requests.post(
+            endpoint,
+            files={
+                "file": (
+                    filename or os.path.basename(absolute_path),
+                    stream,
+                    "application/octet-stream",
+                ),
+            },
+            timeout=QWEN_REQUEST_TIMEOUT,
+        )
+
+    if not response.ok:
+        raise RuntimeError(f"Qwen service returned {response.status_code}: {response.text}")
+
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise RuntimeError("Qwen service returned invalid JSON payload.") from exc
+
+    raw_result = payload.get("result", "") if isinstance(payload, dict) else ""
+
+    if isinstance(raw_result, (dict, list)):
+        raw_result = json.dumps(raw_result)
+    elif not isinstance(raw_result, str):
+        raw_result = str(raw_result)
+
+    if raw_result.strip() == "":
+        raise RuntimeError("Qwen service returned empty OCR result.")
+
+    metrics = payload.get("metrics") if isinstance(payload, dict) else None
+
+    return {
+        "ocr_text": raw_result,
+        "llm_verified": _normalize_qwen_llm_verified(raw_result, metrics),
+    }
+
+
+def _run_batch(
+    job_id: str,
+    image_entries: list[dict[str, str]],
+    requested_engine: str,
+    fallback_policy: str,
+) -> None:
+    selected_engine = _normalize_engine(requested_engine)
+    selected_fallback_policy = _normalize_fallback_policy(fallback_policy)
+
     _callback_payload(job_id, {
         "status": "running",
         "progress_step": "ocr_running",
     })
 
     try:
-        image_paths = [entry["absolute_path"] for entry in image_entries]
-        raw_results = orchestrator.process_images(image_paths)
-
         images_payload = []
-        for entry, result in zip(image_entries, raw_results):
+        errors = []
+
+        for entry in image_entries:
+            result: dict[str, Any]
+            engine_used = selected_engine
+
+            try:
+                if selected_engine == "qwen":
+                    try:
+                        result = _run_qwen_image(entry["absolute_path"], entry["original_filename"])
+                    except Exception as qwen_error:
+                        if selected_fallback_policy != "per_image":
+                            raise RuntimeError(
+                                f"Qwen OCR failed for '{entry['original_filename']}': {qwen_error}"
+                            ) from qwen_error
+
+                        result = _run_tesseract_image(entry["absolute_path"])
+                        engine_used = "tesseract"
+
+                        existing_llm = result.get("llm_verified")
+                        if isinstance(existing_llm, dict):
+                            result["llm_verified"] = {
+                                **existing_llm,
+                                "engine_fallback": {
+                                    "from": "qwen",
+                                    "to": "tesseract",
+                                    "reason": str(qwen_error),
+                                },
+                            }
+                        else:
+                            result["llm_verified"] = {
+                                "engine_fallback": {
+                                    "from": "qwen",
+                                    "to": "tesseract",
+                                    "reason": str(qwen_error),
+                                },
+                            }
+                else:
+                    result = _run_tesseract_image(entry["absolute_path"])
+            except Exception as image_error:
+                errors.append(f"{entry['original_filename']}: {image_error}")
+
+                if selected_fallback_policy == "none":
+                    break
+
+                continue
+
             images_payload.append({
                 "stored_path": entry["stored_path"],
                 "original_filename": entry["original_filename"],
-                "ocr_text": result.get("ocr_text", ""),
+                "ocr_text": str(result.get("ocr_text", "")),
                 "llm_verified": result.get("llm_verified", {}),
+                "engine_used": engine_used,
             })
+
+        if errors:
+            _callback_payload(job_id, {
+                "status": "failed",
+                "progress_step": "ocr_failed",
+                "error_message": "OCR processing failed: " + " | ".join(errors),
+            })
+            return
 
         _callback_payload(job_id, {
             "status": "completed",
@@ -174,6 +365,8 @@ async def upload_job(
     job_id: str = Form(...),
     image_manifest: str = Form("[]"),
     images: list[UploadFile] = File(...),
+    ocr_engine: str = Form(""),
+    fallback_policy: str = Form(""),
 ):
     try:
         manifest = json.loads(image_manifest)
@@ -194,12 +387,31 @@ async def upload_job(
             "original_filename": str(manifest_row.get("original_filename", image.filename or os.path.basename(absolute_path))),
         })
 
-    background_tasks.add_task(_run_batch, job_id, image_entries)
+    normalized_engine = _normalize_engine(ocr_engine)
+    normalized_fallback_policy = _normalize_fallback_policy(fallback_policy)
+
+    raw_requested_engine = ocr_engine.strip().lower()
+    if raw_requested_engine != "" and raw_requested_engine not in SUPPORTED_OCR_ENGINES:
+        raise HTTPException(status_code=422, detail="Unsupported ocr_engine value.")
+
+    raw_requested_policy = fallback_policy.strip().lower()
+    if raw_requested_policy != "" and raw_requested_policy not in SUPPORTED_FALLBACK_POLICIES:
+        raise HTTPException(status_code=422, detail="Unsupported fallback_policy value.")
+
+    background_tasks.add_task(
+        _run_batch,
+        job_id,
+        image_entries,
+        normalized_engine,
+        normalized_fallback_policy,
+    )
 
     return {
         "job_id": job_id,
         "status": "accepted",
         "queued_images": len(image_entries),
+        "ocr_engine": normalized_engine,
+        "fallback_policy": normalized_fallback_policy,
     }
 
 

@@ -17,6 +17,7 @@ class ExtractJob extends Model
         'status',
         'iqc_status',
         'ocr_status',
+        'ocr_engine',
         'ocr_progress_step',
         'ocr_error_message',
         'progress_step',

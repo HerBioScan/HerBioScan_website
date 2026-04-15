@@ -263,7 +263,7 @@ def process_image(
         text = ocr_qwen(qwen_processor, qwen_model, device, concat_img)
     except Exception as e:
         print("Qwen failed:", e)
-        text = ""
+        raise RuntimeError(f"Qwen inference failed: {e}") from e
 
     # ===== SAFE filename handling =====
     if filename:
