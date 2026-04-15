@@ -145,16 +145,6 @@ python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003
 ```
 
-### 7. OCR engine environment variables
-Set these in the OCR pipeline environment when needed:
-```
-OCR_DEFAULT_ENGINE=tesseract
-OCR_FALLBACK_POLICY=per_image
-QWEN_SERVICE_URL=http://127.0.0.1:8003
-QWEN_REQUEST_TIMEOUT=180
-OCR_CALLBACK_TIMEOUT=20
-```
-
 ## Database Setup
 
 1. `php artisan migrate` creates the database schema
