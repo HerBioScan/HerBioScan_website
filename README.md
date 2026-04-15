@@ -158,9 +158,10 @@ you can change the order of migrations by simply changing the timestamp of the m
 
 # Running the Application
 
-1. run `php artisan serve` for the backend
-2. run `npm run dev` for the frontend
-
+1. run `php artisan storage:link` 
+2. run `php artisan serve` for the backend
+3. run `npm run dev` for the frontend
+  
 
 # Data Analytics Setup
 
