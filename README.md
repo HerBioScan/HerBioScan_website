@@ -97,13 +97,6 @@ pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 9001 --reload
 ```
 
-### 5. Laravel side requirements
-Run a queue worker for IQC dispatch:
-```
-cd herbarium_digitisation
-php artisan queue:work --queue=iqc,default
-```
-
 ---
 
 # OCR Pipeline Microservice
@@ -140,13 +133,11 @@ cd app
 python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 ```
 
-### 6. (Optional) Run the Qwen OCR service for `ocr_engine=qwen`
+### 6. Run the Qwen OCR service for `ocr_engine=qwen`
 ```
 python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003
 ```
 
-<<<<<<< Updated upstream
-=======
 ### 7. OCR engine environment variables
 Set these in the OCR pipeline environment when needed:
 ```
@@ -165,7 +156,6 @@ Hence, run this command to temporarily allow inbound traffic. Please be aware an
 Set-NetConnectionProfile -NetworkCategory Private
 ```
 
->>>>>>> Stashed changes
 ## Database Setup
 
 1. `php artisan migrate` creates the database schema
@@ -177,14 +167,19 @@ you can change the order of migrations by simply changing the timestamp of the m
 - ! tables with foreign keys need to have those foreign keys declared FIRST in ANOTHER migration before being used in that current one!
 - ! you can make new migration file with `php artisan make:migration create<table_name>`. for example, `php artisan make:migration create_inferences_table`.
 
-# Running the Application
-
-1. run `php artisan storage:link` 
-2. run `php artisan serve` for the backend
-3. run `npm run dev` for the frontend
-  
-
-# Data Analytics Setup
+## Data Analytics Setup
 
 1. run `npm install leaflet react-leaflet` 
 2. run `npm install -D @types/leaflet` 
+
+# Running the Application
+1. `cd herbarium_digitisation` dir
+2. run `php artisan storage:link` 
+3. run `php artisan serve --host 0.0.0.0 --port 8000` for the backend
+4. run `npm run dev` for the frontend
+5. run a queue worker for IQC dispatch: `php artisan queue:work --queue=iqc,default`
+6. change the `vite.config.ts` to server's IP address
+  
+
+## Debug
+- Clear cache `php artisan optimize:clear`
