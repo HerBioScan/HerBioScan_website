@@ -97,6 +97,12 @@ pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 9001 --reload
 ```
 
+### 5. Run a queue worker for IQC dispatch 
+```
+cd herbarium_digitisation
+php artisan queue:work --queue=iqc,default
+```
+
 ---
 
 # OCR Pipeline Microservice
@@ -142,10 +148,13 @@ python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 ```
 python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003
 ```
+
+### 7. Make sure that Ollama is on for LLM Cross Checking
+
 ### Common Debug  
 ```
 Get-NetConnectionProfile
-Set-NetConnectionProfile Private
+Set-NetConnectionProfile -NetworkCategory Private
 ```  
 Sets connection profile to Private, which allows communication between IPs on the same subnet. This issue pops up if u are on mobile hotspot.
 
@@ -155,27 +164,6 @@ netsh advfirewall firewall add rule name="Allow 8002" dir=in action=allow protoc
 This command allows firewall rules to specific ports to allow communication explicitly.
 
 DO NOT RUN QWEN_OCR WITHOUT GPU
-
-
-
-
-### 7. OCR engine environment variables
-Set these in the OCR pipeline environment when needed:
-```
-OCR_DEFAULT_ENGINE=tesseract
-OCR_FALLBACK_POLICY=per_image
-QWEN_SERVICE_URL=http://127.0.0.1:8003
-QWEN_REQUEST_TIMEOUT=180
-OCR_CALLBACK_TIMEOUT=20
-```
-
-### Debug Section  
-Mobile hotspot has a tendency to set your device's network profile to public, which blocks all inbound traffic.
-Hence, run this command to temporarily allow inbound traffic. Please be aware and mindful while using.
-
-```
-Set-NetConnectionProfile -NetworkCategory Private
-```
 
 ## Database Setup
 
@@ -198,9 +186,8 @@ you can change the order of migrations by simply changing the timestamp of the m
 2. run `php artisan storage:link` 
 3. run `php artisan serve --host 0.0.0.0 --port 8000` for the backend
 4. run `npm run dev` for the frontend
-5. run a queue worker for IQC dispatch: `php artisan queue:work --queue=iqc,default`
-6. change the `vite.config.ts` to server's IP address
-  
+5. change the `vite.config.ts` to server's IP address
+
 
 ## Debug
 - Clear cache `php artisan optimize:clear`

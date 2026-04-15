@@ -152,6 +152,14 @@ const ThumbBox = styled.div<{ $isActive:boolean }>`
   }
 `;
 
+const ThumbImage = styled.img<{ $rotation: number }>`
+  width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "82%")};
+  height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "82%")};
+  object-fit: cover;
+  transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
+  transform-origin: center;
+`;
+
 const ThumbNumber = styled.span`
   font-size: 10px;
   font-weight: 800;
@@ -171,10 +179,12 @@ const PreviewContainer = styled.div`
   margin-bottom: 1.5rem;
 `;
 
-const PreviewImage = styled.img`
-  max-height: 100%;
-  max-width: 100%;
+const PreviewImage = styled.img<{ $rotation: number }>`
+  max-height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
+  max-width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
   object-fit: contain;
+  transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
+  transform-origin: center;
 `;
 
 const EmptyPreviewText = styled.span`
@@ -240,6 +250,23 @@ const StatusText = styled.div<{ $tone: 'neutral' | 'success' | 'danger' }>`
   .highlight {
     color: ${props => props.$tone === 'success' ? '#059669' : props.$tone === 'danger' ? '#dc2626' : props.theme.mutedText};
     margin-left: auto;
+  }
+`;
+
+const OrientationText = styled.div`
+  margin-top: 0.45rem;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: ${props => props.theme.mutedText};
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+
+  .value {
+    color: #065f46;
+    font-weight: 800;
   }
 `;
 
@@ -377,6 +404,8 @@ export default function Digitalisation() {
     iqc_status?: string | null;
     iqc_decision?: string | null;
     iqc_reasons?: Array<{ code?: string | null; message?: string | null }> | null;
+    exif_orientation?: number | null;
+    normalized_rotation?: number | null;
   };
 
   type JobStatusPayload = {
@@ -414,6 +443,7 @@ export default function Digitalisation() {
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [slotStates, setSlotStates] = useState<Record<number, SlotIqcState>>({});
   const [slotFailureStages, setSlotFailureStages] = useState<Record<number, string>>({});
+  const [slotRotationCorrections, setSlotRotationCorrections] = useState<Record<number, number>>({});
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
   const [isValidating, setIsValidating] = useState(false);
   const [isSubmittingBatch, setIsSubmittingBatch] = useState(false);
@@ -474,6 +504,7 @@ export default function Digitalisation() {
     stopPolling();
     setSlotStates({});
     setSlotFailureStages({});
+    setSlotRotationCorrections({});
     setCurrentJobId(null);
     setIsValidating(false);
     setIsSubmittingBatch(false);
@@ -517,6 +548,21 @@ export default function Digitalisation() {
     return { text: files[activeIndex] ? 'Waiting' : 'No Image', tone: 'neutral' as const };
   };
 
+  const normalizeRotationDegrees = (value: number | null | undefined): number => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      return 0;
+    }
+
+    return ((Math.round(value) % 360) + 360) % 360;
+  };
+
+  const formatRotationCorrection = (value: number): string => {
+    if (value === 90) return '90 deg clockwise';
+    if (value === 180) return '180 deg';
+    if (value === 270) return '90 deg counterclockwise';
+    return `${value} deg`;
+  };
+
   const pollIqcStatus = (jobId: string, activeSlots: number[]) => {
     const poll = async () => {
       try {
@@ -549,6 +595,7 @@ export default function Digitalisation() {
 
         const nextStates: Record<number, SlotIqcState> = {};
         const nextFailureStages: Record<number, string> = {};
+        const nextRotationCorrections: Record<number, number> = {};
 
         activeSlots.forEach((slotIndex, imageIndex) => {
           const imageResult = imageResults[imageIndex];
@@ -556,6 +603,11 @@ export default function Digitalisation() {
 
           if (decision === 'accept') {
             nextStates[slotIndex] = 'accepted';
+
+            const correction = normalizeRotationDegrees(imageResult?.normalized_rotation);
+            if (correction > 0) {
+              nextRotationCorrections[slotIndex] = correction;
+            }
           } else if (decision === 'reject') {
             nextStates[slotIndex] = 'rejected';
             nextFailureStages[slotIndex] = failureStageFromReasons(imageResult?.iqc_reasons);
@@ -568,6 +620,7 @@ export default function Digitalisation() {
 
         setSlotStates(nextStates);
         setSlotFailureStages(nextFailureStages);
+        setSlotRotationCorrections(nextRotationCorrections);
 
         if (latestIqcStatus === 'completed' || latestIqcStatus === 'failed') {
           stopPolling();
@@ -841,6 +894,22 @@ export default function Digitalisation() {
       return next;
     });
 
+    setSlotRotationCorrections(prev => {
+      const next: Record<number, number> = {};
+
+      Object.entries(prev).forEach(([rawKey, value]) => {
+        const key = Number(rawKey);
+        if (key === index) {
+          return;
+        }
+
+        const shiftedKey = key > index ? key - 1 : key;
+        next[shiftedKey] = value;
+      });
+
+      return next;
+    });
+
     if (!newFiles.some(Boolean)) {
       resetIqcState();
       setStatusMsg(null);
@@ -853,6 +922,7 @@ export default function Digitalisation() {
 
   const activeState = slotStates[activeIndex] ?? 'idle';
   const badge = labelForState(activeState);
+  const activeRotationCorrection = slotRotationCorrections[activeIndex] ?? 0;
   const filledIndices = files
     .map((file, index) => ({ file, index }))
     .filter(item => item.file !== null)
@@ -897,7 +967,11 @@ export default function Digitalisation() {
                       &times;
                     </DeleteButton>
                     
-                    <PreviewImage src={images[activeIndex]!} />
+                    <PreviewImage
+                      src={images[activeIndex]!}
+                      alt={`Uploaded image ${activeIndex + 1}`}
+                      $rotation={activeRotationCorrection}
+                    />
                     <ImageLabel>IMAGE {activeIndex + 1}</ImageLabel>
                   </>
                 ) : (
@@ -914,6 +988,13 @@ export default function Digitalisation() {
                     Quality:
                     <span className="highlight">{badge.text}</span>
                   </StatusText>
+
+                  {activeRotationCorrection > 0 ? (
+                    <OrientationText>
+                      Orientation:
+                      <span className="value">Corrected ({formatRotationCorrection(activeRotationCorrection)})</span>
+                    </OrientationText>
+                  ) : null}
 
                 </ValidationBadge>
               </PreviewContainer>
@@ -933,7 +1014,13 @@ export default function Digitalisation() {
                   >
 
                     {img
-                      ? <img src={img} alt="Specimen"/>
+                      ? (
+                        <ThumbImage
+                          src={img}
+                          alt={`Specimen ${i + 1}`}
+                          $rotation={slotRotationCorrections[i] ?? 0}
+                        />
+                      )
                       : <ThumbNumber>{i+1}</ThumbNumber>
                     }
 

@@ -12,6 +12,8 @@ type OcrImageResult = {
   ocr_status: string;
   llm_verified: Record<string, unknown>;
   editable_details?: EditableDetails;
+  exif_orientation?: number | null;
+  normalized_rotation?: number | null;
 };
 
 type OcrResultsResponse = {
@@ -67,6 +69,16 @@ type PersistedOutputsResponse = {
 };
 
 type EditableDetails = Record<string, string>;
+
+type SegmentationGroup = {
+  key: string;
+  title: string;
+  artifacts: SegmentationArtifact[];
+};
+
+const NUMBER_FORMATTER = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 2,
+});
 
 const pulse = keyframes`
   0% { transform: scale(1); opacity: 1; }
@@ -131,7 +143,7 @@ const StatusPanel = styled.section`
   // margin-bottom: 1.5rem;
 `;
 
-const StatusBadge = styled.span<{ $tone: "ok" | "warn" | "error" }>`
+const StatusBadge = styled.span<{ $tone: "ok" | "warn" | "error" | "info" }>`
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -141,8 +153,10 @@ const StatusBadge = styled.span<{ $tone: "ok" | "warn" | "error" }>`
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  background: ${({ $tone }) => ($tone === "ok" ? "#dcfce7" : $tone === "error" ? "#fee2e2" : "#fef3c7")};
-  color: ${({ $tone }) => ($tone === "ok" ? "#166534" : $tone === "error" ? "#991b1b" : "#92400e")};
+  background: ${({ $tone }) =>
+    $tone === "ok" ? "#dcfce7" : $tone === "error" ? "#fee2e2" : $tone === "info" ? "#e0f2fe" : "#fef3c7"};
+  color: ${({ $tone }) =>
+    $tone === "ok" ? "#166534" : $tone === "error" ? "#991b1b" : $tone === "info" ? "#1d4ed8" : "#92400e"};
 `;
 
 const LayoutGrid = styled.div`
@@ -185,10 +199,14 @@ const PlaceholderText = styled.p`
   opacity: 0.2;
 `;
 
-const StageImage = styled.img`
-  width: 100%;
-  height: 100%;
+const StageImage = styled.img<{ $rotation: number }>`
+  max-width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
+  max-height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
+  width: auto;
+  height: auto;
   object-fit: contain;
+  transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
+  transform-origin: center;
   border-radius: 0.75rem;
 `;
 
@@ -229,6 +247,23 @@ const StatusText = styled.div<{ $tone: "ok" | "warn" | "error" }>`
 
   .highlight {
     color: ${({ $tone }) => ($tone === "ok" ? "#16a34a" : $tone === "error" ? "#dc2626" : "#b45309")};
+  }
+`;
+
+const ValidationMetaText = styled.div`
+  margin-top: 0.45rem;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #6b7280;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+
+  .value {
+    color: #166534;
+    font-weight: 800;
   }
 `;
 
@@ -378,18 +413,18 @@ const OutputsTitle = styled.h3`
   color: ${props => props.theme.mutedText};
 `;
 
-const OutputsGrid = styled.div`
+const OutputsStack = styled.div`
   margin-top: 1rem;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 1rem;
 `;
 
 const OutputCard = styled.div`
   border: 1px solid ${props => props.theme.mutedText}30;
   border-radius: 1rem;
-  padding: 0.9rem;
-  min-height: 220px;
+  padding: 1rem;
+  min-height: 0;
 `;
 
 const OutputCardTitle = styled.h4`
@@ -401,10 +436,51 @@ const OutputCardTitle = styled.h4`
   color: ${props => props.theme.text};
 `;
 
+const SegmentationGroups = styled.div`
+  display: grid;
+  gap: 0.75rem;
+`;
+
+const SegmentationGroupCard = styled.section`
+  border: 1px solid #e5e7eb;
+  border-radius: 0.8rem;
+  padding: 0.6rem;
+  background: #fafafa;
+`;
+
+const SegmentationGroupHeader = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+`;
+
+const SegmentationGroupTitle = styled.h5`
+  margin: 0;
+  font-size: 0.73rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #4b5563;
+`;
+
+const SegmentationGroupCount = styled.span`
+  font-size: 0.67rem;
+  color: #6b7280;
+  font-weight: 700;
+`;
+
 const SegmentationGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 0.55rem;
+`;
+
+const SegmentationTile = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 `;
 
 const SegmentationThumbLink = styled.a`
@@ -424,9 +500,81 @@ const SegmentationThumbLink = styled.a`
   }
 `;
 
+const SegmentationPreviewBackdrop = styled.div`
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 24, 39, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 1.25rem;
+`;
+
+const SegmentationPreviewDialog = styled.div`
+  width: min(960px, 100%);
+  max-height: 92vh;
+  background: ${props => props.theme.cardBg};
+  border-radius: 1rem;
+  border: 1px solid ${props => props.theme.mutedText}30;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+`;
+
+const SegmentationPreviewHeader = styled.div`
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 0.95rem;
+  border-bottom: 1px solid ${props => props.theme.mutedText}25;
+`;
+
+const SegmentationPreviewTitle = styled.p`
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: ${props => props.theme.text};
+  overflow-wrap: anywhere;
+`;
+
+const SegmentationPreviewClose = styled.button`
+  border: none;
+  background: transparent;
+  color: ${props => props.theme.mutedText};
+  font-size: 1.45rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.1rem 0.25rem;
+
+  &:hover {
+    color: ${props => props.theme.text};
+  }
+`;
+
+const SegmentationPreviewImageWrap = styled.div`
+  flex: 1;
+  min-height: 0;
+  padding: 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: ${props => props.theme.background};
+`;
+
+const SegmentationPreviewImage = styled.img`
+  max-width: 100%;
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: 0.65rem;
+`;
+
 const TableWrap = styled.div`
-  max-height: 300px;
-  overflow: auto;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
   border: 1px solid ${props => props.theme.mutedText}30;
   border-radius: 0.6rem;
 `;
@@ -434,7 +582,7 @@ const TableWrap = styled.div`
 const MeasurementTable = styled.table`
   width: 100%;
   border-collapse: collapse;
-  min-width: 520px;
+  table-layout: fixed;
 
   th,
   td {
@@ -443,12 +591,11 @@ const MeasurementTable = styled.table`
     font-size: 0.74rem;
     text-align: left;
     color: ${props => props.theme.text};
-    white-space: nowrap;
+    white-space: normal;
+    word-break: break-word;
   }
 
   th {
-    position: sticky;
-    top: 0;
     background: ${props => props.theme.background};
     font-size: 0.7rem;
     letter-spacing: 0.05em;
@@ -539,6 +686,152 @@ function containsImageToken(value: string | null | undefined, tokens: string[]):
   return tokens.some((token) => haystack.includes(token));
 }
 
+function formatReadableLabel(value: string | null | undefined, fallback = "-"): string {
+  if (!value) {
+    return fallback;
+  }
+
+  const normalized = value
+    .replace(/_/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (normalized === "") {
+    return fallback;
+  }
+
+  return normalized.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function formatMeasurementType(value: string | null | undefined): string {
+  if (!value) {
+    return "-";
+  }
+
+  const trimmed = value.trim();
+  if (trimmed === "") {
+    return "-";
+  }
+
+  // Component types often include instance suffixes like "whole_leaf_1".
+  const withoutTrailingIndex = trimmed
+    .replace(/(?:[_\s-]+)\d+$/, "")
+    .replace(/[_\s-]+$/, "")
+    .trim();
+
+  return formatReadableLabel(withoutTrailingIndex !== "" ? withoutTrailingIndex : trimmed, "-");
+}
+
+function formatNumber(value: number | null | undefined): string {
+  if (typeof value !== "number" || Number.isNaN(value)) {
+    return "-";
+  }
+
+  return NUMBER_FORMATTER.format(value);
+}
+
+function formatAspectRatio(value: string | null): string {
+  if (!value) {
+    return "-";
+  }
+
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) {
+    return value;
+  }
+
+  return `${NUMBER_FORMATTER.format(numericValue)}:1`;
+}
+
+function normalizeRotationDegrees(value: number | null | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return 0;
+  }
+
+  return ((Math.round(value) % 360) + 360) % 360;
+}
+
+function formatRotationCorrection(value: number): string {
+  if (value === 90) return "90 deg clockwise";
+  if (value === 180) return "180 deg";
+  if (value === 270) return "90 deg counterclockwise";
+  return `${value} deg`;
+}
+
+function normalizeSegmentationGroupKey(value: string): string {
+  const normalized = value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  return normalized === "" ? "unspecified_component" : normalized;
+}
+
+function stripTrailingClassIndex(value: string): string {
+  return value
+    .trim()
+    .replace(/(?:[_\s-]+)\d+$/, "")
+    .replace(/[_\s-]+$/, "")
+    .trim();
+}
+
+function detectLeafGroup(value: string): "Whole Leaves" | "Partial Leaves" | null {
+  const normalized = value
+    .toLowerCase()
+    .replace(/[_\s-]+/g, " ")
+    .trim();
+
+  const hasLeaf = /\bleaf\b|\bleaves\b/.test(normalized);
+  if (!hasLeaf) {
+    return null;
+  }
+
+  if (/\bpartial\b/.test(normalized)) {
+    return "Partial Leaves";
+  }
+
+  if (/\bwhole\b/.test(normalized)) {
+    return "Whole Leaves";
+  }
+
+  return "Whole Leaves";
+}
+
+function inferSegmentationGroup(artifact: SegmentationArtifact): { key: string; title: string } {
+  const normalizedPath = artifact.source_path.replace(/\\/g, "/");
+  const segments = normalizedPath.split("/").filter((segment) => segment.trim() !== "");
+  const segmentationSegment = segments.find((segment) => /^segmentation/i.test(segment));
+
+  const fromSegmentationFolder = segmentationSegment
+    ? segmentationSegment.replace(/^segmentation[_\s-]*/i, "").trim()
+    : "";
+  const fromParentFolder = segments.length > 1 ? segments[segments.length - 2].trim() : "";
+  const fromKind = (artifact.kind ?? "").trim();
+
+  const classCandidates = [fromSegmentationFolder, fromParentFolder, fromKind]
+    .filter((value) => value !== "" && !/^segmentation[_\s-]*image$/i.test(value));
+
+  const canonicalLeafGroup = classCandidates
+    .map((candidate) => detectLeafGroup(candidate))
+    .find((candidate): candidate is "Whole Leaves" | "Partial Leaves" => candidate !== null);
+
+  if (canonicalLeafGroup) {
+    return {
+      key: normalizeSegmentationGroupKey(canonicalLeafGroup),
+      title: canonicalLeafGroup,
+    };
+  }
+
+  const rawClassName = classCandidates[0] ?? "Unspecified Component";
+  const normalizedClassName = stripTrailingClassIndex(rawClassName);
+  const resolvedClassName = normalizedClassName !== "" ? normalizedClassName : rawClassName;
+
+  return {
+    key: normalizeSegmentationGroupKey(resolvedClassName),
+    title: formatReadableLabel(resolvedClassName, "Unspecified Component"),
+  };
+}
+
 export default function Digitalisation1() {
   const jobId = useMemo(() => {
     if (typeof window === "undefined") {
@@ -559,6 +852,7 @@ export default function Digitalisation1() {
   const [formData, setFormData] = useState<EditableDetails>({});
   const [outputs, setOutputs] = useState<PersistedOutputsResponse | null>(null);
   const [outputsError, setOutputsError] = useState<string | null>(null);
+  const [previewArtifact, setPreviewArtifact] = useState<SegmentationArtifact | null>(null);
   const csrfToken = useMemo(
     () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? "",
     []
@@ -698,7 +992,43 @@ export default function Digitalisation1() {
   }, [cards, selectedImageId]);
 
   const selectedCard = cards.find((card) => card.image_id === selectedImageId) ?? null;
+  const selectedRotationCorrection = normalizeRotationDegrees(selectedCard?.normalized_rotation);
   const selectedImageTokens = useMemo(() => buildImageTokens(selectedCard), [selectedCard]);
+
+  const closePreviewArtifact = useCallback(() => {
+    setPreviewArtifact(null);
+  }, []);
+
+  const openPreviewArtifact = useCallback((event: React.MouseEvent<HTMLAnchorElement>, artifact: SegmentationArtifact) => {
+    if (!artifact.preview_url) {
+      return;
+    }
+
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+      return;
+    }
+
+    event.preventDefault();
+    setPreviewArtifact(artifact);
+  }, []);
+
+  useEffect(() => {
+    if (!previewArtifact) {
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPreviewArtifact(null);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [previewArtifact]);
 
   const filteredSegmentations = useMemo(() => {
     if (!selectedCard) {
@@ -709,6 +1039,43 @@ export default function Digitalisation1() {
       containsImageToken(artifact.source_path, selectedImageTokens)
     );
   }, [selectedCard, storedSegmentations, selectedImageTokens]);
+
+  const groupedSegmentations = useMemo<SegmentationGroup[]>(() => {
+    const grouped = new Map<string, SegmentationGroup>();
+
+    filteredSegmentations.forEach((artifact) => {
+      const groupInfo = inferSegmentationGroup(artifact);
+      const existingGroup = grouped.get(groupInfo.key);
+
+      if (existingGroup) {
+        existingGroup.artifacts.push(artifact);
+        return;
+      }
+
+      grouped.set(groupInfo.key, {
+        key: groupInfo.key,
+        title: groupInfo.title,
+        artifacts: [artifact],
+      });
+    });
+
+    const priorityByKey: Record<string, number> = {
+      whole_leaves: 0,
+      partial_leaves: 1,
+    };
+
+    return Array.from(grouped.values())
+      .sort((a, b) => {
+        const aPriority = priorityByKey[a.key] ?? 100;
+        const bPriority = priorityByKey[b.key] ?? 100;
+
+        if (aPriority !== bPriority) {
+          return aPriority - bPriority;
+        }
+
+        return a.title.localeCompare(b.title);
+      });
+  }, [filteredSegmentations]);
 
   const filteredMeasurements = useMemo(() => {
     if (!selectedCard) {
@@ -836,11 +1203,11 @@ export default function Digitalisation1() {
             <div>
               <strong>Job:</strong> {jobId ?? "-"}
             </div>
+            <StatusBadge $tone="info">
+              Engine: {data?.ocr_engine === 'qwen' ? 'Qwen OCR' : data?.ocr_engine === 'tesseract' ? 'Tesseract OCR' : (data?.ocr_engine ?? 'Default')}
+            </StatusBadge>
             <StatusBadge $tone={toneForStatus(statusText)}>
               OCR: {statusText}
-            </StatusBadge>
-            <StatusBadge $tone="warn">
-              Engine: {data?.ocr_engine === 'qwen' ? 'Qwen OCR' : data?.ocr_engine === 'tesseract' ? 'Tesseract OCR' : (data?.ocr_engine ?? 'Default')}
             </StatusBadge>
             <StatusBadge $tone={leafmachineTone}>
               LeafMachine: {leafmachineStatus}
@@ -860,6 +1227,7 @@ export default function Digitalisation1() {
                   <StageImage
                     src={selectedCard.preview_url}
                     alt={selectedCard.original_filename}
+                    $rotation={selectedRotationCorrection}
                   />
                 ) : selectedCard ? (
                   <PlaceholderText>{selectedCard.original_filename}</PlaceholderText>
@@ -889,6 +1257,13 @@ export default function Digitalisation1() {
                   Status: <span className="highlight">{selectedCard?.ocr_status ?? statusText}</span>
                   <span className="dot" />
                 </StatusText>
+
+                {selectedRotationCorrection > 0 ? (
+                  <ValidationMetaText>
+                    Orientation:
+                    <span className="value">Corrected ({formatRotationCorrection(selectedRotationCorrection)})</span>
+                  </ValidationMetaText>
+                ) : null}
               </ValidationOverlay>
 
             </PreviewCard>
@@ -951,39 +1326,7 @@ export default function Digitalisation1() {
             </FilterCaption>
             {outputsError ? <ErrorText>{outputsError}</ErrorText> : null}
 
-            <OutputsGrid>
-              <OutputCard>
-                <OutputCardTitle>Segmented Images</OutputCardTitle>
-
-                {filteredSegmentations.length === 0 ? (
-                  <EmptyOutputText>
-                    {!selectedCard
-                      ? "Select an image to view its segmented outputs."
-                      : leafmachineStatus === "completed"
-                        ? "No segmented images matched the selected image."
-                        : "Segmented images will appear here once LeafMachine output persistence completes."}
-                  </EmptyOutputText>
-                ) : (
-                  <SegmentationGrid>
-                    {filteredSegmentations.map((artifact) => (
-                      <SegmentationThumbLink
-                        key={artifact.artifact_id}
-                        href={artifact.preview_url ?? "#"}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={artifact.source_path}
-                      >
-                        <img
-                          src={artifact.preview_url ?? ""}
-                          alt={artifact.source_path}
-                          loading="lazy"
-                        />
-                      </SegmentationThumbLink>
-                    ))}
-                  </SegmentationGrid>
-                )}
-              </OutputCard>
-
+            <OutputsStack>
               <OutputCard>
                 <OutputCardTitle>Measurements</OutputCardTitle>
 
@@ -1002,19 +1345,25 @@ export default function Digitalisation1() {
                         <tr>
                           <th>Component</th>
                           <th>Type</th>
-                          <th>Area</th>
-                          <th>Perimeter</th>
-                          <th>Aspect</th>
+                          <th>Area (cm<sup>2</sup>)</th>
+                          <th>Perimeter (cm)</th>
+                          <th>Aspect Ratio</th>
+                          <th>Long Side (cm)</th>
+                          <th>Short Side (cm)</th>
+                          <th>Source</th>
                         </tr>
                       </thead>
                       <tbody>
                         {filteredMeasurements.map((measurement) => (
                           <tr key={measurement.measurement_id}>
-                            <td>{measurement.component_name ?? "-"}</td>
-                            <td>{measurement.component_type ?? "-"}</td>
-                            <td>{measurement.area ?? "-"}</td>
-                            <td>{measurement.perimeter ?? "-"}</td>
-                            <td>{measurement.aspect_ratio ?? "-"}</td>
+                            <td>{formatReadableLabel(measurement.component_name)}</td>
+                            <td>{formatMeasurementType(measurement.component_type)}</td>
+                            <td>{formatNumber(measurement.area)}</td>
+                            <td>{formatNumber(measurement.perimeter)}</td>
+                            <td>{formatAspectRatio(measurement.aspect_ratio)}</td>
+                            <td>{formatNumber(measurement.bbox_min_long_side)}</td>
+                            <td>{formatNumber(measurement.bbox_min_short_side)}</td>
+                            <td>{measurement.source_filename ?? "-"}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1022,8 +1371,84 @@ export default function Digitalisation1() {
                   </TableWrap>
                 )}
               </OutputCard>
-            </OutputsGrid>
+
+              <OutputCard>
+                <OutputCardTitle>Segmented Images By Class</OutputCardTitle>
+
+                {filteredSegmentations.length === 0 ? (
+                  <EmptyOutputText>
+                    {!selectedCard
+                      ? "Select an image to view its segmented outputs."
+                      : leafmachineStatus === "completed"
+                        ? "No segmented images matched the selected image."
+                        : "Segmented images will appear here once LeafMachine output persistence completes."}
+                  </EmptyOutputText>
+                ) : (
+                  <SegmentationGroups>
+                    {groupedSegmentations.map((group) => (
+                      <SegmentationGroupCard key={group.key}>
+                        <SegmentationGroupHeader>
+                          <SegmentationGroupTitle>{group.title}</SegmentationGroupTitle>
+                          <SegmentationGroupCount>
+                            {group.artifacts.length} image{group.artifacts.length === 1 ? "" : "s"}
+                          </SegmentationGroupCount>
+                        </SegmentationGroupHeader>
+
+                        <SegmentationGrid>
+                          {group.artifacts.map((artifact) => {
+                            return (
+                              <SegmentationTile key={artifact.artifact_id}>
+                                <SegmentationThumbLink
+                                  href={artifact.preview_url ?? "#"}
+                                  title={artifact.source_path}
+                                  onClick={(event) => openPreviewArtifact(event, artifact)}
+                                >
+                                  <img
+                                    src={artifact.preview_url ?? ""}
+                                    alt={artifact.source_path}
+                                    loading="lazy"
+                                  />
+                                </SegmentationThumbLink>
+                              </SegmentationTile>
+                            );
+                          })}
+                        </SegmentationGrid>
+                      </SegmentationGroupCard>
+                    ))}
+                  </SegmentationGroups>
+                )}
+              </OutputCard>
+            </OutputsStack>
           </OutputsSection>
+
+          {previewArtifact?.preview_url ? (
+            <SegmentationPreviewBackdrop role="presentation" onClick={closePreviewArtifact}>
+              <SegmentationPreviewDialog
+                role="dialog"
+                aria-modal="true"
+                aria-label="Segmented image preview"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <SegmentationPreviewHeader>
+                  <SegmentationPreviewTitle>{previewArtifact.source_path}</SegmentationPreviewTitle>
+                  <SegmentationPreviewClose
+                    type="button"
+                    onClick={closePreviewArtifact}
+                    aria-label="Close segmented image preview"
+                  >
+                    ×
+                  </SegmentationPreviewClose>
+                </SegmentationPreviewHeader>
+
+                <SegmentationPreviewImageWrap>
+                  <SegmentationPreviewImage
+                    src={previewArtifact.preview_url}
+                    alt={previewArtifact.source_path}
+                  />
+                </SegmentationPreviewImageWrap>
+              </SegmentationPreviewDialog>
+            </SegmentationPreviewBackdrop>
+          ) : null}
         </ContentWrapper>
       </MainContent>
     </PageContainer>

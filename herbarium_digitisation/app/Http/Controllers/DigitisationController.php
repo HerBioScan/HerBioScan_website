@@ -258,6 +258,8 @@ class DigitisationController extends Controller
                 'accepted_for_submission' => (bool) $image->accepted_for_submission,
                 'iqc_reasons' => $image->iqc_reasons ?? [],
                 'iqc_metrics' => $image->iqc_metrics,
+                'exif_orientation' => $image->exif_orientation,
+                'normalized_rotation' => $image->normalized_rotation,
             ])->values(),
         ]);
     }
@@ -428,6 +430,8 @@ class DigitisationController extends Controller
                 'ocr_status' => $image->ocr_status ?? 'pending',
                 'llm_verified' => $image->ocr_llm_verified ?? [],
                 'editable_details' => $this->extractEditableDetails(is_array($image->ocr_llm_verified) ? $image->ocr_llm_verified : []),
+                'exif_orientation' => $image->exif_orientation,
+                'normalized_rotation' => $image->normalized_rotation,
             ])
             ->values();
 

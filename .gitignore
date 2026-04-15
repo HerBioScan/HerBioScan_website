@@ -3,7 +3,7 @@ ai_service_identification/identify-env
 .venv
 __pycache__
 .env
-digitisation_pipeline/ocr-env
+digitisation_pipeline/.ocr-venv
 digitisation_pipeline/ner-models
 digitisation_pipeline/results
 digitisation_pipeline/results_debug
