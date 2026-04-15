@@ -113,7 +113,8 @@ It now supports plug-and-play OCR engines via request fields:
 - `ocr_engine`: `tesseract` (default) or `qwen`
 - `fallback_policy`: `per_image` (default) or `none`
 
-Remember to download requirements.txt, and run cude_check.py to ensure GPU is connected. If not, really unoptimized stuff happens and computer freezes.
+Remember to download requirements.txt, and run cuda_check.py to ensure GPU is connected. If not, really unoptimized stuff happens and computer freezes.
+The Qwen model can be downloaded and used locally by running hf_setup.py.
 
 ### 1. Go to the OCR pipeline directory
 ```
@@ -132,9 +133,11 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Go to the app directory
+### 4. Go to the app directory and install models, sanity checks
 ```
 cd app
+python hf_setup.py
+python cuda_check.py
 ```
 
 ### 5. Run the OCR service
