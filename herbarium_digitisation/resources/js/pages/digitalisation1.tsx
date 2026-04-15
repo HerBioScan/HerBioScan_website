@@ -442,10 +442,10 @@ const SegmentationGroups = styled.div`
 `;
 
 const SegmentationGroupCard = styled.section`
-  border: 1px solid #e5e7eb;
+  border: 1px solid ${props => props.theme.mutedText}30;
   border-radius: 0.8rem;
   padding: 0.6rem;
-  background: #fafafa;
+  background: ${props => props.theme.background};
 `;
 
 const SegmentationGroupHeader = styled.div`
@@ -462,12 +462,12 @@ const SegmentationGroupTitle = styled.h5`
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #4b5563;
+  color: ${props => props.theme.text};
 `;
 
 const SegmentationGroupCount = styled.span`
   font-size: 0.67rem;
-  color: #6b7280;
+  color: ${props => props.theme.mutedText};
   font-weight: 700;
 `;
 

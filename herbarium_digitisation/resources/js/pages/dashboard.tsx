@@ -203,23 +203,23 @@ export default function Home() {
   // Added image URLs to the data array
   const recentSpecies = [
     { 
-      name: "Swiss Cheese Plant", 
-      scientific: "Monstera deliciosa",
-      image: "/sample/373/1.jpg" 
-    },
-    { 
-      name: "Snake Plant", 
-      scientific: "Dracaena trifasciata",
+      name: "Asystasia gangetica (L.) T.Anderson", 
+      // scientific: "Monstera deliciosa",
       image: "/sample/373/2.jpg" 
     },
     { 
-      name: "Fiddle Leaf Fig", 
-      scientific: "Ficus lyrata",
-      image: "/sample/373/3.jpg" 
+      name: "Alternanthera sessilis (L.) R.Br. ex DC.", 
+      // scientific: "Dracaena trifasciata",
+      image: "/sample/7767/2.jpg" 
     },
     { 
-      name: "Rubber Plant", 
-      scientific: "Ficus elastica",
+      name: "Cyathula prostrata (L.) Blume", 
+      // scientific: "Ficus lyrata",
+      image: "/sample/8656/3.jpg" 
+    },
+    { 
+      name: "Justicia pectoralis Jacq.", 
+      // scientific: "Ficus elastica",
       image: "/sample/2401/2.jpg" 
     },
   ];
@@ -250,7 +250,7 @@ export default function Home() {
             </IconButton>
             
             <CarouselContainer ref={scrollRef}>
-              <GalleryImage src="/sample/620/2.jpg" />
+              <GalleryImage src="/sample/4291/2.jpg" />
               <GalleryImage src="/sample/620/3.jpg" />
               <GalleryImage src="/sample/2041/1.jpg" />
               <GalleryImage src="/sample/2071/1.jpg" />
@@ -272,7 +272,7 @@ export default function Home() {
                 </div>
                 <div className="info">
                   <h3>{plant.name}</h3>
-                  <span>{plant.scientific}</span>
+                  {/* <span>{plant.scientific}</span> */}
                 </div>
               </SpeciesCard>
             ))}
