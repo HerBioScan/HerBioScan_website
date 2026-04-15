@@ -165,7 +165,7 @@ orchestrator = HerbariumOrchestrator(
 UPLOAD_DIR = os.path.join(PROJECT_ROOT, "herbarium_digitisation", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-OCR_CALLBACK_BASE_URL = os.getenv("OCR_CALLBACK_URL", "http://127.0.0.1:8000/api/internal/ocr/jobs")
+OCR_CALLBACK_BASE_URL = os.getenv("OCR_CALLBACK_URL")
 OCR_CALLBACK_TIMEOUT = _env_int("OCR_CALLBACK_TIMEOUT", 20, aliases=["OCR_CALLBACK_TIMEOUT_SECONDS"])
 
 OCR_DEFAULT_ENGINE = os.getenv("OCR_DEFAULT_ENGINE", "tesseract")
@@ -219,6 +219,9 @@ def _extract_json_object(raw_text: str) -> dict[str, Any]:
 
     start = raw_text.find("{")
     end = raw_text.rfind("}")
+
+    print("\n[DEBUG] EXTRACTED JSON CANDIDATE:")
+    print(raw_text[start:end + 1])
     if start == -1 or end == -1 or end <= start:
         return {}
 
@@ -314,6 +317,8 @@ def _run_qwen_image(absolute_path: str, filename: str) -> dict[str, Any]:
         raise RuntimeError("Qwen service returned invalid JSON payload.") from exc
 
     raw_result = payload.get("result", "") if isinstance(payload, dict) else ""
+    print("\n[DEBUG] FULL QWEN RESPONSE:")
+    print(json.dumps(payload, indent=2)[:2000])
 
     if isinstance(raw_result, (dict, list)):
         raw_result = json.dumps(raw_result)
