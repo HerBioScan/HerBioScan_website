@@ -25,6 +25,7 @@ class OcrPipelineService
         array $images,
         ?string $engine = null,
         ?string $fallbackPolicy = null,
+        ?string $callbackBaseUrl = null,
     ): array
     {
         $request = Http::timeout(60)
@@ -64,6 +65,10 @@ class OcrPipelineService
             'ocr_engine' => $engine ?: (string) config('services.ocr_pipeline.default_engine', 'tesseract'),
             'fallback_policy' => $fallbackPolicy ?: (string) config('services.ocr_pipeline.fallback_policy', 'per_image'),
         ];
+
+        if (is_string($callbackBaseUrl) && trim($callbackBaseUrl) !== '') {
+            $payload['callback_base_url'] = trim($callbackBaseUrl);
+        }
 
         $response = $request->post("{$this->baseUrl}/api/v1/jobs/upload", $payload);
 

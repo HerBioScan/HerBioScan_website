@@ -94,6 +94,57 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 PIPELINE_ROOT = os.path.dirname(APP_DIR)
 PROJECT_ROOT = os.path.dirname(PIPELINE_ROOT)
 
+
+def _load_local_env() -> None:
+    env_candidates = [
+        os.path.join(PIPELINE_ROOT, ".env"),
+        os.path.join(os.getcwd(), ".env"),
+    ]
+
+    for env_path in env_candidates:
+        if not os.path.exists(env_path):
+            continue
+
+        with open(env_path, "r", encoding="utf-8") as stream:
+            for raw_line in stream:
+                line = raw_line.strip()
+                if line == "" or line.startswith("#") or "=" not in line:
+                    continue
+
+                if line.startswith("export "):
+                    line = line[len("export "):].strip()
+
+                key, value = line.split("=", 1)
+                key = key.strip()
+                value = value.strip()
+
+                if key == "":
+                    continue
+
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+                    value = value[1:-1]
+
+                os.environ.setdefault(key, value)
+
+        break
+
+
+def _env_int(name: str, default: int, aliases: Optional[list[str]] = None) -> int:
+    for candidate in [name] + (aliases or []):
+        raw = os.getenv(candidate)
+        if raw is None or raw.strip() == "":
+            continue
+
+        try:
+            return int(float(raw))
+        except (TypeError, ValueError):
+            print(f"Invalid integer for {candidate}: {raw!r}. Falling back to default {default}.")
+
+    return default
+
+
+_load_local_env()
+
 # Initialise pipeline ONCE
 llm = LLMVerifier(
     ollama_url=os.getenv("LLM_URL", "http://localhost:11434/api/generate"),
@@ -115,12 +166,12 @@ UPLOAD_DIR = os.path.join(PROJECT_ROOT, "herbarium_digitisation", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 OCR_CALLBACK_BASE_URL = os.getenv("OCR_CALLBACK_URL", "http://127.0.0.1:8000/api/internal/ocr/jobs")
-OCR_CALLBACK_TIMEOUT = int(os.getenv("OCR_CALLBACK_TIMEOUT", "20"))
+OCR_CALLBACK_TIMEOUT = _env_int("OCR_CALLBACK_TIMEOUT", 20, aliases=["OCR_CALLBACK_TIMEOUT_SECONDS"])
 
 OCR_DEFAULT_ENGINE = os.getenv("OCR_DEFAULT_ENGINE", "tesseract")
 OCR_FALLBACK_POLICY = os.getenv("OCR_FALLBACK_POLICY", "none")
 QWEN_SERVICE_URL = os.getenv("QWEN_SERVICE_URL", "http://127.0.0.1:8003")
-QWEN_REQUEST_TIMEOUT = int(os.getenv("QWEN_REQUEST_TIMEOUT", "180"))
+QWEN_REQUEST_TIMEOUT = _env_int("QWEN_REQUEST_TIMEOUT", 180)
 
 SUPPORTED_OCR_ENGINES = {"tesseract", "qwen"}
 SUPPORTED_FALLBACK_POLICIES = {"none", "per_image"}
@@ -140,8 +191,20 @@ def _normalize_fallback_policy(raw_policy: Optional[str]) -> str:
     if value in SUPPORTED_FALLBACK_POLICIES:
         return value
 
-    fallback = (OCR_FALLBACK_POLICY or "per_image").strip().lower()
-    return fallback if fallback in SUPPORTED_FALLBACK_POLICIES else "per_image"
+    fallback = (OCR_FALLBACK_POLICY or "none").strip().lower()
+    return fallback if fallback in SUPPORTED_FALLBACK_POLICIES else "none"
+
+
+def _normalize_callback_base_url(raw_url: Optional[str]) -> Optional[str]:
+    value = (raw_url or "").strip()
+    if value == "":
+        return None
+
+    lowered = value.lower()
+    if not lowered.startswith("http://") and not lowered.startswith("https://"):
+        raise HTTPException(status_code=422, detail="callback_base_url must start with http:// or https://")
+
+    return value.rstrip("/")
 
 
 def _extract_json_object(raw_text: str) -> dict[str, Any]:
@@ -193,8 +256,9 @@ def _normalize_qwen_llm_verified(raw_result: str, metrics: Any) -> dict[str, Any
     return payload
 
 
-def _callback_payload(job_id: str, payload: dict[str, Any]) -> None:
-    callback_url = f"{OCR_CALLBACK_BASE_URL.rstrip('/')}/{job_id}/status"
+def _callback_payload(job_id: str, payload: dict[str, Any], callback_base_url: Optional[str] = None) -> None:
+    resolved_base_url = (callback_base_url or OCR_CALLBACK_BASE_URL).rstrip('/')
+    callback_url = f"{resolved_base_url}/{job_id}/status"
 
     try:
         requests.post(callback_url, json=payload, timeout=OCR_CALLBACK_TIMEOUT)
@@ -272,6 +336,7 @@ def _run_batch(
     image_entries: list[dict[str, str]],
     requested_engine: str,
     fallback_policy: str,
+    callback_base_url: Optional[str],
 ) -> None:
     selected_engine = _normalize_engine(requested_engine)
     selected_fallback_policy = _normalize_fallback_policy(fallback_policy)
@@ -279,7 +344,7 @@ def _run_batch(
     _callback_payload(job_id, {
         "status": "running",
         "progress_step": "ocr_running",
-    })
+    }, callback_base_url)
 
     try:
         images_payload = []
@@ -343,20 +408,20 @@ def _run_batch(
                 "status": "failed",
                 "progress_step": "ocr_failed",
                 "error_message": "OCR processing failed: " + " | ".join(errors),
-            })
+            }, callback_base_url)
             return
 
         _callback_payload(job_id, {
             "status": "completed",
             "progress_step": "ocr_completed",
             "images": images_payload,
-        })
+        }, callback_base_url)
     except Exception as exc:
         _callback_payload(job_id, {
             "status": "failed",
             "progress_step": "ocr_failed",
             "error_message": str(exc),
-        })
+        }, callback_base_url)
 
 
 @app.post("/api/v1/jobs/upload")
@@ -367,6 +432,7 @@ async def upload_job(
     images: list[UploadFile] = File(...),
     ocr_engine: str = Form(""),
     fallback_policy: str = Form(""),
+    callback_base_url: str = Form(""),
 ):
     try:
         manifest = json.loads(image_manifest)
@@ -398,12 +464,15 @@ async def upload_job(
     if raw_requested_policy != "" and raw_requested_policy not in SUPPORTED_FALLBACK_POLICIES:
         raise HTTPException(status_code=422, detail="Unsupported fallback_policy value.")
 
+    normalized_callback_base_url = _normalize_callback_base_url(callback_base_url)
+
     background_tasks.add_task(
         _run_batch,
         job_id,
         image_entries,
         normalized_engine,
         normalized_fallback_policy,
+        normalized_callback_base_url,
     )
 
     return {
@@ -412,6 +481,7 @@ async def upload_job(
         "queued_images": len(image_entries),
         "ocr_engine": normalized_engine,
         "fallback_policy": normalized_fallback_policy,
+        "callback_base_url": normalized_callback_base_url or OCR_CALLBACK_BASE_URL,
     }
 
 

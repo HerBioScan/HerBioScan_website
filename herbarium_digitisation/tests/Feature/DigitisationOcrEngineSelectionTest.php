@@ -36,6 +36,7 @@ function createReadySubmissionJob(string $externalJobId): ExtractJob
 it('stores selected ocr engine and forwards it to the ocr gateway on submit', function () {
     config()->set('services.ocr_pipeline.url', 'http://ocr.test');
     config()->set('services.leafmachine2.url', 'http://lm2.test');
+    config()->set('services.ocr_pipeline.callback_base_url', 'http://laravel.test:8000/api/internal/ocr/jobs');
     config()->set('services.ocr_pipeline.default_engine', 'tesseract');
     config()->set('services.ocr_pipeline.fallback_policy', 'per_image');
     config()->set('services.ocr_pipeline.engines', ['tesseract', 'qwen']);
@@ -64,7 +65,9 @@ it('stores selected ocr engine and forwards it to the ocr gateway on submit', fu
             && str_contains($body, 'name="ocr_engine"')
             && str_contains($body, "\r\n\r\nqwen\r\n")
             && str_contains($body, 'name="fallback_policy"')
-            && str_contains($body, "\r\n\r\nper_image\r\n");
+            && str_contains($body, "\r\n\r\nper_image\r\n")
+            && str_contains($body, 'name="callback_base_url"')
+            && str_contains($body, "\r\n\r\nhttp://laravel.test:8000/api/internal/ocr/jobs\r\n");
     });
 });
 

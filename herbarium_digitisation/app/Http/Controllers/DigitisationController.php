@@ -339,6 +339,7 @@ class DigitisationController extends Controller
         }
 
         $errors = [];
+        $callbackBaseUrl = $this->resolveOcrCallbackBaseUrl($request);
 
         try {
             $this->ocr->submitStoredImages(
@@ -346,6 +347,7 @@ class DigitisationController extends Controller
                 $acceptedImages,
                 $selectedEngine,
                 $fallbackPolicy,
+                $callbackBaseUrl,
             );
 
             $job->update([
@@ -822,6 +824,16 @@ class DigitisationController extends Controller
         return in_array($policy, ['none', 'per_image'], true)
             ? $policy
             : 'per_image';
+    }
+
+    private function resolveOcrCallbackBaseUrl(Request $request): string
+    {
+        $configured = trim((string) config('services.ocr_pipeline.callback_base_url', ''));
+        if ($configured !== '') {
+            return rtrim($configured, '/');
+        }
+
+        return rtrim($request->root(), '/') . '/api/internal/ocr/jobs';
     }
 
     private function normalizeScalarString(mixed $value): string

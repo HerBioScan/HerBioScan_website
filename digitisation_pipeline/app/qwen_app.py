@@ -22,13 +22,50 @@ os.environ["HF_HUB_OFFLINE"] = "1"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 PIPELINE_ROOT = os.path.dirname(APP_DIR)
 TEXT_MODEL_PATH = os.path.join(PIPELINE_ROOT, "weights", "best_text_detection.pt")
+
+
+def _load_local_env() -> None:
+    env_candidates = [
+        os.path.join(PIPELINE_ROOT, ".env"),
+        os.path.join(os.getcwd(), ".env"),
+    ]
+
+    for env_path in env_candidates:
+        if not os.path.exists(env_path):
+            continue
+
+        with open(env_path, "r", encoding="utf-8") as stream:
+            for raw_line in stream:
+                line = raw_line.strip()
+                if line == "" or line.startswith("#") or "=" not in line:
+                    continue
+
+                if line.startswith("export "):
+                    line = line[len("export "):].strip()
+
+                key, value = line.split("=", 1)
+                key = key.strip()
+                value = value.strip()
+
+                if key == "":
+                    continue
+
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+                    value = value[1:-1]
+
+                os.environ.setdefault(key, value)
+
+        break
+
+
+_load_local_env()
 # MODEL_NAME=r"C:\Users\maxmi\.cache\huggingface\hub\models--Qwen--Qwen2.5-VL-3B-Instruct\snapshots\66285546d2b821cf421d4f5eb2576359d3770cd3"
 
 # 
 
 
-HF_CACHE = os.path.join(r"..\hf_cache")
-MODEL_PATH = os.path.join(r"..\models", "qwen-vl")
+HF_CACHE = os.path.join(PIPELINE_ROOT, "hf_cache")
+MODEL_PATH = os.path.join(PIPELINE_ROOT, "models", "qwen-vl")
 
 # Keep visual token count bounded for model variants that error above ~1280 tokens.
 QWEN_MIN_PIXELS = int(os.getenv("QWEN_MIN_PIXELS", str(256 * 28 * 28)))
