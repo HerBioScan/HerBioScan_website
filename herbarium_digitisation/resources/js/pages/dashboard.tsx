@@ -1,5 +1,5 @@
 import React, { useRef } from "react";
-import styled from "styled-components";
+import styled, { useTheme } from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -188,6 +188,7 @@ const FooterLogoContainer = styled.div`
 
 export default function Home() {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const theme = useTheme() as any;
 
   const handleScroll = (direction: 'left' | 'right') => {
     if (scrollRef.current) {
@@ -204,22 +205,22 @@ export default function Home() {
     { 
       name: "Swiss Cheese Plant", 
       scientific: "Monstera deliciosa",
-      image: "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=500" 
+      image: "/sample/373/1.jpg" 
     },
     { 
       name: "Snake Plant", 
       scientific: "Dracaena trifasciata",
-      image: "https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?auto=format&fit=crop&w=500" 
+      image: "/sample/373/2.jpg" 
     },
     { 
       name: "Fiddle Leaf Fig", 
       scientific: "Ficus lyrata",
-      image: "https://images.unsplash.com/photo-1544860707-c352cc5a92e3?auto=format&fit=crop&w=400" 
+      image: "/sample/373/3.jpg" 
     },
     { 
       name: "Rubber Plant", 
       scientific: "Ficus elastica",
-      image: "https://images.unsplash.com/photo-1446071103084-c257b5f70672?auto=format&fit=crop&w=500" 
+      image: "/sample/2401/2.jpg" 
     },
   ];
 
@@ -249,10 +250,10 @@ export default function Home() {
             </IconButton>
             
             <CarouselContainer ref={scrollRef}>
-              <GalleryImage src="https://images.unsplash.com/photo-1545241047-6083a3684587?auto=format&fit=crop&w=600" />
-              <GalleryImage src="https://images.unsplash.com/photo-1463171379579-3fdfb86d6285?auto=format&fit=crop&w=600" />
-              <GalleryImage src="https://images.unsplash.com/photo-1520412099551-62b6bafeb5bb?auto=format&fit=crop&w=600" />
-              <GalleryImage src="https://images.unsplash.com/photo-1491147334573-44cbb4602074?auto=format&fit=crop&w=600" />
+              <GalleryImage src="/sample/620/2.jpg" />
+              <GalleryImage src="/sample/620/3.jpg" />
+              <GalleryImage src="/sample/2041/1.jpg" />
+              <GalleryImage src="/sample/2071/1.jpg" />
             </CarouselContainer>
             
             <IconButton onClick={() => handleScroll('right')}>
@@ -279,9 +280,15 @@ export default function Home() {
         </div>
 
         <FooterLogoContainer>
-            <img src="/NeuonAi.png" alt="NeonAi Logo" />
-            <img src="/Swinburne.png" alt="Swinburne Logo" />
-        </FooterLogoContainer>
+        <img 
+          src={theme.background === '#f3f4f6' ? "/NeuonAi.png" : "/NeuonAi1.png"} 
+          alt="NeuonAi Logo" 
+        />
+        <img 
+          src={theme.background === '#f3f4f6' ? "/Swinburne.png" : "/Swinburne1.png"} 
+          alt="Swinburne Logo" 
+        />
+      </FooterLogoContainer>
       </MainContent>
     </PageContainer>
   );

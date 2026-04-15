@@ -13,7 +13,7 @@ const pulse = keyframes`
 
 const PageContainer = styled.div`
   display: flex;
-  background: #f3f4f6;
+  background: ${props => props.theme.background};
   min-height: 100vh;
 `;
 
@@ -42,12 +42,12 @@ const Header = styled.header`
   h1 {
     font-size: 1.875rem;
     font-weight: 800;
-    color: #4a6741;
+    color: ${props => props.theme.brandText};
     margin: 0;
   }
 
   p {
-    color: #9ca3af;
+    color: ${props => props.theme.mutedText};
     font-size: 0.75rem;
     letter-spacing: 0.15em;
     text-transform: uppercase;
@@ -65,10 +65,10 @@ const LayoutGrid = styled.div`
 `;
 
 const GlassCard = styled.div`
-  background: white;
+  background: ${props => props.theme.cardBg};
   border-radius: 1.5rem;
   box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.background === '#f3f4f6' ? '#f3f4f6' : '#374151'};
   display: flex;
   flex-direction: column;
 `;
@@ -86,7 +86,7 @@ const RightColumn = styled(GlassCard)`
 const SectionTitle = styled.h2`
   font-size: 0.7rem;
   font-weight: 800;
-  color: #9ca3af;
+  color: ${props => props.theme.mutedText};
   text-transform: uppercase;
   letter-spacing: 0.05em;
 `;
@@ -97,16 +97,16 @@ const DropzoneLabel = styled.label`
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 2px dashed #e5e7eb;
+  border: 2px dashed ${props => props.theme.mutedText};
   border-radius: 1.5rem;
-  background: white;
+  background: ${props => props.theme.cardBg};
   cursor: pointer;
   transition: all 0.2s ease;
   margin-bottom: 1.5rem;
 
   &:hover {
-    background: #f9fafb;
-    border-color: #4a6741;
+    background: ${props => props.theme.background};
+    border-color: ${props => props.theme.accent};
   }
 
   span.icon {
@@ -115,7 +115,7 @@ const DropzoneLabel = styled.label`
   }
 
   span.text {
-    color: #9ca3af;
+    color: ${props => props.theme.mutedText};
     font-size: 0.875rem;
     font-weight: 600;
   }
@@ -131,9 +131,9 @@ const ThumbnailRow = styled.div`
 const ThumbBox = styled.div<{ $isActive:boolean }>`
   width: 3.5rem;
   height: 3.5rem;
-  background: #f9f9f7;
+  background: ${props => props.theme.background};
   border-radius: 0.75rem;
-  border: 2px solid ${props => props.$isActive ? "#4a6741" : "transparent"};
+  border: 2px solid ${props => props.$isActive ? props.theme.accent : "transparent"};
   cursor: pointer;
   overflow: hidden;
   display: flex;
@@ -142,7 +142,7 @@ const ThumbBox = styled.div<{ $isActive:boolean }>`
   transition: all 0.2s;
 
   &:hover {
-    border-color: ${props => props.$isActive ? "#4a6741" : "#d1d5db"};
+    border-color: ${props => props.$isActive ? props.theme.accent : props.theme.mutedText};
   }
 
   img {
@@ -155,15 +155,15 @@ const ThumbBox = styled.div<{ $isActive:boolean }>`
 const ThumbNumber = styled.span`
   font-size: 10px;
   font-weight: 800;
-  color: #d1d5db;
+  color: ${props => props.theme.mutedText};
 `;
 
 const PreviewContainer = styled.div`
   flex: 1;
   position: relative;
-  background: #fdfcf9;
+  background: ${props => props.theme.background};
   border-radius: 1rem;
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.background === '#f3f4f6' ? '#f3f4f6' : '#374151'};
   display: flex;
   align-items: center;
   justify-content: center;
@@ -180,7 +180,7 @@ const PreviewImage = styled.img`
 const EmptyPreviewText = styled.span`
   font-size: 1.5rem;
   font-weight: 900;
-  color: #eee;
+  color: ${props => props.theme.mutedText}30;
   text-transform: uppercase;
 `;
 
@@ -188,13 +188,13 @@ const ImageLabel = styled.div`
   position: absolute;
   bottom: 1rem;
   left: 1rem;
-  background: #f8f5f0;
+  background: ${props => props.theme.cardBg};
   padding: 0.4rem 0.8rem;
   border-radius: 4px;
-  border: 1px solid #eee;
+  border: 1px solid ${props => props.theme.mutedText}40;
   font-size: 9px;
   font-weight: 800;
-  color: #666;
+  color: ${props => props.theme.text};
   text-transform: uppercase;
 `;
 
@@ -202,10 +202,10 @@ const ValidationBadge = styled.div`
   position: absolute;
   bottom: 1rem;
   right: 1rem;
-  background: white;
+  background: ${props => props.theme.cardBg};
   padding: 1rem;
   border-radius: 0.75rem;
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.mutedText}40;
   box-shadow: 0 10px 15px rgba(0,0,0,0.1);
   min-width: 150px;
 `;
@@ -213,10 +213,10 @@ const ValidationBadge = styled.div`
 const ValidationTitle = styled.div`
   font-size: 9px;
   font-weight: 800;
-  color: #9ca3af;
+  color: ${props => props.theme.mutedText};
   text-transform: uppercase;
   margin-bottom: 0.5rem;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid ${props => props.theme.mutedText}20;
   padding-bottom: 0.2rem;
 `;
 
@@ -227,25 +227,25 @@ const StatusText = styled.div<{ $tone: 'neutral' | 'success' | 'danger' }>`
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: #4b5563;
+  color: ${props => props.theme.text};
 
   .dot {
     width: 8px;
     height: 8px;
-    background: ${props => props.$tone === 'success' ? '#10b981' : props.$tone === 'danger' ? '#ef4444' : '#9ca3af'};
+    background: ${props => props.$tone === 'success' ? '#10b981' : props.$tone === 'danger' ? '#ef4444' : props.theme.mutedText};
     border-radius: 50%;
     animation: ${pulse} 2s infinite;
   }
 
   .highlight {
-    color: ${props => props.$tone === 'success' ? '#059669' : props.$tone === 'danger' ? '#dc2626' : '#6b7280'};
+    color: ${props => props.$tone === 'success' ? '#059669' : props.$tone === 'danger' ? '#dc2626' : props.theme.mutedText};
     margin-left: auto;
   }
 `;
 
 const NextButton = styled.button`
   width: 100%;
-  background: #5d7356;
+  background: ${props => props.theme.secondaryGreen};
   color: white;
   padding: 1.1rem;
   border-radius: 0.75rem;
@@ -257,7 +257,7 @@ const NextButton = styled.button`
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background: #4a6741;
+    background: ${props => props.theme.accent};
   }
 
   &:disabled {
@@ -270,23 +270,23 @@ const RunNameInput = styled.input`
   width: 100%;
   padding: 0.65rem 0.9rem;
   border-radius: 0.6rem;
-  border: 1.5px solid #e5e7eb;
+  border: 1.5px solid ${props => props.theme.mutedText}40;
   font-size: 0.8rem;
   font-weight: 600;
-  color: #374151;
+  color: ${props => props.theme.text};
   outline: none;
   margin-bottom: 0.75rem;
   box-sizing: border-box;
 
-  &::placeholder { color: #d1d5db; }
-  &:focus { border-color: #4a6741; }
+  &::placeholder { color: ${props => props.theme.mutedText}; }
+  &:focus { border-color: ${props => props.theme.accent}; }
 `;
 
 const SelectLabel = styled.label`
   display: block;
   font-size: 0.65rem;
   font-weight: 800;
-  color: #9ca3af;
+  color: ${props => props.theme.mutedText};
   text-transform: uppercase;
   letter-spacing: 0.08em;
   margin-bottom: 0.35rem;
@@ -296,17 +296,17 @@ const OcrEngineSelect = styled.select`
   width: 100%;
   padding: 0.65rem 0.9rem;
   border-radius: 0.6rem;
-  border: 1.5px solid #e5e7eb;
+  border: 1.5px solid ${props => props.theme.mutedText}40;
   font-size: 0.8rem;
   font-weight: 600;
-  color: #374151;
+  color: ${props => props.theme.text};
   outline: none;
   margin-bottom: 0.75rem;
   box-sizing: border-box;
-  background: #fff;
+  background: ${props => props.theme.cardBg};
 
   &:focus {
-    border-color: #4a6741;
+    border-color: ${props => props.theme.accent};
   }
 `;
 
@@ -321,13 +321,13 @@ const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
 `;
 
 const AddThumbButton = styled(ThumbBox)`
-  border: 2px dashed #d1d5db;
-  color: #9ca3af;
+  border: 2px dashed ${props => props.theme.mutedText};
+  color: ${props => props.theme.mutedText};
   font-size: 1.5rem;
   font-weight: 400;
   &:hover { 
-    border-color: #4a6741; 
-    color: #4a6741; 
+    border-color: ${props => props.theme.accent};
+    color: ${props => props.theme.accent};
   }
 `;
 
@@ -337,10 +337,10 @@ const DeleteButton = styled.button`
   right: 0.75rem;
   width: 2rem;
   height: 2rem;
-  background: white;
-  color: #666;
-  border: 1px solid #eee;
-  border-radius: 50%; /* Makes it a circle */
+  background: ${props => props.theme.cardBg};
+  color: ${props => props.theme.text};
+  border: 1px solid ${props => props.theme.mutedText}40;
+  border-radius: 50%; 
   display: flex;
   align-items: center;
   justify-content: center;
@@ -352,8 +352,8 @@ const DeleteButton = styled.button`
   transition: all 0.2s;
 
   &:hover {
-    background: #fee2e2; /* Light red background on hover */
-    color: #991b1b;       /* Red 'X' on hover */
+    background: #fee2e2; 
+    color: #991b1b;       
     border-color: #fecaca;
   }
 `;

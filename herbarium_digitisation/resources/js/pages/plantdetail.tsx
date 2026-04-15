@@ -8,7 +8,7 @@ const MainLayout = styled.div`
   display: flex;
   width: 100%;
   height: 100vh;
-  background: #f4f4f4; 
+  background: ${props => props.theme.background};
 `;
 
 const ContentArea = styled.div`
@@ -23,15 +23,15 @@ const ContentArea = styled.div`
 `;
 
 const HerbariumImageContainer = styled.div`
-  background: white;
-  height: 400px; /* Fixed height for the specimen view */
+  background: ${props => props.theme.cardBg};
+  height: 400px; 
   border-radius: 12px;
   box-shadow: 0 2px 10px rgba(0,0,0,0.05);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 1px solid #e0e0e0;
+  border: 1px solid ${props => props.theme.mutedText}20;
   position: relative;
   overflow: hidden;
 `;
@@ -39,15 +39,15 @@ const HerbariumImageContainer = styled.div`
 const SpecimenImage = styled.img`
   width: 100%;
   height: 100%;
-  object-fit: contain; /* Ensures the herbarium sheet is fully visible */
-  background: #fafafa;
+  object-fit: contain; 
+  background: ${props => props.theme.background}80;
 `;
 
 const DetailsContainer = styled.div`
   flex: 1;
-  background: #ffffff;
+  background: ${props => props.theme.cardBg};
   border-radius: 12px;
-  border: 1px solid #e0e0e0;
+  border: 1px solid ${props => props.theme.mutedText}20;
   display: flex;
   flex-direction: column;
   padding: 2.5rem;
@@ -58,13 +58,13 @@ const DetailHeader = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid ${props => props.theme.mutedText}20;
   padding-bottom: 1.2rem;
   margin-bottom: 2rem;
 
   h2 {
     font-size: 0.85rem;
-    color: #95a5a6;
+    color: ${props => props.theme.mutedText};
     letter-spacing: 0.15em;
     font-weight: 800;
     text-transform: uppercase;
@@ -84,7 +84,7 @@ const InfoItem = styled.div`
 
   label {
     font-size: 0.75rem;
-    color: #bdc3c7;
+    color: ${props => props.theme.mutedText}A0;
     font-weight: 700;
     text-transform: uppercase;
     display: flex;
@@ -94,7 +94,7 @@ const InfoItem = styled.div`
 
   p {
     font-size: 1.1rem;
-    color: #2c3e50;
+    color: ${props => props.theme.text};
     font-weight: 600;
   }
 `;
@@ -104,7 +104,7 @@ const NoImageState = styled.div`
   flex-direction: column;
   align-items: center;
   gap: 1rem;
-  color: #bdc3c7;
+  color: ${props => props.theme.mutedText};
   
   p {
     font-size: 0.9rem;
@@ -117,9 +117,9 @@ const BackButton = styled.button`
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 0px; /* Removed side padding for a cleaner 'link' look */
+  padding: 8px 0px;
   background: transparent;
-  color: #5d7356; /* Your signature green */
+  color: ${props => props.theme.accent};
   border: none;
   cursor: pointer;
   font-size: 0.85rem;
@@ -133,16 +133,15 @@ const BackButton = styled.button`
   }
 
   &:hover {
-    color: #2c3e50; /* Changes to slate on hover */
+    color: ${props => props.theme.text};
     
     svg {
-      transform: translateX(-4px); /* Nudges icon left */
+      transform: translateX(-4px); 
     }
   }
 `;
 
 export default function PlantDetails() {
-  // Use Inertia to get the plant data from the controller
   const { plant } = usePage().props as any;
 
   if (!plant) {

@@ -76,7 +76,7 @@ const pulse = keyframes`
 
 const PageContainer = styled.div`
   display: flex;
-  background: #f3f4f6;
+  background: ${props => props.theme.background};
   min-height: 100vh;
 `;
 
@@ -104,12 +104,12 @@ const Header = styled.header`
   h1 {
     font-size: 1.875rem;
     font-weight: 800;
-    color: #4a6741;
+    color: ${props => props.theme.brandText};
     margin: 0;
   }
 
   p {
-    color: #6b7280;
+    color: ${props => props.theme.mutedText};
     font-size: 0.75rem;
     letter-spacing: 0.15em;
     text-transform: uppercase;
@@ -155,9 +155,9 @@ const LayoutGrid = styled.div`
 
 const PreviewCard = styled.div`
   flex: 1;
-  background: white;
+  background: ${props => props.theme.cardBg};
   border-radius: 1.5rem;
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.mutedText}30;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   padding: 1.5rem;
   position: relative;
@@ -166,8 +166,8 @@ const PreviewCard = styled.div`
 
 const ImageStage = styled.div`
   flex: 1;
-  background: #fdfcf9;
-  border: 1px solid #f9f9f7;
+  background: ${props => props.theme.background};
+  border: 1px solid ${props => props.theme.mutedText}20;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.02);
   border-radius: 1.25rem;
   overflow: hidden;
@@ -178,7 +178,7 @@ const ImageStage = styled.div`
 `;
 
 const PlaceholderText = styled.p`
-  color: #9ca3af;
+  color: ${props => props.theme.mutedText};
   font-weight: 800;
   font-size: 1.5rem;
   text-transform: uppercase;
@@ -196,9 +196,9 @@ const ValidationOverlay = styled.div`
   position: absolute;
   bottom: 1.5rem;
   right: 1.5rem;
-  background: rgba(255, 255, 255, 0.9);
+  background:${props => props.theme.cardBg}E6;
   backdrop-filter: blur(10px);
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.mutedText}40;
   padding: 1rem;
   border-radius: 1.25rem;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
@@ -215,7 +215,7 @@ const StatusText = styled.div<{ $tone: "ok" | "warn" | "error" }>`
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
-  color: #4b5563;
+  color: ${props => props.theme.text};
   margin-top: 0.3rem;
 
   .dot {
@@ -234,9 +234,9 @@ const StatusText = styled.div<{ $tone: "ok" | "warn" | "error" }>`
 
 const DetailsSidebar = styled.div`
   width: 400px;
-  background: white;
+  background: ${props => props.theme.cardBg};
   border-radius: 1.5rem;
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.mutedText}30;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   padding: 2rem;
   display: flex;
@@ -247,7 +247,7 @@ const DetailsTitle = styled.h2`
   text-align: center;
   font-size: 0.7rem;
   font-weight: 800;
-  color: #9ca3af;
+  color: ${props => props.theme.mutedText};
   text-transform: uppercase;
   letter-spacing: 0.3em;
   margin-bottom: 1.5rem;
@@ -260,7 +260,7 @@ const SelectWrap = styled.div`
     display: block;
     font-size: 10px;
     font-weight: 800;
-    color: #9ca3af;
+    color: ${props => props.theme.mutedText};
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin-bottom: 0.25rem;
@@ -268,12 +268,12 @@ const SelectWrap = styled.div`
 
   select {
     width: 100%;
-    border: 1px solid #e5e7eb;
+    border: 1px solid ${props => props.theme.mutedText}40;
     border-radius: 0.6rem;
     padding: 0.5rem 0.65rem;
     font-size: 0.85rem;
-    color: #374151;
-    background: #fff;
+    color: ${props => props.theme.text};
+    background: ${props => props.theme.background};
   }
 `;
 
@@ -285,14 +285,14 @@ const Form = styled.form`
 `;
 
 const InputGroup = styled.div`
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid ${props => props.theme.mutedText}30;
   padding-bottom: 0.5rem;
 
   label {
     display: block;
     font-size: 10px;
     font-weight: 800;
-    color: #9ca3af;
+    color: ${props => props.theme.mutedText};
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin-bottom: 0.25rem;
@@ -305,11 +305,11 @@ const InputGroup = styled.div`
     padding: 0;
     font-size: 0.95rem;
     font-weight: 600;
-    color: #374151;
+    color: ${props => props.theme.text};
     background: transparent;
 
     &::placeholder {
-      color: #e5e7eb;
+      color: ${props => props.theme.mutedText}80;
     }
 
     &.italic {
@@ -320,7 +320,7 @@ const InputGroup = styled.div`
 
 const SaveButton = styled.button`
   width: 100%;
-  background: #5d7356;
+  background: ${props => props.theme.secondaryGreen};
   color: white;
   padding: 1rem;
   border-radius: 0.75rem;
@@ -335,7 +335,7 @@ const SaveButton = styled.button`
   transition: all 0.2s;
 
   &:hover {
-    background: #4a6741;
+    background: ${props => props.theme.accent};
     transform: translateY(-2px);
     box-shadow: 0 12px 20px -5px rgba(74, 103, 65, 0.4);
   }
@@ -362,9 +362,9 @@ const SaveMessage = styled.p<{ $tone: "success" | "error" }>`
 
 const OutputsSection = styled.section`
   margin-top: 1.5rem;
-  background: white;
+  background: ${props => props.theme.cardBg};
   border-radius: 1.5rem;
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.mutedText}30;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   padding: 1.5rem;
 `;
@@ -375,7 +375,7 @@ const OutputsTitle = styled.h3`
   font-weight: 800;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #9ca3af;
+  color: ${props => props.theme.mutedText};
 `;
 
 const OutputsGrid = styled.div`
@@ -386,7 +386,7 @@ const OutputsGrid = styled.div`
 `;
 
 const OutputCard = styled.div`
-  border: 1px solid #e5e7eb;
+  border: 1px solid ${props => props.theme.mutedText}30;
   border-radius: 1rem;
   padding: 0.9rem;
   min-height: 220px;
@@ -398,7 +398,7 @@ const OutputCardTitle = styled.h4`
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #6b7280;
+  color: ${props => props.theme.text};
 `;
 
 const SegmentationGrid = styled.div`
@@ -409,10 +409,10 @@ const SegmentationGrid = styled.div`
 
 const SegmentationThumbLink = styled.a`
   display: block;
-  border: 1px solid #e5e7eb;
+  border: 1px solid ${props => props.theme.mutedText}40;
   border-radius: 0.6rem;
   overflow: hidden;
-  background: #f9fafb;
+  background: ${props => props.theme.background};
   text-decoration: none;
   height: 96px;
 
@@ -427,7 +427,7 @@ const SegmentationThumbLink = styled.a`
 const TableWrap = styled.div`
   max-height: 300px;
   overflow: auto;
-  border: 1px solid #e5e7eb;
+  border: 1px solid ${props => props.theme.mutedText}30;
   border-radius: 0.6rem;
 `;
 
@@ -439,35 +439,35 @@ const MeasurementTable = styled.table`
   th,
   td {
     padding: 0.45rem 0.55rem;
-    border-bottom: 1px solid #f3f4f6;
+    border-bottom: 1px solid ${props => props.theme.mutedText}20;
     font-size: 0.74rem;
     text-align: left;
-    color: #374151;
+    color: ${props => props.theme.text};
     white-space: nowrap;
   }
 
   th {
     position: sticky;
     top: 0;
-    background: #f9fafb;
+    background: ${props => props.theme.background};
     font-size: 0.7rem;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: #6b7280;
+    color: ${props => props.theme.mutedText};
   }
 `;
 
 const EmptyOutputText = styled.p`
   margin: 0;
   font-size: 0.8rem;
-  color: #6b7280;
+  color: ${props => props.theme.mutedText};
 `;
 
 const FilterCaption = styled.p`
   margin: 0.35rem 0 0 0;
   font-size: 0.72rem;
   font-weight: 700;
-  color: #6b7280;
+  color: ${props => props.theme.mutedText};
 `;
 
 function toneForStatus(status: string): "ok" | "warn" | "error" {
