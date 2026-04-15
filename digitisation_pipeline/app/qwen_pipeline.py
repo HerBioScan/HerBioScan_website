@@ -25,6 +25,8 @@ First, extract the following fields from the document if they exist:
 - elevation
 - coordinates
 - institution
+- collector
+- collection_date
 
 Then, for EACH field:
 
@@ -53,7 +55,9 @@ Return JSON ONLY in this format:
     "locality": {"correct": true/false, "original": "", "suggestion": ""},
     "elevation": {"correct": true/false, "original": "", "suggestion": ""},
     "coordinates": {"correct": true/false, "original": "", "suggestion": ""},
-    "institution": {"correct": true/false, "original": "", "suggestion": ""}
+    "institution": {"correct": true/false, "original": "", "suggestion": ""},
+    "collector": {"correct": true/false, "original": "", "suggestion": ""},
+    "collection_date": {"correct": true/false, "original": "", "suggestion": ""}
   },
   "confidence": 0-1
 }

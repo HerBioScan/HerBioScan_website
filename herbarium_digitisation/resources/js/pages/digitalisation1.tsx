@@ -69,6 +69,7 @@ type PersistedOutputsResponse = {
 };
 
 type EditableDetails = Record<string, string>;
+type CanonicalOcrDetailKey = "collector" | "collection_date";
 
 type SegmentationGroup = {
   key: string;
@@ -79,6 +80,11 @@ type SegmentationGroup = {
 const NUMBER_FORMATTER = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 });
+
+const OCR_DETAIL_ALIASES: Record<CanonicalOcrDetailKey, string[]> = {
+  collector: ["collector", "collector_name", "collected_by"],
+  collection_date: ["collection_date", "collectiondate", "collection date", "date_collected", "collected_on"],
+};
 
 const pulse = keyframes`
   0% { transform: scale(1); opacity: 1; }
@@ -643,6 +649,158 @@ function normalizeEditableDetails(payload: unknown): EditableDetails {
   return output;
 }
 
+function normalizeOcrDetailKey(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_")
+    .replace(/[^a-z0-9_]/g, "")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function resolveCanonicalOcrDetailKey(rawKey: string): CanonicalOcrDetailKey | null {
+  const normalizedRawKey = normalizeOcrDetailKey(rawKey);
+
+  for (const [canonicalKey, aliases] of Object.entries(OCR_DETAIL_ALIASES) as Array<[CanonicalOcrDetailKey, string[]]>) {
+    if (aliases.some((alias) => normalizeOcrDetailKey(alias) === normalizedRawKey)) {
+      return canonicalKey;
+    }
+  }
+
+  return null;
+}
+
+function normalizeScalarDetailValue(value: unknown): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value).trim();
+  }
+
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
+        return String(item).trim();
+      }
+    }
+  }
+
+  return null;
+}
+
+function parseValidationCorrectFlag(value: unknown): boolean | null {
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "true") {
+      return true;
+    }
+
+    if (normalized === "false") {
+      return false;
+    }
+  }
+
+  return null;
+}
+
+function resolveFieldValidationValue(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return normalizeScalarDetailValue(payload);
+  }
+
+  const asRecord = payload as Record<string, unknown>;
+  const hasValidationShape = ("correct" in asRecord) || ("original" in asRecord) || ("suggestion" in asRecord);
+
+  if (!hasValidationShape) {
+    return normalizeScalarDetailValue(payload);
+  }
+
+  const correct = parseValidationCorrectFlag(asRecord.correct);
+  const original = normalizeScalarDetailValue(asRecord.original);
+  const suggestion = normalizeScalarDetailValue(asRecord.suggestion);
+
+  if (correct === true) {
+    return original ?? "";
+  }
+
+  if (correct === false) {
+    return suggestion && suggestion !== "" ? suggestion : (original ?? "");
+  }
+
+  if (suggestion !== null || original !== null) {
+    return suggestion && suggestion !== "" ? suggestion : (original ?? "");
+  }
+
+  return null;
+}
+
+function canonicalizeEditableDetails(details: EditableDetails): EditableDetails {
+  const canonicalized: EditableDetails = {};
+
+  for (const [rawKey, rawValue] of Object.entries(details)) {
+    const canonicalKey = resolveCanonicalOcrDetailKey(rawKey) ?? rawKey;
+    const existing = canonicalized[canonicalKey];
+
+    if (existing === undefined || existing === "") {
+      canonicalized[canonicalKey] = rawValue;
+    }
+  }
+
+  return canonicalized;
+}
+
+function extractCanonicalOcrDetails(llmVerified: Record<string, unknown> | null | undefined): EditableDetails {
+  if (!llmVerified || typeof llmVerified !== "object") {
+    return {};
+  }
+
+  const candidates: Array<Record<string, unknown>> = [llmVerified];
+  const rawStructuredOutput = llmVerified.raw_structured_output;
+
+  if (rawStructuredOutput && typeof rawStructuredOutput === "object" && !Array.isArray(rawStructuredOutput)) {
+    candidates.push(rawStructuredOutput as Record<string, unknown>);
+  }
+
+  const extracted: EditableDetails = {};
+
+  candidates.forEach((candidate) => {
+    const fieldValidation = candidate.field_validation;
+    if (fieldValidation && typeof fieldValidation === "object" && !Array.isArray(fieldValidation)) {
+      for (const [rawKey, payload] of Object.entries(fieldValidation as Record<string, unknown>)) {
+        const canonicalKey = resolveCanonicalOcrDetailKey(rawKey);
+        if (!canonicalKey || extracted[canonicalKey] !== undefined) {
+          continue;
+        }
+
+        const resolved = resolveFieldValidationValue(payload);
+        if (resolved !== null) {
+          extracted[canonicalKey] = resolved;
+        }
+      }
+    }
+
+    for (const [rawKey, rawValue] of Object.entries(candidate)) {
+      const canonicalKey = resolveCanonicalOcrDetailKey(rawKey);
+      if (!canonicalKey || extracted[canonicalKey] !== undefined) {
+        continue;
+      }
+
+      const scalar = normalizeScalarDetailValue(rawValue);
+      if (scalar !== null) {
+        extracted[canonicalKey] = scalar;
+      }
+    }
+  });
+
+  return extracted;
+}
+
 function labelizeField(key: string): string {
   return key
     .replace(/_/g, " ")
@@ -1108,11 +1266,17 @@ export default function Digitalisation1() {
       return;
     }
 
-    setFormData(
-      selectedCard.editable_details
-        ? normalizeEditableDetails(selectedCard.editable_details)
-        : {}
-    );
+    const editableFromPayload = selectedCard.editable_details
+      ? normalizeEditableDetails(selectedCard.editable_details)
+      : {};
+
+    const canonicalEditable = canonicalizeEditableDetails(editableFromPayload);
+    const canonicalOcrDetails = extractCanonicalOcrDetails(selectedCard.llm_verified);
+
+    setFormData({
+      ...canonicalOcrDetails,
+      ...canonicalEditable,
+    });
     setSaveError(null);
     setSaveSuccess(null);
   }, [selectedCard]);
