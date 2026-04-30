@@ -23,7 +23,8 @@ const StepWrapper = styled.div`
   align-items: center;
   position: relative;
   z-index: 2;
-  min-width: 80px;
+  flex: 1; 
+  min-width: 0;
 `;
 
 const StepCircle = styled.div<{ $state: WorkflowStep["state"] }>`
@@ -66,7 +67,7 @@ const StepCircle = styled.div<{ $state: WorkflowStep["state"] }>`
 const StepLine = styled.div<{ $state: WorkflowStep["state"] }>`
   height: 2px;
   flex: 1;
-  margin: 0 -20px;
+  margin: 0 12px;
   transform: translateY(-12px);
   z-index: 1;
   background-color: ${({ $state }) => {

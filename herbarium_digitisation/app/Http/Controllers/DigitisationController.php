@@ -55,7 +55,7 @@ class DigitisationController extends Controller
                 'has_imported_results' => $job->hasImportedResults(),
             ]);
 
-        return Inertia::render('digitalisation', [
+        return Inertia::render('user/digitalisation', [
             'jobs'    => $jobs,
             'ocrConfig' => [
                 'default_engine' => $this->defaultOcrEngine(),

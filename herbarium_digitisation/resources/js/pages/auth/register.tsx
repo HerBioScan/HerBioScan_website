@@ -1,4 +1,5 @@
-import React from "react";
+import React, { FormEvent, ChangeEvent } from "react";
+import { useForm, Link } from "@inertiajs/react";
 import styled, { createGlobalStyle } from "styled-components";
 
 const MainContent = styled.div`
@@ -115,6 +116,16 @@ const SwitchText = styled.p`
 `;
 
 export default function Register() {
+  const { data, setData, post, processing, errors } = useForm({
+        name: '',
+        email: '',
+        password: '',
+        password_confirmation: '',
+    });
+    const submit = (e: FormEvent) => {
+        e.preventDefault();
+        post('/register');
+    };
   return (
     <>
       <MainContent />
@@ -125,23 +136,57 @@ export default function Register() {
             <p>Join our community of specimen research</p>
           </Header>
 
-          <Form onSubmit={(e) => e.preventDefault()}>
+          <Form onSubmit={submit}>
             <FormGroup>
               <Label>Name</Label>
-              <Input type="text" placeholder="Full Name" required />
+              <Input 
+                  type="text" 
+                  placeholder="Full Name" 
+                  value={data.name}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setData('name', e.target.value)}
+                  required 
+              />
+              {errors.name && <span style={{color: '#e74c3c', fontSize: '0.7rem'}}>{errors.name}</span>}
             </FormGroup>
 
             <FormGroup>
               <Label>Email Address</Label>
-              <Input type="email" placeholder="Email Address" required />
+              <Input 
+                  type="email" 
+                  placeholder="Email Address" 
+                  value={data.email}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setData('email', e.target.value)}
+                  required 
+              />
+              {errors.email && <span style={{color: '#e74c3c', fontSize: '0.7rem'}}>{errors.email}</span>}
             </FormGroup>
 
             <FormGroup>
               <Label>Password</Label>
-              <Input type="password" placeholder="Password" required />
+              <Input 
+                  type="password" 
+                  placeholder="Password" 
+                  value={data.password}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setData('password', e.target.value)}
+                  required 
+              />
+              {errors.password && <span style={{color: '#e74c3c', fontSize: '0.7rem'}}>{errors.password}</span>}
             </FormGroup>
 
-            <SubmitButton type="submit">Register Now</SubmitButton>
+            <FormGroup>
+              <Label>Confirm Password</Label>
+              <Input 
+                  type="password" 
+                  placeholder="Re-type Password" 
+                  value={data.password_confirmation}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setData('password_confirmation', e.target.value)}
+                  required 
+              />
+            </FormGroup>
+
+            <SubmitButton type="submit" disabled={processing}>
+                {processing ? "Registering..." : "Register Now"}
+            </SubmitButton>
           </Form>
 
           <SwitchText>

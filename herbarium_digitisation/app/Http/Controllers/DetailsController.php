@@ -16,7 +16,7 @@ class DetailsController extends Controller
             ->where('scientific_name', $name)
             ->first();
 
-        return Inertia::render('plantdetail', [
+        return Inertia::render('user/plantdetail', [
             'plant' => $plant
         ]);
     }

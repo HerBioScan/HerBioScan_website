@@ -10,25 +10,23 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 
 class User extends Authenticatable
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory, Notifiable, TwoFactorAuthenticatable;
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var list<string>
-     */
+    protected $primaryKey = 'user_id'; // This is correct in your DB
+    
+    // In your screenshot, user_id is 1, 2 (Integer)
+    // If you want to keep it as a number, keep these as true/int
+    public $incrementing = true; 
+    protected $keyType = 'int';
+
     protected $fillable = [
         'name',
         'email',
-        'password',
+        'password', // Changed back to 'password'
+        'email_verified_at',
+        'remember_token',
     ];
 
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var list<string>
-     */
     protected $hidden = [
         'password',
         'two_factor_secret',
@@ -36,17 +34,53 @@ class User extends Authenticatable
         'remember_token',
     ];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
-            'two_factor_confirmed_at' => 'datetime',
         ];
     }
 }
+// class User extends Authenticatable
+// {
+//     /** @use HasFactory<\Database\Factories\UserFactory> */
+//     use HasFactory, Notifiable, TwoFactorAuthenticatable;
+
+//     /**
+//      * The attributes that are mass assignable.
+//      *
+//      * @var list<string>
+//      */
+//     protected $fillable = [
+//         'name',
+//         'email',
+//         'password',
+//     ];
+
+//     /**
+//      * The attributes that should be hidden for serialization.
+//      *
+//      * @var list<string>
+//      */
+//     protected $hidden = [
+//         'password',
+//         'two_factor_secret',
+//         'two_factor_recovery_codes',
+//         'remember_token',
+//     ];
+
+//     /**
+//      * Get the attributes that should be cast.
+//      *
+//      * @return array<string, string>
+//      */
+//     protected function casts(): array
+//     {
+//         return [
+//             'email_verified_at' => 'datetime',
+//             'password' => 'hashed',
+//             'two_factor_confirmed_at' => 'datetime',
+//         ];
+//     }
+// }

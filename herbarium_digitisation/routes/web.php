@@ -7,15 +7,24 @@ use Laravel\Fortify\Features;
 use App\Http\Controllers\PredictController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\DetailsController;
+use App\Http\Controllers\AuthController;
 
-Route::inertia('/', 'dashboard')->name('dashboard');
-Route::inertia('/identification', 'identification')->name('identification');
-Route::inertia('/digitalisation1', 'digitalisation1')->name('digitalisation1');
-Route::inertia('/map', 'map')->name('map');
-Route::inertia('/plantdetail', 'plantdetail')->name('plantdetail');
-Route::inertia('/job', 'job')->name('job');
-Route::inertia('/history', 'history')->name('history');
+Route::middleware('auth')->group(function () {
+    Route::inertia('/', 'user/dashboard')->name('dashboard');
+    Route::inertia('/identification', 'user/identification')->name('identification');
+    Route::inertia('/digitalisation1', 'user/digitalisation1')->name('digitalisation1');
+    Route::inertia('/map', 'user/map')->name('map');
+    Route::inertia('/plantdetail', 'user/plantdetail')->name('plantdetail');
+    Route::inertia('/job', 'user/job')->name('job');
+    Route::inertia('/history', 'user/history')->name('history');
+    Route::inertia('/profile', 'user/profile')->name('profile');
+});
 
+// Authentication Routes
+Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
+Route::post('/register', [AuthController::class, 'register']); 
+Route::post('/login', [AuthController::class, 'login']);
+// Route::get('/login', [AuthController::class, 'loginPage'])->name('login');
 
 // identification service route
 Route::post('/api/identify', [PredictController::class, 'identify']);

@@ -176,14 +176,51 @@ const Info = styled.div`
   }
 `;
 
+const LogoutAction = styled.button`
+  background: none;
+  border: none;
+  padding: 0.5rem 1rem;
+  margin-bottom: 1rem;
+  text-align: left;
+  cursor: pointer;
+  
+  /* Text Styles */
+  color: ${props => props.theme.text};
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.6;
+  
+  /* Smooth Transition */
+  transition: all 0.2s ease-in-out;
+
+  &:hover {
+    opacity: 1;
+    color: #ef4444; /* Red color on hover */
+    padding-left: 1.2rem; /* Slight shift effect */
+  }
+`;
+
 export function AppSidebar () {
-  const { url } = usePage();
+  const { url, props } = usePage();
   const [isDark, setIsDark] = useState(document.documentElement.classList.contains('dark'));
 
-  const fullName = sessionStorage.getItem("loggedUserName") || "Admin";
-  const email = sessionStorage.getItem("loggedUserEmail") || "ADMIN123@GMAIL.COM";
+  const user = props.auth?.user;
+  const fullName = user?.name || sessionStorage.getItem("loggedUserName") || "Guest";
+  const email = user?.email || sessionStorage.getItem("loggedUserEmail") || "NOT LOGGED IN";
+  // const fullName = sessionStorage.getItem("loggedUserName") || "Admin";
+  // const email = sessionStorage.getItem("loggedUserEmail") || "ADMIN123@GMAIL.COM";
+  // const [user, setUser] = useState<{name: string, email: string} | null>(null);
 
-  // Updates the HTML class which our app.tsx Observer is watching
+  // // 2. Load user data on mount
+  // useEffect(() => {
+  //   const savedUser = localStorage.getItem("auth_user");
+  //   if (savedUser) {
+  //     setUser(JSON.parse(savedUser));
+  //   }
+  // }, []);
+
   const toggleTheme = () => {
     const html = document.documentElement;
     if (html.classList.contains('dark')) {
@@ -247,13 +284,21 @@ export function AppSidebar () {
         {isDark ? 'Light Mode' : 'Dark Mode'}
       </ThemeToggleBtn>
 
-      <AccountBox href="/profile">
+      <AccountBox href={fullName === "Guest" ? "/register" : "profile"}>
         <Avatar>{fullName.substring(0, 2).toUpperCase()}</Avatar>
         <Info>
           <p>{fullName}</p>
           <p>{email}</p>
         </Info>
       </AccountBox>
+      
+      {fullName !== "Guest" && (
+        <Link href="/logout" method="post" as="button" style={{ width: '100%', border: 'none', background: 'none', padding: 0 }}>
+          <LogoutAction>
+            Logout Account
+          </LogoutAction>
+        </Link>
+      )}
     </SidebarContainer>
   );
 };

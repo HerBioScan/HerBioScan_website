@@ -1,5 +1,6 @@
-import React from "react";
+import React, { FormEvent, ChangeEvent } from "react";
 import styled, { createGlobalStyle } from "styled-components";
+import { useForm, Link } from "@inertiajs/react";
 
 const MainContent = styled.div`
   body{
@@ -116,6 +117,15 @@ const SwitchText = styled.p`
 `;
 
 export default function Login() {
+  const { data, setData, post, processing, errors } = useForm({
+        email: '',
+        password: '',
+    });
+
+  const submit = (e: FormEvent) => {
+      e.preventDefault();
+      post('/login');
+  };
   return (
     <>
       <MainContent />
@@ -126,22 +136,38 @@ export default function Login() {
             <p>Please provide your credentials to continue to your portal.</p>
           </Header>
 
-          <Form onSubmit={(e) => e.preventDefault()}>
+          <Form onSubmit={submit}>
             <FormGroup>
               <Label>Email Address</Label>
-              <Input type="email" placeholder="admin@example.com" required />
+             <Input 
+                  type="email" 
+                  value={data.email}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setData('email', e.target.value)}
+                  required 
+              />
+              {errors.email && <span style={{color: '#e74c3c', fontSize: '0.7rem'}}>{errors.email}</span>}
             </FormGroup>
 
             <FormGroup>
               <Label>Password</Label>
-              <Input type="password" placeholder="••••••••" required />
+              <Input 
+                  type="password" 
+                  value={data.password}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => setData('password', e.target.value)}
+                  required 
+              />
+              {errors.password && (
+                  <span style={{color: '#e74c3c', fontSize: '0.7rem', marginTop: '4px'}}>
+                      {errors.password}
+                  </span>
+              )}
             </FormGroup>
 
             <SubmitButton type="submit">Sign In</SubmitButton>
           </Form>
 
           <SwitchText>
-            Don't have an account? <a href="/register">Create Account</a>
+            Don't have an account? <Link href="/register">Create Account</Link>
           </SwitchText>
         </LoginCard>
       </AuthContainer>
