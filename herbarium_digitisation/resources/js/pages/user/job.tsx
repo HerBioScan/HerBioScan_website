@@ -342,108 +342,109 @@ export default function HistoryPage() {
             <Banner $tone="info">Loading job cards...</Banner>
           ) : null}
 
-          <HistoryGrid>
-            {jobs.map((item) => {
-              const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
-              const leafmachineProgress = serviceProgressPercent(item.leafmachine_status, item.leafmachine_progress_step);
-              const engineLabel = item.ocr_engine === 'qwen'
-                ? 'Qwen OCR'
-                : item.ocr_engine === 'tesseract'
-                  ? 'Tesseract OCR'
-                  : (item.ocr_engine ?? 'Default');
+          {!loading && jobs.length === 0 ? (
+            <Banner $tone="info">No jobs yet. Submit a batch from the digitisation page to create your first card.</Banner>
+          ) : jobs.length > 0 ? (
 
-              const workflow = buildMainWorkflowProgress({
-                hasUploadedImages: item.uploaded_images_count > 0,
-                iqcStatus: item.iqc_status,
-                ocrStatus: item.ocr_status,
-                leafmachineStatus: item.leafmachine_status,
-                ocrProgressStep: item.ocr_progress_step,
-                leafmachineProgressStep: item.leafmachine_progress_step,
-              });
+            <HistoryGrid>
+              {jobs.map((item) => {
+                const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
+                const leafmachineProgress = serviceProgressPercent(item.leafmachine_status, item.leafmachine_progress_step);
+                const engineLabel = item.ocr_engine === 'qwen'
+                  ? 'Qwen OCR'
+                  : item.ocr_engine === 'tesseract'
+                    ? 'Tesseract OCR'
+                    : (item.ocr_engine ?? 'Default');
 
-              const isOcrDone = normalizeWorkflowStatus(item.ocr_status) === 'completed';
-              const isLm2Done = normalizeWorkflowStatus(item.leafmachine_status) === 'completed';
-              const canOpenDetails = item.iqc_status === 'completed' || ocrProgress > 0 || leafmachineProgress > 0;
-              const detailsHref = canOpenDetails
-                ? `/digitalisation1?job_id=${encodeURIComponent(item.job_id)}`
-                : '#';
+                const workflow = buildMainWorkflowProgress({
+                  hasUploadedImages: item.uploaded_images_count > 0,
+                  iqcStatus: item.iqc_status,
+                  ocrStatus: item.ocr_status,
+                  leafmachineStatus: item.leafmachine_status,
+                  ocrProgressStep: item.ocr_progress_step,
+                  leafmachineProgressStep: item.leafmachine_progress_step,
+                });
 
-              let badgeTone: StatusProps['$tone'] = 'processing';
-              if (workflow.isCompleted) {
-                badgeTone = 'ready';
-              } else if (workflow.isFailed) {
-                badgeTone = 'failed';
-              }
+                const isOcrDone = normalizeWorkflowStatus(item.ocr_status) === 'completed';
+                const isLm2Done = normalizeWorkflowStatus(item.leafmachine_status) === 'completed';
+                const canOpenDetails = item.iqc_status === 'completed' || ocrProgress > 0 || leafmachineProgress > 0;
+                const detailsHref = canOpenDetails
+                  ? `/digitalisation1?job_id=${encodeURIComponent(item.job_id)}`
+                  : '#';
 
-              const statusText = workflow.isCompleted
-                ? 'Ready'
-                : workflow.isFailed
-                  ? 'Failed'
-                  : 'Processing';
+                let badgeTone: StatusProps['$tone'] = 'processing';
+                if (workflow.isCompleted) {
+                  badgeTone = 'ready';
+                } else if (workflow.isFailed) {
+                  badgeTone = 'failed';
+                }
 
-              return (
-                <HistoryCard key={item.job_id}>
-                  <StatusBadge $tone={badgeTone}>
-                    {statusText}
-                  </StatusBadge>
-                  
-                  <CardTitleArea>
-                    <div className="species-label">Run Name</div>
-                    <h3>{item.run_name || `Job ${item.job_id.slice(0, 8)}`}</h3>
-                  </CardTitleArea>
+                const statusText = workflow.isCompleted
+                  ? 'Ready'
+                  : workflow.isFailed
+                    ? 'Failed'
+                    : 'Processing';
 
-                  <CardImageStage>
-                    {item.preview_url ? (
-                      <img src={item.preview_url} alt={item.run_name || item.job_id} />
-                    ) : (
-                      <EmptyImageText>No preview</EmptyImageText>
-                    )}
-                  </CardImageStage>
+                return (
+                  <HistoryCard key={item.job_id}>
+                    <StatusBadge $tone={badgeTone}>
+                      {statusText}
+                    </StatusBadge>
+                    
+                    <CardTitleArea>
+                      <div className="species-label">Run Name</div>
+                      <h3>{item.run_name || `Job ${item.job_id.slice(0, 8)}`}</h3>
+                    </CardTitleArea>
 
-                  <ProgressFooter>
-                    <InlineMeta>
-                      Accepted: {item.accepted_images_count} | Rejected: {item.rejected_images_count}
-                    </InlineMeta>
-                    <InlineMeta>
-                      OCR Engine: {engineLabel}
-                    </InlineMeta>
+                    <CardImageStage>
+                      {item.preview_url ? (
+                        <img src={item.preview_url} alt={item.run_name || item.job_id} />
+                      ) : (
+                        <EmptyImageText>No preview</EmptyImageText>
+                      )}
+                    </CardImageStage>
 
-                    {/* OCR LINK SECTION */}
-                    <ClickableModule 
-                      href={detailsHref}
-                      $enabled={canOpenDetails}
-                    >
-                      <label>
-                        <span>OCR Module {isOcrDone && "→"}</span>
-                        <span className="action-text">{canOpenDetails ? "VIEW DETAILS" : `${ocrProgress}%`}</span>
-                      </label>
-                      <BarBg>
-                        <BarFill $width={ocrProgress} $color={isOcrDone ? "#4a6741" : "#5d7356"} />
-                      </BarBg>
-                    </ClickableModule>
+                    <ProgressFooter>
+                      <InlineMeta>
+                        Accepted: {item.accepted_images_count} | Rejected: {item.rejected_images_count}
+                      </InlineMeta>
+                      <InlineMeta>
+                        OCR Engine: {engineLabel}
+                      </InlineMeta>
 
-                    {/* LEAF MACHINE LINK SECTION */}
-                    <ClickableModule 
-                      href={detailsHref}
-                      $enabled={canOpenDetails}
-                    >
-                      <label>
-                        <span>LeafMachine Module {isLm2Done && "→"}</span>
-                        <span className="action-text">{canOpenDetails ? "VIEW DETAILS" : `${leafmachineProgress}%`}</span>
-                      </label>
-                      <BarBg>
-                        <BarFill $width={leafmachineProgress} $color={isLm2Done ? "#4a6741" : "#5d7356"} />
-                      </BarBg>
-                    </ClickableModule>
-                  </ProgressFooter>
-                </HistoryCard>
-              );
-            })}
+                      {/* OCR LINK SECTION */}
+                      <ClickableModule 
+                        href={detailsHref}
+                        $enabled={canOpenDetails}
+                      >
+                        <label>
+                          <span>OCR Module {isOcrDone && "→"}</span>
+                          <span className="action-text">{canOpenDetails ? "VIEW DETAILS" : `${ocrProgress}%`}</span>
+                        </label>
+                        <BarBg>
+                          <BarFill $width={ocrProgress} $color={isOcrDone ? "#4a6741" : "#5d7356"} />
+                        </BarBg>
+                      </ClickableModule>
 
-            {!loading && jobs.length === 0 ? (
-              <Banner $tone="info">No jobs yet. Submit a batch from the digitisation page to create your first card.</Banner>
-            ) : null}
-          </HistoryGrid>
+                      {/* LEAF MACHINE LINK SECTION */}
+                      <ClickableModule 
+                        href={detailsHref}
+                        $enabled={canOpenDetails}
+                      >
+                        <label>
+                          <span>LeafMachine Module {isLm2Done && "→"}</span>
+                          <span className="action-text">{canOpenDetails ? "VIEW DETAILS" : `${leafmachineProgress}%`}</span>
+                        </label>
+                        <BarBg>
+                          <BarFill $width={leafmachineProgress} $color={isLm2Done ? "#4a6741" : "#5d7356"} />
+                        </BarBg>
+                      </ClickableModule>
+                    </ProgressFooter>
+                  </HistoryCard>
+                );
+              })}
+            </HistoryGrid>
+          ) : null}
         </ContentWrapper>
       </MainContent>
     </PageContainer>

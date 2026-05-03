@@ -154,40 +154,53 @@ const SliderWrapper = styled.div`
   }
 `;
 
-const ModeToggle = styled.div`
+const DualSliderContainer = styled.div`
+  position: relative;
+  width: 100%;
+  height: 32px;
   display: flex;
-  background: ${(props) => props.theme.background};
-  padding: 4px;
-  border-radius: 10px;
-  gap: 4px;
-  button {
-    flex: 1;
-    border: none;
-    padding: 6px;
-    border-radius: 6px;
-    font-size: 0.7rem;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
+  align-items: center;
 `;
 
-const RangeInput = styled.input`
+const SliderTrack = styled.div`
+  position: absolute;
   width: 100%;
-  accent-color: ${(props) => props.theme.accent};
-  cursor: pointer;
   height: 6px;
-  border-radius: 10px;
   background: ${(props) => props.theme.background};
+  border-radius: 10px;
+  z-index: 1;
+`;
+
+const MultiRangeInput = styled.input<{ isLeft?: boolean }>`
+  position: absolute;
+  width: 100%;
+  pointer-events: none;
   appearance: none;
+  background: none;
   outline: none;
+  margin: 0;
+  z-index: ${(props) => (props.isLeft ? 3 : 2)};
+
   &::-webkit-slider-thumb {
     appearance: none;
+    pointer-events: auto;
     width: 18px;
     height: 18px;
-    background: ${(props) => props.theme.accent};
-    border: 2px solid white;
     border-radius: 50%;
+    border: 2px solid white;
+    background: ${(props) => (props.isLeft ? props.theme.accent: "#c48b32")};
+    cursor: pointer;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+  }
+
+  &::-moz-range-thumb {
+    pointer-events: auto;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid white;
+    background: ${(props) => (props.isLeft ? props.theme.accent: "#c48b32")};
+    cursor: pointer;
   }
 `;
 
@@ -260,6 +273,24 @@ function MapRecenter({ markers, reset }: { markers: any[], reset?: boolean }) {
   return null;
 }
 
+const formatScientificName = (name: string) => {
+  if (!name) return 'Unknown Species';
+  const parts = name.split(' ');
+  
+  // If it's only one or two words, italicize everything
+  if (parts.length <= 2) {
+    return <i style={{ fontStyle: 'italic' }}>{name}</i>;
+  }
+  
+  // Italicize first two words, keep the rest normal (e.g., authors)
+  return (
+    <>
+      <i style={{ fontStyle: 'italic' }}>{parts[0]} {parts[1]}</i>
+      <span> {parts.slice(2).join(' ')}</span>
+    </>
+  );
+};
+
 export default function PlantDetails() {
   const [allSpecies, setAllSpecies] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -302,12 +333,8 @@ export default function PlantDetails() {
   const visibleMarkers = allSpecies.filter(s => {
     const matchesSearch = s.name.toLowerCase().includes(filterTerm.toLowerCase());
     
-    let matchesYear = true;
-    if (filterMode === "single") {
-      matchesYear = year === "all" || s.year <= year; 
-    } else {
-      matchesYear = s.year >= range.min && s.year <= range.max;
-    }
+    const specimenYear = s.year || 0; 
+    const matchesYear = specimenYear >= range.min && specimenYear <= range.max;
     
     return matchesSearch && matchesYear;
   });
@@ -322,9 +349,7 @@ export default function PlantDetails() {
     setSearchTerm("");
     setFilterTerm("");
     setSelectedSpecimen(null);
-    setYear("all");
     setRange({ min: 1950, max: 2026 });
-    setFilterMode("single");
     setIsResetting(true);
     setTimeout(() => setIsResetting(false), 1500);
   };
@@ -374,7 +399,7 @@ export default function PlantDetails() {
                       wordBreak: 'break-word',
                       whiteSpace: 'normal'
                     }}>
-                      {specimen.name}
+                      {formatScientificName(specimen.name)}
                     </strong>
                     
                     {specimen.image && (
@@ -461,13 +486,13 @@ export default function PlantDetails() {
                 )}
 
                 {/* 2. Details Section */}
-                <h4 style={{ margin: '0 0 4px 0', color: '#3b82f6', fontSize: '1rem' }}>{selectedSpecimen.name}</h4>
-                <p style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#666', marginBottom: '8px' }}>{selectedSpecimen.family}</p>
+                <h4 style={{ margin: '0 0 4px 0', color: '#3b82f6', fontSize: '1rem' }}>{formatScientificName(selectedSpecimen.name)}</h4>
+                <p style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#666', marginBottom: '8px', fontStyle: 'italic' }}>{selectedSpecimen.family}</p>
                 
                 <div style={{ fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: '5px' }}>
                   <p><b>Collector:</b> {selectedSpecimen.collector}</p>
                   <p><b>Locality:</b> {selectedSpecimen.location}, {selectedSpecimen.country}</p>
-                  <p><b>Date:</b> {selectedSpecimen.full_date}</p>
+                  <p><b>Collection Date:</b> {selectedSpecimen.full_date}</p>
                 </div>
                 <ViewDetailsButton
                   onClick={() => {
@@ -498,56 +523,51 @@ export default function PlantDetails() {
           </SpecimenCard>
 
           <SliderWrapper>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label style={{ margin: 0 }}>Timeline View</label>
-              <ModeToggle>
-                <button 
-                  onClick={() => setFilterMode("single")}
-                  style={{ background: filterMode === "single" ? '#5d7356' : 'transparent', color: filterMode === "single" ? 'white' : 'inherit' }}
-                >CUMULATIVE</button>
-                <button 
-                  onClick={() => setFilterMode("range")}
-                  style={{ background: filterMode === "range" ? '#5d7356' : 'transparent', color: filterMode === "range" ? 'white' : 'inherit' }}
-                >RANGE</button>
-              </ModeToggle>
-            </div>
-
-            {filterMode === "single" ? (
-              <>
-                <label>
-                  <span className="year-badge">
-                    {year === "all" ? "All History" : `1950 — ${year}`}
-                  </span>
-                </label>
-                <RangeInput
+            <label>
+              <span>Timeline Range</span>
+              <span className="year-badge">{range.min} — {range.max}</span>
+            </label>
+            
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '8px' }}>
+              <DualSliderContainer>
+                <SliderTrack />
+                {/* START YEAR SLIDER (Sage Green) */}
+                <MultiRangeInput 
+                  isLeft={true}
                   type="range" 
-                  min="1949" 
+                  min="1950" 
                   max="2026" 
-                  value={year === "all" ? 1949 : year}
+                  value={range.min} 
                   onChange={(e) => {
-                      const val = parseInt(e.target.value);
-                      setYear(val === 1949 ? "all" : val);
+                    const val = Math.min(parseInt(e.target.value), range.max - 1);
+                    setRange({ ...range, min: val });
                   }}
                 />
-                <div style={{ fontSize: '0.65rem', opacity: 0.6, textAlign: 'center' }}>
-                  Slide to see collection growth over time
+                {/* END YEAR SLIDER (Deep Gold) */}
+                <MultiRangeInput 
+                  type="range" 
+                  min="1950" 
+                  max="2026" 
+                  value={range.max} 
+                  onChange={(e) => {
+                    const val = Math.max(parseInt(e.target.value), range.min + 1);
+                    setRange({ ...range, max: val });
+                  }}
+                />
+              </DualSliderContainer>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#5d7356' }} />
+                  <span style={{ fontSize: '0.65rem', color: '#5d7356', fontWeight: 800 }}>FROM: {range.min}</span>
                 </div>
-              </>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <label><span className="year-badge">{range.min} — {range.max}</span></label>
-                <div style={{ fontSize: '0.65rem', opacity: 0.6 }}>START YEAR:</div>
-                <RangeInput 
-                  type="range" min="1950" max={range.max} value={range.min} 
-                  onChange={(e) => setRange({ ...range, min: parseInt(e.target.value) })}
-                />
-                <div style={{ fontSize: '0.65rem', opacity: 0.6 }}>END YEAR:</div>
-                <RangeInput 
-                  type="range" min={range.min} max="2026" value={range.max} 
-                  onChange={(e) => setRange({ ...range, max: parseInt(e.target.value) })}
-                />
+                
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <span style={{ fontSize: '0.65rem', color: '#c48b32', fontWeight: 800 }}>TO: {range.max}</span>
+                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#c48b32' }} />
+                </div>
               </div>
-            )}
+            </div>
           </SliderWrapper>
         </ControlPanel>
       </ContentArea>

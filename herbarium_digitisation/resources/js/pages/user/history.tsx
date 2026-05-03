@@ -121,6 +121,17 @@ const SpeciesMatchRow = styled.div`
   }
 `;
 
+const Banner = styled.div<{ $tone: 'error' | 'info' }>`
+  border-radius: 0.8rem;
+  border: 1px solid ${props => props.$tone === 'error' ? '#fecaca' : '#dbeafe'};
+  background: ${props => props.$tone === 'error' ? '#fef2f2' : '#eff6ff'};
+  color: ${props => props.$tone === 'error' ? '#991b1b' : '#1d4ed8'};
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 1rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+`;
+
 export default function HistoryPage() {
   const [historyItems, setHistoryItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -151,9 +162,17 @@ export default function HistoryPage() {
             <p>Review and access specific herbarium sheet details</p>
           </Header>
 
-          {loading ? (
-            <p>Loading history...</p> // could use a skeleton here
-          ) : (
+          {loading && historyItems.length === 0 ? (
+            <Banner $tone="info">Loading history cards...</Banner>
+          ) : null}
+
+          {!loading && historyItems.length === 0 ? (
+            <Banner $tone="info">
+              No history yet. Identify a herbarium sheet to create your first card.
+            </Banner>
+          ) : null}
+
+          {historyItems.length > 0 ? (
             <HistoryGrid>
               {historyItems.map((item) => (
                 <HistoryCard key={item.inference_id}>
@@ -176,7 +195,7 @@ export default function HistoryPage() {
                 </HistoryCard>
               ))}
             </HistoryGrid>
-          )}
+          ): null}
         </ContentWrapper>
       </MainContent>
     </PageContainer>

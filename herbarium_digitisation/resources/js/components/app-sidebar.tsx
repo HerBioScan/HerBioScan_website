@@ -176,7 +176,10 @@ const Info = styled.div`
   }
 `;
 
-const LogoutAction = styled.button`
+const LogoutAction = styled.div`
+  display: flex;
+  justify-content: center;
+  align-items: center;
   background: none;
   border: none;
   padding: 0.5rem 1rem;
@@ -279,10 +282,10 @@ export function AppSidebar () {
       </Nav>
 
       {/* Theme Toggle Button */}
-      <ThemeToggleBtn onClick={toggleTheme}>
+      {/* <ThemeToggleBtn onClick={toggleTheme}>
         {isDark ? <Sun size={16} /> : <Moon size={16} />}
         {isDark ? 'Light Mode' : 'Dark Mode'}
-      </ThemeToggleBtn>
+      </ThemeToggleBtn> */}
 
       <AccountBox href={fullName === "Guest" ? "/register" : "profile"}>
         <Avatar>{fullName.substring(0, 2).toUpperCase()}</Avatar>
@@ -293,7 +296,7 @@ export function AppSidebar () {
       </AccountBox>
       
       {fullName !== "Guest" && (
-        <Link href="/logout" method="post" as="button" style={{ width: '100%', border: 'none', background: 'none', padding: 0 }}>
+        <Link href="/logout" method="post" style={{ width: '100%', border: 'none', background: 'none', padding: 0 }}>
           <LogoutAction>
             Logout Account
           </LogoutAction>

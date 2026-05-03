@@ -20,6 +20,8 @@ Route::middleware('auth')->group(function () {
     Route::inertia('/profile', 'user/profile')->name('profile');
 });
 
+Route::inertia('/admin/admin_dashboard', 'admin/admin_dashboard')->name('admin_dashboard');
+
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
 Route::post('/register', [AuthController::class, 'register']); 

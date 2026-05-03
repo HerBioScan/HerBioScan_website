@@ -12,8 +12,24 @@ class DetailsController extends Controller
     {
         $name = $request->query('scientific_name');
 
-        $plant = DB::table('plant_species')
-            ->where('scientific_name', $name)
+        $plant = DB::table('herbarium_sheets')
+            ->join('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
+            ->select([
+                'scientific_name',
+                'family_name',
+                'collector_name',
+                'locality',
+                'country',
+                'habitat',
+                'plant_description',
+                'collection_date',
+                'modified_date', 
+                'sheet_image_path',
+
+                'institutions.institution_name',
+                'institutions.address'
+            ])
+            ->where('herbarium_sheets.scientific_name', $name)
             ->first();
 
         return Inertia::render('user/plantdetail', [
