@@ -181,5 +181,4 @@ export default function HistoryPage() {
       </MainContent>
     </PageContainer>
   );
-
 }

@@ -16,7 +16,6 @@ Route::inertia('/plantdetail', 'plantdetail')->name('plantdetail');
 Route::inertia('/job', 'job')->name('job');
 Route::inertia('/history', 'history')->name('history');
 
-
 // identification service route
 Route::post('/api/identify', [PredictController::class, 'identify']);
 Route::post('/api/heatmap', [PredictController::class, 'heatmap']);
