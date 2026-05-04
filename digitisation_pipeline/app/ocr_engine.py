@@ -8,7 +8,7 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 PIPELINE_ROOT = os.path.dirname(APP_DIR)
 
 TEXT_MODEL_PATH = os.path.join(PIPELINE_ROOT, "weights", "best_text_detection.pt")
-LINE_MODEL_PATH = os.path.join(PIPELINE_ROOT, "weights", "best_line_detection.pt")
+LINE_MODEL_PATH = os.path.join(PIPELINE_ROOT, "weights", "best_line_detection1.pt")
 
 CONF_THRESH = 0.65
 PAD = 1

@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use App\Models\PlantSpecies;
+
 class PlantSpeciesSeeder extends Seeder
 {
     /**
@@ -12,22 +13,16 @@ class PlantSpeciesSeeder extends Seeder
      */
     public function run(): void
     {
-        
-        $file = base_path("database/data/species_label_plantclef2021.csv");
+        $file = base_path('database/data/preserved_specimen_mock_data/plant_species.json');
+        $data = json_decode(file_get_contents($file), true);
 
-        $open = fopen($file, "r");
-
-        // Skip the header row 
-        fgetcsv($open);
-
-        while (($data = fgetcsv($open, 1000, ",")) !== FALSE) {
+        foreach ($data as $item) {
             PlantSpecies::create([
-                'scientific_name' => $data[2], 
-                'sample_image_path' => $data[1] , # point to the class_id
+                'scientific_name' => $item['scientific_name'],
+                'sample_image_path' => $item['sample_image_path'],
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
         }
-
-        fclose($open);
-    
     }
 }

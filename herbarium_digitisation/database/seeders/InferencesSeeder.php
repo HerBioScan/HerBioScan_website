@@ -13,6 +13,6 @@ class InferencesSeeder extends Seeder
      */
     public function run(): void
     {
-        Inferences::factory() ->count(5)->create();
+        //Inferences::factory() ->count(5)->create();
     }
 }

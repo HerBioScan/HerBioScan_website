@@ -36,7 +36,8 @@ async def heatmap(file: UploadFile = File(...)):
     result = generate_attention_heatmap(
         image,
         model,
-        preprocess
+        preprocess,
+        class_text_features
     )
 
     return {"heatmap": result}

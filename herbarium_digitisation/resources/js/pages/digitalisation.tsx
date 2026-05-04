@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { router } from "@inertiajs/react";
+import React, { useEffect, useRef, useState } from "react";
+import { router, usePage } from "@inertiajs/react";
 import styled, { keyframes } from "styled-components";
 import {AppSidebar} from '@/components/app-sidebar'; 
+import { WorkflowStepper } from "@/components/workflow-stepper";
+import { buildMainWorkflowProgress } from "@/lib/workflow-progress";
 
 const pulse = keyframes`
   0% { opacity: 1; }
@@ -11,7 +13,7 @@ const pulse = keyframes`
 
 const PageContainer = styled.div`
   display: flex;
-  background: #f3f4f6;
+  background: ${props => props.theme.background};
   min-height: 100vh;
 `;
 
@@ -40,12 +42,12 @@ const Header = styled.header`
   h1 {
     font-size: 1.875rem;
     font-weight: 800;
-    color: #4a6741;
+    color: ${props => props.theme.brandText};
     margin: 0;
   }
 
   p {
-    color: #9ca3af;
+    color: ${props => props.theme.mutedText};
     font-size: 0.75rem;
     letter-spacing: 0.15em;
     text-transform: uppercase;
@@ -63,10 +65,10 @@ const LayoutGrid = styled.div`
 `;
 
 const GlassCard = styled.div`
-  background: white;
+  background: ${props => props.theme.cardBg};
   border-radius: 1.5rem;
   box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.background === '#f3f4f6' ? '#f3f4f6' : '#374151'};
   display: flex;
   flex-direction: column;
 `;
@@ -84,7 +86,7 @@ const RightColumn = styled(GlassCard)`
 const SectionTitle = styled.h2`
   font-size: 0.7rem;
   font-weight: 800;
-  color: #9ca3af;
+  color: ${props => props.theme.mutedText};
   text-transform: uppercase;
   letter-spacing: 0.05em;
 `;
@@ -95,16 +97,16 @@ const DropzoneLabel = styled.label`
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 2px dashed #e5e7eb;
+  border: 2px dashed ${props => props.theme.mutedText};
   border-radius: 1.5rem;
-  background: white;
+  background: ${props => props.theme.cardBg};
   cursor: pointer;
   transition: all 0.2s ease;
   margin-bottom: 1.5rem;
 
   &:hover {
-    background: #f9fafb;
-    border-color: #4a6741;
+    background: ${props => props.theme.background};
+    border-color: ${props => props.theme.accent};
   }
 
   span.icon {
@@ -113,7 +115,7 @@ const DropzoneLabel = styled.label`
   }
 
   span.text {
-    color: #9ca3af;
+    color: ${props => props.theme.mutedText};
     font-size: 0.875rem;
     font-weight: 600;
   }
@@ -129,9 +131,9 @@ const ThumbnailRow = styled.div`
 const ThumbBox = styled.div<{ $isActive:boolean }>`
   width: 3.5rem;
   height: 3.5rem;
-  background: #f9f9f7;
+  background: ${props => props.theme.background};
   border-radius: 0.75rem;
-  border: 2px solid ${props => props.$isActive ? "#4a6741" : "transparent"};
+  border: 2px solid ${props => props.$isActive ? props.theme.accent : "transparent"};
   cursor: pointer;
   overflow: hidden;
   display: flex;
@@ -140,7 +142,7 @@ const ThumbBox = styled.div<{ $isActive:boolean }>`
   transition: all 0.2s;
 
   &:hover {
-    border-color: ${props => props.$isActive ? "#4a6741" : "#d1d5db"};
+    border-color: ${props => props.$isActive ? props.theme.accent : props.theme.mutedText};
   }
 
   img {
@@ -150,90 +152,26 @@ const ThumbBox = styled.div<{ $isActive:boolean }>`
   }
 `;
 
+const ThumbImage = styled.img<{ $rotation: number }>`
+  width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "82%")};
+  height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "82%")};
+  object-fit: cover;
+  transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
+  transform-origin: center;
+`;
+
 const ThumbNumber = styled.span`
   font-size: 10px;
   font-weight: 800;
-  color: #d1d5db;
+  color: ${props => props.theme.mutedText};
 `;
-
-const StepperContainer = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 2.5rem 0 1rem 0;
-  width: 100%;
-  padding: 0 0.5rem;
-`;
-
-const StepWrapper = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  position: relative;
-  z-index: 2;
-  min-width: 80px; /* Ensures text doesn't bunch up */
-`;
-
-const StepCircle = styled.div<{ $active?: boolean; $completed?: boolean }>`
-  width: 2.4rem;
-  height: 2.4rem;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  font-size: 0.85rem;
-  transition: all 0.3s ease;
-  background-color: white;
-  
-  /* Completed: Shows Checkmark, Solid Green */
-  ${props => props.$completed && `
-    background-color: #5d7356; 
-    color: white;
-    border: 2px solid #5d7356;
-  `}
-
-  /* Active: Shows Number, Double Ring Green */
-  ${props => props.$active && !props.$completed && `
-    color: #5d7356;
-    background-color: white;
-    border: 1px solid #5d7356;
-    box-shadow: 0 0 0 2px white, 0 0 0 4px #5d7356; 
-  `}
-
-  /* Pending: Shows Number, Light Grey */
-  ${props => !props.$active && !props.$completed && `
-    color: #d1d5db;
-    border: 2px solid #f3f4f6;
-  `}
-`;
-
-const StepLine = styled.div<{ $completed?: boolean }>`
-  height: 2px;
-  flex: 1; 
-  background-color: ${props => props.$completed ? "#5d7356" : "#e5e7eb"};
-  margin: 0 -20px; /* Pulls line closer to circles */
-  transform: translateY(-12px); /* Aligns line vertically with center of circles */
-  z-index: 1;
-`;
-
-const StepText = styled.span<{ $active?: boolean; $completed?: boolean }>`
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  margin-top: 1rem;
-  letter-spacing: 0.05em;
-  color: ${props => (props.$active || props.$completed) ? "#5d7356" : "#d1d5db"};
-  transition: color 0.3s ease;
-`;
-
 
 const PreviewContainer = styled.div`
   flex: 1;
   position: relative;
-  background: #fdfcf9;
+  background: ${props => props.theme.background};
   border-radius: 1rem;
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.background === '#f3f4f6' ? '#f3f4f6' : '#374151'};
   display: flex;
   align-items: center;
   justify-content: center;
@@ -241,16 +179,18 @@ const PreviewContainer = styled.div`
   margin-bottom: 1.5rem;
 `;
 
-const PreviewImage = styled.img`
-  max-height: 100%;
-  max-width: 100%;
+const PreviewImage = styled.img<{ $rotation: number }>`
+  max-height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
+  max-width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
   object-fit: contain;
+  transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
+  transform-origin: center;
 `;
 
 const EmptyPreviewText = styled.span`
   font-size: 1.5rem;
   font-weight: 900;
-  color: #eee;
+  color: ${props => props.theme.mutedText}30;
   text-transform: uppercase;
 `;
 
@@ -258,13 +198,13 @@ const ImageLabel = styled.div`
   position: absolute;
   bottom: 1rem;
   left: 1rem;
-  background: #f8f5f0;
+  background: ${props => props.theme.cardBg};
   padding: 0.4rem 0.8rem;
   border-radius: 4px;
-  border: 1px solid #eee;
+  border: 1px solid ${props => props.theme.mutedText}40;
   font-size: 9px;
   font-weight: 800;
-  color: #666;
+  color: ${props => props.theme.text};
   text-transform: uppercase;
 `;
 
@@ -272,10 +212,10 @@ const ValidationBadge = styled.div`
   position: absolute;
   bottom: 1rem;
   right: 1rem;
-  background: white;
+  background: ${props => props.theme.cardBg};
   padding: 1rem;
   border-radius: 0.75rem;
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.mutedText}40;
   box-shadow: 0 10px 15px rgba(0,0,0,0.1);
   min-width: 150px;
 `;
@@ -283,10 +223,10 @@ const ValidationBadge = styled.div`
 const ValidationTitle = styled.div`
   font-size: 9px;
   font-weight: 800;
-  color: #9ca3af;
+  color: ${props => props.theme.mutedText};
   text-transform: uppercase;
   margin-bottom: 0.5rem;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid ${props => props.theme.mutedText}20;
   padding-bottom: 0.2rem;
 `;
 
@@ -297,25 +237,42 @@ const StatusText = styled.div<{ $tone: 'neutral' | 'success' | 'danger' }>`
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: #4b5563;
+  color: ${props => props.theme.text};
 
   .dot {
     width: 8px;
     height: 8px;
-    background: ${props => props.$tone === 'success' ? '#10b981' : props.$tone === 'danger' ? '#ef4444' : '#9ca3af'};
+    background: ${props => props.$tone === 'success' ? '#10b981' : props.$tone === 'danger' ? '#ef4444' : props.theme.mutedText};
     border-radius: 50%;
     animation: ${pulse} 2s infinite;
   }
 
   .highlight {
-    color: ${props => props.$tone === 'success' ? '#059669' : props.$tone === 'danger' ? '#dc2626' : '#6b7280'};
+    color: ${props => props.$tone === 'success' ? '#059669' : props.$tone === 'danger' ? '#dc2626' : props.theme.mutedText};
     margin-left: auto;
+  }
+`;
+
+const OrientationText = styled.div`
+  margin-top: 0.45rem;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: ${props => props.theme.mutedText};
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+
+  .value {
+    color: #065f46;
+    font-weight: 800;
   }
 `;
 
 const NextButton = styled.button`
   width: 100%;
-  background: #5d7356;
+  background: ${props => props.theme.secondaryGreen};
   color: white;
   padding: 1.1rem;
   border-radius: 0.75rem;
@@ -327,7 +284,7 @@ const NextButton = styled.button`
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background: #4a6741;
+    background: ${props => props.theme.accent};
   }
 
   &:disabled {
@@ -340,16 +297,44 @@ const RunNameInput = styled.input`
   width: 100%;
   padding: 0.65rem 0.9rem;
   border-radius: 0.6rem;
-  border: 1.5px solid #e5e7eb;
+  border: 1.5px solid ${props => props.theme.mutedText}40;
   font-size: 0.8rem;
   font-weight: 600;
-  color: #374151;
+  color: ${props => props.theme.text};
   outline: none;
   margin-bottom: 0.75rem;
   box-sizing: border-box;
 
-  &::placeholder { color: #d1d5db; }
-  &:focus { border-color: #4a6741; }
+  &::placeholder { color: ${props => props.theme.mutedText}; }
+  &:focus { border-color: ${props => props.theme.accent}; }
+`;
+
+const SelectLabel = styled.label`
+  display: block;
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: ${props => props.theme.mutedText};
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 0.35rem;
+`;
+
+const OcrEngineSelect = styled.select`
+  width: 100%;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.6rem;
+  border: 1.5px solid ${props => props.theme.mutedText}40;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: ${props => props.theme.text};
+  outline: none;
+  margin-bottom: 0.75rem;
+  box-sizing: border-box;
+  background: ${props => props.theme.cardBg};
+
+  &:focus {
+    border-color: ${props => props.theme.accent};
+  }
 `;
 
 const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
@@ -363,13 +348,13 @@ const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
 `;
 
 const AddThumbButton = styled(ThumbBox)`
-  border: 2px dashed #d1d5db;
-  color: #9ca3af;
+  border: 2px dashed ${props => props.theme.mutedText};
+  color: ${props => props.theme.mutedText};
   font-size: 1.5rem;
   font-weight: 400;
   &:hover { 
-    border-color: #4a6741; 
-    color: #4a6741; 
+    border-color: ${props => props.theme.accent};
+    color: ${props => props.theme.accent};
   }
 `;
 
@@ -379,10 +364,10 @@ const DeleteButton = styled.button`
   right: 0.75rem;
   width: 2rem;
   height: 2rem;
-  background: white;
-  color: #666;
-  border: 1px solid #eee;
-  border-radius: 50%; /* Makes it a circle */
+  background: ${props => props.theme.cardBg};
+  color: ${props => props.theme.text};
+  border: 1px solid ${props => props.theme.mutedText}40;
+  border-radius: 50%; 
   display: flex;
   align-items: center;
   justify-content: center;
@@ -394,13 +379,23 @@ const DeleteButton = styled.button`
   transition: all 0.2s;
 
   &:hover {
-    background: #fee2e2; /* Light red background on hover */
-    color: #991b1b;       /* Red 'X' on hover */
+    background: #fee2e2; 
+    color: #991b1b;       
     border-color: #fecaca;
   }
 `;
 
 export default function Digitalisation() {
+
+  type OcrConfigProps = {
+    default_engine?: string | null;
+    engines?: string[] | null;
+    fallback_policy?: string | null;
+  };
+
+  type PageProps = {
+    ocrConfig?: OcrConfigProps;
+  };
 
   type SlotIqcState = 'idle' | 'queued' | 'running' | 'accepted' | 'rejected';
 
@@ -409,26 +404,79 @@ export default function Digitalisation() {
     iqc_status?: string | null;
     iqc_decision?: string | null;
     iqc_reasons?: Array<{ code?: string | null; message?: string | null }> | null;
+    exif_orientation?: number | null;
+    normalized_rotation?: number | null;
   };
+
+  type JobStatusPayload = {
+    status?: string | null;
+    leafmachine_status?: string | null;
+    iqc_status?: string | null;
+    ocr_status?: string | null;
+    ocr_progress_step?: string | null;
+    progress_step?: string | null;
+    leafmachine_progress_step?: string | null;
+    error_message?: string | null;
+    images?: JobImageResult[];
+  };
+
+  const page = usePage<PageProps>();
+  const configuredEngines = Array.isArray(page.props.ocrConfig?.engines)
+    ? page.props.ocrConfig?.engines.filter((engine): engine is string => typeof engine === 'string' && engine.trim() !== '')
+      .map((engine) => engine.trim().toLowerCase())
+    : [];
+  const allowedOcrEngines = configuredEngines.length > 0
+    ? Array.from(new Set(configuredEngines))
+    : ['tesseract', 'qwen'];
+  const configuredDefaultEngine = typeof page.props.ocrConfig?.default_engine === 'string'
+    ? page.props.ocrConfig.default_engine.trim().toLowerCase()
+    : '';
+  const defaultOcrEngine = allowedOcrEngines.includes(configuredDefaultEngine)
+    ? configuredDefaultEngine
+    : allowedOcrEngines[0];
 
   const [images, setImages] = useState<(string | null)[]>([null]);
   const [files,  setFiles]  = useState<(File | null)[]>([null]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [runName, setRunName] = useState('');
+  const [selectedOcrEngine, setSelectedOcrEngine] = useState(defaultOcrEngine);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [slotStates, setSlotStates] = useState<Record<number, SlotIqcState>>({});
   const [slotFailureStages, setSlotFailureStages] = useState<Record<number, string>>({});
+  const [slotRotationCorrections, setSlotRotationCorrections] = useState<Record<number, number>>({});
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
   const [isValidating, setIsValidating] = useState(false);
   const [isSubmittingBatch, setIsSubmittingBatch] = useState(false);
+  const [workflowSnapshot, setWorkflowSnapshot] = useState({
+    iqcStatus: "pending",
+    ocrStatus: "pending",
+    leafmachineStatus: "pending",
+    ocrProgressStep: null as string | null,
+    leafmachineProgressStep: null as string | null,
+  });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pollIntervalRef = useRef<number | null>(null);
 
-  const csrfToken = useMemo(
-    () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '',
-    []
-  );
+  const resolveCsrfToken = (): string => {
+    const metaToken = document
+      .querySelector('meta[name="csrf-token"]')
+      ?.getAttribute('content')
+      ?.trim();
+
+    if (metaToken) {
+      return metaToken;
+    }
+
+    const xsrfCookie = document.cookie
+      .split('; ')
+      .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
+      ?.split('=')
+      .slice(1)
+      .join('=');
+
+    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
+  };
 
   const stopPolling = () => {
     if (pollIntervalRef.current !== null) {
@@ -442,13 +490,31 @@ export default function Digitalisation() {
     return () => stopPolling();
   }, []);
 
+  useEffect(() => {
+    setSelectedOcrEngine((current) => {
+      if (allowedOcrEngines.includes(current)) {
+        return current;
+      }
+
+      return defaultOcrEngine;
+    });
+  }, [defaultOcrEngine, allowedOcrEngines.join('|')]);
+
   const resetIqcState = () => {
     stopPolling();
     setSlotStates({});
     setSlotFailureStages({});
+    setSlotRotationCorrections({});
     setCurrentJobId(null);
     setIsValidating(false);
     setIsSubmittingBatch(false);
+    setWorkflowSnapshot({
+      iqcStatus: "pending",
+      ocrStatus: "pending",
+      leafmachineStatus: "pending",
+      ocrProgressStep: null,
+      leafmachineProgressStep: null,
+    });
   };
 
   const failureStageFromReasons = (reasons?: JobImageResult['iqc_reasons']) => {
@@ -482,6 +548,21 @@ export default function Digitalisation() {
     return { text: files[activeIndex] ? 'Waiting' : 'No Image', tone: 'neutral' as const };
   };
 
+  const normalizeRotationDegrees = (value: number | null | undefined): number => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      return 0;
+    }
+
+    return ((Math.round(value) % 360) + 360) % 360;
+  };
+
+  const formatRotationCorrection = (value: number): string => {
+    if (value === 90) return '90 deg clockwise';
+    if (value === 180) return '180 deg';
+    if (value === 270) return '90 deg counterclockwise';
+    return `${value} deg`;
+  };
+
   const pollIqcStatus = (jobId: string, activeSlots: number[]) => {
     const poll = async () => {
       try {
@@ -500,10 +581,21 @@ export default function Digitalisation() {
           throw new Error(payload.message || 'Failed to retrieve quality-check status.');
         }
 
-        const latestIqcStatus = ((payload.iqc_status as string | null) ?? '').toLowerCase();
-        const imageResults = Array.isArray(payload.images) ? payload.images as JobImageResult[] : [];
+        const typedPayload = payload as JobStatusPayload;
+        const latestIqcStatus = ((typedPayload.iqc_status as string | null) ?? '').toLowerCase();
+        const imageResults = Array.isArray(typedPayload.images) ? typedPayload.images as JobImageResult[] : [];
+
+        setWorkflowSnapshot({
+          iqcStatus: (typedPayload.iqc_status ?? 'pending').toLowerCase(),
+          ocrStatus: (typedPayload.ocr_status ?? 'pending').toLowerCase(),
+          leafmachineStatus: (typedPayload.leafmachine_status ?? typedPayload.status ?? 'pending').toLowerCase(),
+          ocrProgressStep: typedPayload.ocr_progress_step ?? null,
+          leafmachineProgressStep: typedPayload.leafmachine_progress_step ?? typedPayload.progress_step ?? null,
+        });
+
         const nextStates: Record<number, SlotIqcState> = {};
         const nextFailureStages: Record<number, string> = {};
+        const nextRotationCorrections: Record<number, number> = {};
 
         activeSlots.forEach((slotIndex, imageIndex) => {
           const imageResult = imageResults[imageIndex];
@@ -511,6 +603,11 @@ export default function Digitalisation() {
 
           if (decision === 'accept') {
             nextStates[slotIndex] = 'accepted';
+
+            const correction = normalizeRotationDegrees(imageResult?.normalized_rotation);
+            if (correction > 0) {
+              nextRotationCorrections[slotIndex] = correction;
+            }
           } else if (decision === 'reject') {
             nextStates[slotIndex] = 'rejected';
             nextFailureStages[slotIndex] = failureStageFromReasons(imageResult?.iqc_reasons);
@@ -523,6 +620,7 @@ export default function Digitalisation() {
 
         setSlotStates(nextStates);
         setSlotFailureStages(nextFailureStages);
+        setSlotRotationCorrections(nextRotationCorrections);
 
         if (latestIqcStatus === 'completed' || latestIqcStatus === 'failed') {
           stopPolling();
@@ -594,7 +692,13 @@ export default function Digitalisation() {
 
     const activeSlots = uploadEntries.map(entry => entry.index);
     const name = runName.trim() || `Run ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`;
+    const csrfToken = resolveCsrfToken();
     const data = new FormData();
+
+    if (csrfToken !== '') {
+      data.append('_token', csrfToken);
+    }
+
     data.append('run_name', name);
     uploadEntries.forEach(({ file }) => data.append('files[]', file));
 
@@ -603,6 +707,13 @@ export default function Digitalisation() {
     setIsValidating(true);
     setStatusMsg({ type: 'success', text: `Uploaded ${uploadEntries.length} image(s). Running quality check...` });
     setSlotStates(Object.fromEntries(activeSlots.map(slot => [slot, 'queued' as SlotIqcState])));
+    setWorkflowSnapshot({
+      iqcStatus: 'queued',
+      ocrStatus: 'pending',
+      leafmachineStatus: 'pending',
+      ocrProgressStep: null,
+      leafmachineProgressStep: 'upload_received',
+    });
 
     try {
       const response = await fetch('/digitalisation', {
@@ -610,9 +721,12 @@ export default function Digitalisation() {
         headers: {
           'Accept': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
-          'X-CSRF-TOKEN': csrfToken,
+          ...(csrfToken !== '' ? {
+            'X-CSRF-TOKEN': csrfToken,
+            'X-XSRF-TOKEN': csrfToken,
+          } : {}),
         },
-        credentials: 'same-origin',
+        credentials: 'include',
         body: data,
       });
 
@@ -685,14 +799,30 @@ export default function Digitalisation() {
     }
 
     setIsSubmittingBatch(true);
+    setWorkflowSnapshot((current) => ({
+      ...current,
+      ocrStatus: 'queued',
+      ocrProgressStep: 'ocr_queued',
+      leafmachineProgressStep: current.leafmachineProgressStep ?? 'quality_check_pass_dual_submitted',
+    }));
+
+    const csrfToken = resolveCsrfToken();
     void fetch(`/api/digitisation/jobs/${encodeURIComponent(currentJobId)}/submit`, {
       method: 'POST',
       headers: {
         'Accept': 'application/json',
+        'Content-Type': 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
-        'X-CSRF-TOKEN': csrfToken,
+        ...(csrfToken !== '' ? {
+          'X-CSRF-TOKEN': csrfToken,
+          'X-XSRF-TOKEN': csrfToken,
+        } : {}),
       },
-      credentials: 'same-origin',
+      credentials: 'include',
+      body: JSON.stringify({
+        ocr_engine: selectedOcrEngine,
+        fallback_policy: 'none',
+      }),
     })
       .then(async (response) => {
         const payload = await response.json().catch(() => ({}));
@@ -764,6 +894,22 @@ export default function Digitalisation() {
       return next;
     });
 
+    setSlotRotationCorrections(prev => {
+      const next: Record<number, number> = {};
+
+      Object.entries(prev).forEach(([rawKey, value]) => {
+        const key = Number(rawKey);
+        if (key === index) {
+          return;
+        }
+
+        const shiftedKey = key > index ? key - 1 : key;
+        next[shiftedKey] = value;
+      });
+
+      return next;
+    });
+
     if (!newFiles.some(Boolean)) {
       resetIqcState();
       setStatusMsg(null);
@@ -776,6 +922,7 @@ export default function Digitalisation() {
 
   const activeState = slotStates[activeIndex] ?? 'idle';
   const badge = labelForState(activeState);
+  const activeRotationCorrection = slotRotationCorrections[activeIndex] ?? 0;
   const filledIndices = files
     .map((file, index) => ({ file, index }))
     .filter(item => item.file !== null)
@@ -788,6 +935,14 @@ export default function Digitalisation() {
   }).length;
   const isValidatingAny = isValidating;
   const canProceed = acceptedSlots > 0;
+  const workflowProgress = buildMainWorkflowProgress({
+    hasUploadedImages: files.some((file) => file !== null),
+    iqcStatus: workflowSnapshot.iqcStatus,
+    ocrStatus: workflowSnapshot.ocrStatus,
+    leafmachineStatus: workflowSnapshot.leafmachineStatus,
+    ocrProgressStep: workflowSnapshot.ocrProgressStep,
+    leafmachineProgressStep: workflowSnapshot.leafmachineProgressStep,
+  });
 
   return (
     <PageContainer>
@@ -799,37 +954,7 @@ export default function Digitalisation() {
             <h1>Plant Digitisation</h1>
             <p>Upload a specimen image</p>
 
-            <StepperContainer>
-              {/* Step 1 */}
-              <StepWrapper>
-                <StepCircle $completed>1</StepCircle>
-                <StepText $completed>Step1</StepText>
-              </StepWrapper>
-              
-              <StepLine $completed />
-              
-              {/* Step 2 */}
-              <StepWrapper>
-                <StepCircle $completed>2</StepCircle>
-                <StepText $completed>Step2</StepText>
-              </StepWrapper>
-              
-              <StepLine $completed />
-              
-              {/* Step 3 - Current */}
-              <StepWrapper>
-                <StepCircle $active>3</StepCircle>
-                <StepText $active>Step3</StepText>
-              </StepWrapper>
-              
-              <StepLine />
-              
-              {/* Step 4 */}
-              <StepWrapper>
-                <StepCircle>4</StepCircle>
-                <StepText>Step4</StepText>
-              </StepWrapper>
-            </StepperContainer>
+            <WorkflowStepper steps={workflowProgress.steps} />
 
           </Header>
 
@@ -842,7 +967,11 @@ export default function Digitalisation() {
                       &times;
                     </DeleteButton>
                     
-                    <PreviewImage src={images[activeIndex]!} />
+                    <PreviewImage
+                      src={images[activeIndex]!}
+                      alt={`Uploaded image ${activeIndex + 1}`}
+                      $rotation={activeRotationCorrection}
+                    />
                     <ImageLabel>IMAGE {activeIndex + 1}</ImageLabel>
                   </>
                 ) : (
@@ -859,6 +988,13 @@ export default function Digitalisation() {
                     Quality:
                     <span className="highlight">{badge.text}</span>
                   </StatusText>
+
+                  {activeRotationCorrection > 0 ? (
+                    <OrientationText>
+                      Orientation:
+                      <span className="value">Corrected ({formatRotationCorrection(activeRotationCorrection)})</span>
+                    </OrientationText>
+                  ) : null}
 
                 </ValidationBadge>
               </PreviewContainer>
@@ -878,7 +1014,13 @@ export default function Digitalisation() {
                   >
 
                     {img
-                      ? <img src={img} alt="Specimen"/>
+                      ? (
+                        <ThumbImage
+                          src={img}
+                          alt={`Specimen ${i + 1}`}
+                          $rotation={slotRotationCorrections[i] ?? 0}
+                        />
+                      )
                       : <ThumbNumber>{i+1}</ThumbNumber>
                     }
 
@@ -910,6 +1052,20 @@ export default function Digitalisation() {
                 value={runName}
                 onChange={e => setRunName(e.target.value)}
               />
+
+              <SelectLabel htmlFor="ocr-engine-select">OCR Engine</SelectLabel>
+              <OcrEngineSelect
+                id="ocr-engine-select"
+                value={selectedOcrEngine}
+                onChange={(event) => setSelectedOcrEngine(event.target.value)}
+                disabled={isSubmittingBatch}
+              >
+                {allowedOcrEngines.map((engine) => (
+                  <option key={engine} value={engine}>
+                    {engine === 'qwen' ? 'Qwen OCR' : engine === 'tesseract' ? 'Tesseract OCR' : engine}
+                  </option>
+                ))}
+              </OcrEngineSelect>
 
               <NextButton onClick={handleNextStep} disabled={!canProceed || isSubmittingBatch || isValidatingAny}>
                 {isSubmittingBatch ? 'Submitting Batch…' : canProceed ? 'Next Step' : isValidatingAny ? 'Validating…' : 'Waiting For Validation'}

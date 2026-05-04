@@ -473,6 +473,7 @@ export default function Identification() {
       });
 
       const data = await response.json();
+      const serverSavedPath = data.save_path;
       const formatted = (data.predictions || []).map((p: any) => ({
         name: p.name,
         score: p.score,
@@ -480,6 +481,7 @@ export default function Identification() {
       }));
       setPredictions(formatted);
       
+      // save to database
       if (formatted.length > 0) {
         const top = formatted[0];
 
@@ -492,7 +494,8 @@ export default function Identification() {
           credentials: "include",
           body: JSON.stringify({
             predicted_label: top.name,
-            confidence_score: top.score
+            confidence_score: top.score,
+            inference_image_path: serverSavedPath
           })
         });
       }

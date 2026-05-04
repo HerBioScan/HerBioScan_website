@@ -100,7 +100,9 @@ class LLMVerifier:
             "locality": {{"correct": true/false, "original": "","suggestion": ""}},
             "elevation": {{"correct": true/false, "original": "","suggestion": ""}},
             "coordinates": {{"correct": true/false, "original": "","suggestion": ""}},
-            "institution": {{"correct": true/false, "original": "","suggestion": ""}}
+            "institution": {{"correct": true/false, "original": "","suggestion": ""}},
+            "collector": {{"correct": true/false, "original": "","suggestion": ""}},
+            "collection_date": {{"correct": true/false, "original": "","suggestion": ""}}
             }},
             "confidence": 0-1
             }}
@@ -129,7 +131,9 @@ class LLMVerifier:
                 "locality": {{"correct": true/false, "original": "", "suggestion": ""}},
                 "elevation": {{"correct": true/false, "original": "", "suggestion": ""}},
                 "coordinates": {{"correct": true/false, "original": "", "suggestion": ""}},
-                "institution": {{"correct": true/false, "original": "", "suggestion": ""}}
+                "institution": {{"correct": true/false, "original": "", "suggestion": ""}},
+                "collector": {{"correct": true/false, "original": "","suggestion": ""}},
+                "collection_date": {{"correct": true/false, "original": "","suggestion": ""}}
               }},
               "confidence": 0-1
             }}

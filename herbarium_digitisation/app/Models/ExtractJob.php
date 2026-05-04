@@ -17,6 +17,7 @@ class ExtractJob extends Model
         'status',
         'iqc_status',
         'ocr_status',
+        'ocr_engine',
         'ocr_progress_step',
         'ocr_error_message',
         'progress_step',
@@ -78,6 +79,11 @@ class ExtractJob extends Model
     public function images(): HasMany
     {
         return $this->hasMany(ExtractJobImage::class, 'job_id', 'job_id');
+    }
+
+    public function artifacts(): HasMany
+    {
+        return $this->hasMany(ExtractJobArtifact::class, 'job_id', 'job_id');
     }
 
     // ─── Status helpers ───────────────────────────────────────────────────────

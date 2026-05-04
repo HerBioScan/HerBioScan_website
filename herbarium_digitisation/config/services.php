@@ -81,6 +81,36 @@ return [
     */
     'ocr_pipeline' => [
         'url' => env('OCR_PIPELINE_URL', 'http://127.0.0.1:8002'),
+        'callback_base_url' => env('OCR_CALLBACK_BASE_URL'),
+        'default_engine' => env('OCR_DEFAULT_ENGINE', 'tesseract'),
+        'fallback_policy' => env('OCR_FALLBACK_POLICY', 'none'),
+        'engines' => array_values(array_filter(array_map(
+            static fn($engine) => strtolower(trim((string) $engine)),
+            explode(',', (string) env('OCR_ALLOWED_ENGINES', 'tesseract,qwen'))
+        ), static fn($engine) => $engine !== '')),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Identification Pipeline Microservice
+    |--------------------------------------------------------------------------
+    */
+    'identification_pipeline' => [
+        'url' => env('IDENTIFICATION_API_URL', 'http://127.0.0.1:8001'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Digitisation Output Storage
+    |--------------------------------------------------------------------------
+    |
+    | Durable storage for post-processed output artifacts copied from
+    | LeafMachine2 after job completion.
+    |
+    */
+    'digitisation_outputs' => [
+        'disk' => env('DIGITISATION_OUTPUTS_DISK', env('FILESYSTEM_DISK', 'local')),
+        'prefix' => env('DIGITISATION_OUTPUTS_PREFIX', 'digitisation/outputs'),
     ],
 
 ];

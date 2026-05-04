@@ -1,6 +1,7 @@
 import React from "react";
 import styled from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
+import { useEffect, useState } from "react";
 
 const PageContainer = styled.div`
   display: flex;
@@ -121,32 +122,24 @@ const SpeciesMatchRow = styled.div`
 `;
 
 export default function HistoryPage() {
-  const historyItems = [
-    { 
-      id: 1, 
-      name: "Quercus alba", 
-      img: "/sample/373/1.jpg",
-      topMatches: [
-        { name: "Quercus alba", confidence: "98%" }
-      ]
-    },
-    { 
-      id: 2, 
-      name: "Acer saccharum", 
-      img: "https://images.unsplash.com/photo-1502082553048-f009c37129b9?q=80&w=300",
-      topMatches: [
-        { name: "Acer saccharum", confidence: "94%" }
-      ]
-    },
-    { 
-      id: 3, 
-      name: "Fagus grandifolia", 
-      img: "https://images.unsplash.com/photo-1523712999610-f77fbcfc3843?q=80&w=300",
-      topMatches: [
-        { name: "Fagus grandifolia", confidence: "89%" }
-      ]
-    },
-  ];
+  const [historyItems, setHistoryItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function fetchHistory() {
+      try {
+        const response = await fetch("/api/history");
+        const data = await response.json();
+        setHistoryItems(data);
+      } catch (error) {
+        console.error("Failed to fetch history:", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchHistory();
+  }, []);
 
   return (
     <PageContainer>
@@ -158,25 +151,32 @@ export default function HistoryPage() {
             <p>Review and access specific herbarium sheet details</p>
           </Header>
 
-          <HistoryGrid>
-            {historyItems.map((item) => (
-              <HistoryCard key={item.id}>
-                <CardImageStage>
-                  <img src={item.img} alt={item.name} />
-                </CardImageStage>
+          {loading ? (
+            <p>Loading history...</p> // could use a skeleton here
+          ) : (
+            <HistoryGrid>
+              {historyItems.map((item) => (
+                <HistoryCard key={item.inference_id}>
+                  <CardImageStage>
+                    {/* Use the inference_image_path from database */}
+                    <img src={item.inference_image_path} alt={item.predicted_label} />
+                  </CardImageStage>
 
-                <TopSpeciesList>
-                  <span className="list-header">Top Species Matches</span>
-                  {item.topMatches.map((match, index) => (
-                    <SpeciesMatchRow key={index}>
-                      <span className="match-name">{match.name}</span>
-                      <span className="match-percent">{match.confidence}</span>
+                  <TopSpeciesList>
+                    <span className="list-header">Top Species Match</span>
+                    <SpeciesMatchRow>
+                      <span className="match-name">{item.predicted_label}</span>
+                      <span className="match-percent">{item.confidence_score}%</span>
                     </SpeciesMatchRow>
-                  ))}
-                </TopSpeciesList>
-              </HistoryCard>
-            ))}
-          </HistoryGrid>
+                    {/* Displaying timestamp */}
+                    <span style={{ fontSize: '10px', color: '#9ca3af', marginTop: '10px', display: 'block' }}>
+                      Identified on: {new Date(item.created_at).toLocaleDateString()}
+                    </span>
+                  </TopSpeciesList>
+                </HistoryCard>
+              ))}
+            </HistoryGrid>
+          )}
         </ContentWrapper>
       </MainContent>
     </PageContainer>

@@ -3,13 +3,15 @@
 import torch
 import open_clip
 import pandas as pd
-from .inference import get_metadata_map
+from .utils import get_metadata_map
 
 MODEL_PATH = "./models/best_bioclip_last_trans.pt"
 TEXT_FEATURES_PATH = "./models/class_text_features.pt"
 MODEL_NAME = "hf-hub:imageomics/bioclip-2"
 SPECIES_CSV = "./data/species_label_plantclef2021.csv"
 CLASS_METADATA_CSV = "./data/class_statistics_without_test.csv"
+
+
 
 if torch.cuda.is_available():
     device = torch.device("cuda")
@@ -19,6 +21,7 @@ else:
     print(" GPU not detected or not compatible. Falling back to CPU.")
 
 def load_everything():
+    
     species_df = pd.read_csv(SPECIES_CSV)
     unique_labels = sorted(species_df["train label"].unique())
 
@@ -31,5 +34,5 @@ def load_everything():
     class_text_features = data["text_features"].to(device)
 
     meta_map = get_metadata_map(SPECIES_CSV, CLASS_METADATA_CSV)
-
+   
     return model, preprocess, class_text_features, unique_labels, meta_map

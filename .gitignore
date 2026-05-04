@@ -3,11 +3,15 @@ ai_service_identification/identify-env
 .venv
 __pycache__
 .env
-digitisation_pipeline/ocr-env
+digitisation_pipeline/.ocr-venv
 digitisation_pipeline/ner-models
 digitisation_pipeline/results
 digitisation_pipeline/results_debug
 digitisation_pipeline/app/gbif_vector_db
+digitisation_pipeline/app/gbif_vector_db.zip
+digitisation_pipeline/app/debug_results
+digitisation_pipeline/models
+digitisation_pipeline/hf_cache
 digitisation_pipeline/models/
 digitisation_pipeline/.ocr-venv
 

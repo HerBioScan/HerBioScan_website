@@ -21,6 +21,18 @@ export default defineConfig({
             formVariants: true,
         }),
     ],
+    server: {
+        host: '0.0.0.0',
+        port: 5173,
+        strictPort: true,
+        origin: 'http://127.0.0.1:5173', // Change to Server's IP address
+        hmr: {
+          host: '127.0.0.1', // Change to Server's IP address
+          protocol: 'ws',
+          port: 5173,
+        },
+        cors: true,
+      },
     esbuild: {
         jsx: 'automatic',
     },

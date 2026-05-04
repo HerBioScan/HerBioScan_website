@@ -97,8 +97,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 9001 --reload
 ```
 
-### 5. Laravel side requirements
-Run a queue worker for IQC dispatch:
+### 5. Run a queue worker for IQC dispatch 
 ```
 cd herbarium_digitisation
 php artisan queue:work --queue=iqc,default
@@ -109,6 +108,12 @@ php artisan queue:work --queue=iqc,default
 # OCR Pipeline Microservice
 
 The OCR service runs OCR -> NER -> LLM verification and sends async callbacks to Laravel.
+It now supports plug-and-play OCR engines via request fields:
+- `ocr_engine`: `tesseract` (default) or `qwen`
+- `fallback_policy`: `per_image` (default) or `none`
+
+Remember to download requirements.txt, and run cuda_check.py to ensure GPU is connected. If not, really unoptimized stuff happens and computer freezes.
+The Qwen model can be downloaded and used locally by running hf_setup.py.
 
 ### 1. Go to the OCR pipeline directory
 ```
@@ -127,9 +132,11 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Go to the app directory
+### 4. Go to the app directory and install models, sanity checks
 ```
 cd app
+python hf_setup.py
+python cuda_check.py
 ```
 
 ### 5. Run the OCR service
@@ -137,23 +144,50 @@ cd app
 python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 ```
 
+### 6. Run the Qwen OCR service for `ocr_engine=qwen`
+```
+python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003
+```
+
+### 7. Make sure that Ollama is on for LLM Cross Checking
+
+### Common Debug  
+```
+Get-NetConnectionProfile
+Set-NetConnectionProfile -NetworkCategory Private
+```  
+Sets connection profile to Private, which allows communication between IPs on the same subnet. This issue pops up if u are on mobile hotspot.
+
+```
+netsh advfirewall firewall add rule name="Allow 8002" dir=in action=allow protocol=TCP localport=8002
+```  
+This command allows firewall rules to specific ports to allow communication explicitly.
+
+DO NOT RUN QWEN_OCR WITHOUT GPU
+
 ## Database Setup
 
 1. `php artisan migrate` creates the database schema
-2. `php artisan migrate:fresh` drops whatever schema that has been created and reruns all migrations
+2. `php artisan db:seed` runs the seeder 
+3. `php artisan migrate:fresh --seed` drops whatever schema that has been created and reruns all migrations with seed
 
 - ! please note that all migration files are ran in the order that you see in the file directory, from earliest timestamp to latest. this means that 
 you can change the order of migrations by simply changing the timestamp of the migration file !
 - ! tables with foreign keys need to have those foreign keys declared FIRST in ANOTHER migration before being used in that current one!
 - ! you can make new migration file with `php artisan make:migration create<table_name>`. for example, `php artisan make:migration create_inferences_table`.
 
-# Running the Application
-
-1. run `php artisan serve` for the backend
-2. run `npm run dev` for the frontend
-
-
-# Data Analytics Setup
+## Data Analytics Setup
 
 1. run `npm install leaflet react-leaflet` 
 2. run `npm install -D @types/leaflet` 
+
+# Running the Application
+1. `cd herbarium_digitisation` dir
+2. run `php artisan storage:link` 
+3. run `php artisan serve --host 0.0.0.0 --port 8000` for the backend
+4. run `npm run dev` for the frontend
+5. change the `vite.config.ts` to server's IP address
+
+
+## Debug
+- Clear cache `php artisan optimize:clear`

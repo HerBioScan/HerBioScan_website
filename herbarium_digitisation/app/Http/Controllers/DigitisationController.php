@@ -5,14 +5,17 @@ namespace App\Http\Controllers;
 use App\Http\Requests\SubmitDigitisationJobRequest;
 use App\Jobs\DispatchImageQualityCheckJob;
 use App\Models\ExtractJob;
+use App\Models\ExtractJobArtifact;
 use App\Services\LeafMachine2Service;
 use App\Services\OcrPipelineService;
 use App\Services\UploadStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -40,6 +43,7 @@ class DigitisationController extends Controller
                 'run_name'            => $job->job_name,
                 'status'              => $job->status,
                 'iqc_status'          => $job->iqc_status,
+                'ocr_engine'          => $job->ocr_engine,
                 'progress_step'       => $job->progress_step,
                 'error_message'       => $job->error_message,
                 'result_files'        => $job->result_files,
@@ -53,8 +57,88 @@ class DigitisationController extends Controller
 
         return Inertia::render('digitalisation', [
             'jobs'    => $jobs,
+            'ocrConfig' => [
+                'default_engine' => $this->defaultOcrEngine(),
+                'engines' => $this->allowedOcrEngines(),
+                'fallback_policy' => $this->ocrFallbackPolicy(),
+            ],
             'isAdmin' => false,
             'userId'  => 0,
+        ]);
+    }
+
+    /**
+     * Return recent digitisation jobs for the Job page cards.
+     */
+    public function jobsSummary(Request $request): JsonResponse
+    {
+        $perPage = (int) $request->integer('per_page', 12);
+        $perPage = min(max($perPage, 1), 50);
+
+        $jobs = ExtractJob::with([
+            'images' => fn($query) => $query
+                ->select(['image_id', 'job_id', 'accepted_for_submission', 'normalized_rotation'])
+                ->orderBy('image_id'),
+        ])
+            ->where(function ($query) {
+                $query->whereNotNull('ocr_progress_step')
+                    ->orWhere(function ($statusQuery) {
+                        $statusQuery->whereNotNull('ocr_status')
+                            ->where('ocr_status', '!=', 'pending');
+                    })
+                    ->orWhere('progress_step', 'like', '%submitted%');
+            })
+            ->orderByDesc('created_at')
+            ->paginate($perPage);
+
+        $items = $jobs->getCollection()->map(function (ExtractJob $job) {
+            $previewImage = $job->images->firstWhere('accepted_for_submission', true)
+                ?? $job->images->first();
+
+            $previewRotation = is_numeric($previewImage?->normalized_rotation)
+                ? ((int) $previewImage->normalized_rotation % 360 + 360) % 360
+                : 0;
+
+            $leafmachineStatus = strtolower((string) ($job->status ?? 'pending'));
+            $ocrStatus = strtolower((string) ($job->ocr_status ?? 'pending'));
+            $leafmachineTerminal = in_array($leafmachineStatus, ['completed', 'failed'], true);
+            $ocrTerminal = in_array($ocrStatus, ['completed', 'failed'], true);
+
+            return [
+                'job_id' => $job->external_job_id,
+                'run_name' => $job->job_name,
+                'iqc_status' => $job->iqc_status ?? 'pending',
+                'ocr_status' => $job->ocr_status ?? 'pending',
+                'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
+                'ocr_progress_step' => $job->ocr_progress_step,
+                'ocr_error_message' => $job->ocr_error_message,
+                'leafmachine_status' => $job->status ?? 'pending',
+                'leafmachine_progress_step' => $job->progress_step,
+                'error_message' => $job->error_message,
+                'uploaded_images_count' => $job->images->count(),
+                'accepted_images_count' => (int) ($job->accepted_images_count ?? 0),
+                'rejected_images_count' => (int) ($job->rejected_images_count ?? 0),
+                'created_at' => $job->created_at?->toIso8601String(),
+                'updated_at' => $job->updated_at?->toIso8601String(),
+                'is_active' => !($leafmachineTerminal && $ocrTerminal),
+                'preview_url' => $previewImage
+                    ? route('digitisation.jobs.images.preview', [
+                        'externalJobId' => $job->external_job_id,
+                        'imageId' => $previewImage->image_id,
+                    ])
+                    : null,
+                'preview_rotation' => $previewRotation,
+            ];
+        })->values();
+
+        return response()->json([
+            'data' => $items,
+            'meta' => [
+                'current_page' => $jobs->currentPage(),
+                'last_page' => $jobs->lastPage(),
+                'per_page' => $jobs->perPage(),
+                'total' => $jobs->total(),
+            ],
         ]);
     }
 
@@ -73,6 +157,7 @@ class DigitisationController extends Controller
             'job_name'         => $request->input('run_name'),
             'status'           => 'pending',
             'iqc_status'       => 'pending',
+            'ocr_engine'       => $this->defaultOcrEngine(),
             'progress_step'    => 'upload_received',
             'config_overrides' => $request->sanitizedConfigOverrides() ?: null,
         ]);
@@ -158,13 +243,17 @@ class DigitisationController extends Controller
         return response()->json([
             'job_id' => $job->external_job_id,
             'status' => $job->status,
+            'leafmachine_status' => $job->status,
             'iqc_status' => $job->iqc_status,
             'ocr_status' => $job->ocr_status,
+            'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
             'ocr_progress_step' => $job->ocr_progress_step,
             'ocr_error_message' => $job->ocr_error_message,
             'progress_step' => $job->progress_step,
+            'leafmachine_progress_step' => $job->progress_step,
             'accepted_images_count' => $job->accepted_images_count ?? 0,
             'rejected_images_count' => $job->rejected_images_count ?? 0,
+            'uploaded_images_count' => $job->images->count(),
             'error_message' => $job->error_message,
             'images' => $job->images->map(fn($image) => [
                 'image_id' => $image->image_id,
@@ -175,6 +264,8 @@ class DigitisationController extends Controller
                 'accepted_for_submission' => (bool) $image->accepted_for_submission,
                 'iqc_reasons' => $image->iqc_reasons ?? [],
                 'iqc_metrics' => $image->iqc_metrics,
+                'exif_orientation' => $image->exif_orientation,
+                'normalized_rotation' => $image->normalized_rotation,
             ])->values(),
         ]);
     }
@@ -229,16 +320,47 @@ class DigitisationController extends Controller
             ->values()
             ->all();
 
+        $selectedEngine = strtolower(trim((string) $request->input('ocr_engine', $this->defaultOcrEngine())));
+        $allowedEngines = $this->allowedOcrEngines();
+
+        if (!in_array($selectedEngine, $allowedEngines, true)) {
+            return response()->json([
+                'message' => 'Invalid OCR engine selected.',
+                'errors' => [
+                    'ocr_engine' => [
+                        'Selected OCR engine is not supported.',
+                    ],
+                ],
+            ], 422);
+        }
+
+        $fallbackPolicy = strtolower(trim((string) $request->input('fallback_policy', $this->ocrFallbackPolicy())));
+        if (!in_array($fallbackPolicy, ['none', 'per_image'], true)) {
+            return response()->json([
+                'message' => 'Invalid OCR fallback policy selected.',
+                'errors' => [
+                    'fallback_policy' => [
+                        'Selected OCR fallback policy is not supported.',
+                    ],
+                ],
+            ], 422);
+        }
+
         $errors = [];
+        $callbackBaseUrl = $this->resolveOcrCallbackBaseUrl($request);
 
         try {
             $this->ocr->submitStoredImages(
                 $job->external_job_id,
-                $acceptedImages
+                $acceptedImages,
+                $selectedEngine,
+                $fallbackPolicy,
+                $callbackBaseUrl,
             );
 
             $job->update([
                 'ocr_status' => 'queued',
+                'ocr_engine' => $selectedEngine,
                 'ocr_progress_step' => 'ocr_queued',
                 'ocr_error_message' => null,
                 'ocr_started_at' => $job->ocr_started_at ?? now(),
@@ -279,6 +401,8 @@ class DigitisationController extends Controller
 
         return response()->json([
             'message' => 'Accepted images submitted to OCR and LeafMachine as one batch.',
+            'ocr_engine' => $selectedEngine,
+            'ocr_fallback_policy' => $fallbackPolicy,
             'submitted_images_count' => count($acceptedImages),
             'rejected_images' => $rejectedNames,
         ]);
@@ -312,20 +436,152 @@ class DigitisationController extends Controller
                 'ocr_status' => $image->ocr_status ?? 'pending',
                 'llm_verified' => $image->ocr_llm_verified ?? [],
                 'editable_details' => $this->extractEditableDetails(is_array($image->ocr_llm_verified) ? $image->ocr_llm_verified : []),
+                'exif_orientation' => $image->exif_orientation,
+                'normalized_rotation' => $image->normalized_rotation,
             ])
             ->values();
 
         return response()->json([
             'job_id' => $job->external_job_id,
+            'status' => $job->status,
+            'iqc_status' => $job->iqc_status ?? 'pending',
             'ocr_status' => $job->ocr_status ?? 'pending',
+            'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
             'ocr_progress_step' => $job->ocr_progress_step,
             'ocr_error_message' => $job->ocr_error_message,
             'leafmachine_status' => $job->status ?? 'pending',
             'leafmachine_progress_step' => $job->progress_step,
+            'uploaded_images_count' => $job->images->count(),
+            'accepted_images_count' => (int) ($job->accepted_images_count ?? 0),
+            'rejected_images_count' => (int) ($job->rejected_images_count ?? 0),
             'leafmachine_started_at' => $job->started_at?->toIso8601String(),
             'leafmachine_completed_at' => $job->completed_at?->toIso8601String(),
             'leafmachine_failed_at' => $job->failed_at?->toIso8601String(),
             'images' => $images,
+        ]);
+    }
+
+    /**
+     * Return persisted outputs (measurements + segmented artifacts) for display.
+     */
+    public function outputs(string $externalJobId): JsonResponse
+    {
+        $job = ExtractJob::with(['measurements', 'artifacts' => fn($query) => $query->orderBy('artifact_id')])
+            ->where('external_job_id', $externalJobId)
+            ->first();
+
+        if (!$job) {
+            return response()->json([
+                'message' => 'Digitisation job not found.',
+            ], 404);
+        }
+
+        $resultsData = [];
+        if (is_array($job->callback_payload ?? null) && is_array($job->callback_payload['results_data'] ?? null)) {
+            $resultsData = array_values(
+                array_filter($job->callback_payload['results_data'], fn($entry) => is_array($entry))
+            );
+        }
+
+        $measurements = $job->measurements
+            ->sortBy('measurement_id')
+            ->values()
+            ->map(function ($m, int $index) use ($resultsData) {
+                $sourceFilename = null;
+                $sourceRow = $resultsData[$index] ?? null;
+                if (is_array($sourceRow)) {
+                    $sourceFilename = $this->resolveMeasurementSourceFilename($sourceRow);
+                }
+
+                return [
+                    'measurement_id' => $m->measurement_id,
+                    'component_name' => $m->component_name,
+                    'component_type' => $m->component_type,
+                    'perimeter' => $m->perimeter,
+                    'area' => $m->area,
+                    'bbox_min_long_side' => $m->bbox_min_long_side,
+                    'bbox_min_short_side' => $m->bbox_min_short_side,
+                    'units' => $m->units,
+                    'conversion_factor' => $m->conversion_factor,
+                    'aspect_ratio' => $m->aspect_ratio,
+                    'source_filename' => $sourceFilename,
+                ];
+            });
+
+        $segmentationArtifacts = $job->artifacts
+            ->filter(fn($artifact) => $this->isSegmentedArtifact($artifact))
+            ->map(fn($artifact) => [
+                'artifact_id' => $artifact->artifact_id,
+                'source_path' => $artifact->source_path,
+                'kind' => $artifact->kind,
+                'media_type' => $artifact->media_type,
+                'mime_type' => $artifact->mime_type,
+                'size_bytes' => $artifact->stored_size_bytes ?? $artifact->source_size_bytes,
+                'storage_status' => $artifact->storage_status,
+                'preview_url' => $artifact->isStored()
+                    ? route('digitisation.jobs.artifacts.preview', [
+                        'externalJobId' => $job->external_job_id,
+                        'artifactId' => $artifact->artifact_id,
+                    ])
+                    : null,
+            ])
+            ->values();
+
+        return response()->json([
+            'job_id' => $job->external_job_id,
+            'leafmachine_status' => $job->status,
+            'results_imported_at' => $job->results_imported_at?->toIso8601String(),
+            'measurements' => $measurements,
+            'segmentation_artifacts' => $segmentationArtifacts,
+        ]);
+    }
+
+    /**
+     * Stream a persisted segmented output image from Laravel-managed storage.
+     */
+    public function artifactPreview(string $externalJobId, int $artifactId): StreamedResponse|JsonResponse
+    {
+        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+
+        if (!$job) {
+            return response()->json([
+                'message' => 'Digitisation job not found.',
+            ], 404);
+        }
+
+        $artifact = $job->artifacts()->where('artifact_id', $artifactId)->first();
+        if (!$artifact || !$artifact->isStored()) {
+            return response()->json([
+                'message' => 'Segmented artifact not available.',
+            ], 404);
+        }
+
+        $disk = Storage::disk((string) $artifact->storage_disk);
+        $path = (string) $artifact->storage_path;
+
+        if (!$disk->exists($path)) {
+            return response()->json([
+                'message' => 'Segmented artifact file is missing on disk.',
+            ], 404);
+        }
+
+        $stream = $disk->readStream($path);
+        if (!is_resource($stream)) {
+            return response()->json([
+                'message' => 'Failed to read segmented artifact file.',
+            ], 500);
+        }
+
+        $mimeType = is_string($artifact->mime_type) && $artifact->mime_type !== ''
+            ? $artifact->mime_type
+            : 'application/octet-stream';
+
+        return response()->stream(function () use ($stream) {
+            fpassthru($stream);
+            fclose($stream);
+        }, 200, [
+            'Content-Type' => $mimeType,
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
         ]);
     }
 
@@ -431,6 +687,21 @@ class DigitisationController extends Controller
         return $normalized;
     }
 
+    private function isSegmentedArtifact(ExtractJobArtifact $artifact): bool
+    {
+        $mediaType = strtolower((string) ($artifact->media_type ?? ''));
+        if ($mediaType !== 'image') {
+            return false;
+        }
+
+        $kind = strtolower((string) ($artifact->kind ?? ''));
+        if (str_starts_with($kind, 'segmentation')) {
+            return true;
+        }
+
+        return str_contains(strtolower((string) ($artifact->source_path ?? '')), 'segmentation');
+    }
+
     private function extractEditableDetails(array $llmVerified): array
     {
         if (isset($llmVerified['edited_details']) && is_array($llmVerified['edited_details'])) {
@@ -491,6 +762,88 @@ class DigitisationController extends Controller
 
         // If model omitted/invalid correct flag, prefer suggestion when present.
         return $suggestion !== '' ? $suggestion : $original;
+    }
+
+    private function resolveMeasurementSourceFilename(array $record): ?string
+    {
+        $candidateKeys = [
+            'filename',
+            'image_filename',
+            'source_image',
+            'image',
+            'image_path',
+            'source_path',
+        ];
+
+        foreach ($candidateKeys as $key) {
+            $value = $record[$key] ?? null;
+            if (!is_string($value)) {
+                continue;
+            }
+
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                continue;
+            }
+
+            return basename(str_replace('\\', '/', $trimmed));
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function allowedOcrEngines(): array
+    {
+        $configured = config('services.ocr_pipeline.engines', ['tesseract', 'qwen']);
+
+        if (is_string($configured)) {
+            $configured = explode(',', $configured);
+        }
+
+        $normalized = collect(is_array($configured) ? $configured : [])
+            ->filter(fn($value) => is_string($value) && trim($value) !== '')
+            ->map(fn($value) => strtolower(trim((string) $value)))
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($normalized === []) {
+            return ['tesseract'];
+        }
+
+        return $normalized;
+    }
+
+    private function defaultOcrEngine(): string
+    {
+        $allowed = $this->allowedOcrEngines();
+        $default = strtolower(trim((string) config('services.ocr_pipeline.default_engine', 'tesseract')));
+
+        return in_array($default, $allowed, true)
+            ? $default
+            : $allowed[0];
+    }
+
+    private function ocrFallbackPolicy(): string
+    {
+        $policy = strtolower(trim((string) config('services.ocr_pipeline.fallback_policy', 'per_image')));
+
+        return in_array($policy, ['none', 'per_image'], true)
+            ? $policy
+            : 'per_image';
+    }
+
+    private function resolveOcrCallbackBaseUrl(Request $request): string
+    {
+        $configured = trim((string) config('services.ocr_pipeline.callback_base_url', ''));
+        if ($configured !== '') {
+            return rtrim($configured, '/');
+        }
+
+        return rtrim($request->root(), '/') . '/api/internal/ocr/jobs';
     }
 
     private function normalizeScalarString(mixed $value): string

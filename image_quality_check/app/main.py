@@ -253,6 +253,16 @@ def evaluate_image(image: InMemoryImage) -> dict[str, Any]:
         })
 
     rgb_image = normalized.convert("RGB")
+
+    max_dim = 1200
+    w, h = rgb_image.size
+    scale = max_dim / max(w, h)
+
+    if scale < 1:
+        rgb_image = rgb_image.resize(
+            (int(w * scale), int(h * scale))
+        )
+        
     gray = cv2.cvtColor(np.array(rgb_image), cv2.COLOR_RGB2GRAY)
     laplacian_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     metrics["laplacian_variance"] = laplacian_var

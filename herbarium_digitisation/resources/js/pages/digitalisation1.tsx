@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import styled, { keyframes } from "styled-components";
 import { AppSidebar } from "@/components/app-sidebar";
+import { WorkflowStepper } from "@/components/workflow-stepper";
+import { buildMainWorkflowProgress, normalizeWorkflowStatus } from "@/lib/workflow-progress";
 
 type OcrImageResult = {
   image_id: number;
@@ -10,22 +12,123 @@ type OcrImageResult = {
   ocr_status: string;
   llm_verified: Record<string, unknown>;
   editable_details?: EditableDetails;
+  exif_orientation?: number | null;
+  normalized_rotation?: number | null;
 };
 
 type OcrResultsResponse = {
   job_id: string;
+  status: string;
+  iqc_status: string;
   ocr_status: string;
+  ocr_engine?: string | null;
   ocr_progress_step: string | null;
   ocr_error_message: string | null;
   leafmachine_status: string;
   leafmachine_progress_step: string | null;
+  uploaded_images_count: number;
+  accepted_images_count: number;
+  rejected_images_count: number;
   leafmachine_started_at: string | null;
   leafmachine_completed_at: string | null;
   leafmachine_failed_at: string | null;
   images: OcrImageResult[];
 };
 
+type PersistedMeasurement = {
+  measurement_id: number;
+  component_name: string | null;
+  component_type: string | null;
+  perimeter: number | null;
+  area: number | null;
+  bbox_min_long_side: number | null;
+  bbox_min_short_side: number | null;
+  units: number | null;
+  conversion_factor: number | null;
+  aspect_ratio: string | null;
+  source_filename?: string | null;
+};
+
+type SegmentationArtifact = {
+  artifact_id: number;
+  source_path: string;
+  kind: string | null;
+  media_type: string | null;
+  mime_type: string | null;
+  size_bytes: number | null;
+  storage_status: string;
+  preview_url: string | null;
+};
+
+type PersistedOutputsResponse = {
+  job_id: string;
+  leafmachine_status: string;
+  results_imported_at: string | null;
+  measurements: PersistedMeasurement[];
+  segmentation_artifacts: SegmentationArtifact[];
+};
+
 type EditableDetails = Record<string, string>;
+type CanonicalOcrDetailKey =
+  | "species"
+  | "genus"
+  | "family"
+  | "country"
+  | "region"
+  | "locality"
+  | "elevation"
+  | "coordinates"
+  | "institution"
+  | "collector"
+  | "collection_date";
+
+type SegmentationGroup = {
+  key: string;
+  title: string;
+  artifacts: SegmentationArtifact[];
+};
+
+const NUMBER_FORMATTER = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 2,
+});
+
+const OCR_DETAIL_ALIASES: Record<CanonicalOcrDetailKey, string[]> = {
+  species: ["species", "scientific_name", "taxon", "taxon_name"],
+  genus: ["genus"],
+  family: ["family"],
+  country: ["country"],
+  region: ["region", "state", "province"],
+  locality: ["locality", "location", "place"],
+  elevation: ["elevation", "altitude"],
+  coordinates: ["coordinates", "coordinate", "lat_long", "latitude_longitude", "gps"],
+  institution: ["institution", "institution_code", "herbarium", "herbarium_code"],
+  collector: ["collector", "collector_name", "collected_by"],
+  collection_date: ["collection_date", "collectiondate", "collection date", "date_collected", "collected_on"],
+};
+
+const OCR_FIELD_DISPLAY_ORDER: CanonicalOcrDetailKey[] = [
+  "species",
+  "genus",
+  "family",
+  "country",
+  "region",
+  "locality",
+  "elevation",
+  "coordinates",
+  "institution",
+  "collector",
+  "collection_date",
+];
+
+const OCR_META_DETAIL_KEYS = new Set([
+  "field_validation",
+  "confidence",
+  "qwen_metrics",
+  "raw_output",
+  "raw_structured_output",
+  "results",
+  "edited_details",
+]);
 
 const pulse = keyframes`
   0% { transform: scale(1); opacity: 1; }
@@ -35,7 +138,7 @@ const pulse = keyframes`
 
 const PageContainer = styled.div`
   display: flex;
-  background: #f3f4f6;
+  background: ${props => props.theme.background};
   min-height: 100vh;
 `;
 
@@ -63,12 +166,12 @@ const Header = styled.header`
   h1 {
     font-size: 1.875rem;
     font-weight: 800;
-    color: #4a6741;
+    color: ${props => props.theme.brandText};
     margin: 0;
   }
 
   p {
-    color: #6b7280;
+    color: ${props => props.theme.mutedText};
     font-size: 0.75rem;
     letter-spacing: 0.15em;
     text-transform: uppercase;
@@ -90,7 +193,7 @@ const StatusPanel = styled.section`
   // margin-bottom: 1.5rem;
 `;
 
-const StatusBadge = styled.span<{ $tone: "ok" | "warn" | "error" }>`
+const StatusBadge = styled.span<{ $tone: "ok" | "warn" | "error" | "info" }>`
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -100,37 +203,10 @@ const StatusBadge = styled.span<{ $tone: "ok" | "warn" | "error" }>`
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  background: ${({ $tone }) => ($tone === "ok" ? "#dcfce7" : $tone === "error" ? "#fee2e2" : "#fef3c7")};
-  color: ${({ $tone }) => ($tone === "ok" ? "#166534" : $tone === "error" ? "#991b1b" : "#92400e")};
-`;
-
-const ProgressWrap = styled.div`
-  width: 100%;
-  margin-top: 0.65rem;
-`;
-
-const ProgressTrack = styled.div`
-  width: 100%;
-  height: 0.55rem;
-  border-radius: 999px;
-  background: #e5e7eb;
-  overflow: hidden;
-`;
-
-const ProgressFill = styled.div<{ $percent: number; $tone: "ok" | "warn" | "error" }>`
-  width: ${({ $percent }) => `${Math.max(0, Math.min(100, $percent))}%`};
-  height: 100%;
-  transition: width 0.35s ease;
-  background: ${({ $tone }) => ($tone === "ok" ? "#16a34a" : $tone === "error" ? "#dc2626" : "#f59e0b")};
-`;
-
-const ProgressMeta = styled.div`
-  margin-top: 0.4rem;
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  color: #6b7280;
+  background: ${({ $tone }) =>
+    $tone === "ok" ? "#dcfce7" : $tone === "error" ? "#fee2e2" : $tone === "info" ? "#e0f2fe" : "#fef3c7"};
+  color: ${({ $tone }) =>
+    $tone === "ok" ? "#166534" : $tone === "error" ? "#991b1b" : $tone === "info" ? "#1d4ed8" : "#92400e"};
 `;
 
 const LayoutGrid = styled.div`
@@ -143,9 +219,9 @@ const LayoutGrid = styled.div`
 
 const PreviewCard = styled.div`
   flex: 1;
-  background: white;
+  background: ${props => props.theme.cardBg};
   border-radius: 1.5rem;
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.mutedText}30;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   padding: 1.5rem;
   position: relative;
@@ -154,8 +230,8 @@ const PreviewCard = styled.div`
 
 const ImageStage = styled.div`
   flex: 1;
-  background: #fdfcf9;
-  border: 1px solid #f9f9f7;
+  background: ${props => props.theme.background};
+  border: 1px solid ${props => props.theme.mutedText}20;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.02);
   border-radius: 1.25rem;
   overflow: hidden;
@@ -166,17 +242,21 @@ const ImageStage = styled.div`
 `;
 
 const PlaceholderText = styled.p`
-  color: #9ca3af;
+  color: ${props => props.theme.mutedText};
   font-weight: 800;
   font-size: 1.5rem;
   text-transform: uppercase;
   opacity: 0.2;
 `;
 
-const StageImage = styled.img`
-  width: 100%;
-  height: 100%;
+const StageImage = styled.img<{ $rotation: number }>`
+  max-width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
+  max-height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
+  width: auto;
+  height: auto;
   object-fit: contain;
+  transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
+  transform-origin: center;
   border-radius: 0.75rem;
 `;
 
@@ -184,9 +264,9 @@ const ValidationOverlay = styled.div`
   position: absolute;
   bottom: 1.5rem;
   right: 1.5rem;
-  background: rgba(255, 255, 255, 0.9);
+  background:${props => props.theme.cardBg}E6;
   backdrop-filter: blur(10px);
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.mutedText}40;
   padding: 1rem;
   border-radius: 1.25rem;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
@@ -203,7 +283,7 @@ const StatusText = styled.div<{ $tone: "ok" | "warn" | "error" }>`
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
-  color: #4b5563;
+  color: ${props => props.theme.text};
   margin-top: 0.3rem;
 
   .dot {
@@ -220,11 +300,28 @@ const StatusText = styled.div<{ $tone: "ok" | "warn" | "error" }>`
   }
 `;
 
+const ValidationMetaText = styled.div`
+  margin-top: 0.45rem;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #6b7280;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+
+  .value {
+    color: #166534;
+    font-weight: 800;
+  }
+`;
+
 const DetailsSidebar = styled.div`
   width: 400px;
-  background: white;
+  background: ${props => props.theme.cardBg};
   border-radius: 1.5rem;
-  border: 1px solid #f3f4f6;
+  border: 1px solid ${props => props.theme.mutedText}30;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   padding: 2rem;
   display: flex;
@@ -235,7 +332,7 @@ const DetailsTitle = styled.h2`
   text-align: center;
   font-size: 0.7rem;
   font-weight: 800;
-  color: #9ca3af;
+  color: ${props => props.theme.mutedText};
   text-transform: uppercase;
   letter-spacing: 0.3em;
   margin-bottom: 1.5rem;
@@ -248,7 +345,7 @@ const SelectWrap = styled.div`
     display: block;
     font-size: 10px;
     font-weight: 800;
-    color: #9ca3af;
+    color: ${props => props.theme.mutedText};
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin-bottom: 0.25rem;
@@ -256,12 +353,12 @@ const SelectWrap = styled.div`
 
   select {
     width: 100%;
-    border: 1px solid #e5e7eb;
+    border: 1px solid ${props => props.theme.mutedText}40;
     border-radius: 0.6rem;
     padding: 0.5rem 0.65rem;
     font-size: 0.85rem;
-    color: #374151;
-    background: #fff;
+    color: ${props => props.theme.text};
+    background: ${props => props.theme.background};
   }
 `;
 
@@ -273,14 +370,14 @@ const Form = styled.form`
 `;
 
 const InputGroup = styled.div`
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid ${props => props.theme.mutedText}30;
   padding-bottom: 0.5rem;
 
   label {
     display: block;
     font-size: 10px;
     font-weight: 800;
-    color: #9ca3af;
+    color: ${props => props.theme.mutedText};
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin-bottom: 0.25rem;
@@ -293,11 +390,11 @@ const InputGroup = styled.div`
     padding: 0;
     font-size: 0.95rem;
     font-weight: 600;
-    color: #374151;
+    color: ${props => props.theme.text};
     background: transparent;
 
     &::placeholder {
-      color: #e5e7eb;
+      color: ${props => props.theme.mutedText}80;
     }
 
     &.italic {
@@ -308,7 +405,7 @@ const InputGroup = styled.div`
 
 const SaveButton = styled.button`
   width: 100%;
-  background: #5d7356;
+  background: ${props => props.theme.secondaryGreen};
   color: white;
   padding: 1rem;
   border-radius: 0.75rem;
@@ -323,7 +420,7 @@ const SaveButton = styled.button`
   transition: all 0.2s;
 
   &:hover {
-    background: #4a6741;
+    background: ${props => props.theme.accent};
     transform: translateY(-2px);
     box-shadow: 0 12px 20px -5px rgba(74, 103, 65, 0.4);
   }
@@ -348,45 +445,232 @@ const SaveMessage = styled.p<{ $tone: "success" | "error" }>`
   color: ${({ $tone }) => ($tone === "success" ? "#166534" : "#b91c1c")};
 `;
 
+const OutputsSection = styled.section`
+  margin-top: 1.5rem;
+  background: ${props => props.theme.cardBg};
+  border-radius: 1.5rem;
+  border: 1px solid ${props => props.theme.mutedText}30;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  padding: 1.5rem;
+`;
+
+const OutputsTitle = styled.h3`
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: ${props => props.theme.mutedText};
+`;
+
+const OutputsStack = styled.div`
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+`;
+
+const OutputCard = styled.div`
+  border: 1px solid ${props => props.theme.mutedText}30;
+  border-radius: 1rem;
+  padding: 1rem;
+  min-height: 0;
+`;
+
+const OutputCardTitle = styled.h4`
+  margin: 0 0 0.55rem 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: ${props => props.theme.text};
+`;
+
+const SegmentationGroups = styled.div`
+  display: grid;
+  gap: 0.75rem;
+`;
+
+const SegmentationGroupCard = styled.section`
+  border: 1px solid ${props => props.theme.mutedText}30;
+  border-radius: 0.8rem;
+  padding: 0.6rem;
+  background: ${props => props.theme.background};
+`;
+
+const SegmentationGroupHeader = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+`;
+
+const SegmentationGroupTitle = styled.h5`
+  margin: 0;
+  font-size: 0.73rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: ${props => props.theme.text};
+`;
+
+const SegmentationGroupCount = styled.span`
+  font-size: 0.67rem;
+  color: ${props => props.theme.mutedText};
+  font-weight: 700;
+`;
+
+const SegmentationGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 0.55rem;
+`;
+
+const SegmentationTile = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+`;
+
+const SegmentationThumbLink = styled.a`
+  display: block;
+  border: 1px solid ${props => props.theme.mutedText}40;
+  border-radius: 0.6rem;
+  overflow: hidden;
+  background: ${props => props.theme.background};
+  text-decoration: none;
+  height: 96px;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+`;
+
+const SegmentationPreviewBackdrop = styled.div`
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 24, 39, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 1.25rem;
+`;
+
+const SegmentationPreviewDialog = styled.div`
+  width: min(960px, 100%);
+  max-height: 92vh;
+  background: ${props => props.theme.cardBg};
+  border-radius: 1rem;
+  border: 1px solid ${props => props.theme.mutedText}30;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+`;
+
+const SegmentationPreviewHeader = styled.div`
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 0.95rem;
+  border-bottom: 1px solid ${props => props.theme.mutedText}25;
+`;
+
+const SegmentationPreviewTitle = styled.p`
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: ${props => props.theme.text};
+  overflow-wrap: anywhere;
+`;
+
+const SegmentationPreviewClose = styled.button`
+  border: none;
+  background: transparent;
+  color: ${props => props.theme.mutedText};
+  font-size: 1.45rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.1rem 0.25rem;
+
+  &:hover {
+    color: ${props => props.theme.text};
+  }
+`;
+
+const SegmentationPreviewImageWrap = styled.div`
+  flex: 1;
+  min-height: 0;
+  padding: 0.85rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: ${props => props.theme.background};
+`;
+
+const SegmentationPreviewImage = styled.img`
+  max-width: 100%;
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: 0.65rem;
+`;
+
+const TableWrap = styled.div`
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid ${props => props.theme.mutedText}30;
+  border-radius: 0.6rem;
+`;
+
+const MeasurementTable = styled.table`
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+
+  th,
+  td {
+    padding: 0.45rem 0.55rem;
+    border-bottom: 1px solid ${props => props.theme.mutedText}20;
+    font-size: 0.74rem;
+    text-align: left;
+    color: ${props => props.theme.text};
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  th {
+    background: ${props => props.theme.background};
+    font-size: 0.7rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: ${props => props.theme.mutedText};
+  }
+`;
+
+const EmptyOutputText = styled.p`
+  margin: 0;
+  font-size: 0.8rem;
+  color: ${props => props.theme.mutedText};
+`;
+
+const FilterCaption = styled.p`
+  margin: 0.35rem 0 0 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: ${props => props.theme.mutedText};
+`;
+
 function toneForStatus(status: string): "ok" | "warn" | "error" {
   if (status === "completed") return "ok";
   if (status === "failed") return "error";
   return "warn";
-}
-
-function leafmachineProgressPercent(status: string, progressStep: string | null): number {
-  const s = (status || "").toLowerCase();
-  const step = (progressStep || "").toLowerCase();
-
-  if (s === "failed") return 100;
-  if (s === "completed") return 100;
-  if (s === "running") return 75;
-  if (s === "accepted") return 35;
-  if (s === "pending") return 10;
-
-  if (step.includes("submitted")) return 30;
-  if (step.includes("running")) return 75;
-  if (step.includes("completed")) return 100;
-  if (step.includes("failed")) return 100;
-
-  return 15;
-}
-
-function formatEta(startedAt: string | null, percent: number, status: string): string {
-  const s = (status || "").toLowerCase();
-  if (s === "completed") return "Completed";
-  if (s === "failed") return "Failed";
-  if (!startedAt || percent <= 0 || percent >= 100) return "ETA unavailable";
-
-  const startMs = Date.parse(startedAt);
-  if (Number.isNaN(startMs)) return "ETA unavailable";
-
-  const elapsedMs = Date.now() - startMs;
-  if (elapsedMs <= 0) return "ETA estimating...";
-
-  const remainingMs = (elapsedMs * (100 - percent)) / percent;
-  const remainingMin = Math.max(1, Math.round(remainingMs / 60000));
-  return `Approx. ${remainingMin} min remaining`;
 }
 
 function normalizeEditableDetails(payload: unknown): EditableDetails {
@@ -409,10 +693,643 @@ function normalizeEditableDetails(payload: unknown): EditableDetails {
   return output;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeOcrDetailKey(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_")
+    .replace(/[^a-z0-9_]/g, "")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function resolveCanonicalOcrDetailKey(rawKey: string): CanonicalOcrDetailKey | null {
+  const normalizedRawKey = normalizeOcrDetailKey(rawKey);
+
+  for (const [canonicalKey, aliases] of Object.entries(OCR_DETAIL_ALIASES) as Array<[CanonicalOcrDetailKey, string[]]>) {
+    if (aliases.some((alias) => normalizeOcrDetailKey(alias) === normalizedRawKey)) {
+      return canonicalKey;
+    }
+  }
+
+  return null;
+}
+
+function emptyOcrFormData(): EditableDetails {
+  return OCR_FIELD_DISPLAY_ORDER.reduce<EditableDetails>((acc, key) => {
+    acc[key] = "";
+    return acc;
+  }, {});
+}
+
+function isMetaDetailKey(rawKey: string): boolean {
+  return OCR_META_DETAIL_KEYS.has(normalizeOcrDetailKey(rawKey));
+}
+
+function resolveDisplayDetailKey(rawKey: string): string | null {
+  const canonicalKey = resolveCanonicalOcrDetailKey(rawKey);
+  if (canonicalKey) {
+    return canonicalKey;
+  }
+
+  const normalized = normalizeOcrDetailKey(rawKey);
+  if (normalized === "" || OCR_META_DETAIL_KEYS.has(normalized)) {
+    return null;
+  }
+
+  return normalized;
+}
+
+function extractJsonObjectFromText(payload: string): Record<string, unknown> | null {
+  const trimmed = payload
+    .replace(/^\s*```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/i, "")
+    .trim();
+
+  if (trimmed === "") {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(trimmed);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    // Fall through to substring parsing.
+  }
+
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  if (start < 0 || end <= start) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(trimmed.slice(start, end + 1));
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function toStructuredObject(payload: unknown): Record<string, unknown> | null {
+  if (isRecord(payload)) {
+    return payload;
+  }
+
+  if (typeof payload === "string") {
+    return extractJsonObjectFromText(payload);
+  }
+
+  return null;
+}
+
+function getNormalizedRecordValue(record: Record<string, unknown>, key: string): unknown {
+  const normalizedTargetKey = normalizeOcrDetailKey(key);
+
+  for (const [entryKey, value] of Object.entries(record)) {
+    if (normalizeOcrDetailKey(entryKey) === normalizedTargetKey) {
+      return value;
+    }
+  }
+
+  return undefined;
+}
+
+function decodeLooseJsonValue(rawValue: string | undefined): string | null {
+  if (!rawValue) {
+    return null;
+  }
+
+  const trimmed = rawValue.trim();
+  if (trimmed === "") {
+    return null;
+  }
+
+  const withoutQuotes = (trimmed.startsWith('"') && trimmed.endsWith('"'))
+    ? trimmed.slice(1, -1)
+    : trimmed;
+
+  return withoutQuotes
+    .replace(/\\n/g, "\n")
+    .replace(/\\r/g, "\r")
+    .replace(/\\t/g, "\t")
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, "\\")
+    .trim();
+}
+
+function parseLooseFieldValidationBlock(block: string): string | null {
+  const correctMatch = block.match(/["']?correct["']?\s*:\s*(true|false|["']true["']|["']false["'])/i);
+  const correctRaw = correctMatch ? correctMatch[1].replace(/["']/g, "").toLowerCase() : null;
+  const isCorrect = correctRaw === "true" ? true : correctRaw === "false" ? false : null;
+
+  const originalQuoted = block.match(/["']?original["']?\s*:\s*"([\s\S]*?)"/i)?.[1];
+  const originalBare = block.match(/["']?original["']?\s*:\s*([^,}\n]+)/i)?.[1];
+  const suggestionQuoted = block.match(/["']?suggestion["']?\s*:\s*"([\s\S]*?)"/i)?.[1];
+  const suggestionBare = block.match(/["']?suggestion["']?\s*:\s*([^,}\n]+)/i)?.[1];
+
+  const original = decodeLooseJsonValue(originalQuoted ?? originalBare);
+  const suggestion = decodeLooseJsonValue(suggestionQuoted ?? suggestionBare);
+
+  if (isCorrect === true) {
+    return original ?? "";
+  }
+
+  if (isCorrect === false) {
+    return suggestion && suggestion !== "" ? suggestion : (original ?? "");
+  }
+
+  if (suggestion !== null || original !== null) {
+    return suggestion && suggestion !== "" ? suggestion : (original ?? "");
+  }
+
+  return null;
+}
+
+function extractCanonicalDetailsFromLooseText(rawText: string): EditableDetails {
+  const extracted: EditableDetails = {};
+
+  OCR_FIELD_DISPLAY_ORDER.forEach((fieldKey) => {
+    const pattern = new RegExp(`["']?${fieldKey}["']?\\s*:\\s*\\{([\\s\\S]*?)\\}`, "i");
+    const match = rawText.match(pattern);
+    if (!match) {
+      return;
+    }
+
+    const resolved = parseLooseFieldValidationBlock(match[1]);
+    if (resolved !== null && resolved !== "") {
+      extracted[fieldKey] = resolved;
+    }
+  });
+
+  return extracted;
+}
+
+function collectLooseTextCandidates(root: unknown): string[] {
+  const candidates: string[] = [];
+  const seen = new Set<Record<string, unknown>>();
+  const queue: unknown[] = [root];
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+
+    if (typeof current === "string") {
+      const trimmed = current.trim();
+      if (trimmed !== "") {
+        candidates.push(trimmed);
+      }
+      continue;
+    }
+
+    if (Array.isArray(current)) {
+      current.forEach((item) => queue.push(item));
+      continue;
+    }
+
+    if (isRecord(current)) {
+      if (seen.has(current)) {
+        continue;
+      }
+
+      seen.add(current);
+      Object.values(current).forEach((value) => queue.push(value));
+    }
+  }
+
+  return candidates;
+}
+
+function normalizeScalarDetailValue(value: unknown): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value).trim();
+  }
+
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
+        return String(item).trim();
+      }
+    }
+  }
+
+  return null;
+}
+
+function parseValidationCorrectFlag(value: unknown): boolean | null {
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "true") {
+      return true;
+    }
+
+    if (normalized === "false") {
+      return false;
+    }
+  }
+
+  return null;
+}
+
+function resolveFieldValidationValue(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return normalizeScalarDetailValue(payload);
+  }
+
+  const asRecord = payload as Record<string, unknown>;
+  const hasValidationShape = ("correct" in asRecord) || ("original" in asRecord) || ("suggestion" in asRecord);
+
+  if (!hasValidationShape) {
+    return normalizeScalarDetailValue(payload);
+  }
+
+  const correct = parseValidationCorrectFlag(asRecord.correct);
+  const original = normalizeScalarDetailValue(asRecord.original);
+  const suggestion = normalizeScalarDetailValue(asRecord.suggestion);
+
+  if (correct === true) {
+    return original ?? "";
+  }
+
+  if (correct === false) {
+    return suggestion && suggestion !== "" ? suggestion : (original ?? "");
+  }
+
+  if (suggestion !== null || original !== null) {
+    return suggestion && suggestion !== "" ? suggestion : (original ?? "");
+  }
+
+  return null;
+}
+
+function addFieldValidationDetails(target: EditableDetails, payload: Record<string, unknown>): void {
+  for (const [rawKey, rawValue] of Object.entries(payload)) {
+    const resolvedKey = resolveCanonicalOcrDetailKey(rawKey);
+    if (!resolvedKey || target[resolvedKey] !== undefined) {
+      continue;
+    }
+
+    const resolvedValue = resolveFieldValidationValue(rawValue);
+    if (resolvedValue !== null && resolvedValue !== "") {
+      target[resolvedKey] = resolvedValue;
+    }
+  }
+}
+
+function addScalarObjectDetails(target: EditableDetails, payload: Record<string, unknown>): void {
+  for (const [rawKey, rawValue] of Object.entries(payload)) {
+    const resolvedKey = resolveCanonicalOcrDetailKey(rawKey);
+    if (!resolvedKey || target[resolvedKey] !== undefined || isMetaDetailKey(rawKey)) {
+      continue;
+    }
+
+    const scalarValue = normalizeScalarDetailValue(rawValue);
+    if (scalarValue !== null && scalarValue !== "") {
+      target[resolvedKey] = scalarValue;
+    }
+  }
+}
+
+function collectDetailCandidates(llmVerified: Record<string, unknown>): Record<string, unknown>[] {
+  const candidates: Record<string, unknown>[] = [];
+  const seen = new Set<Record<string, unknown>>();
+  const queue: unknown[] = [llmVerified];
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+    const asObject = toStructuredObject(current);
+    if (!asObject || seen.has(asObject)) {
+      continue;
+    }
+
+    seen.add(asObject);
+    candidates.push(asObject);
+
+    queue.push(getNormalizedRecordValue(asObject, "raw_structured_output"));
+    queue.push(getNormalizedRecordValue(asObject, "raw_output"));
+    queue.push(getNormalizedRecordValue(asObject, "field_validation"));
+
+    const resultsPayload = getNormalizedRecordValue(asObject, "results");
+    if (Array.isArray(resultsPayload)) {
+      resultsPayload.forEach((entry) => queue.push(entry));
+    } else {
+      queue.push(resultsPayload);
+    }
+  }
+
+  return candidates;
+}
+
+function canonicalizeEditableDetails(details: EditableDetails): EditableDetails {
+  const canonicalized: EditableDetails = {};
+
+  for (const [rawKey, rawValue] of Object.entries(details)) {
+    const canonicalKey = resolveCanonicalOcrDetailKey(rawKey);
+    if (!canonicalKey) {
+      continue;
+    }
+
+    const normalizedValue = normalizeScalarDetailValue(rawValue);
+    if (normalizedValue === null) {
+      continue;
+    }
+
+    const existing = canonicalized[canonicalKey];
+
+    if (existing === undefined || existing === "") {
+      canonicalized[canonicalKey] = normalizedValue;
+    }
+  }
+
+  return canonicalized;
+}
+
+function buildEditableFormData(...sources: EditableDetails[]): EditableDetails {
+  const output = emptyOcrFormData();
+
+  sources.forEach((source) => {
+    const normalized = canonicalizeEditableDetails(source);
+
+    OCR_FIELD_DISPLAY_ORDER.forEach((fieldKey) => {
+      if (normalized[fieldKey] !== undefined) {
+        output[fieldKey] = normalized[fieldKey];
+      }
+    });
+  });
+
+  return output;
+}
+
+function hasAnyPopulatedCanonicalField(details: EditableDetails): boolean {
+  return OCR_FIELD_DISPLAY_ORDER.some((fieldKey) => {
+    const value = details[fieldKey];
+    return typeof value === "string" && value.trim() !== "";
+  });
+}
+
+function pickNonEmptyCanonicalFields(details: EditableDetails): EditableDetails {
+  const output: EditableDetails = {};
+
+  OCR_FIELD_DISPLAY_ORDER.forEach((fieldKey) => {
+    const value = details[fieldKey];
+    if (typeof value === "string" && value.trim() !== "") {
+      output[fieldKey] = value;
+    }
+  });
+
+  return output;
+}
+
+function extractCanonicalOcrDetails(llmVerified: Record<string, unknown> | null | undefined): EditableDetails {
+  if (!llmVerified || typeof llmVerified !== "object") {
+    return {};
+  }
+
+  const extracted: EditableDetails = {};
+  const candidates = collectDetailCandidates(llmVerified);
+
+  candidates.forEach((candidate) => {
+    // Accept direct field_validation maps and parsed raw payloads with the same shape.
+    addFieldValidationDetails(extracted, candidate);
+
+    const nestedFieldValidation = toStructuredObject(getNormalizedRecordValue(candidate, "field_validation"));
+    if (nestedFieldValidation) {
+      addFieldValidationDetails(extracted, nestedFieldValidation);
+    }
+
+    const resultsPayload = getNormalizedRecordValue(candidate, "results");
+    if (Array.isArray(resultsPayload)) {
+      resultsPayload.forEach((entry) => {
+        const resultObject = toStructuredObject(entry);
+        if (!resultObject) {
+          return;
+        }
+
+        addFieldValidationDetails(extracted, resultObject);
+        addScalarObjectDetails(extracted, resultObject);
+      });
+    } else {
+      const resultObject = toStructuredObject(resultsPayload);
+      if (resultObject) {
+        addFieldValidationDetails(extracted, resultObject);
+        addScalarObjectDetails(extracted, resultObject);
+      }
+    }
+
+    addScalarObjectDetails(extracted, candidate);
+  });
+
+  const looseTextCandidates = collectLooseTextCandidates(llmVerified);
+  looseTextCandidates.forEach((textCandidate) => {
+    const looseExtracted = extractCanonicalDetailsFromLooseText(textCandidate);
+
+    OCR_FIELD_DISPLAY_ORDER.forEach((fieldKey) => {
+      if (extracted[fieldKey] === undefined && looseExtracted[fieldKey] !== undefined) {
+        extracted[fieldKey] = looseExtracted[fieldKey];
+      }
+    });
+  });
+
+  return extracted;
+}
+
 function labelizeField(key: string): string {
   return key
     .replace(/_/g, " ")
     .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function normalizedStem(value: string | null | undefined): string {
+  if (!value) {
+    return "";
+  }
+
+  const normalized = value.replace(/\\/g, "/");
+  const base = normalized.split("/").pop() ?? normalized;
+  const withoutExt = base.replace(/\.[^.]+$/, "");
+  return withoutExt.trim().toLowerCase();
+}
+
+function buildImageTokens(image: OcrImageResult | null): string[] {
+  if (!image) {
+    return [];
+  }
+
+  const tokens = new Set<string>();
+
+  [image.original_filename, image.stored_path]
+    .map((value) => normalizedStem(value))
+    .filter((value) => value !== "")
+    .forEach((value) => {
+      tokens.add(value);
+    });
+
+  return Array.from(tokens);
+}
+
+function containsImageToken(value: string | null | undefined, tokens: string[]): boolean {
+  if (!value || tokens.length === 0) {
+    return false;
+  }
+
+  const haystack = value.toLowerCase();
+  return tokens.some((token) => haystack.includes(token));
+}
+
+function formatReadableLabel(value: string | null | undefined, fallback = "-"): string {
+  if (!value) {
+    return fallback;
+  }
+
+  const normalized = value
+    .replace(/_/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (normalized === "") {
+    return fallback;
+  }
+
+  return normalized.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function formatMeasurementType(value: string | null | undefined): string {
+  if (!value) {
+    return "-";
+  }
+
+  const trimmed = value.trim();
+  if (trimmed === "") {
+    return "-";
+  }
+
+  // Component types often include instance suffixes like "whole_leaf_1".
+  const withoutTrailingIndex = trimmed
+    .replace(/(?:[_\s-]+)\d+$/, "")
+    .replace(/[_\s-]+$/, "")
+    .trim();
+
+  return formatReadableLabel(withoutTrailingIndex !== "" ? withoutTrailingIndex : trimmed, "-");
+}
+
+function formatNumber(value: number | null | undefined): string {
+  if (typeof value !== "number" || Number.isNaN(value)) {
+    return "-";
+  }
+
+  return NUMBER_FORMATTER.format(value);
+}
+
+function formatAspectRatio(value: string | null): string {
+  if (!value) {
+    return "-";
+  }
+
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) {
+    return value;
+  }
+
+  return `${NUMBER_FORMATTER.format(numericValue)}:1`;
+}
+
+function normalizeRotationDegrees(value: number | null | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return 0;
+  }
+
+  return ((Math.round(value) % 360) + 360) % 360;
+}
+
+function formatRotationCorrection(value: number): string {
+  if (value === 90) return "90 deg clockwise";
+  if (value === 180) return "180 deg";
+  if (value === 270) return "90 deg counterclockwise";
+  return `${value} deg`;
+}
+
+function normalizeSegmentationGroupKey(value: string): string {
+  const normalized = value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  return normalized === "" ? "unspecified_component" : normalized;
+}
+
+function stripTrailingClassIndex(value: string): string {
+  return value
+    .trim()
+    .replace(/(?:[_\s-]+)\d+$/, "")
+    .replace(/[_\s-]+$/, "")
+    .trim();
+}
+
+function detectLeafGroup(value: string): "Whole Leaves" | "Partial Leaves" | null {
+  const normalized = value
+    .toLowerCase()
+    .replace(/[_\s-]+/g, " ")
+    .trim();
+
+  const hasLeaf = /\bleaf\b|\bleaves\b/.test(normalized);
+  if (!hasLeaf) {
+    return null;
+  }
+
+  if (/\bpartial\b/.test(normalized)) {
+    return "Partial Leaves";
+  }
+
+  if (/\bwhole\b/.test(normalized)) {
+    return "Whole Leaves";
+  }
+
+  return "Whole Leaves";
+}
+
+function inferSegmentationGroup(artifact: SegmentationArtifact): { key: string; title: string } {
+  const normalizedPath = artifact.source_path.replace(/\\/g, "/");
+  const segments = normalizedPath.split("/").filter((segment) => segment.trim() !== "");
+  const segmentationSegment = segments.find((segment) => /^segmentation/i.test(segment));
+
+  const fromSegmentationFolder = segmentationSegment
+    ? segmentationSegment.replace(/^segmentation[_\s-]*/i, "").trim()
+    : "";
+  const fromParentFolder = segments.length > 1 ? segments[segments.length - 2].trim() : "";
+  const fromKind = (artifact.kind ?? "").trim();
+
+  const classCandidates = [fromSegmentationFolder, fromParentFolder, fromKind]
+    .filter((value) => value !== "" && !/^segmentation[_\s-]*image$/i.test(value));
+
+  const canonicalLeafGroup = classCandidates
+    .map((candidate) => detectLeafGroup(candidate))
+    .find((candidate): candidate is "Whole Leaves" | "Partial Leaves" => candidate !== null);
+
+  if (canonicalLeafGroup) {
+    return {
+      key: normalizeSegmentationGroupKey(canonicalLeafGroup),
+      title: canonicalLeafGroup,
+    };
+  }
+
+  const rawClassName = classCandidates[0] ?? "Unspecified Component";
+  const normalizedClassName = stripTrailingClassIndex(rawClassName);
+  const resolvedClassName = normalizedClassName !== "" ? normalizedClassName : rawClassName;
+
+  return {
+    key: normalizeSegmentationGroupKey(resolvedClassName),
+    title: formatReadableLabel(resolvedClassName, "Unspecified Component"),
+  };
 }
 
 export default function Digitalisation1() {
@@ -432,16 +1349,47 @@ export default function Digitalisation1() {
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
-  const [formData, setFormData] = useState<EditableDetails>({});
+  const [formData, setFormData] = useState<EditableDetails>(emptyOcrFormData());
+  const [outputs, setOutputs] = useState<PersistedOutputsResponse | null>(null);
+  const [outputsError, setOutputsError] = useState<string | null>(null);
+  const [previewArtifact, setPreviewArtifact] = useState<SegmentationArtifact | null>(null);
   const csrfToken = useMemo(
     () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? "",
     []
   );
 
+  const fetchOutputs = useCallback(async (): Promise<void> => {
+    if (!jobId) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/digitisation/jobs/${encodeURIComponent(jobId)}/outputs`, {
+        headers: {
+          Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        credentials: "same-origin",
+      });
+
+      const payload = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(payload.message || "Failed to load persisted outputs.");
+      }
+
+      setOutputs(payload as PersistedOutputsResponse);
+      setOutputsError(null);
+    } catch (err) {
+      setOutputsError(err instanceof Error ? err.message : "Failed to load persisted outputs.");
+    }
+  }, [jobId]);
+
   useEffect(() => {
     if (!jobId) {
       setLoading(false);
       setError("Missing job id. Return to Digitisation and submit a validated batch.");
+      setOutputs(null);
       return;
     }
 
@@ -471,6 +1419,7 @@ export default function Digitalisation1() {
         const typedPayload = payload as OcrResultsResponse;
         setData(typedPayload);
         setError(null);
+        await fetchOutputs();
         return `${typedPayload.ocr_status}|${typedPayload.leafmachine_status}`;
       } catch (err) {
         if (!cancelled) {
@@ -511,15 +1460,25 @@ export default function Digitalisation1() {
         window.clearTimeout(timerId);
       }
     };
-  }, [jobId]);
+  }, [jobId, fetchOutputs]);
 
   const cards = data?.images ?? [];
   const statusText = data?.ocr_status ?? "pending";
-  const leafmachineStatus = data?.leafmachine_status ?? "pending";
-  const leafmachineStep = data?.leafmachine_progress_step ?? null;
+  const iqcStatus = data?.iqc_status ?? "pending";
+  const leafmachineStatus = data?.leafmachine_status ?? data?.status ?? "pending";
   const leafmachineTone = toneForStatus(leafmachineStatus);
-  const leafmachineProgress = leafmachineProgressPercent(leafmachineStatus, leafmachineStep);
-  const leafmachineEta = formatEta(data?.leafmachine_started_at ?? null, leafmachineProgress, leafmachineStatus);
+  const workflowProgress = buildMainWorkflowProgress({
+    hasUploadedImages: (data?.uploaded_images_count ?? 0) > 0,
+    iqcStatus,
+    ocrStatus: normalizeWorkflowStatus(statusText),
+    leafmachineStatus: normalizeWorkflowStatus(leafmachineStatus),
+    ocrProgressStep: data?.ocr_progress_step ?? null,
+    leafmachineProgressStep: data?.leafmachine_progress_step ?? null,
+  });
+
+  const measurements = outputs?.measurements ?? [];
+  const segmentationArtifacts = outputs?.segmentation_artifacts ?? [];
+  const storedSegmentations = segmentationArtifacts.filter((artifact) => Boolean(artifact.preview_url));
 
   useEffect(() => {
     if (cards.length === 0) {
@@ -533,19 +1492,140 @@ export default function Digitalisation1() {
   }, [cards, selectedImageId]);
 
   const selectedCard = cards.find((card) => card.image_id === selectedImageId) ?? null;
+  const selectedRotationCorrection = normalizeRotationDegrees(selectedCard?.normalized_rotation);
+  const selectedImageTokens = useMemo(() => buildImageTokens(selectedCard), [selectedCard]);
+
+  const closePreviewArtifact = useCallback(() => {
+    setPreviewArtifact(null);
+  }, []);
+
+  const openPreviewArtifact = useCallback((event: React.MouseEvent<HTMLAnchorElement>, artifact: SegmentationArtifact) => {
+    if (!artifact.preview_url) {
+      return;
+    }
+
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+      return;
+    }
+
+    event.preventDefault();
+    setPreviewArtifact(artifact);
+  }, []);
+
+  useEffect(() => {
+    if (!previewArtifact) {
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPreviewArtifact(null);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [previewArtifact]);
+
+  const filteredSegmentations = useMemo(() => {
+    if (!selectedCard) {
+      return storedSegmentations;
+    }
+
+    return storedSegmentations.filter((artifact) =>
+      containsImageToken(artifact.source_path, selectedImageTokens)
+    );
+  }, [selectedCard, storedSegmentations, selectedImageTokens]);
+
+  const groupedSegmentations = useMemo<SegmentationGroup[]>(() => {
+    const grouped = new Map<string, SegmentationGroup>();
+
+    filteredSegmentations.forEach((artifact) => {
+      const groupInfo = inferSegmentationGroup(artifact);
+      const existingGroup = grouped.get(groupInfo.key);
+
+      if (existingGroup) {
+        existingGroup.artifacts.push(artifact);
+        return;
+      }
+
+      grouped.set(groupInfo.key, {
+        key: groupInfo.key,
+        title: groupInfo.title,
+        artifacts: [artifact],
+      });
+    });
+
+    const priorityByKey: Record<string, number> = {
+      whole_leaves: 0,
+      partial_leaves: 1,
+    };
+
+    return Array.from(grouped.values())
+      .sort((a, b) => {
+        const aPriority = priorityByKey[a.key] ?? 100;
+        const bPriority = priorityByKey[b.key] ?? 100;
+
+        if (aPriority !== bPriority) {
+          return aPriority - bPriority;
+        }
+
+        return a.title.localeCompare(b.title);
+      });
+  }, [filteredSegmentations]);
+
+  const filteredMeasurements = useMemo(() => {
+    if (!selectedCard) {
+      return measurements;
+    }
+
+    if (selectedImageTokens.length === 0) {
+      return [];
+    }
+
+    const bySourceFilename = measurements.filter((measurement) =>
+      containsImageToken(measurement.source_filename, selectedImageTokens)
+    );
+
+    if (bySourceFilename.length > 0) {
+      return bySourceFilename;
+    }
+
+    return measurements.filter((measurement) =>
+      containsImageToken(measurement.component_name, selectedImageTokens)
+      || containsImageToken(measurement.component_type, selectedImageTokens)
+    );
+  }, [measurements, selectedCard, selectedImageTokens]);
 
   useEffect(() => {
     if (!selectedCard) {
-      setFormData({});
+      setFormData(emptyOcrFormData());
       setSaveError(null);
       setSaveSuccess(null);
       return;
     }
 
+    const editableFromPayload = selectedCard.editable_details
+      ? normalizeEditableDetails(selectedCard.editable_details)
+      : {};
+
+    const canonicalEditable = canonicalizeEditableDetails(editableFromPayload);
+    const canonicalOcrDetails = extractCanonicalOcrDetails(selectedCard.llm_verified);
+    const canonicalOcrFromEditablePayload = extractCanonicalOcrDetails(
+      editableFromPayload as Record<string, unknown>
+    );
+
+    const ocrDerivedForm = buildEditableFormData(canonicalOcrDetails, canonicalOcrFromEditablePayload);
+    const shouldApplyEditableOverlay = hasAnyPopulatedCanonicalField(canonicalEditable);
+    const nonEmptyEditableOverlay = pickNonEmptyCanonicalFields(canonicalEditable);
+
     setFormData(
-      selectedCard.editable_details
-        ? normalizeEditableDetails(selectedCard.editable_details)
-        : {}
+      shouldApplyEditableOverlay
+        ? buildEditableFormData(ocrDerivedForm, nonEmptyEditableOverlay)
+        : ocrDerivedForm
     );
     setSaveError(null);
     setSaveSuccess(null);
@@ -613,7 +1693,7 @@ export default function Digitalisation1() {
         };
       });
 
-      setFormData(nextEditable);
+      setFormData(buildEditableFormData(nextEditable));
       setSaveSuccess(payload.message || "Image details saved.");
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Failed to save image details.");
@@ -621,6 +1701,10 @@ export default function Digitalisation1() {
       setIsSaving(false);
     }
   };
+
+  const orderedFormEntries = useMemo(() => {
+    return OCR_FIELD_DISPLAY_ORDER.map((fieldKey) => [fieldKey, formData[fieldKey] ?? ""] as const);
+  }, [formData]);
 
   return (
     <PageContainer>
@@ -637,6 +1721,9 @@ export default function Digitalisation1() {
             <div>
               <strong>Job:</strong> {jobId ?? "-"}
             </div>
+            <StatusBadge $tone="info">
+              Engine: {data?.ocr_engine === 'qwen' ? 'Qwen OCR' : data?.ocr_engine === 'tesseract' ? 'Tesseract OCR' : (data?.ocr_engine ?? 'Default')}
+            </StatusBadge>
             <StatusBadge $tone={toneForStatus(statusText)}>
               OCR: {statusText}
             </StatusBadge>
@@ -645,15 +1732,7 @@ export default function Digitalisation1() {
             </StatusBadge>
             <div>{data?.ocr_progress_step ? `Step: ${data.ocr_progress_step}` : "Waiting for OCR callback..."}</div>
 
-            <ProgressWrap>
-              <ProgressTrack>
-                <ProgressFill $percent={leafmachineProgress} $tone={leafmachineTone} />
-              </ProgressTrack>
-              <ProgressMeta>
-                <span>{leafmachineStep ? `LeafMachine step: ${leafmachineStep}` : "LeafMachine step pending"}</span>
-                <span>{leafmachineEta}</span>
-              </ProgressMeta>
-            </ProgressWrap>
+            <WorkflowStepper steps={workflowProgress.steps} compact />
           </StatusPanel>
 
           {error ? <ErrorText>{error}</ErrorText> : null}
@@ -666,6 +1745,7 @@ export default function Digitalisation1() {
                   <StageImage
                     src={selectedCard.preview_url}
                     alt={selectedCard.original_filename}
+                    $rotation={selectedRotationCorrection}
                   />
                 ) : selectedCard ? (
                   <PlaceholderText>{selectedCard.original_filename}</PlaceholderText>
@@ -695,6 +1775,13 @@ export default function Digitalisation1() {
                   Status: <span className="highlight">{selectedCard?.ocr_status ?? statusText}</span>
                   <span className="dot" />
                 </StatusText>
+
+                {selectedRotationCorrection > 0 ? (
+                  <ValidationMetaText>
+                    Orientation:
+                    <span className="value">Corrected ({formatRotationCorrection(selectedRotationCorrection)})</span>
+                  </ValidationMetaText>
+                ) : null}
               </ValidationOverlay>
 
             </PreviewCard>
@@ -723,22 +1810,18 @@ export default function Digitalisation1() {
                     </select>
                   </SelectWrap>
 
-                  {Object.keys(formData).length === 0 ? (
-                    <ErrorText></ErrorText>
-                  ) : (
-                    Object.entries(formData).map(([fieldKey, fieldValue]) => (
-                      <InputGroup key={fieldKey}>
-                        <label>{labelizeField(fieldKey)}</label>
-                        <input
-                          type="text"
-                          name={fieldKey}
-                          placeholder={`Enter ${labelizeField(fieldKey)}...`}
-                          value={fieldValue}
-                          onChange={handleInputChange}
-                        />
-                      </InputGroup>
-                    ))
-                  )}
+                  {orderedFormEntries.map(([fieldKey, fieldValue]) => (
+                    <InputGroup key={fieldKey}>
+                      <label>{labelizeField(fieldKey)}</label>
+                      <input
+                        type="text"
+                        name={fieldKey}
+                        placeholder={`Enter ${labelizeField(fieldKey)}...`}
+                        value={fieldValue}
+                        onChange={handleInputChange}
+                      />
+                    </InputGroup>
+                  ))}
                 </div>
 
                 <SaveButton type="submit" disabled={!selectedCard || isSaving}>
@@ -747,6 +1830,139 @@ export default function Digitalisation1() {
               </Form>
             </DetailsSidebar>
           </LayoutGrid>
+
+          <OutputsSection>
+            <OutputsTitle>Persisted Outputs</OutputsTitle>
+            <FilterCaption>
+              {selectedCard
+                ? `Filtered by selected image: ${selectedCard.original_filename}`
+                : "Select an image to filter segmented outputs and measurements."}
+            </FilterCaption>
+            {outputsError ? <ErrorText>{outputsError}</ErrorText> : null}
+
+            <OutputsStack>
+              <OutputCard>
+                <OutputCardTitle>Measurements</OutputCardTitle>
+
+                {filteredMeasurements.length === 0 ? (
+                  <EmptyOutputText>
+                    {!selectedCard
+                      ? "Select an image to view its measurements."
+                      : leafmachineStatus === "completed"
+                        ? "No measurements matched the selected image."
+                        : "Measurements will appear here after LeafMachine finishes processing."}
+                  </EmptyOutputText>
+                ) : (
+                  <TableWrap>
+                    <MeasurementTable>
+                      <thead>
+                        <tr>
+                          <th>Component</th>
+                          <th>Type</th>
+                          <th>Area (cm<sup>2</sup>)</th>
+                          <th>Perimeter (cm)</th>
+                          <th>Aspect Ratio</th>
+                          <th>Long Side (cm)</th>
+                          <th>Short Side (cm)</th>
+                          <th>Source</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredMeasurements.map((measurement) => (
+                          <tr key={measurement.measurement_id}>
+                            <td>{formatReadableLabel(measurement.component_name)}</td>
+                            <td>{formatMeasurementType(measurement.component_type)}</td>
+                            <td>{formatNumber(measurement.area)}</td>
+                            <td>{formatNumber(measurement.perimeter)}</td>
+                            <td>{formatAspectRatio(measurement.aspect_ratio)}</td>
+                            <td>{formatNumber(measurement.bbox_min_long_side)}</td>
+                            <td>{formatNumber(measurement.bbox_min_short_side)}</td>
+                            <td>{measurement.source_filename ?? "-"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </MeasurementTable>
+                  </TableWrap>
+                )}
+              </OutputCard>
+
+              <OutputCard>
+                <OutputCardTitle>Segmented Images By Class</OutputCardTitle>
+
+                {filteredSegmentations.length === 0 ? (
+                  <EmptyOutputText>
+                    {!selectedCard
+                      ? "Select an image to view its segmented outputs."
+                      : leafmachineStatus === "completed"
+                        ? "No segmented images matched the selected image."
+                        : "Segmented images will appear here once LeafMachine output persistence completes."}
+                  </EmptyOutputText>
+                ) : (
+                  <SegmentationGroups>
+                    {groupedSegmentations.map((group) => (
+                      <SegmentationGroupCard key={group.key}>
+                        <SegmentationGroupHeader>
+                          <SegmentationGroupTitle>{group.title}</SegmentationGroupTitle>
+                          <SegmentationGroupCount>
+                            {group.artifacts.length} image{group.artifacts.length === 1 ? "" : "s"}
+                          </SegmentationGroupCount>
+                        </SegmentationGroupHeader>
+
+                        <SegmentationGrid>
+                          {group.artifacts.map((artifact) => {
+                            return (
+                              <SegmentationTile key={artifact.artifact_id}>
+                                <SegmentationThumbLink
+                                  href={artifact.preview_url ?? "#"}
+                                  title={artifact.source_path}
+                                  onClick={(event) => openPreviewArtifact(event, artifact)}
+                                >
+                                  <img
+                                    src={artifact.preview_url ?? ""}
+                                    alt={artifact.source_path}
+                                    loading="lazy"
+                                  />
+                                </SegmentationThumbLink>
+                              </SegmentationTile>
+                            );
+                          })}
+                        </SegmentationGrid>
+                      </SegmentationGroupCard>
+                    ))}
+                  </SegmentationGroups>
+                )}
+              </OutputCard>
+            </OutputsStack>
+          </OutputsSection>
+
+          {previewArtifact?.preview_url ? (
+            <SegmentationPreviewBackdrop role="presentation" onClick={closePreviewArtifact}>
+              <SegmentationPreviewDialog
+                role="dialog"
+                aria-modal="true"
+                aria-label="Segmented image preview"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <SegmentationPreviewHeader>
+                  <SegmentationPreviewTitle>{previewArtifact.source_path}</SegmentationPreviewTitle>
+                  <SegmentationPreviewClose
+                    type="button"
+                    onClick={closePreviewArtifact}
+                    aria-label="Close segmented image preview"
+                  >
+                    ×
+                  </SegmentationPreviewClose>
+                </SegmentationPreviewHeader>
+
+                <SegmentationPreviewImageWrap>
+                  <SegmentationPreviewImage
+                    src={previewArtifact.preview_url}
+                    alt={previewArtifact.source_path}
+                  />
+                </SegmentationPreviewImageWrap>
+              </SegmentationPreviewDialog>
+            </SegmentationPreviewBackdrop>
+          ) : null}
         </ContentWrapper>
       </MainContent>
     </PageContainer>

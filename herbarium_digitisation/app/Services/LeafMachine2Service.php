@@ -127,7 +127,8 @@ class LeafMachine2Service
      */
     public function downloadResultFile(string $jobId, string $filename): Response
     {
-        $encodedFilename = rawurlencode($filename);
+        $normalized = str_replace('\\', '/', $filename);
+        $encodedFilename = implode('/', array_map('rawurlencode', explode('/', $normalized)));
 
         $response = Http::timeout(120)
             ->get("{$this->baseUrl}/api/v1/jobs/{$jobId}/results/{$encodedFilename}");

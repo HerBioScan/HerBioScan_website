@@ -5,6 +5,8 @@ use App\Http\Controllers\DigitisationResultController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
 use App\Http\Controllers\PredictController;
+use App\Http\Controllers\MapController;
+use App\Http\Controllers\DetailsController;
 
 Route::inertia('/', 'dashboard')->name('dashboard');
 Route::inertia('/identification', 'identification')->name('identification');
@@ -19,22 +21,34 @@ Route::post('/api/identify', [PredictController::class, 'identify']);
 Route::post('/api/heatmap', [PredictController::class, 'heatmap']);
 // save inferenve result
 Route::post('/api/inference/save', [PredictController::class, 'store']);
+// database endpoint to fetch all result
+Route::get('/api/history', [PredictController::class, 'history']);
 
 
+// map
+Route::get('/herbarium-sheets', [MapController::class, 'getSpecimens']);
+// plant detail
+Route::get('/plant-details', [DetailsController::class, 'show']);
 
 // ─── Digitisation ────────────────────────────────────────────────────────────
 Route::get('/digitalisation', [DigitisationController::class, 'index'])
     ->name('digitalisation');
 Route::post('/digitalisation', [DigitisationController::class, 'store'])
     ->name('digitalisation.store');
+Route::get('/api/digitisation/jobs', [DigitisationController::class, 'jobsSummary'])
+    ->name('digitisation.jobs.index');
 Route::get('/api/digitisation/jobs/{externalJobId}/status', [DigitisationController::class, 'status'])
     ->name('digitisation.jobs.status');
 Route::post('/api/digitisation/jobs/{externalJobId}/submit', [DigitisationController::class, 'submitAcceptedBatch'])
     ->name('digitisation.jobs.submit');
 Route::get('/api/digitisation/jobs/{externalJobId}/ocr-results', [DigitisationController::class, 'ocrResults'])
     ->name('digitisation.jobs.ocr-results');
+Route::get('/api/digitisation/jobs/{externalJobId}/outputs', [DigitisationController::class, 'outputs'])
+    ->name('digitisation.jobs.outputs');
 Route::get('/api/digitisation/jobs/{externalJobId}/images/{imageId}/preview', [DigitisationController::class, 'imagePreview'])
     ->name('digitisation.jobs.images.preview');
+Route::get('/api/digitisation/jobs/{externalJobId}/artifacts/{artifactId}/preview', [DigitisationController::class, 'artifactPreview'])
+    ->name('digitisation.jobs.artifacts.preview');
 Route::post('/api/digitisation/jobs/{externalJobId}/images/{imageId}/details', [DigitisationController::class, 'saveImageDetails'])
     ->name('digitisation.jobs.images.details.save');
 
