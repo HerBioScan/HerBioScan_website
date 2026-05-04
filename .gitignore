@@ -7,8 +7,9 @@ digitisation_pipeline/ocr-env
 digitisation_pipeline/ner-models
 digitisation_pipeline/results
 digitisation_pipeline/results_debug
-digitisation_pipeline/ocr-env
 digitisation_pipeline/app/gbif_vector_db
+digitisation_pipeline/models/
+digitisation_pipeline/.ocr-venv
 
 digitisation_pipeline/ner-models
 digitisation_pipeline/__pycache__
@@ -17,7 +18,6 @@ image_quality_check/imagequality
 image_quality_check/.env
 image_quality_check/iqc-env
 image_quality_check/app/__pycache__
-digitisation_pipeline/ocr-venv
 image_quality_check/iqc-env
 image_quality_check/app/__pycache__
 .vscode
