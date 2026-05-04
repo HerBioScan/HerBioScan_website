@@ -2,6 +2,7 @@ from transformers import pipeline
 from rapidfuzz import process, fuzz
 import json
 import re
+import os
 
 
 class NEREngine:
@@ -10,11 +11,14 @@ class NEREngine:
 
         print("Loading NER model...")
 
+        is_local_model = os.path.isdir(model_path)
+
         self.ner = pipeline(
             "token-classification",
             model=model_path,
             tokenizer=model_path,
-            aggregation_strategy="simple"
+            aggregation_strategy="simple",
+            local_files_only=is_local_model
         )
 
         print("Loading taxonomy database...")

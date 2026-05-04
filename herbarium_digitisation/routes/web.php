@@ -28,7 +28,7 @@ Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
 // Route::get('/login', [AuthController::class, 'loginPage'])->name('login');
 
-// identification service route
+    // identification service route
 Route::post('/api/identify', [PredictController::class, 'identify']);
 Route::post('/api/heatmap', [PredictController::class, 'heatmap']);
 // save inferenve result

@@ -39,3 +39,4 @@ Route::middleware(VerifyOcrCallbackToken::class)
         Route::post('{jobId}/status', [OcrJobCallbackController::class, 'status'])
             ->name('ocr.callback.status');
     });
+

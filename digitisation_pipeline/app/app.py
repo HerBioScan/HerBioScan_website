@@ -143,6 +143,29 @@ def _env_int(name: str, default: int, aliases: Optional[list[str]] = None) -> in
     return default
 
 
+def _resolve_ner_model_source(pipeline_root: str) -> str:
+    configured_path = (os.getenv("NER_MODEL_PATH") or "").strip()
+    configured_id = (os.getenv("NER_MODEL_ID") or "").strip()
+    default_local = os.path.join(pipeline_root, "ner-models", "herbarium_ner_model-darwincore-gbif2")
+
+    if configured_path:
+        candidate = configured_path
+    else:
+        candidate = default_local
+
+    if os.path.isdir(candidate):
+        return candidate
+
+    if configured_id:
+        return configured_id
+
+    raise RuntimeError(
+        "NER model directory was not found. "
+        f"Tried local path: {candidate!r}. "
+        "Set NER_MODEL_PATH to a valid local folder or set NER_MODEL_ID to a Hugging Face repo id."
+    )
+
+
 _load_local_env()
 
 # Initialise pipeline ONCE
@@ -152,7 +175,7 @@ llm = LLMVerifier(
     timeout_seconds=int(os.getenv("LLM_TIMEOUT_SECONDS", "180")),
 )
 
-ner_model_path = os.path.join(PIPELINE_ROOT, "ner-models", "herbarium_ner_model-darwincore-gbif2")
+ner_model_path = _resolve_ner_model_source(PIPELINE_ROOT)
 taxonomy_path = os.path.join(PIPELINE_ROOT, "resources", "gbif_records_database.json")
 
 orchestrator = HerbariumOrchestrator(
