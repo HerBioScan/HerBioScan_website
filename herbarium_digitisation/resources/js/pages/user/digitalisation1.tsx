@@ -69,6 +69,18 @@ type PersistedOutputsResponse = {
 };
 
 type EditableDetails = Record<string, string>;
+type CanonicalOcrDetailKey =
+  | "species"
+  | "genus"
+  | "family"
+  | "country"
+  | "region"
+  | "locality"
+  | "elevation"
+  | "coordinates"
+  | "institution"
+  | "collector"
+  | "collection_date";
 
 type SegmentationGroup = {
   key: string;
@@ -79,6 +91,44 @@ type SegmentationGroup = {
 const NUMBER_FORMATTER = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 });
+
+const OCR_DETAIL_ALIASES: Record<CanonicalOcrDetailKey, string[]> = {
+  species: ["species", "scientific_name", "taxon", "taxon_name"],
+  genus: ["genus"],
+  family: ["family"],
+  country: ["country"],
+  region: ["region", "state", "province"],
+  locality: ["locality", "location", "place"],
+  elevation: ["elevation", "altitude"],
+  coordinates: ["coordinates", "coordinate", "lat_long", "latitude_longitude", "gps"],
+  institution: ["institution", "institution_code", "herbarium", "herbarium_code"],
+  collector: ["collector", "collector_name", "collected_by"],
+  collection_date: ["collection_date", "collectiondate", "collection date", "date_collected", "collected_on"],
+};
+
+const OCR_FIELD_DISPLAY_ORDER: CanonicalOcrDetailKey[] = [
+  "species",
+  "genus",
+  "family",
+  "country",
+  "region",
+  "locality",
+  "elevation",
+  "coordinates",
+  "institution",
+  "collector",
+  "collection_date",
+];
+
+const OCR_META_DETAIL_KEYS = new Set([
+  "field_validation",
+  "confidence",
+  "qwen_metrics",
+  "raw_output",
+  "raw_structured_output",
+  "results",
+  "edited_details",
+]);
 
 const pulse = keyframes`
   0% { transform: scale(1); opacity: 1; }
@@ -643,6 +693,456 @@ function normalizeEditableDetails(payload: unknown): EditableDetails {
   return output;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeOcrDetailKey(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_")
+    .replace(/[^a-z0-9_]/g, "")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function resolveCanonicalOcrDetailKey(rawKey: string): CanonicalOcrDetailKey | null {
+  const normalizedRawKey = normalizeOcrDetailKey(rawKey);
+
+  for (const [canonicalKey, aliases] of Object.entries(OCR_DETAIL_ALIASES) as Array<[CanonicalOcrDetailKey, string[]]>) {
+    if (aliases.some((alias) => normalizeOcrDetailKey(alias) === normalizedRawKey)) {
+      return canonicalKey;
+    }
+  }
+
+  return null;
+}
+
+function emptyOcrFormData(): EditableDetails {
+  return OCR_FIELD_DISPLAY_ORDER.reduce<EditableDetails>((acc, key) => {
+    acc[key] = "";
+    return acc;
+  }, {});
+}
+
+function isMetaDetailKey(rawKey: string): boolean {
+  return OCR_META_DETAIL_KEYS.has(normalizeOcrDetailKey(rawKey));
+}
+
+function resolveDisplayDetailKey(rawKey: string): string | null {
+  const canonicalKey = resolveCanonicalOcrDetailKey(rawKey);
+  if (canonicalKey) {
+    return canonicalKey;
+  }
+
+  const normalized = normalizeOcrDetailKey(rawKey);
+  if (normalized === "" || OCR_META_DETAIL_KEYS.has(normalized)) {
+    return null;
+  }
+
+  return normalized;
+}
+
+function extractJsonObjectFromText(payload: string): Record<string, unknown> | null {
+  const trimmed = payload
+    .replace(/^\s*```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/i, "")
+    .trim();
+
+  if (trimmed === "") {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(trimmed);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    // Fall through to substring parsing.
+  }
+
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  if (start < 0 || end <= start) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(trimmed.slice(start, end + 1));
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function toStructuredObject(payload: unknown): Record<string, unknown> | null {
+  if (isRecord(payload)) {
+    return payload;
+  }
+
+  if (typeof payload === "string") {
+    return extractJsonObjectFromText(payload);
+  }
+
+  return null;
+}
+
+function getNormalizedRecordValue(record: Record<string, unknown>, key: string): unknown {
+  const normalizedTargetKey = normalizeOcrDetailKey(key);
+
+  for (const [entryKey, value] of Object.entries(record)) {
+    if (normalizeOcrDetailKey(entryKey) === normalizedTargetKey) {
+      return value;
+    }
+  }
+
+  return undefined;
+}
+
+function decodeLooseJsonValue(rawValue: string | undefined): string | null {
+  if (!rawValue) {
+    return null;
+  }
+
+  const trimmed = rawValue.trim();
+  if (trimmed === "") {
+    return null;
+  }
+
+  const withoutQuotes = (trimmed.startsWith('"') && trimmed.endsWith('"'))
+    ? trimmed.slice(1, -1)
+    : trimmed;
+
+  return withoutQuotes
+    .replace(/\\n/g, "\n")
+    .replace(/\\r/g, "\r")
+    .replace(/\\t/g, "\t")
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, "\\")
+    .trim();
+}
+
+function parseLooseFieldValidationBlock(block: string): string | null {
+  const correctMatch = block.match(/["']?correct["']?\s*:\s*(true|false|["']true["']|["']false["'])/i);
+  const correctRaw = correctMatch ? correctMatch[1].replace(/["']/g, "").toLowerCase() : null;
+  const isCorrect = correctRaw === "true" ? true : correctRaw === "false" ? false : null;
+
+  const originalQuoted = block.match(/["']?original["']?\s*:\s*"([\s\S]*?)"/i)?.[1];
+  const originalBare = block.match(/["']?original["']?\s*:\s*([^,}\n]+)/i)?.[1];
+  const suggestionQuoted = block.match(/["']?suggestion["']?\s*:\s*"([\s\S]*?)"/i)?.[1];
+  const suggestionBare = block.match(/["']?suggestion["']?\s*:\s*([^,}\n]+)/i)?.[1];
+
+  const original = decodeLooseJsonValue(originalQuoted ?? originalBare);
+  const suggestion = decodeLooseJsonValue(suggestionQuoted ?? suggestionBare);
+
+  if (isCorrect === true) {
+    return original ?? "";
+  }
+
+  if (isCorrect === false) {
+    return suggestion && suggestion !== "" ? suggestion : (original ?? "");
+  }
+
+  if (suggestion !== null || original !== null) {
+    return suggestion && suggestion !== "" ? suggestion : (original ?? "");
+  }
+
+  return null;
+}
+
+function extractCanonicalDetailsFromLooseText(rawText: string): EditableDetails {
+  const extracted: EditableDetails = {};
+
+  OCR_FIELD_DISPLAY_ORDER.forEach((fieldKey) => {
+    const pattern = new RegExp(`["']?${fieldKey}["']?\\s*:\\s*\\{([\\s\\S]*?)\\}`, "i");
+    const match = rawText.match(pattern);
+    if (!match) {
+      return;
+    }
+
+    const resolved = parseLooseFieldValidationBlock(match[1]);
+    if (resolved !== null && resolved !== "") {
+      extracted[fieldKey] = resolved;
+    }
+  });
+
+  return extracted;
+}
+
+function collectLooseTextCandidates(root: unknown): string[] {
+  const candidates: string[] = [];
+  const seen = new Set<Record<string, unknown>>();
+  const queue: unknown[] = [root];
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+
+    if (typeof current === "string") {
+      const trimmed = current.trim();
+      if (trimmed !== "") {
+        candidates.push(trimmed);
+      }
+      continue;
+    }
+
+    if (Array.isArray(current)) {
+      current.forEach((item) => queue.push(item));
+      continue;
+    }
+
+    if (isRecord(current)) {
+      if (seen.has(current)) {
+        continue;
+      }
+
+      seen.add(current);
+      Object.values(current).forEach((value) => queue.push(value));
+    }
+  }
+
+  return candidates;
+}
+
+function normalizeScalarDetailValue(value: unknown): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value).trim();
+  }
+
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
+        return String(item).trim();
+      }
+    }
+  }
+
+  return null;
+}
+
+function parseValidationCorrectFlag(value: unknown): boolean | null {
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "true") {
+      return true;
+    }
+
+    if (normalized === "false") {
+      return false;
+    }
+  }
+
+  return null;
+}
+
+function resolveFieldValidationValue(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return normalizeScalarDetailValue(payload);
+  }
+
+  const asRecord = payload as Record<string, unknown>;
+  const hasValidationShape = ("correct" in asRecord) || ("original" in asRecord) || ("suggestion" in asRecord);
+
+  if (!hasValidationShape) {
+    return normalizeScalarDetailValue(payload);
+  }
+
+  const correct = parseValidationCorrectFlag(asRecord.correct);
+  const original = normalizeScalarDetailValue(asRecord.original);
+  const suggestion = normalizeScalarDetailValue(asRecord.suggestion);
+
+  if (correct === true) {
+    return original ?? "";
+  }
+
+  if (correct === false) {
+    return suggestion && suggestion !== "" ? suggestion : (original ?? "");
+  }
+
+  if (suggestion !== null || original !== null) {
+    return suggestion && suggestion !== "" ? suggestion : (original ?? "");
+  }
+
+  return null;
+}
+
+function addFieldValidationDetails(target: EditableDetails, payload: Record<string, unknown>): void {
+  for (const [rawKey, rawValue] of Object.entries(payload)) {
+    const resolvedKey = resolveCanonicalOcrDetailKey(rawKey);
+    if (!resolvedKey || target[resolvedKey] !== undefined) {
+      continue;
+    }
+
+    const resolvedValue = resolveFieldValidationValue(rawValue);
+    if (resolvedValue !== null && resolvedValue !== "") {
+      target[resolvedKey] = resolvedValue;
+    }
+  }
+}
+
+function addScalarObjectDetails(target: EditableDetails, payload: Record<string, unknown>): void {
+  for (const [rawKey, rawValue] of Object.entries(payload)) {
+    const resolvedKey = resolveCanonicalOcrDetailKey(rawKey);
+    if (!resolvedKey || target[resolvedKey] !== undefined || isMetaDetailKey(rawKey)) {
+      continue;
+    }
+
+    const scalarValue = normalizeScalarDetailValue(rawValue);
+    if (scalarValue !== null && scalarValue !== "") {
+      target[resolvedKey] = scalarValue;
+    }
+  }
+}
+
+function collectDetailCandidates(llmVerified: Record<string, unknown>): Record<string, unknown>[] {
+  const candidates: Record<string, unknown>[] = [];
+  const seen = new Set<Record<string, unknown>>();
+  const queue: unknown[] = [llmVerified];
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+    const asObject = toStructuredObject(current);
+    if (!asObject || seen.has(asObject)) {
+      continue;
+    }
+
+    seen.add(asObject);
+    candidates.push(asObject);
+
+    queue.push(getNormalizedRecordValue(asObject, "raw_structured_output"));
+    queue.push(getNormalizedRecordValue(asObject, "raw_output"));
+    queue.push(getNormalizedRecordValue(asObject, "field_validation"));
+
+    const resultsPayload = getNormalizedRecordValue(asObject, "results");
+    if (Array.isArray(resultsPayload)) {
+      resultsPayload.forEach((entry) => queue.push(entry));
+    } else {
+      queue.push(resultsPayload);
+    }
+  }
+
+  return candidates;
+}
+
+function canonicalizeEditableDetails(details: EditableDetails): EditableDetails {
+  const canonicalized: EditableDetails = {};
+
+  for (const [rawKey, rawValue] of Object.entries(details)) {
+    const canonicalKey = resolveCanonicalOcrDetailKey(rawKey);
+    if (!canonicalKey) {
+      continue;
+    }
+
+    const normalizedValue = normalizeScalarDetailValue(rawValue);
+    if (normalizedValue === null) {
+      continue;
+    }
+
+    const existing = canonicalized[canonicalKey];
+
+    if (existing === undefined || existing === "") {
+      canonicalized[canonicalKey] = normalizedValue;
+    }
+  }
+
+  return canonicalized;
+}
+
+function buildEditableFormData(...sources: EditableDetails[]): EditableDetails {
+  const output = emptyOcrFormData();
+
+  sources.forEach((source) => {
+    const normalized = canonicalizeEditableDetails(source);
+
+    OCR_FIELD_DISPLAY_ORDER.forEach((fieldKey) => {
+      if (normalized[fieldKey] !== undefined) {
+        output[fieldKey] = normalized[fieldKey];
+      }
+    });
+  });
+
+  return output;
+}
+
+function hasAnyPopulatedCanonicalField(details: EditableDetails): boolean {
+  return OCR_FIELD_DISPLAY_ORDER.some((fieldKey) => {
+    const value = details[fieldKey];
+    return typeof value === "string" && value.trim() !== "";
+  });
+}
+
+function pickNonEmptyCanonicalFields(details: EditableDetails): EditableDetails {
+  const output: EditableDetails = {};
+
+  OCR_FIELD_DISPLAY_ORDER.forEach((fieldKey) => {
+    const value = details[fieldKey];
+    if (typeof value === "string" && value.trim() !== "") {
+      output[fieldKey] = value;
+    }
+  });
+
+  return output;
+}
+
+function extractCanonicalOcrDetails(llmVerified: Record<string, unknown> | null | undefined): EditableDetails {
+  if (!llmVerified || typeof llmVerified !== "object") {
+    return {};
+  }
+
+  const extracted: EditableDetails = {};
+  const candidates = collectDetailCandidates(llmVerified);
+
+  candidates.forEach((candidate) => {
+    // Accept direct field_validation maps and parsed raw payloads with the same shape.
+    addFieldValidationDetails(extracted, candidate);
+
+    const nestedFieldValidation = toStructuredObject(getNormalizedRecordValue(candidate, "field_validation"));
+    if (nestedFieldValidation) {
+      addFieldValidationDetails(extracted, nestedFieldValidation);
+    }
+
+    const resultsPayload = getNormalizedRecordValue(candidate, "results");
+    if (Array.isArray(resultsPayload)) {
+      resultsPayload.forEach((entry) => {
+        const resultObject = toStructuredObject(entry);
+        if (!resultObject) {
+          return;
+        }
+
+        addFieldValidationDetails(extracted, resultObject);
+        addScalarObjectDetails(extracted, resultObject);
+      });
+    } else {
+      const resultObject = toStructuredObject(resultsPayload);
+      if (resultObject) {
+        addFieldValidationDetails(extracted, resultObject);
+        addScalarObjectDetails(extracted, resultObject);
+      }
+    }
+
+    addScalarObjectDetails(extracted, candidate);
+  });
+
+  const looseTextCandidates = collectLooseTextCandidates(llmVerified);
+  looseTextCandidates.forEach((textCandidate) => {
+    const looseExtracted = extractCanonicalDetailsFromLooseText(textCandidate);
+
+    OCR_FIELD_DISPLAY_ORDER.forEach((fieldKey) => {
+      if (extracted[fieldKey] === undefined && looseExtracted[fieldKey] !== undefined) {
+        extracted[fieldKey] = looseExtracted[fieldKey];
+      }
+    });
+  });
+
+  return extracted;
+}
+
 function labelizeField(key: string): string {
   return key
     .replace(/_/g, " ")
@@ -849,7 +1349,7 @@ export default function Digitalisation1() {
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
-  const [formData, setFormData] = useState<EditableDetails>({});
+  const [formData, setFormData] = useState<EditableDetails>(emptyOcrFormData());
   const [outputs, setOutputs] = useState<PersistedOutputsResponse | null>(null);
   const [outputsError, setOutputsError] = useState<string | null>(null);
   const [previewArtifact, setPreviewArtifact] = useState<SegmentationArtifact | null>(null);
@@ -1102,16 +1602,30 @@ export default function Digitalisation1() {
 
   useEffect(() => {
     if (!selectedCard) {
-      setFormData({});
+      setFormData(emptyOcrFormData());
       setSaveError(null);
       setSaveSuccess(null);
       return;
     }
 
+    const editableFromPayload = selectedCard.editable_details
+      ? normalizeEditableDetails(selectedCard.editable_details)
+      : {};
+
+    const canonicalEditable = canonicalizeEditableDetails(editableFromPayload);
+    const canonicalOcrDetails = extractCanonicalOcrDetails(selectedCard.llm_verified);
+    const canonicalOcrFromEditablePayload = extractCanonicalOcrDetails(
+      editableFromPayload as Record<string, unknown>
+    );
+
+    const ocrDerivedForm = buildEditableFormData(canonicalOcrDetails, canonicalOcrFromEditablePayload);
+    const shouldApplyEditableOverlay = hasAnyPopulatedCanonicalField(canonicalEditable);
+    const nonEmptyEditableOverlay = pickNonEmptyCanonicalFields(canonicalEditable);
+
     setFormData(
-      selectedCard.editable_details
-        ? normalizeEditableDetails(selectedCard.editable_details)
-        : {}
+      shouldApplyEditableOverlay
+        ? buildEditableFormData(ocrDerivedForm, nonEmptyEditableOverlay)
+        : ocrDerivedForm
     );
     setSaveError(null);
     setSaveSuccess(null);
@@ -1179,7 +1693,7 @@ export default function Digitalisation1() {
         };
       });
 
-      setFormData(nextEditable);
+      setFormData(buildEditableFormData(nextEditable));
       setSaveSuccess(payload.message || "Image details saved.");
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : "Failed to save image details.");
@@ -1187,6 +1701,10 @@ export default function Digitalisation1() {
       setIsSaving(false);
     }
   };
+
+  const orderedFormEntries = useMemo(() => {
+    return OCR_FIELD_DISPLAY_ORDER.map((fieldKey) => [fieldKey, formData[fieldKey] ?? ""] as const);
+  }, [formData]);
 
   return (
     <PageContainer>
@@ -1292,22 +1810,18 @@ export default function Digitalisation1() {
                     </select>
                   </SelectWrap>
 
-                  {Object.keys(formData).length === 0 ? (
-                    <ErrorText></ErrorText>
-                  ) : (
-                    Object.entries(formData).map(([fieldKey, fieldValue]) => (
-                      <InputGroup key={fieldKey}>
-                        <label>{labelizeField(fieldKey)}</label>
-                        <input
-                          type="text"
-                          name={fieldKey}
-                          placeholder={`Enter ${labelizeField(fieldKey)}...`}
-                          value={fieldValue}
-                          onChange={handleInputChange}
-                        />
-                      </InputGroup>
-                    ))
-                  )}
+                  {orderedFormEntries.map(([fieldKey, fieldValue]) => (
+                    <InputGroup key={fieldKey}>
+                      <label>{labelizeField(fieldKey)}</label>
+                      <input
+                        type="text"
+                        name={fieldKey}
+                        placeholder={`Enter ${labelizeField(fieldKey)}...`}
+                        value={fieldValue}
+                        onChange={handleInputChange}
+                      />
+                    </InputGroup>
+                  ))}
                 </div>
 
                 <SaveButton type="submit" disabled={!selectedCard || isSaving}>

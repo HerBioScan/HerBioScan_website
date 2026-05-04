@@ -35,6 +35,7 @@ type JobSummaryItem = {
   updated_at: string | null;
   is_active: boolean;
   preview_url: string | null;
+  preview_rotation: number | null;
 };
 
 type JobsSummaryResponse = {
@@ -172,12 +173,14 @@ const CardImageStage = styled.div`
   justify-content: center;
   overflow: hidden;
   position: relative;
+`;
 
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-  }
+const CardImagePreview = styled.img<{ $rotation: number }>`
+  width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
+  height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
+  object-fit: contain;
+  transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
+  transform-origin: center;
 `;
 
 const EmptyImageText = styled.span`
@@ -260,6 +263,14 @@ const Banner = styled.div<{ $tone: 'error' | 'info' }>`
   font-size: 0.78rem;
   font-weight: 700;
 `;
+
+function normalizeRotationDegrees(value: number | null | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return 0;
+  }
+
+  return ((Math.round(value) % 360) + 360) % 360;
+}
 
 export default function HistoryPage() {
   const [jobs, setJobs] = useState<JobSummaryItem[]>([]);
@@ -396,13 +407,17 @@ export default function HistoryPage() {
                       <h3>{item.run_name || `Job ${item.job_id.slice(0, 8)}`}</h3>
                     </CardTitleArea>
 
-                    <CardImageStage>
-                      {item.preview_url ? (
-                        <img src={item.preview_url} alt={item.run_name || item.job_id} />
-                      ) : (
-                        <EmptyImageText>No preview</EmptyImageText>
-                      )}
-                    </CardImageStage>
+                  <CardImageStage>
+                    {item.preview_url ? (
+                      <CardImagePreview
+                        src={item.preview_url}
+                        alt={item.run_name || item.job_id}
+                        $rotation={normalizeRotationDegrees(item.preview_rotation)}
+                      />
+                    ) : (
+                      <EmptyImageText>No preview</EmptyImageText>
+                    )}
+                  </CardImageStage>
 
                     <ProgressFooter>
                       <InlineMeta>

@@ -77,7 +77,7 @@ class DigitisationController extends Controller
 
         $jobs = ExtractJob::with([
             'images' => fn($query) => $query
-                ->select(['image_id', 'job_id'])
+                ->select(['image_id', 'job_id', 'accepted_for_submission', 'normalized_rotation'])
                 ->orderBy('image_id'),
         ])
             ->where(function ($query) {
@@ -92,7 +92,12 @@ class DigitisationController extends Controller
             ->paginate($perPage);
 
         $items = $jobs->getCollection()->map(function (ExtractJob $job) {
-            $firstImage = $job->images->first();
+            $previewImage = $job->images->firstWhere('accepted_for_submission', true)
+                ?? $job->images->first();
+
+            $previewRotation = is_numeric($previewImage?->normalized_rotation)
+                ? ((int) $previewImage->normalized_rotation % 360 + 360) % 360
+                : 0;
 
             $leafmachineStatus = strtolower((string) ($job->status ?? 'pending'));
             $ocrStatus = strtolower((string) ($job->ocr_status ?? 'pending'));
@@ -116,12 +121,13 @@ class DigitisationController extends Controller
                 'created_at' => $job->created_at?->toIso8601String(),
                 'updated_at' => $job->updated_at?->toIso8601String(),
                 'is_active' => !($leafmachineTerminal && $ocrTerminal),
-                'preview_url' => $firstImage
+                'preview_url' => $previewImage
                     ? route('digitisation.jobs.images.preview', [
                         'externalJobId' => $job->external_job_id,
-                        'imageId' => $firstImage->image_id,
+                        'imageId' => $previewImage->image_id,
                     ])
                     : null,
+                'preview_rotation' => $previewRotation,
             ];
         })->values();
 
