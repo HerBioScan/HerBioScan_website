@@ -219,7 +219,7 @@ def ocr_qwen(qwen_processor, qwen_model, device, image):
     with torch.no_grad():
         generated_ids = qwen_model.generate(
             **inputs,
-            max_new_tokens=256,
+            max_new_tokens=600,
             do_sample=False,
             use_cache=True
         )

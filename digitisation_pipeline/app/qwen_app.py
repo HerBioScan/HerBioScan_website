@@ -165,8 +165,6 @@ def health():
 
 
 # ===== ENDPOINT =====
-
-
 @app.post("/qwen-ocr")
 async def qwen_ocr(request: Request, file: UploadFile = File(...)):
     try:
