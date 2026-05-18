@@ -472,6 +472,13 @@ export default function Identification() {
         credentials: "include",
       });
 
+      
+      if (!response.ok) {
+        // This prevents the "Unexpected token <" crash
+        const errorText = await response.text(); 
+        console.error(`Server shifted gears and errored out: ${response.status}`, errorText);
+        return;
+      }
       const data = await response.json();
       const serverSavedPath = data.save_path;
       const formatted = (data.predictions || []).map((p: any) => ({
