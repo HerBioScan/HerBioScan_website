@@ -118,13 +118,13 @@ const SwitchText = styled.p`
 
 export default function Login() {
   const { data, setData, post, processing, errors } = useForm({
-        email: '',
-        password: '',
-    });
+    email: '',
+    password: '',
+  });
 
   const submit = (e: FormEvent) => {
-      e.preventDefault();
-      post('/login');
+    e.preventDefault();
+    post('/login');
   };
   return (
     <>
@@ -133,37 +133,37 @@ export default function Login() {
         <LoginCard>
           <Header>
             <h1>Welcome Back</h1>
-            <p>Please provide your credentials to continue to your portal.</p>
+            <p>Please provide your credentials to continue to the portal.</p>
           </Header>
 
           <Form onSubmit={submit}>
             <FormGroup>
               <Label>Email Address</Label>
-             <Input 
-                  type="email" 
-                  value={data.email}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => setData('email', e.target.value)}
-                  required 
+              <Input
+                type="email"
+                value={data.email}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => setData('email', e.target.value)}
+                required
               />
-              {errors.email && <span style={{color: '#e74c3c', fontSize: '0.7rem'}}>{errors.email}</span>}
+              {errors.email && <span style={{ color: '#e74c3c', fontSize: '0.7rem' }}>{errors.email}</span>}
             </FormGroup>
 
             <FormGroup>
               <Label>Password</Label>
-              <Input 
-                  type="password" 
-                  value={data.password}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => setData('password', e.target.value)}
-                  required 
+              <Input
+                type="password"
+                value={data.password}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => setData('password', e.target.value)}
+                required
               />
               {errors.password && (
-                  <span style={{color: '#e74c3c', fontSize: '0.7rem', marginTop: '4px'}}>
-                      {errors.password}
-                  </span>
+                <span style={{ color: '#e74c3c', fontSize: '0.7rem', marginTop: '4px' }}>
+                  {errors.password}
+                </span>
               )}
             </FormGroup>
 
-            <SubmitButton type="submit">Login In</SubmitButton>
+            <SubmitButton type="submit">Login</SubmitButton>
           </Form>
 
           <SwitchText>

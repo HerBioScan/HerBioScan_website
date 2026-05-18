@@ -1,4 +1,4 @@
-from transformers import pipeline
+from transformers import pipeline, AutoTokenizer, AutoModelForTokenClassification
 from rapidfuzz import process, fuzz
 import json
 import re
@@ -13,12 +13,14 @@ class NEREngine:
 
         is_local_model = os.path.isdir(model_path)
 
+        tokenizer = AutoTokenizer.from_pretrained(model_path, local_files_only=is_local_model)
+        model = AutoModelForTokenClassification.from_pretrained(model_path, local_files_only=is_local_model)
+
         self.ner = pipeline(
             "token-classification",
-            model=model_path,
-            tokenizer=model_path,
+            model=model,
+            tokenizer=tokenizer,
             aggregation_strategy="simple",
-            local_files_only=is_local_model
         )
 
         print("Loading taxonomy database...")

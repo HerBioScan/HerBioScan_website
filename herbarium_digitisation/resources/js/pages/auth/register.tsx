@@ -108,7 +108,7 @@ const SwitchText = styled.p`
   a { 
     color: #4a6741; 
     font-weight: 700; 
-    text-decoration: none; 
+    text-decoration: underline; 
     &:hover { 
       text-decoration: underline; 
     } 
@@ -117,18 +117,18 @@ const SwitchText = styled.p`
 
 export default function Register() {
   const { data, setData, post, processing, errors } = useForm({
-        name: '',
-        email: '',
-        password: '',
-        password_confirmation: '',
-    });
-    const submit = (e: FormEvent) => {
-        e.preventDefault();
-        post('/register');
-    };
+    name: '',
+    email: '',
+    password: '',
+    password_confirmation: '',
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    post('/register');
+  };
   return (
     <>
-      <GlobalStyle/>
+      <GlobalStyle />
       <AuthContainer>
         <RegisterCard>
           <Header>
@@ -139,58 +139,58 @@ export default function Register() {
           <Form onSubmit={submit} aria-label="registration-form">
             <FormGroup>
               <Label>Name</Label>
-              <Input 
-                  type="text" 
-                  placeholder="Full Name" 
-                  value={data.name}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => setData('name', e.target.value)}
-                  required 
+              <Input
+                type="text"
+                placeholder="Full Name"
+                value={data.name}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => setData('name', e.target.value)}
+                required
               />
-              {errors.name && <span style={{color: '#e74c3c', fontSize: '0.7rem'}}>{errors.name}</span>}
+              {errors.name && <span style={{ color: '#e74c3c', fontSize: '0.7rem' }}>{errors.name}</span>}
             </FormGroup>
 
             <FormGroup>
               <Label>Email Address</Label>
-              <Input 
-                  type="email" 
-                  placeholder="Email Address" 
-                  value={data.email}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => setData('email', e.target.value)}
-                  required 
+              <Input
+                type="email"
+                placeholder="Email Address"
+                value={data.email}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => setData('email', e.target.value)}
+                required
               />
-              {errors.email && <span style={{color: '#e74c3c', fontSize: '0.7rem'}}>{errors.email}</span>}
+              {errors.email && <span style={{ color: '#e74c3c', fontSize: '0.7rem' }}>{errors.email}</span>}
             </FormGroup>
 
             <FormGroup>
               <Label>Password</Label>
-              <Input 
-                  type="password" 
-                  placeholder="Password" 
-                  value={data.password}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => setData('password', e.target.value)}
-                  required 
+              <Input
+                type="password"
+                placeholder="Password"
+                value={data.password}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => setData('password', e.target.value)}
+                required
               />
-              {errors.password && <span style={{color: '#e74c3c', fontSize: '0.7rem'}}>{errors.password}</span>}
+              {errors.password && <span style={{ color: '#e74c3c', fontSize: '0.7rem' }}>{errors.password}</span>}
             </FormGroup>
 
             <FormGroup>
               <Label>Confirm Password</Label>
-              <Input 
-                  type="password" 
-                  placeholder="Re-type Password" 
-                  value={data.password_confirmation}
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => setData('password_confirmation', e.target.value)}
-                  required 
+              <Input
+                type="password"
+                placeholder="Re-type Password"
+                value={data.password_confirmation}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => setData('password_confirmation', e.target.value)}
+                required
               />
             </FormGroup>
 
             <SubmitButton type="submit" disabled={processing}>
-                {processing ? "Registering..." : "Register Now"}
+              {processing ? "Registering..." : "Register Now"}
             </SubmitButton>
           </Form>
 
           <SwitchText>
-            Already have account? <Link href="/login">Log In Here</Link>
+            Already have account? <Link href="/login">Login Here</Link>
           </SwitchText>
         </RegisterCard>
       </AuthContainer>
