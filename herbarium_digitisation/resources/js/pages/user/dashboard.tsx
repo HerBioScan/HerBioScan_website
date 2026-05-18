@@ -1,7 +1,9 @@
-import React, { useRef } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import styled, { useTheme } from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import axios from "axios";
+import { Link, router  } from '@inertiajs/react';
 
 const PageContainer = styled.div`
   display: flex;
@@ -76,14 +78,15 @@ interface GalleryImageProps {
 
 const GalleryImage = styled.div<GalleryImageProps>`
   min-width: 320px;
-  height: 220px;
+  height: 450px;
   background: #e5e7eb;
   border-radius: 1.25rem;
   background-image: url(${props => props.src});
-  background-size: cover;
+  background-size: contain;
   background-position: center;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
   flex-shrink: 0;
+  cursor: pointer;
 `;
 
 const IconButton = styled.button`
@@ -130,7 +133,7 @@ const SpeciesCard = styled.div`
   }
 
   .img-container {
-    height: 200px;
+    height: 400px;
     width: 100%;
     background: #fdfcf9;
     border-bottom: 1px solid ${props => props.theme.background};
@@ -139,7 +142,7 @@ const SpeciesCard = styled.div`
     img {
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: contain;
     }
   }
 
@@ -190,6 +193,29 @@ export default function Home() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const theme = useTheme() as any;
 
+  // 1. Establish state variables to safely hold dynamic backend arrays
+  const [galleryImages, setGalleryImages] = useState<any[]>([]);
+  const [recentSpecies, setRecentSpecies] = useState<any[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  // 2. Fetch runtime data blocks straight from DashboardController
+  useEffect(() => {
+    const fetchDashboardContent = async () => {
+      try {
+        const response = await axios.get('/home-data');
+        
+        // Match the JSON keys returned by your backend controller map
+        setGalleryImages(response.data.gallery || []);
+        setRecentSpecies(response.data.recent || []);
+        setLoading(false);
+      } catch (error) {
+        console.error("Dashboard controller synchronization failed:", error);
+        setLoading(false);
+      }
+    };
+    fetchDashboardContent();
+  }, []);
+  
   const handleScroll = (direction: 'left' | 'right') => {
     if (scrollRef.current) {
       const scrollAmount = 350;
@@ -200,29 +226,28 @@ export default function Home() {
     }
   };
 
-  // Added image URLs to the data array
-  const recentSpecies = [
-    { 
-      name: "Asystasia gangetica (L.) T.Anderson", 
-      // scientific: "Monstera deliciosa",
-      image: "/sample/373/2.jpg" 
-    },
-    { 
-      name: "Alternanthera sessilis (L.) R.Br. ex DC.", 
-      // scientific: "Dracaena trifasciata",
-      image: "/sample/7767/2.jpg" 
-    },
-    { 
-      name: "Cyathula prostrata (L.) Blume", 
-      // scientific: "Ficus lyrata",
-      image: "/sample/8656/3.jpg" 
-    },
-    { 
-      name: "Justicia pectoralis Jacq.", 
-      // scientific: "Ficus elastica",
-      image: "/sample/2401/2.jpg" 
-    },
-  ];
+  const formatScientificName = (fullName: string) => {
+    if (!fullName) return "Unknown Species";
+    
+    const words = fullName.split(" ");
+    
+    // If the name is short (2 words or less), italicize the whole thing
+    if (words.length <= 2) {
+      return <i>{fullName}</i>;
+    }
+
+    // Extract genus and species (first two words) -> Italicized
+    const botanicalName = words.slice(0, 2).join(" ");
+    
+    // Extract authors (everything else) -> Plain Text
+    const authorCitation = words.slice(2).join(" ");
+
+    return (
+      <>
+        <i>{botanicalName}</i> {authorCitation}
+      </>
+    );
+  };
 
   return (
     <PageContainer>
@@ -250,10 +275,21 @@ export default function Home() {
             </IconButton>
             
             <CarouselContainer ref={scrollRef}>
-              <GalleryImage src="/sample/4291/2.jpg" />
-              <GalleryImage src="/sample/620/3.jpg" />
-              <GalleryImage src="/sample/2041/1.jpg" />
-              <GalleryImage src="/sample/2071/1.jpg" />
+              {loading ? (
+                <div style={{ padding: "20px", color: theme.mutedText }}>Loading gallery items...</div>
+              ) : (
+                galleryImages.map((item: any, index) => (
+                  <GalleryImage 
+                    key={index} 
+                    src={item.image_path} 
+                    onClick={() => {
+                      // Send scientific_name instead of id
+                      router.get('/plant-details', { scientific_name: item.name });
+                    }}
+                    style={{ cursor: 'pointer' }}
+                  />
+                ))
+              )}
             </CarouselContainer>
             
             <IconButton onClick={() => handleScroll('right')}>
@@ -266,12 +302,19 @@ export default function Home() {
           <SectionTitle>Recent Species Added</SectionTitle>
           <SpeciesGrid>
             {recentSpecies.map((plant, i) => (
-              <SpeciesCard key={i}>
+              <SpeciesCard 
+                key={i}
+                style={{ cursor: 'pointer' }} // Makes the card look clickable
+                onClick={() => {
+                  // Redirects to plant details using scientific_name just like the gallery and map
+                  router.get('/plant-details', { scientific_name: plant.name });
+                }}
+              >
                 <div className="img-container">
                   <img src={plant.image} alt={plant.name} />
                 </div>
                 <div className="info">
-                  <h3>{plant.name}</h3>
+                  <h3>{formatScientificName(plant.name)}</h3>
                   {/* <span>{plant.scientific}</span> */}
                 </div>
               </SpeciesCard>
