@@ -118,7 +118,7 @@ The Qwen model can be downloaded and used locally by running hf_setup.py.
 ### 1. Go to the OCR pipeline directory
 ```
 cd digitisation_pipeline
-```
+``` 
 
 ### 2. Create and activate a virtual environment
 ```
