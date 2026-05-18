@@ -109,7 +109,7 @@ const SpeciesMatchRow = styled.div`
 
   .match-name {
     font-size: 0.875rem;
-    font-style: italic;
+    // font-style: italic;
     font-weight: 600;
     color: ${props => props.theme.text};
   }
@@ -184,7 +184,10 @@ export default function HistoryPage() {
                   <TopSpeciesList>
                     <span className="list-header">Top Species Match</span>
                     <SpeciesMatchRow>
-                      <span className="match-name">{item.predicted_label}</span>
+                      <span className="match-name">
+                        <i>{item.predicted_label.split(' ')[0]} {item.predicted_label.split(' ')[1]}</i>
+                        {item.predicted_label.substring(item.predicted_label.indexOf(' ', item.predicted_label.indexOf(' ') + 1))}
+                      </span>
                       <span className="match-percent">{item.confidence_score}%</span>
                     </SpeciesMatchRow>
                     {/* Displaying timestamp */}

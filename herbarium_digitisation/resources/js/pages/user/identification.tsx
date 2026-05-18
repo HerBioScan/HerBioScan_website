@@ -193,7 +193,7 @@ const ToggleIcon = styled.div<{ $isExpanded: boolean }>`
 const SpeciesInfo = styled.div`
   flex: 1;
   h4 { font-size: 9px; font-weight: 800; color: ${props => props.theme.mutedText}; text-transform: uppercase; margin: 0; }
-  p { font-size: 1.1rem; font-weight: 700; font-style: italic; color: ${props => props.theme.text}; margin: 2px 0; }
+  p { font-size: 1.1rem; font-weight: 700;  color: ${props => props.theme.text}; margin: 2px 0; }
 `;
 
 const ScoreText = styled.span`
@@ -303,9 +303,10 @@ const LegendContainer = styled.div`
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  max-height: 160px;
+  max-height: 200px;
   overflow-y: auto;
   padding-right: 10px;
+  
 `;
 
 const LegendItem = styled.div`
@@ -664,27 +665,53 @@ export default function Identification() {
                       }}>
                         {hoveredData ? (
                           <>
-                            <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#4a6741' }}>{hoveredData.percent}%</span>
-                            <span style={{ fontSize: '0.6rem', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', marginTop: '2px' }}>{hoveredData.name}</span>
+                            <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#4a6741' }}>
+                              {hoveredData.percent}%
+                            </span>
+                            <span style={{ fontSize: '0.6rem', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', marginTop: '2px' }}>
+                              {(() => {
+                                const nameParts = hoveredData.name.split(' ');
+                                const italicPart = nameParts.slice(0, 2).join(' ');
+                                const remainingPart = nameParts.slice(2).join(' ');
+
+                                return (
+                                  <>
+                                    <i>{italicPart}</i> {remainingPart}
+                                  </>
+                                );
+                              })()}
+                            </span>
                           </>
                         ) : (
-                          <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase' }}>Distribution</span>
+                          <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase' }}>
+                            Distribution
+                          </span>
                         )}
-                      </div>
-                    </div>
+                        </div>
+                        </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1 }}>
-                      <h3 style={{ fontSize: '0.75rem', fontWeight: 800, color: '#9ca3af', textTransform: 'uppercase', marginBottom: '0.25rem' }}>Top 5 Species Distribution</h3>
-                      <LegendContainer>
-                        {predictions.slice(0, 5).map((res, idx) => (
-                          <LegendItem key={idx}>
-                            <Dot color={chartConfig[idx].color} />
-                            <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{res.name}</span>
-                          </LegendItem>
-                        ))}
-                      </LegendContainer>
-                    </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1, height: 'auto' }}>
+                        <h3 style={{ fontSize: '0.75rem', fontWeight: 800, color: '#9ca3af', textTransform: 'uppercase', marginBottom: '0.25rem' }}>
+                          Top 5 Species Distribution
+                        </h3>
+                        <LegendContainer>
+                          {predictions.slice(0, 5).map((res, idx) => {
+                            const nameParts = res.name.split(' ');
+                            const italicPart = nameParts.slice(0, 2).join(' ');
+                            const remainingPart = nameParts.slice(2).join(' ');
 
+                            return (
+                              <LegendItem key={idx}>
+                                <Dot color={chartConfig[idx].color} />
+                                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  <i>{italicPart}</i> {remainingPart}
+                                </span>
+                              </LegendItem>
+                            );
+                          })}
+                        </LegendContainer>
+                    </div>
+                    
                   </>
                 )}
 
@@ -723,7 +750,10 @@ export default function Identification() {
 
                   <SpeciesInfo>
                     <h4>Species Name & Similarity</h4>
-                    <p>{res.name}</p>
+                    <p>
+                      <i>{res.name.split(' ')[0]} {res.name.split(' ')[1]}</i>
+                      {res.name.substring(res.name.indexOf(' ', res.name.indexOf(' ') + 1))}
+                    </p>
                     <ProgressBar $width={res.score}><div /></ProgressBar>
                   </SpeciesInfo>
 
