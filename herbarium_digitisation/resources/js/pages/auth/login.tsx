@@ -163,7 +163,7 @@ export default function Login() {
               )}
             </FormGroup>
 
-            <SubmitButton type="submit">Sign In</SubmitButton>
+            <SubmitButton type="submit">Login In</SubmitButton>
           </Form>
 
           <SwitchText>

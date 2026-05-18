@@ -2,7 +2,7 @@ import React, { FormEvent, ChangeEvent } from "react";
 import { useForm, Link } from "@inertiajs/react";
 import styled, { createGlobalStyle } from "styled-components";
 
-const MainContent = styled.div`
+const GlobalStyle = createGlobalStyle`
   body { 
     margin: 0; 
     background-color: #f7f7f7; 
@@ -128,7 +128,7 @@ export default function Register() {
     };
   return (
     <>
-      <MainContent />
+      <GlobalStyle/>
       <AuthContainer>
         <RegisterCard>
           <Header>
@@ -136,7 +136,7 @@ export default function Register() {
             <p>Join our community of specimen research</p>
           </Header>
 
-          <Form onSubmit={submit}>
+          <Form onSubmit={submit} aria-label="registration-form">
             <FormGroup>
               <Label>Name</Label>
               <Input 
@@ -190,7 +190,7 @@ export default function Register() {
           </Form>
 
           <SwitchText>
-            Already have account? <a href="/login">Log In Here</a>
+            Already have account? <Link href="/login">Log In Here</Link>
           </SwitchText>
         </RegisterCard>
       </AuthContainer>

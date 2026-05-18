@@ -229,6 +229,7 @@ const PreviewCard = styled.div`
 `;
 
 const ImageStage = styled.div`
+  position: relative;
   flex: 1;
   background: ${props => props.theme.background};
   border: 1px solid ${props => props.theme.mutedText}20;
@@ -238,7 +239,7 @@ const ImageStage = styled.div`
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2.5rem;
+
 `;
 
 const PlaceholderText = styled.p`
@@ -249,15 +250,52 @@ const PlaceholderText = styled.p`
   opacity: 0.2;
 `;
 
-const StageImage = styled.img<{ $rotation: number }>`
+const StageImage = styled.img<{ $rotation: number; $scale: number; $x: number; $y: number; $isDragging: boolean }>`
   max-width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
   max-height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
   width: auto;
   height: auto;
   object-fit: contain;
-  transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
+  transform: ${({ $rotation, $scale, $x, $y }) => 
+    `translate(${$x}px, ${$y}px) rotate(${$rotation}deg) scale(${$scale})`};
   transform-origin: center;
+  transition: ${({ $isDragging }) => ($isDragging ? 'none' : 'transform 0.2s ease-out')};
+  cursor: ${({ $scale }) => ($scale > 1 ? 'grab' : 'default')};
   border-radius: 0.75rem;
+
+  &:active {
+    cursor: ${({ $scale }) => ($scale > 1 ? 'grabbing' : 'default')};
+  }
+`;
+
+const ZoomControls = styled.div`
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  z-index: 20;
+`;
+
+const ZoomButton = styled.button`
+  width: 2.2rem;
+  height: 2.2rem;
+  background: ${props => props.theme.cardBg};
+  color: ${props => props.theme.text};
+  border: 1px solid ${props => props.theme.mutedText}40;
+  border-radius: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+
+  &:hover {
+    background: ${props => props.theme.background};
+    border-color: ${props => props.theme.accent};
+  }
 `;
 
 const ValidationOverlay = styled.div`
@@ -1702,6 +1740,34 @@ export default function Digitalisation1() {
     }
   };
 
+  const [zoomScale, setZoomScale] = useState(1);
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+
+  // Reset zoom and position when switching between images
+  useEffect(() => {
+    setZoomScale(1);
+    setPosition({ x: 0, y: 0 });
+  }, [selectedImageId]);
+
+  const handleZoomIn = () => setZoomScale(prev => Math.min(prev + 0.25, 3));
+  const handleZoomOut = () => setZoomScale(prev => Math.max(prev - 0.25, 0.5));
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (zoomScale > 1) setIsDragging(true);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (isDragging && zoomScale > 1) {
+      setPosition(prev => ({
+        x: prev.x + e.movementX,
+        y: prev.y + e.movementY
+      }));
+    }
+  };
+
+  const handleMouseUp = () => setIsDragging(false);
+
   const orderedFormEntries = useMemo(() => {
     return OCR_FIELD_DISPLAY_ORDER.map((fieldKey) => [fieldKey, formData[fieldKey] ?? ""] as const);
   }, [formData]);
@@ -1742,11 +1808,33 @@ export default function Digitalisation1() {
             <PreviewCard>
               <ImageStage>
                 {selectedCard?.preview_url ? (
+                  <>
+                  <ZoomControls>
+                    <ZoomButton onClick={handleZoomIn} title="Zoom In">+</ZoomButton>
+                    <ZoomButton onClick={handleZoomOut} title="Zoom Out">−</ZoomButton>
+                    <ZoomButton 
+                      onClick={() => { setZoomScale(1); setPosition({ x: 0, y: 0 }); }} 
+                      title="Reset" 
+                      style={{fontSize: '8px', fontWeight: 800}}
+                    >
+                      RESET
+                    </ZoomButton>
+                  </ZoomControls>
                   <StageImage
                     src={selectedCard.preview_url}
                     alt={selectedCard.original_filename}
                     $rotation={selectedRotationCorrection}
+                    $scale={zoomScale}
+                    $x={position.x}
+                    $y={position.y}
+                    $isDragging={isDragging}
+                    onMouseDown={handleMouseDown}
+                    onMouseMove={handleMouseMove}
+                    onMouseUp={handleMouseUp}
+                    onMouseLeave={handleMouseUp}
+                    draggable={false}
                   />
+                  </>
                 ) : selectedCard ? (
                   <PlaceholderText>{selectedCard.original_filename}</PlaceholderText>
                 ) : loading ? (

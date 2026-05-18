@@ -179,12 +179,19 @@ const PreviewContainer = styled.div`
   margin-bottom: 1.5rem;
 `;
 
-const PreviewImage = styled.img<{ $rotation: number }>`
+const PreviewImage = styled.img<{ $rotation: number; $scale: number; $x: number; $y: number; $isDragging: boolean }>`
   max-height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
   max-width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
   object-fit: contain;
-  transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
+  transform: ${({ $rotation, $scale, $x, $y }) => 
+    `translate(${$x}px, ${$y}px) rotate(${$rotation}deg) scale(${$scale})`};
   transform-origin: center;
+  transition: ${({ $isDragging }) => ($isDragging ? 'none' : 'transform 0.2s ease-out')};
+  cursor: ${({ $scale }) => ($scale > 1 ? 'grab' : 'default')};
+
+  &:active {
+    cursor: ${({ $scale }) => ($scale > 1 ? 'grabbing' : 'default')};
+  }
 `;
 
 const EmptyPreviewText = styled.span`
@@ -382,6 +389,36 @@ const DeleteButton = styled.button`
     background: #fee2e2; 
     color: #991b1b;       
     border-color: #fecaca;
+  }
+`;
+
+const ZoomControls = styled.div`
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  z-index: 15;
+`;
+
+const ZoomButton = styled.button`
+  width: 2.2rem;
+  height: 2.2rem;
+  background: ${props => props.theme.cardBg};
+  color: ${props => props.theme.text};
+  border: 1px solid ${props => props.theme.mutedText}40;
+  border-radius: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+
+  &:hover {
+    background: ${props => props.theme.background};
+    border-color: ${props => props.theme.accent};
   }
 `;
 
@@ -944,6 +981,38 @@ export default function Digitalisation() {
     leafmachineProgressStep: workflowSnapshot.leafmachineProgressStep,
   });
 
+  // Reset image 
+  const [zoomScale, setZoomScale] = useState(1);
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  
+  useEffect(() => {
+    setZoomScale(1);
+    setPosition({ x: 0, y: 0 });
+  }, [activeIndex]);
+
+  const handleZoomIn = () => setZoomScale(prev => Math.min(prev + 0.25, 3));
+  const handleZoomOut = () => setZoomScale(prev => Math.max(prev - 0.25, 0.5));
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (zoomScale > 1) {
+      setIsDragging(true);
+    }
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (isDragging && zoomScale > 1) {
+      setPosition(prev => ({
+        x: prev.x + e.movementX,
+        y: prev.y + e.movementY
+      }));
+    }
+  };
+
+  const handleMouseUp = () => {
+    setIsDragging(false);
+  };
+
   return (
     <PageContainer>
       <AppSidebar/>
@@ -967,10 +1036,34 @@ export default function Digitalisation() {
                       &times;
                     </DeleteButton>
                     
+                    <ZoomControls>
+                      <ZoomButton onClick={handleZoomIn} title="Zoom In">+</ZoomButton>
+                      <ZoomButton onClick={handleZoomOut} title="Zoom Out">−</ZoomButton>
+                      <ZoomButton 
+                        onClick={() => {
+                          setZoomScale(1);      
+                          setPosition({ x: 0, y: 0 }); 
+                        }} 
+                        title="Reset Zoom" 
+                        style={{fontSize: '8px', fontWeight: 800}}
+                      >
+                        RESET
+                      </ZoomButton>
+                    </ZoomControls>
+
                     <PreviewImage
                       src={images[activeIndex]!}
                       alt={`Uploaded image ${activeIndex + 1}`}
                       $rotation={activeRotationCorrection}
+                      $scale={zoomScale}
+                      $x={position.x}
+                      $y={position.y}
+                      $isDragging={isDragging}
+                      onMouseDown={handleMouseDown}
+                      onMouseMove={handleMouseMove}
+                      onMouseUp={handleMouseUp}
+                      onMouseLeave={handleMouseUp}
+                      draggable={false}
                     />
                     <ImageLabel>IMAGE {activeIndex + 1}</ImageLabel>
                   </>
