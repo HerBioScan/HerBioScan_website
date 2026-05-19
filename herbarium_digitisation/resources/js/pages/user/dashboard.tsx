@@ -13,15 +13,14 @@ const PageContainer = styled.div`
 `;
 
 const MainContent = styled.main`
-  margin-left: 16rem; 
   flex: 1;
   padding: 2.5rem;
   display: flex;
   flex-direction: column;
   gap: 3rem;
-  height: 100vh;
-  overflow-y: auto;
-  position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   box-sizing: border-box;
 `;
 
@@ -57,6 +56,9 @@ const GalleryWrapper = styled.section`
   align-items: center;
   gap: 1rem;
   width: 100%;
+  max-width: 100%;
+  min-width: 0; 
+  box-sizing: border-box;
 `;
 
 const CarouselContainer = styled.div`
@@ -66,6 +68,8 @@ const CarouselContainer = styled.div`
   overflow-x: auto;
   padding: 0.5rem 0;
   scroll-behavior: smooth;
+  min-width: 0; 
+  width: 100%;
   
   &::-webkit-scrollbar { display: none; }
   -ms-overflow-style: none;
