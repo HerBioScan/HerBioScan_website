@@ -191,3 +191,74 @@ you can change the order of migrations by simply changing the timestamp of the m
 
 ## Debug
 - Clear cache `php artisan optimize:clear`
+
+---
+
+# Testing
+
+Tests use **Pest PHP** with SQLite in-memory database. No external services needed.
+
+## Setup
+
+From `herbarium_digitisation/` directory. No extra config — `phpunit.xml` already sets `DB_CONNECTION=sqlite` and `DB_DATABASE=:memory:`.
+
+## Run All Tests
+
+```bash
+cd herbarium_digitisation
+php vendor/bin/pest --no-coverage
+```
+
+## Run Unit Tests Only
+
+```bash
+php vendor/bin/pest tests/Unit --no-coverage
+```
+
+## Run Feature Tests Only
+
+```bash
+php vendor/bin/pest tests/Feature --no-coverage
+```
+
+## Run a Specific Test File
+
+```bash
+php vendor/bin/pest tests/Unit/Services/OcrJobStateServiceTest.php --no-coverage
+```
+
+## Run a Specific Test by Name
+
+```bash
+php vendor/bin/pest --filter "normalizeStatus" --no-coverage
+```
+
+## Run with Coverage Report
+
+Requires Xdebug or PCOV extension.
+
+```bash
+php vendor/bin/pest --coverage
+```
+
+## Test Structure
+
+```
+tests/
+├── Unit/
+│   ├── Actions/          # Fortify CreateNewUser, ResetUserPassword
+│   ├── Concerns/         # PasswordValidationRules, ProfileValidationRules traits
+│   ├── Controllers/      # Auth, Dashboard, Map, Details, Predict, DigitisationResult,
+│   │                     # ImageQualityCheckCallback, OcrJobCallback controllers
+│   ├── Jobs/             # DispatchImageQualityCheckJob
+│   ├── Middleware/        # VerifyCallbackToken, VerifyIqcCallbackToken
+│   ├── Models/           # AssociatedSpecies, DigitisationResult, ExtractJob,
+│   │                     # ExtractJobArtifact, User
+│   ├── Requests/         # SubmitOCRJobRequest, SubmitDigitisationJobRequest
+│   └── Services/         # DigitisationJobStateService, OcrJobStateService,
+│                         # ImageQualityCheckStateService, UploadStorageService,
+│                         # ResultProcessingService, OcrPipelineService,
+│                         # LeafMachine2Service, DigitisationOutputArtifactService,
+│                         # ImageQualityCheckService
+└── Feature/              # HTTP-level integration tests
+```
