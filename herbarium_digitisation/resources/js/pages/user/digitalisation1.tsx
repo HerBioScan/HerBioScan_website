@@ -1989,6 +1989,51 @@ export default function Digitalisation1() {
                       rows={6}
                     />
                   </RawOcrGroup>
+
+                  {/* DEBUG PANEL — remove before production */}
+                  <details style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#6b7280" }}>
+                    <summary style={{ cursor: "pointer", fontWeight: 700, marginBottom: "0.5rem" }}>
+                      🐛 Debug: selected card payload
+                    </summary>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+                      <div>
+                        <strong>ocr_text:</strong>{" "}
+                        {selectedCard?.ocr_text === undefined
+                          ? "⚠️ key missing from API response"
+                          : selectedCard.ocr_text === null
+                          ? "null"
+                          : `"${String(selectedCard.ocr_text).slice(0, 120)}…"`}
+                      </div>
+                      <div>
+                        <strong>rawOcrText (resolved):</strong>{" "}
+                        {rawOcrText === "" ? "empty string" : `"${rawOcrText.slice(0, 120)}…"`}
+                      </div>
+                      <div>
+                        <strong>llm_verified keys:</strong>{" "}
+                        {selectedCard
+                          ? Object.keys(selectedCard.llm_verified ?? {}).join(", ") || "(none)"
+                          : "no card selected"}
+                      </div>
+                      <div>
+                        <strong>Full selectedCard JSON:</strong>
+                        <pre
+                          style={{
+                            marginTop: "0.25rem",
+                            padding: "0.5rem",
+                            background: "#f3f4f6",
+                            borderRadius: "0.4rem",
+                            overflowX: "auto",
+                            whiteSpace: "pre-wrap",
+                            wordBreak: "break-all",
+                            maxHeight: "200px",
+                            overflowY: "auto",
+                          }}
+                        >
+                          {selectedCard ? JSON.stringify(selectedCard, null, 2) : "null"}
+                        </pre>
+                      </div>
+                    </div>
+                  </details>
                 </div>
 
                 <SaveButton type="submit" disabled={!selectedCard || isSaving}>
