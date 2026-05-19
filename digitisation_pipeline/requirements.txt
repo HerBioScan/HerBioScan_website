@@ -91,7 +91,7 @@ packageurl-python==0.17.6
 packaging==26.0
 pandas==3.0.1
 parso==0.8.6
-pillow==11.3.0
+pillow==12.2.0
 pip-api==0.0.34
 pip-requirements-parser==32.0.1
 pip-tools==7.5.3
@@ -112,7 +112,7 @@ PyPika==0.51.1
 pyproject_hooks==1.2.0
 python-dateutil==2.9.0.post0
 python-dotenv==1.2.2
-python-multipart==0.0.22
+python-multipart==0.0.27
 PyYAML==6.0.3
 pyzmq==27.1.0
 referencing==0.37.0
@@ -151,7 +151,7 @@ typer==0.24.1
 typing-inspection==0.4.2
 typing_extensions==4.15.0
 tzdata==2025.3
-urllib3==2.6.3
+urllib3==2.7.0
 uvicorn==0.42.0
 watchfiles==1.1.1
 wcwidth==0.6.0
