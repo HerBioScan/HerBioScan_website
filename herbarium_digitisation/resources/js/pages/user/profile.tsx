@@ -676,7 +676,7 @@ export default function ProfilePage() {
                                                     e.target.value,
                                                 )
                                             }
-                                            placeholder="Minimum 8 characters"
+                                            placeholder="Enter new password"
                                         />
                                     </FieldWrapper>
                                     {errors.password && (

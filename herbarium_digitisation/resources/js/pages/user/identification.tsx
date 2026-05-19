@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import styled from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
+import { formatScientificName } from '@/lib/formatScientificName';
 import { ChevronRight, Image as ImageIcon, X, Maximize2 } from "lucide-react";
 // import { heatmap } from "@/actions/App/Http/Controllers/PredictController";
 
@@ -668,17 +669,7 @@ export default function Identification() {
                               {hoveredData.percent}%
                             </span>
                             <span style={{ fontSize: '0.6rem', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', marginTop: '2px' }}>
-                              {(() => {
-                                const nameParts = hoveredData.name.split(' ');
-                                const italicPart = nameParts.slice(0, 2).join(' ');
-                                const remainingPart = nameParts.slice(2).join(' ');
-
-                                return (
-                                  <>
-                                    <i>{italicPart}</i> {remainingPart}
-                                  </>
-                                );
-                              })()}
+                              {formatScientificName(hoveredData.name)}
                             </span>
                           </>
                         ) : (
@@ -694,20 +685,14 @@ export default function Identification() {
                           Top 5 Species Distribution
                         </h3>
                         <LegendContainer>
-                          {predictions.slice(0, 5).map((res, idx) => {
-                            const nameParts = res.name.split(' ');
-                            const italicPart = nameParts.slice(0, 2).join(' ');
-                            const remainingPart = nameParts.slice(2).join(' ');
-
-                            return (
+                          {predictions.slice(0, 5).map((res, idx) => (
                               <LegendItem key={idx}>
                                 <Dot color={chartConfig[idx].color} />
                                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                  <i>{italicPart}</i> {remainingPart}
+                                  {formatScientificName(res.name)}
                                 </span>
                               </LegendItem>
-                            );
-                          })}
+                          ))}
                         </LegendContainer>
                     </div>
                     
@@ -750,8 +735,7 @@ export default function Identification() {
                   <SpeciesInfo>
                     <h4>Species Name & Similarity</h4>
                     <p>
-                      <i>{res.name.split(' ')[0]} {res.name.split(' ')[1]}</i>
-                      {res.name.substring(res.name.indexOf(' ', res.name.indexOf(' ') + 1))}
+                      {formatScientificName(res.name)}
                     </p>
                     <ProgressBar $width={res.score}><div /></ProgressBar>
                   </SpeciesInfo>

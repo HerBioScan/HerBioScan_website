@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from "react";
 import styled, { useTheme } from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
+import { formatScientificName } from '@/lib/formatScientificName';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import axios from "axios";
 import { Link, router  } from '@inertiajs/react';
@@ -272,34 +273,6 @@ export default function Home() {
     }
   };
 
-  const formatScientificName = (fullName: string) => {
-    if (!fullName) return "Unknown Species";
-
-    const words = fullName.split(" ");
-
-    if (words.length <= 2) {
-      return <i>{fullName}</i>;
-    }
-
-    // Find first uppercase-starting word after the genus (index 0).
-    // Author names start with uppercase; infraspecific qualifiers (var., subsp., epithets) are lowercase.
-    let splitIndex = words.length;
-    for (let i = 1; i < words.length; i++) {
-      if (/^[A-Z]/.test(words[i])) {
-        splitIndex = i;
-        break;
-      }
-    }
-
-    const botanicalPart = words.slice(0, splitIndex).join(" ");
-    const authorPart = words.slice(splitIndex).join(" ");
-
-    return authorPart ? (
-      <><i>{botanicalPart}</i> {authorPart}</>
-    ) : (
-      <i>{botanicalPart}</i>
-    );
-  };
 
   return (
     <PageContainer>

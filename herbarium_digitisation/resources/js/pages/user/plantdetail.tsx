@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import styled, { keyframes } from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
+import { formatScientificName } from '@/lib/formatScientificName';
 import { Leaf, Info, Image as ImageIcon, User, Calendar,  MapPin,  Building2, Globe, Trees, FileText} from "lucide-react";
 import { usePage } from '@inertiajs/react';
 
@@ -167,19 +168,6 @@ const BackButton = styled.button`
   }
 `;
 
-const formatScientificName = (name: string) => {
-  if (!name) return "Unknown Species";
-  const parts = name.split(" ");
-  if (parts.length <= 2) {
-    return <i style={{ fontStyle: "italic" }}>{name}</i>;
-  }
-  return (
-    <>
-      <i style={{ fontStyle: "italic" }}>{parts[0]} {parts[1]}</i>
-      <span> {parts.slice(2).join(" ")}</span>
-    </>
-  );
-};
 
 export default function PlantDetails() {
   const { plant } = usePage().props as any;

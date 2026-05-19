@@ -1,6 +1,7 @@
 import React from "react";
 import styled from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
+import { formatScientificName } from '@/lib/formatScientificName';
 import { useEffect, useState } from "react";
 
 const PageContainer = styled.div`
@@ -188,8 +189,7 @@ export default function HistoryPage() {
                     <span className="list-header">Top Species Match</span>
                     <SpeciesMatchRow>
                       <span className="match-name">
-                        <i>{item.predicted_label.split(' ')[0]} {item.predicted_label.split(' ')[1]}</i>
-                        {item.predicted_label.substring(item.predicted_label.indexOf(' ', item.predicted_label.indexOf(' ') + 1))}
+                        {formatScientificName(item.predicted_label)}
                       </span>
                       <span className="match-percent">{item.confidence_score}%</span>
                     </SpeciesMatchRow>

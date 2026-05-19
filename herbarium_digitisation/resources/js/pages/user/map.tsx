@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import styled from "styled-components";
 import { MapContainer, TileLayer, Marker, ZoomControl, useMap, Tooltip } from "react-leaflet";
+import { formatScientificName } from '@/lib/formatScientificName';
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { AppSidebar } from '@/components/app-sidebar';
@@ -282,23 +283,6 @@ function MapRecenter({ markers, reset }: { markers: any[], reset?: boolean }) {
   return null;
 }
 
-const formatScientificName = (name: string) => {
-  if (!name) return 'Unknown Species';
-  const parts = name.split(' ');
-  
-  // If it's only one or two words, italicize everything
-  if (parts.length <= 2) {
-    return <i style={{ fontStyle: 'italic' }}>{name}</i>;
-  }
-  
-  // Italicize first two words, keep the rest normal (e.g., authors)
-  return (
-    <>
-      <i style={{ fontStyle: 'italic' }}>{parts[0]} {parts[1]}</i>
-      <span> {parts.slice(2).join(' ')}</span>
-    </>
-  );
-};
 
 export default function PlantDetails() {
   const [allSpecies, setAllSpecies] = useState<any[]>([]);
