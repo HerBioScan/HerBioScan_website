@@ -42,6 +42,10 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            // Share flash messages so any page can display success/error banners
+            'flash' => [
+                'success' => $request->session()->get('success'),
+            ],
         ];
     }
 }

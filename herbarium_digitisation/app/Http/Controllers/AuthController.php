@@ -6,7 +6,8 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str; 
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 
 class AuthController extends Controller
@@ -19,21 +20,31 @@ class AuthController extends Controller
     public function register(Request $request)
     {
         $validated = $request->validate([
-            'name'     => 'required|string|max:255',
-            'email'    => 'required|string|email|max:255|unique:users,email',
-            'password' => 'required|string|min:8|confirmed',
+            'name'     => 'required|string|min:2|max:100',
+            'email'    => 'required|string|email:rfc|max:254|unique:users,email',
+            'password' => [
+                'required',
+                // Requirements are checked before confirmation so the checklist
+                // errors surface first — confirmation mismatch is a secondary concern
+                Password::min(8)
+                    ->max(72)       // bcrypt silently truncates beyond 72 bytes
+                    ->mixedCase()   // at least one uppercase and one lowercase
+                    ->numbers()     // at least one digit
+                    ->symbols(),    // at least one special character
+                'confirmed',
+            ],
         ]);
 
         // Create the user using your specific column names
-        $user = User::create([
+        User::create([
             'name'               => $validated['name'],
             'email'              => $validated['email'],
             'password'           => Hash::make($validated['password']),
-            'email_verified_at'  => now(), // Setting this since your DB says NOT NULL
+            'email_verified_at'  => now(),
             'remember_token'     => Str::random(10),
         ]);
 
-        return redirect('/login');
+        return redirect('/login')->with('success', 'Account created successfully. Please sign in.');
         // Auth::login($user);
 
         // return redirect('/dashboard');
@@ -42,10 +53,9 @@ class AuthController extends Controller
 
     public function login(Request $request)
     {
-        // 1. Validate the input
         $credentials = $request->validate([
-            'email'    => 'required|email',
-            'password' => 'required',
+            'email'    => 'required|email|max:254',
+            'password' => 'required|string|max:72',
         ]);
 
         $user = User::where('email', $credentials['email'])->first();

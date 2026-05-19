@@ -1,18 +1,15 @@
 // login.tsx
-import React, { FormEvent, ChangeEvent } from 'react';
-import { useForm, Link } from '@inertiajs/react';
+import React, { FormEvent, ChangeEvent, useState } from 'react';
+import { useForm, Link, usePage } from '@inertiajs/react';
 import styled, { createGlobalStyle } from 'styled-components';
+import { Eye, EyeOff } from 'lucide-react';
 
 const GlobalStyle = createGlobalStyle`
   body {
     margin: 0;
     font-family: 'Segoe UI', Tahoma, sans-serif;
-    background: #eef1eb;
   }
-
-  * {
-    box-sizing: border-box;
-  }
+  * { box-sizing: border-box; }
 `;
 
 const PageWrapper = styled.div`
@@ -31,9 +28,7 @@ const InfoPanelContainer = styled.div`
     flex-direction: column;
     justify-content: center;
 
-    @media (max-width: 900px) {
-        display: none;
-    }
+    @media (max-width: 900px) { display: none; }
 `;
 
 const FormPanelContainer = styled.div`
@@ -44,11 +39,9 @@ const FormPanelContainer = styled.div`
     justify-content: center;
     align-items: center;
     flex-direction: column;
-    background: #f5f6f2;
+    background: ${(props) => props.theme.background};
 
-    @media (max-width: 900px) {
-        padding: 2.5rem;
-    }
+    @media (max-width: 900px) { padding: 2.5rem; }
 `;
 
 const FormInner = styled.div`
@@ -84,15 +77,9 @@ const Circle = styled.div`
     align-items: center;
     justify-content: center;
 
-    img {
-        width: 100%;
-        object-fit: contain;
-    }
+    img { width: 100%; object-fit: contain; }
 
-    @media (max-width: 900px) {
-        width: 250px;
-        height: 250px;
-    }
+    @media (max-width: 900px) { width: 250px; height: 250px; }
 `;
 
 const WebsiteTitle = styled.h1`
@@ -116,11 +103,11 @@ const Logo = styled.div`
 const FormTitle = styled.h2`
     font-size: 2.5rem;
     margin-bottom: 0.5rem;
-    color: #222;
+    color: ${(props) => props.theme.text};
 `;
 
 const FormSubtitle = styled.p`
-    color: #888;
+    color: ${(props) => props.theme.mutedText};
     margin-bottom: 2rem;
 `;
 
@@ -138,20 +125,47 @@ const FormGroup = styled.div`
 
 const Label = styled.label`
     font-size: 0.85rem;
-    color: #888;
+    color: ${(props) => props.theme.mutedText};
     font-weight: 600;
 `;
 
-const Input = styled.input`
+const Input = styled.input<{ $hasError?: boolean }>`
     padding: 1rem 1.1rem;
-    border: none;
+    border: 1.5px solid ${(props) => (props.$hasError ? '#dc3545' : 'transparent')};
     border-radius: 10px;
-    background: white;
+    background: ${(props) => props.theme.cardBg};
+    color: ${(props) => props.theme.text};
     font-size: 0.95rem;
 
+    &::placeholder { color: ${(props) => props.theme.mutedText}; }
+
     &:focus {
-        outline: 2px solid rgba(103, 152, 77, 0.25);
+        outline: 2px solid ${(props) =>
+            props.$hasError ? 'rgba(220,53,69,0.25)' : 'rgba(103, 152, 77, 0.25)'};
     }
+`;
+
+const FieldError = styled.span`
+    color: #dc3545;
+    font-size: 0.8rem;
+`;
+
+const PasswordWrapper = styled.div`
+    position: relative;
+    display: flex;
+    align-items: center;
+`;
+
+const ToggleButton = styled.button`
+    position: absolute;
+    right: 1rem;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    color: ${(props) => props.theme.mutedText};
+    display: flex;
+    align-items: center;
 `;
 
 const ForgotPassword = styled.div`
@@ -181,12 +195,18 @@ const SubmitButton = styled.button`
         background: ${(props) => props.theme.accent};
         transform: translateY(-3px);
     }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+    }
 `;
 
 const BottomText = styled.p`
     text-align: center;
     margin-top: 2rem;
-    color: #777;
+    color: ${(props) => props.theme.mutedText};
 
     a {
         color: ${(props) => props.theme.secondaryGreen};
@@ -195,11 +215,35 @@ const BottomText = styled.p`
     }
 `;
 
+const SuccessBanner = styled.div`
+    background: #d1e7dd;
+    border: 1px solid #a3cfbb;
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.9rem;
+    color: #0a3622;
+`;
+
+const WarningBanner = styled.div`
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.9rem;
+    color: #856404;
+`;
+
 export default function Login() {
-    const { data, setData, post, errors } = useForm({
+    const { data, setData, post, processing, errors } = useForm({
         email: '',
         password: '',
     });
+
+    const [showPassword, setShowPassword] = useState(false);
+    const { flash } = usePage<{ flash: { success?: string } }>().props;
+    const sessionExpired = new URLSearchParams(window.location.search).get('expired') === '1';
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -211,7 +255,7 @@ export default function Login() {
             <GlobalStyle />
 
             <PageWrapper>
-                {/* LEFT SIDE WEBSITE DETAIL */}
+                {/* LEFT SIDE PANEL */}
                 <InfoPanelContainer>
                     <DotPattern>
                         {Array.from({ length: 24 }).map((_, i) => (
@@ -238,64 +282,63 @@ export default function Login() {
 
                         <FormTitle>Login to your account</FormTitle>
 
-                        <FormSubtitle>
-                            Enter your credentials to continue
-                        </FormSubtitle>
+                        <FormSubtitle>Enter your credentials to continue</FormSubtitle>
+
+                        {flash?.success && <SuccessBanner>{flash.success}</SuccessBanner>}
+                        {sessionExpired && (
+                            <WarningBanner>
+                                Your session has expired. Please sign in again.
+                            </WarningBanner>
+                        )}
 
                         <Form onSubmit={submit}>
                             <FormGroup>
                                 <Label>Email Address</Label>
-
                                 <Input
                                     type="email"
                                     placeholder="john@example.com"
+                                    maxLength={254}
                                     value={data.email}
-                                    onChange={(
-                                        e: ChangeEvent<HTMLInputElement>,
-                                    ) => setData('email', e.target.value)}
+                                    $hasError={!!errors.email}
+                                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                                        setData('email', e.target.value)
+                                    }
                                 />
-
-                                {errors.email && (
-                                    <span
-                                        style={{
-                                            color: 'red',
-                                            fontSize: '0.8rem',
-                                        }}
-                                    >
-                                        {errors.email}
-                                    </span>
-                                )}
+                                {errors.email && <FieldError>{errors.email}</FieldError>}
                             </FormGroup>
 
                             <FormGroup>
                                 <Label>Password</Label>
-
-                                <Input
-                                    type="password"
-                                    placeholder="Enter password"
-                                    value={data.password}
-                                    onChange={(
-                                        e: ChangeEvent<HTMLInputElement>,
-                                    ) => setData('password', e.target.value)}
-                                />
-
-                                {errors.password && (
-                                    <span
-                                        style={{
-                                            color: 'red',
-                                            fontSize: '0.8rem',
-                                        }}
+                                <PasswordWrapper>
+                                    <Input
+                                        type={showPassword ? 'text' : 'password'}
+                                        placeholder="Enter password"
+                                        maxLength={72}
+                                        value={data.password}
+                                        $hasError={!!errors.password}
+                                        style={{ flex: 1, paddingRight: '3rem' }}
+                                        onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                                            setData('password', e.target.value)
+                                        }
+                                    />
+                                    <ToggleButton
+                                        type="button"
+                                        onClick={() => setShowPassword((v) => !v)}
+                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
                                     >
-                                        {errors.password}
-                                    </span>
-                                )}
+                                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                    </ToggleButton>
+                                </PasswordWrapper>
+                                {errors.password && <FieldError>{errors.password}</FieldError>}
                             </FormGroup>
 
                             <ForgotPassword>
                                 <a href="#">Forgot Password?</a>
                             </ForgotPassword>
 
-                            <SubmitButton type="submit">Login</SubmitButton>
+                            <SubmitButton type="submit" disabled={processing}>
+                                {processing ? 'Signing in...' : 'Login'}
+                            </SubmitButton>
                         </Form>
 
                         <BottomText>

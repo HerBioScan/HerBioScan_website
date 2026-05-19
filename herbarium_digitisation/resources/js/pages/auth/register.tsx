@@ -1,18 +1,15 @@
 // register.tsx
-import React, { FormEvent, ChangeEvent } from 'react';
+import React, { FormEvent, ChangeEvent, useState } from 'react';
 import { useForm, Link } from '@inertiajs/react';
 import styled, { createGlobalStyle } from 'styled-components';
+import { Eye, EyeOff } from 'lucide-react';
 
 const GlobalStyle = createGlobalStyle`
   body {
     margin: 0;
     font-family: 'Segoe UI', Tahoma, sans-serif;
-    background: #eef1eb;
   }
-
-  * {
-    box-sizing: border-box;
-  }
+  * { box-sizing: border-box; }
 `;
 
 const PageWrapper = styled.div`
@@ -28,7 +25,8 @@ const FormPanelContainer = styled.div`
     justify-content: center;
     align-items: center;
     flex-direction: column;
-    background: #f5f6f2;
+    background: ${(props) => props.theme.background};
+    overflow-y: auto;
 
     @media (max-width: 900px) {
         padding: 2.5rem;
@@ -120,11 +118,11 @@ const Logo = styled.div`
 const FormTitle = styled.h2`
     font-size: 2.5rem;
     margin-bottom: 0.5rem;
-    color: #222;
+    color: ${(props) => props.theme.text};
 `;
 
 const FormSubtitle = styled.p`
-    color: #888;
+    color: ${(props) => props.theme.mutedText};
     margin-bottom: 2rem;
 `;
 
@@ -142,20 +140,67 @@ const FormGroup = styled.div`
 
 const Label = styled.label`
     font-size: 0.85rem;
-    color: #888;
+    color: ${(props) => props.theme.mutedText};
     font-weight: 600;
 `;
 
-const Input = styled.input`
+const Input = styled.input<{ $hasError?: boolean }>`
     padding: 1rem 1.1rem;
-    border: none;
+    border: 1.5px solid ${(props) => (props.$hasError ? '#dc3545' : 'transparent')};
     border-radius: 10px;
-    background: white;
+    background: ${(props) => props.theme.cardBg};
+    color: ${(props) => props.theme.text};
     font-size: 0.95rem;
 
+    &::placeholder { color: ${(props) => props.theme.mutedText}; }
+
     &:focus {
-        outline: 2px solid rgba(103, 152, 77, 0.25);
+        outline: 2px solid ${(props) => (props.$hasError ? 'rgba(220,53,69,0.25)' : 'rgba(103, 152, 77, 0.25)')};
     }
+`;
+
+const FieldError = styled.span`
+    color: #dc3545;
+    font-size: 0.8rem;
+`;
+
+// Live checklist shown while the user types their password
+const RequirementsList = styled.ul`
+    list-style: none;
+    padding: 0.6rem 0.8rem;
+    margin: 0;
+    background: #f0f0f0;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+`;
+
+const Requirement = styled.li<{ $met: boolean }>`
+    color: ${(props) => (props.$met ? '#2e7d32' : '#888')};
+    &::before {
+        content: '${(props) => (props.$met ? '✓' : '○')}';
+        margin-right: 0.4rem;
+    }
+`;
+
+const PasswordWrapper = styled.div`
+    position: relative;
+    display: flex;
+    align-items: center;
+`;
+
+const ToggleButton = styled.button`
+    position: absolute;
+    right: 1rem;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    color: ${(props) => props.theme.mutedText};
+    display: flex;
+    align-items: center;
 `;
 
 const SubmitButton = styled.button`
@@ -173,12 +218,18 @@ const SubmitButton = styled.button`
         background: ${(props) => props.theme.accent};
         transform: translateY(-3px);
     }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+    }
 `;
 
 const BottomText = styled.p`
     text-align: center;
     margin-top: 2rem;
-    color: #777;
+    color: ${(props) => props.theme.mutedText};
 
     a {
         color: ${(props) => props.theme.secondaryGreen};
@@ -187,6 +238,18 @@ const BottomText = styled.p`
     }
 `;
 
+// Password requirement checks — mirrors the backend Password rules exactly
+function passwordRequirements(password: string) {
+    return {
+        minLength:   password.length >= 8,
+        maxLength:   password.length <= 72,
+        hasUpper:    /[A-Z]/.test(password),
+        hasLower:    /[a-z]/.test(password),
+        hasNumber:   /[0-9]/.test(password),
+        hasSymbol:   /[^A-Za-z0-9]/.test(password),
+    };
+}
+
 export default function Register() {
     const { data, setData, post, processing, errors } = useForm({
         name: '',
@@ -194,6 +257,12 @@ export default function Register() {
         password: '',
         password_confirmation: '',
     });
+
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+    const reqs = passwordRequirements(data.password);
+    const passwordFocused = data.password.length > 0;
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -219,62 +288,97 @@ export default function Register() {
                         <Form onSubmit={submit}>
                             <FormGroup>
                                 <Label>Full Name</Label>
-
                                 <Input
                                     type="text"
                                     placeholder="John Doe"
+                                    maxLength={100}
                                     value={data.name}
-                                    onChange={(
-                                        e: ChangeEvent<HTMLInputElement>,
-                                    ) => setData('name', e.target.value)}
+                                    $hasError={!!errors.name}
+                                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                                        setData('name', e.target.value)
+                                    }
                                 />
+                                {errors.name && <FieldError>{errors.name}</FieldError>}
                             </FormGroup>
 
                             <FormGroup>
                                 <Label>Email Address</Label>
-
                                 <Input
                                     type="email"
                                     placeholder="john@example.com"
+                                    maxLength={254}
                                     value={data.email}
-                                    onChange={(
-                                        e: ChangeEvent<HTMLInputElement>,
-                                    ) => setData('email', e.target.value)}
+                                    $hasError={!!errors.email}
+                                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                                        setData('email', e.target.value)
+                                    }
                                 />
+                                {errors.email && <FieldError>{errors.email}</FieldError>}
                             </FormGroup>
 
                             <FormGroup>
                                 <Label>Password</Label>
-
-                                <Input
-                                    type="password"
-                                    placeholder="8-12 characters"
-                                    value={data.password}
-                                    onChange={(
-                                        e: ChangeEvent<HTMLInputElement>,
-                                    ) => setData('password', e.target.value)}
-                                />
+                                <PasswordWrapper>
+                                    <Input
+                                        type={showPassword ? 'text' : 'password'}
+                                        placeholder="Create a strong password"
+                                        maxLength={72}
+                                        value={data.password}
+                                        $hasError={!!errors.password}
+                                        style={{ flex: 1, paddingRight: '3rem' }}
+                                        onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                                            setData('password', e.target.value)
+                                        }
+                                    />
+                                    <ToggleButton
+                                        type="button"
+                                        onClick={() => setShowPassword((v) => !v)}
+                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                    >
+                                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                    </ToggleButton>
+                                </PasswordWrapper>
+                                {/* Live checklist — shown as soon as the user starts typing */}
+                                {passwordFocused && (
+                                    <RequirementsList>
+                                        <Requirement $met={reqs.minLength}>At least 8 characters</Requirement>
+                                        <Requirement $met={reqs.hasUpper}>At least one uppercase letter</Requirement>
+                                        <Requirement $met={reqs.hasLower}>At least one lowercase letter</Requirement>
+                                        <Requirement $met={reqs.hasNumber}>At least one number</Requirement>
+                                        <Requirement $met={reqs.hasSymbol}>At least one special character</Requirement>
+                                    </RequirementsList>
+                                )}
+                                {errors.password && <FieldError>{errors.password}</FieldError>}
                             </FormGroup>
 
                             <FormGroup>
                                 <Label>Confirm Password</Label>
-
-                                <Input
-                                    type="password"
-                                    placeholder="Re-enter password"
-                                    value={data.password_confirmation}
-                                    onChange={(
-                                        e: ChangeEvent<HTMLInputElement>,
-                                    ) =>
-                                        setData(
-                                            'password_confirmation',
-                                            e.target.value,
-                                        )
-                                    }
-                                />
+                                <PasswordWrapper>
+                                    <Input
+                                        type={showConfirmPassword ? 'text' : 'password'}
+                                        placeholder="Re-enter password"
+                                        maxLength={72}
+                                        value={data.password_confirmation}
+                                        $hasError={!!errors.password_confirmation}
+                                        style={{ flex: 1, paddingRight: '3rem' }}
+                                        onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                                            setData('password_confirmation', e.target.value)
+                                        }
+                                    />
+                                    <ToggleButton
+                                        type="button"
+                                        onClick={() => setShowConfirmPassword((v) => !v)}
+                                        aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                                    >
+                                        {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                    </ToggleButton>
+                                </PasswordWrapper>
+                                {errors.password_confirmation && (
+                                    <FieldError>{errors.password_confirmation}</FieldError>
+                                )}
                             </FormGroup>
 
-                            <SubmitButton type="submit">
+                            <SubmitButton type="submit" disabled={processing}>
                                 {processing ? 'Creating...' : 'Create Account'}
                             </SubmitButton>
                         </Form>

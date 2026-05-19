@@ -27,8 +27,9 @@ Route::inertia('/admin/admin_dashboard', 'admin/admin_dashboard')->name('admin_d
 
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
-Route::post('/register', [AuthController::class, 'register']); 
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/register', [AuthController::class, 'register']);
+// Throttle: 5 attempts per minute per IP to limit brute-force attacks
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 // Route::get('/login', [AuthController::class, 'loginPage'])->name('login');
 
     // identification service route

@@ -32,6 +32,11 @@ return [
     |
     */
 
+    // For feat(disc) login and register commit, REMOVE on next commit
+    // On CSRF lifetime — the token is tied to your session, not its own separate timer. 
+    // And yes, the SESSION_LIFETIME is an idle timeout, not a fixed expiry. Every request you make resets the clock. 
+    // So if it's set to 120 minutes and you're actively using the app, you'll never see a 419. 
+    // You only get it if you leave the tab untouched for 120 minutes then try to submit something.
     'lifetime' => (int) env('SESSION_LIFETIME', 120),
 
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
