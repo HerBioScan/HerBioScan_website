@@ -22,10 +22,20 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'email',
-        'password', // Changed back to 'password'
+        'password',
+        'profile_photo',
         'email_verified_at',
         'remember_token',
     ];
+
+    protected $appends = ['profile_photo_url'];
+
+    public function getProfilePhotoUrlAttribute(): ?string
+    {
+        return $this->profile_photo
+            ? asset('storage/' . $this->profile_photo)
+            : null;
+    }
 
     protected $hidden = [
         'password',

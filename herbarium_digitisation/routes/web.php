@@ -9,6 +9,7 @@ use App\Http\Controllers\MapController;
 use App\Http\Controllers\DetailsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\UserProfileController;
 
 Route::middleware('auth')->group(function () {
     Route::inertia('/', 'user/dashboard')->name('dashboard');
@@ -19,6 +20,7 @@ Route::middleware('auth')->group(function () {
     Route::inertia('/job', 'user/job')->name('job');
     Route::inertia('/history', 'user/history')->name('history');
     Route::inertia('/profile', 'user/profile')->name('profile');
+    Route::post('/profile', [UserProfileController::class, 'update'])->name('profile.update.user');
 });
 
 Route::inertia('/admin/admin_dashboard', 'admin/admin_dashboard')->name('admin_dashboard');
