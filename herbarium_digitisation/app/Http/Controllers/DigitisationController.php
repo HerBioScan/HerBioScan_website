@@ -434,6 +434,9 @@ class DigitisationController extends Controller
                     'imageId' => $image->image_id,
                 ]),
                 'ocr_status' => $image->ocr_status ?? 'pending',
+                // ocr_text is the raw string produced by the OCR engine (Tesseract/Qwen) before NER/LLM.
+                // It is stored separately from ocr_llm_verified so it survives partial-parse failures.
+                'ocr_text' => $image->ocr_text,
                 'llm_verified' => $image->ocr_llm_verified ?? [],
                 'editable_details' => $this->extractEditableDetails(is_array($image->ocr_llm_verified) ? $image->ocr_llm_verified : []),
                 'exif_orientation' => $image->exif_orientation,

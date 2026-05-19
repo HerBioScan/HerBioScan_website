@@ -10,6 +10,9 @@ type OcrImageResult = {
   stored_path: string;
   preview_url?: string;
   ocr_status: string;
+  // Raw OCR string saved by OcrJobStateService from the pipeline callback.
+  // Present for both Tesseract and Qwen; null when the image hasn't been processed yet.
+  ocr_text?: string | null;
   llm_verified: Record<string, unknown>;
   editable_details?: EditableDetails;
   exif_orientation?: number | null;
@@ -1216,13 +1219,26 @@ function extractCanonicalOcrDetails(llmVerified: Record<string, unknown> | null 
   return extracted;
 }
 
-function extractRawOcrText(llmVerified: Record<string, unknown> | null | undefined): string {
-  if (!llmVerified) return "";
+// Extracts the raw OCR text for display in the read-only textarea.
+// Priority:
+//   1. ocr_text  — the canonical raw string saved by OcrJobStateService directly
+//      from the pipeline callback; present for both Tesseract and Qwen.
+//   2. llm_verified.raw_output / raw_structured_output — Qwen-specific fallback
+//      fields written when the LLM response couldn't be parsed as field_validation.
+function extractRawOcrText(card: OcrImageResult | null | undefined): string {
+  if (!card) return "";
 
-  for (const key of ["raw_output", "raw_structured_output"]) {
-    const value = getNormalizedRecordValue(llmVerified, key);
-    if (typeof value === "string" && value.trim() !== "") {
-      return value.trim();
+  if (typeof card.ocr_text === "string" && card.ocr_text.trim() !== "") {
+    return card.ocr_text.trim();
+  }
+
+  const llmVerified = card.llm_verified;
+  if (llmVerified) {
+    for (const key of ["raw_output", "raw_structured_output"]) {
+      const value = getNormalizedRecordValue(llmVerified, key);
+      if (typeof value === "string" && value.trim() !== "") {
+        return value.trim();
+      }
     }
   }
 
@@ -1821,7 +1837,7 @@ export default function Digitalisation1() {
   }, [formData]);
 
   const rawOcrText = useMemo(
-    () => extractRawOcrText(selectedCard?.llm_verified ?? null),
+    () => extractRawOcrText(selectedCard ?? null),
     [selectedCard]
   );
 
