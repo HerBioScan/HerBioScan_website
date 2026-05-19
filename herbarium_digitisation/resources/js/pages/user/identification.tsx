@@ -11,19 +11,18 @@ const PageContainer = styled.div`
 `;
 
 const MainContent = styled.main`
-  margin-left: 16rem;
   flex: 1;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  overflow-y: auto; 
+  min-width: 0;
+  padding: 2.5rem;
 `;
 
 const Header = styled.header`
   max-width: 80rem;
   width: 100%;
-  margin: 0 auto;
-  padding: 1.5rem 2.5rem 2.5rem 2.5rem;
+  margin: 0;
+  padding: 1.5rem 0 2.5rem 0;
 
   h1 {
     font-size: 1.875rem;
@@ -48,8 +47,8 @@ const ContentGrid = styled.div`
   gap: 2rem;
   max-width: 80rem;
   width: 100%;
-  margin: 0 auto;
-  padding: 0 2.5rem 2.5rem 2.5rem;
+  margin: 0;
+  padding: 0 0 2.5rem 0;
   overflow: visible; 
 `;
 

@@ -7,7 +7,7 @@ import { usePage } from '@inertiajs/react';
 const MainLayout = styled.div`
   display: flex;
   width: 100%;
-  height: 100vh;
+  min-height: 100vh;
   background: ${props => props.theme.background};
 `;
 
@@ -15,11 +15,9 @@ const ContentArea = styled.div`
   display: flex;
   flex-direction: column;
   flex: 1;
-  margin-left: 16rem; 
-  height: 100vh;
-  padding: 2rem;
+  min-width: 0;
+  padding: 2.5rem;
   gap: 1.5rem;
-  overflow-y: auto;
 `;
 
 const SpecimenLayout = styled.div`

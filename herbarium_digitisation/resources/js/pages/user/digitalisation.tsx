@@ -15,22 +15,22 @@ const PageContainer = styled.div`
   display: flex;
   background: ${props => props.theme.background};
   min-height: 100vh;
+  width: 100%;
 `;
 
 const MainContent = styled.main`
-  margin-left: 16rem;
   flex: 1;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  overflow-y: auto;
+  padding: 2.5rem;
+  min-width: 0;
 `;
 
 const ContentWrapper = styled.div`
   max-width: 80rem;
   width: 100%;
-  margin: 0 auto;
-  padding: 0 2.5rem 2.5rem 2.5rem;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -58,9 +58,10 @@ const Header = styled.header`
 
 const LayoutGrid = styled.div`
   display: flex;
-  gap: 2rem;
+  gap: 3rem;
   flex: 1;
   min-height: 0;
+  width: 100%;
   padding-bottom: 2rem;
 `;
 

@@ -140,21 +140,22 @@ const PageContainer = styled.div`
   display: flex;
   background: ${props => props.theme.background};
   min-height: 100vh;
+  width: 100%;
 `;
 
 const MainContent = styled.main`
-  margin-left: 16rem;
   flex: 1;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  min-width: 0;
+  padding: 2.5rem;
 `;
 
 const ContentWrapper = styled.div`
   max-width: 88rem;
   width: 100%;
-  margin: 0 auto;
-  padding: 0 2.5rem 2.5rem 2.5rem;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -214,6 +215,7 @@ const LayoutGrid = styled.div`
   gap: 2rem;
   flex: 1;
   min-height: 0;
+  width: 100%;
   padding-bottom: 2rem;
 `;
 

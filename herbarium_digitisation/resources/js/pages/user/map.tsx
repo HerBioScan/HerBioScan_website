@@ -16,14 +16,15 @@ const MainLayout = styled.div`
   width: 100%;
   height: 100vh;
   background: ${(props) => props.theme.background};
+  min-width: 0;
 `;
 
 const ContentArea = styled.div`
   display: flex;
   flex: 1;
-  margin-left: 16rem; 
   height: 100vh;
   overflow: hidden;
+  min-width: 0;
 `;
 
 const MapSection = styled.div`
@@ -240,13 +241,21 @@ const ViewDetailsButton = styled.button`
   }
 `;
 
-const DefaultIcon = L.icon({
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
+const LeafIcon = L.divIcon({
+  html: `
+    <div style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0px 3px 5px rgba(0,0,0,0.3));">
+      <svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 2C7.58 2 4 5.58 4 10C4 15.25 12 22 12 22C12 22 20 15.25 20 10C20 5.58 16.42 2 12 2Z" fill="#4b6e40"/>
+        <circle cx="12" cy="10" r="5.5" fill="#ffffff"/>
+        <!-- Sprout Graphic -->
+        <path d="M12 13V9.5M12 9.5C12 8 10.5 7.5 9.5 8.5C9 9 9.5 10.5 12 10.5M12 9.5C12 8 13.5 7.5 14.5 8.5C15 9 14.5 10.5 12 10.5" stroke="#4b6e40" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+  `,
+  className: "custom-leaf-pin",
+  iconSize: [40, 40],
+  iconAnchor: [20, 40]
 });
-L.Marker.prototype.options.icon = DefaultIcon;
 
 const MALAYSIA_BOUNDS: L.LatLngBoundsExpression = [
   [1.3, 100.0], 
@@ -370,6 +379,7 @@ export default function PlantDetails() {
               <Marker 
                 key={specimen.id} 
                 position={specimen.coords as [number, number]}
+                icon={LeafIcon}
                 eventHandlers={{ 
                   click: () => {
                     setSelectedSpecimen(null);

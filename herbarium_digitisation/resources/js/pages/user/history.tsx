@@ -10,19 +10,22 @@ const PageContainer = styled.div`
 `;
 
 const MainContent = styled.main`
-  margin-left: 16rem; 
   flex: 1;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  overflow-y: auto;
+  min-width: 0;
+  padding: 2.5rem;
 `;
 
 const ContentWrapper = styled.div`
   max-width: 80rem;
   width: 100%;
-  margin: 0 auto;
-  padding: 0 2.5rem 2.5rem 2.5rem;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  box-sizing: border-box;
+  padding: 0;
 `;
 
 const Header = styled.header`
