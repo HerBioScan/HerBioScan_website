@@ -88,9 +88,40 @@ const GalleryImage = styled.div<GalleryImageProps>`
   background-image: url(${props => props.src});
   background-size: contain;
   background-position: center;
+  background-repeat: no-repeat;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
   flex-shrink: 0;
   cursor: pointer;
+  position: relative;
+  overflow: hidden;
+`;
+
+const GalleryNameOverlay = styled.div`
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 20%;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.65), transparent);
+  display: flex;
+  align-items: flex-end;
+  padding: 0.75rem 1rem;
+  opacity: 0;
+  transform: translateY(100%);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  border-radius: 0 0 1.25rem 1.25rem;
+
+  ${GalleryImage}:hover & {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  span {
+    color: white;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  }
 `;
 
 const IconButton = styled.button`
@@ -140,39 +171,50 @@ const SpeciesCard = styled.div`
     height: 400px;
     width: 100%;
     background: #fdfcf9;
-    border-bottom: 1px solid ${props => props.theme.background};
     overflow: hidden;
-    
+    position: relative;
+
     img {
       width: 100%;
       height: 100%;
-      object-fit: contain;
+      object-fit: cover;
     }
   }
 
-  .info {
-    padding: 1.5rem;
-    h3 { 
-      margin: 0; 
-      font-size: 1.1rem; 
-      color: ${props => props.theme.text};
-      font-weight: 700;
-    }
-    span { 
-      display: block;
-      margin-top: 0.25rem;
-      font-size: 0.85rem; 
-      color: ${props => props.theme.mutedText};
-      font-style: italic; 
-    }
+`;
+
+const SpeciesNameOverlay = styled.div`
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 20%;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.65), transparent);
+  display: flex;
+  align-items: flex-end;
+  padding: 0.75rem 1rem;
+  opacity: 0;
+  transform: translateY(100%);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+
+  ${SpeciesCard}:hover & {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  span {
+    color: white;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
   }
 `;
 
 const SectionTitle = styled.h3`
-  color: ${props => props.theme.mutedText}; 
-  text-transform: uppercase; 
-  font-size: 0.75rem; 
-  letter-spacing: 0.2em; 
+  color: ${props => props.theme.text};
+  text-transform: uppercase;
+  font-size: 0.85rem;
+  letter-spacing: 0.15em;
   font-weight: 800;
   margin-bottom: 1.5rem;
 `;
@@ -232,24 +274,30 @@ export default function Home() {
 
   const formatScientificName = (fullName: string) => {
     if (!fullName) return "Unknown Species";
-    
+
     const words = fullName.split(" ");
-    
-    // If the name is short (2 words or less), italicize the whole thing
+
     if (words.length <= 2) {
       return <i>{fullName}</i>;
     }
 
-    // Extract genus and species (first two words) -> Italicized
-    const botanicalName = words.slice(0, 2).join(" ");
-    
-    // Extract authors (everything else) -> Plain Text
-    const authorCitation = words.slice(2).join(" ");
+    // Find first uppercase-starting word after the genus (index 0).
+    // Author names start with uppercase; infraspecific qualifiers (var., subsp., epithets) are lowercase.
+    let splitIndex = words.length;
+    for (let i = 1; i < words.length; i++) {
+      if (/^[A-Z]/.test(words[i])) {
+        splitIndex = i;
+        break;
+      }
+    }
 
-    return (
-      <>
-        <i>{botanicalName}</i> {authorCitation}
-      </>
+    const botanicalPart = words.slice(0, splitIndex).join(" ");
+    const authorPart = words.slice(splitIndex).join(" ");
+
+    return authorPart ? (
+      <><i>{botanicalPart}</i> {authorPart}</>
+    ) : (
+      <i>{botanicalPart}</i>
     );
   };
 
@@ -283,15 +331,18 @@ export default function Home() {
                 <div style={{ padding: "20px", color: theme.mutedText }}>Loading gallery items...</div>
               ) : (
                 galleryImages.map((item: any, index) => (
-                  <GalleryImage 
-                    key={index} 
-                    src={item.image_path} 
+                  <GalleryImage
+                    key={index}
+                    src={item.image_path}
                     onClick={() => {
-                      // Send scientific_name instead of id
                       router.get('/plant-details', { scientific_name: item.name });
                     }}
                     style={{ cursor: 'pointer' }}
-                  />
+                  >
+                    <GalleryNameOverlay>
+                      <span>{formatScientificName(item.name)}</span>
+                    </GalleryNameOverlay>
+                  </GalleryImage>
                 ))
               )}
             </CarouselContainer>
@@ -316,10 +367,9 @@ export default function Home() {
               >
                 <div className="img-container">
                   <img src={plant.image} alt={plant.name} />
-                </div>
-                <div className="info">
-                  <h3>{formatScientificName(plant.name)}</h3>
-                  {/* <span>{plant.scientific}</span> */}
+                  <SpeciesNameOverlay>
+                    <span>{formatScientificName(plant.name)}</span>
+                  </SpeciesNameOverlay>
                 </div>
               </SpeciesCard>
             ))}
