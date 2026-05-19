@@ -255,31 +255,42 @@ def _extract_json_object(raw_text: str) -> dict[str, Any]:
         return {}
 
 
-def _normalize_qwen_llm_verified(raw_result: str, metrics: Any) -> dict[str, Any]:
-    parsed = _extract_json_object(raw_result)
+def _normalize_llm_verified(raw_verified: Any) -> dict[str, Any]:
+    """
+    Produce a clean, standardised llm_verified payload used by both pipelines:
+        { "field_validation": {...}, "confidence": 0.0–1.0 }
 
-    field_validation = parsed.get("field_validation") if isinstance(parsed.get("field_validation"), dict) else {}
+    Strips any extra keys (qwen_metrics, engine_fallback, raw_output, etc.) so the
+    frontend always receives a consistent structure and never mis-parses stray fields
+    as botanical data.
+    """
+    if not isinstance(raw_verified, dict):
+        return {"field_validation": {}, "confidence": 0.0}
 
-    confidence_raw = parsed.get("confidence", 0)
+    field_validation = raw_verified.get("field_validation")
+    if not isinstance(field_validation, dict):
+        field_validation = {}
+
+    confidence_raw = raw_verified.get("confidence", 0)
     try:
         confidence = float(confidence_raw)
     except (TypeError, ValueError):
         confidence = 0.0
 
-    payload: dict[str, Any] = {
+    return {
         "field_validation": field_validation,
         "confidence": max(0.0, min(confidence, 1.0)),
     }
 
-    if isinstance(metrics, dict):
-        payload["qwen_metrics"] = metrics
 
-    if parsed and "field_validation" not in parsed:
-        payload["raw_structured_output"] = parsed
-    elif not parsed and raw_result.strip() != "":
-        payload["raw_output"] = raw_result
-
-    return payload
+def _parse_qwen_output(raw_result: str) -> dict[str, Any]:
+    """
+    Parse the raw Qwen model output string into a llm_verified dict.
+    Qwen is prompted to return JSON directly, so raw_result IS the field_validation
+    JSON — there is no separate raw OCR text.
+    """
+    parsed = _extract_json_object(raw_result)
+    return _normalize_llm_verified(parsed)
 
 
 def _callback_payload(job_id: str, payload: dict[str, Any], callback_base_url: Optional[str] = None) -> None:
@@ -351,11 +362,10 @@ def _run_qwen_image(absolute_path: str, filename: str) -> dict[str, Any]:
     if raw_result.strip() == "":
         raise RuntimeError("Qwen service returned empty OCR result.")
 
-    metrics = payload.get("metrics") if isinstance(payload, dict) else None
-
+    # Qwen outputs structured JSON directly — there is no separate raw OCR text.
     return {
-        "ocr_text": raw_result,
-        "llm_verified": _normalize_qwen_llm_verified(raw_result, metrics),
+        "ocr_text": "",
+        "llm_verified": _parse_qwen_output(raw_result),
     }
 
 
@@ -394,25 +404,7 @@ def _run_batch(
 
                         result = _run_tesseract_image(entry["absolute_path"])
                         engine_used = "tesseract"
-
-                        existing_llm = result.get("llm_verified")
-                        if isinstance(existing_llm, dict):
-                            result["llm_verified"] = {
-                                **existing_llm,
-                                "engine_fallback": {
-                                    "from": "qwen",
-                                    "to": "tesseract",
-                                    "reason": str(qwen_error),
-                                },
-                            }
-                        else:
-                            result["llm_verified"] = {
-                                "engine_fallback": {
-                                    "from": "qwen",
-                                    "to": "tesseract",
-                                    "reason": str(qwen_error),
-                                },
-                            }
+                        print(f"Qwen→Tesseract fallback for '{entry['original_filename']}': {qwen_error}")
                 else:
                     result = _run_tesseract_image(entry["absolute_path"])
             except Exception as image_error:
@@ -427,7 +419,9 @@ def _run_batch(
                 "stored_path": entry["stored_path"],
                 "original_filename": entry["original_filename"],
                 "ocr_text": str(result.get("ocr_text", "")),
-                "llm_verified": result.get("llm_verified", {}),
+                # Always normalise before the callback — ensures both Tesseract and Qwen
+                # produce { field_validation, confidence } with no extra keys.
+                "llm_verified": _normalize_llm_verified(result.get("llm_verified")),
                 "engine_used": engine_used,
             })
 

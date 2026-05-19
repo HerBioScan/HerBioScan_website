@@ -168,19 +168,6 @@ def health():
 @app.post("/qwen-ocr")
 async def qwen_ocr(request: Request, file: UploadFile = File(...)):
     try:
-        # ===== START TIMING =====
-        start_time = time.time()
-
-        # ===== SYSTEM BASELINE =====
-        process = psutil.Process()
-        cpu_before = psutil.cpu_percent(interval=None)
-        ram_before = process.memory_info().rss / (1024 ** 2)  # MB
-
-        if torch.cuda.is_available():
-            gpu_mem_before = torch.cuda.memory_allocated() / (1024 ** 2)
-        else:
-            gpu_mem_before = 0
-
         # ===== READ INPUT =====
         contents = await file.read()
         image = read_image(contents)
@@ -190,8 +177,6 @@ async def qwen_ocr(request: Request, file: UploadFile = File(...)):
         qwen_model = request.app.state.qwen_model
 
         # ===== PROCESS IMAGE =====
-        process_start = time.time()
-
         result = process_image(
             text_model,
             qwen_processor,
@@ -202,44 +187,16 @@ async def qwen_ocr(request: Request, file: UploadFile = File(...)):
             filename=file.filename
         )
 
-        process_end = time.time()
+        # Metrics collection commented out — re-enable for profiling if needed.
+        # process = psutil.Process()
+        # metrics = {
+        #     "timing": {"total_time_sec": ..., "processing_time_sec": ...},
+        #     "cpu": {"before_percent": ..., "after_percent": ...},
+        #     "ram": {"before_mb": ..., "after_mb": ...},
+        #     "gpu": {"used": ..., "memory_before_mb": ..., "memory_after_mb": ...},
+        # }
 
-        # ===== SYSTEM AFTER =====
-        cpu_after = psutil.cpu_percent(interval=None)
-        ram_after = process.memory_info().rss / (1024 ** 2)
-
-        if torch.cuda.is_available():
-            gpu_mem_after = torch.cuda.memory_allocated() / (1024 ** 2)
-        else:
-            gpu_mem_after = 0
-
-        end_time = time.time()
-
-        # ===== METRICS =====
-        metrics = {
-            "timing": {
-                "total_time_sec": round(end_time - start_time, 3),
-                "processing_time_sec": round(process_end - process_start, 3),
-            },
-            "cpu": {
-                "before_percent": cpu_before,
-                "after_percent": cpu_after,
-            },
-            "ram": {
-                "before_mb": round(ram_before, 2),
-                "after_mb": round(ram_after, 2),
-            },
-            "gpu": {
-                "used": torch.cuda.is_available(),
-                "memory_before_mb": round(gpu_mem_before, 2),
-                "memory_after_mb": round(gpu_mem_after, 2),
-            }
-        }
-
-        return JSONResponse({
-            "result": result,
-            "metrics": metrics
-        })
+        return JSONResponse({"result": result})
 
     except Exception as e:
         return JSONResponse(

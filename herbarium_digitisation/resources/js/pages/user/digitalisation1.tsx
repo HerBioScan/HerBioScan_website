@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styled, { keyframes } from "styled-components";
 import { AppSidebar } from "@/components/app-sidebar";
 import { WorkflowStepper } from "@/components/workflow-stepper";
@@ -1219,16 +1219,34 @@ function extractCanonicalOcrDetails(llmVerified: Record<string, unknown> | null 
   return extracted;
 }
 
+// Returns true when the string is Qwen's structured JSON output rather than
+// human-readable OCR text. Qwen does OCR + extraction in one pass and outputs
+// field_validation JSON directly — there is no separate raw text for these jobs.
+function isQwenJsonBlob(text: string): boolean {
+  const trimmed = text.trim().replace(/^json\s*/i, "");
+  try {
+    const parsed = JSON.parse(trimmed);
+    return typeof parsed === "object" && parsed !== null && "field_validation" in parsed;
+  } catch {
+    return false;
+  }
+}
+
 // Extracts the raw OCR text for display in the read-only textarea.
 // Priority:
-//   1. ocr_text  — the canonical raw string saved by OcrJobStateService directly
-//      from the pipeline callback; present for both Tesseract and Qwen.
-//   2. llm_verified.raw_output / raw_structured_output — Qwen-specific fallback
-//      fields written when the LLM response couldn't be parsed as field_validation.
+//   1. ocr_text (Tesseract) — human-readable lines extracted from the image.
+//      For Qwen, ocr_text holds the model's structured JSON output, not readable
+//      text, so we return a placeholder instead.
+//   2. llm_verified.raw_output / raw_structured_output — written when the Qwen
+//      LLM response couldn't be parsed as field_validation (error path only).
 function extractRawOcrText(card: OcrImageResult | null | undefined): string {
   if (!card) return "";
 
   if (typeof card.ocr_text === "string" && card.ocr_text.trim() !== "") {
+    if (isQwenJsonBlob(card.ocr_text)) {
+      // Qwen outputs structured JSON directly from the image — no separate raw text exists.
+      return "";
+    }
     return card.ocr_text.trim();
   }
 
@@ -1243,6 +1261,12 @@ function extractRawOcrText(card: OcrImageResult | null | undefined): string {
   }
 
   return "";
+}
+
+// Returns true when the selected card used Qwen (no readable raw text available).
+function isQwenCard(card: OcrImageResult | null | undefined): boolean {
+  if (!card) return false;
+  return typeof card.ocr_text === "string" && isQwenJsonBlob(card.ocr_text);
 }
 
 function labelizeField(key: string): string {
@@ -1452,6 +1476,10 @@ export default function Digitalisation1() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [formData, setFormData] = useState<EditableDetails>(emptyOcrFormData());
+  // Tracks the "context key" used to initialise formData: "<image_id>:<ocr_status>".
+  // When the key is unchanged (same image, same status), the form is left alone so
+  // that unsaved user edits are not wiped out by background poll updates.
+  const formInitKeyRef = useRef<string | null>(null);
   const [outputs, setOutputs] = useState<PersistedOutputsResponse | null>(null);
   const [outputsError, setOutputsError] = useState<string | null>(null);
   const [previewArtifact, setPreviewArtifact] = useState<SegmentationArtifact | null>(null);
@@ -1703,6 +1731,23 @@ export default function Digitalisation1() {
   }, [measurements, selectedCard, selectedImageTokens]);
 
   useEffect(() => {
+    // Build a key that identifies when the form actually needs re-initialising:
+    // - null  → no image selected
+    // - "<id>:<ocr_status>" → specific image at a specific processing stage
+    //
+    // Guard: if the key hasn't changed (same image, same status) we skip the reset.
+    // This prevents every background poll cycle from wiping unsaved user edits.
+    // The key DOES change when the user picks a different image or when OCR status
+    // transitions (e.g. "pending" → "completed"), so those cases still update the form.
+    const formKey = selectedCard
+      ? `${selectedCard.image_id}:${selectedCard.ocr_status}`
+      : null;
+
+    if (formKey === formInitKeyRef.current) {
+      return;
+    }
+    formInitKeyRef.current = formKey;
+
     if (!selectedCard) {
       setFormData(emptyOcrFormData());
       setSaveError(null);
@@ -1840,6 +1885,8 @@ export default function Digitalisation1() {
     () => extractRawOcrText(selectedCard ?? null),
     [selectedCard]
   );
+
+  const isQwen = isQwenCard(selectedCard ?? null);
 
   return (
     <PageContainer>
@@ -1981,11 +2028,17 @@ export default function Digitalisation1() {
                   ))}
 
                   <RawOcrGroup>
-                    <label>Raw OCR Text</label>
+                    <label>Raw OCR Text{isQwen ? " (Qwen)" : ""}</label>
                     <textarea
                       readOnly
                       value={rawOcrText}
-                      placeholder="No raw OCR text available for this image."
+                      placeholder={
+                        isQwen
+                          ? "Qwen extracts structured fields directly — no separate raw text is produced."
+                          : selectedCard
+                          ? "No raw OCR text recorded for this image."
+                          : "Select an image to view raw OCR text."
+                      }
                       rows={6}
                     />
                   </RawOcrGroup>
@@ -2005,14 +2058,22 @@ export default function Digitalisation1() {
                           : `"${String(selectedCard.ocr_text).slice(0, 120)}…"`}
                       </div>
                       <div>
+                        <strong>isQwenCard:</strong> {String(isQwen)}
+                        {isQwen ? " — Qwen JSON blob detected, no readable raw text" : ""}
+                      </div>
+                      <div>
                         <strong>rawOcrText (resolved):</strong>{" "}
                         {rawOcrText === "" ? "empty string" : `"${rawOcrText.slice(0, 120)}…"`}
                       </div>
                       <div>
-                        <strong>llm_verified keys:</strong>{" "}
+                        <strong>llm_verified keys (should be only field_validation + confidence):</strong>{" "}
                         {selectedCard
                           ? Object.keys(selectedCard.llm_verified ?? {}).join(", ") || "(none)"
                           : "no card selected"}
+                      </div>
+                      <div>
+                        <strong>formInitKey (ref):</strong>{" "}
+                        {formInitKeyRef.current ?? "null"}
                       </div>
                       <div>
                         <strong>Full selectedCard JSON:</strong>
