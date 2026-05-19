@@ -8,15 +8,6 @@ const GlobalStyle = createGlobalStyle`
     margin: 0;
     font-family: 'Segoe UI', Tahoma, sans-serif;
     background: #eef1eb;
-    
-    /* Background Image setup stays the same */
-    background-image: 
-      linear-gradient(rgba(0,0,0,0.25), rgba(0,0,0,0.25)),
-      url("/auth_img/background.jpg");
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-attachment: fixed;
   }
 
   * {
@@ -27,54 +18,11 @@ const GlobalStyle = createGlobalStyle`
 const PageWrapper = styled.div`
   min-height: 100vh;
   display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 2rem;
-
-  /* --- BLUR EFFECT APPLIED HERE --- */
-  backdrop-filter: blur(8px); 
-  -webkit-backdrop-filter: blur(8px); /* Safari support */
-  
-  /* Optional: slightly darkens the background under the blur for higher contrast */
-  background-color: rgba(0, 0, 0, 0.1); 
 `;
-
-const AuthCard = styled.div`
-  width: 100%;
-  max-width: 1100px;
-  
-  /* Use min-height instead of fixed height so the registration form fits */
-  min-height: 720px; 
-  
-  background: #f5f6f2;
-  border-radius: 24px;
-  overflow: hidden;
-  display: flex;
-  box-shadow: 0 20px 40px rgba(0,0,0,0.08);
-
-  @media (max-width: 900px) {
-    flex-direction: column;
-    min-height: auto; /* Lets it stack cleanly on mobile devices */
-  }
-`;
-
-
-const FormPanelContainer = styled.div`
-  flex: 1;
-  padding: 4rem;
-  display: flex;
-  justify-content: center;
-  flex-direction: column;
-  background: #f5f6f2;
-
-  @media (max-width: 900px) {
-    padding: 2.5rem;
-  }
-`;
-
 
 const InfoPanelContainer = styled.div`
-  flex: 1;
+  flex: 2;
+  min-height: 100vh;
   background: ${props => props.theme.secondaryGreen};
   color: white;
   position: relative;
@@ -84,8 +32,28 @@ const InfoPanelContainer = styled.div`
   justify-content: center;
 
   @media (max-width: 900px) {
+    display: none;
+  }
+`;
+
+const FormPanelContainer = styled.div`
+  flex: 3;
+  min-height: 100vh;
+  padding: 4rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  background: #f5f6f2;
+
+  @media (max-width: 900px) {
     padding: 2.5rem;
   }
+`;
+
+const FormInner = styled.div`
+  width: 100%;
+  max-width: 480px;
 `;
 
 const DotPattern = styled.div`
@@ -243,35 +211,35 @@ export default function Login() {
       <GlobalStyle />
 
       <PageWrapper>
-        <AuthCard>
 
-          {/* LEFT SIDE WEBSITE DETAIL */}
-          <InfoPanelContainer>
+        {/* LEFT SIDE WEBSITE DETAIL */}
+        <InfoPanelContainer>
 
-            <DotPattern>
-              {Array.from({ length: 24 }).map((_, i) => (
-                <span key={i}></span>
-              ))}
-            </DotPattern>
+          <DotPattern>
+            {Array.from({ length: 24 }).map((_, i) => (
+              <span key={i}></span>
+            ))}
+          </DotPattern>
 
-            <WebsiteTitle>Welcome to HerbaScan</WebsiteTitle>
+          <WebsiteTitle>Welcome to HerbaScan</WebsiteTitle>
 
-            <WebsiteDescription>
-              One stop platform for herbarium sheet digitisation,
-              plant species identification and specimen research.
-            </WebsiteDescription>
+          <WebsiteDescription>
+            One stop platform for herbarium sheet digitisation,
+            plant species identification and specimen research.
+          </WebsiteDescription>
 
-            <Circle>
-              <img
-                src="/auth_img/herbarium.avif"
-                alt="Plant"
-              />
-            </Circle>
+          <Circle>
+            <img
+              src="/auth_img/herbarium.avif"
+              alt="Plant"
+            />
+          </Circle>
 
-          </InfoPanelContainer>
+        </InfoPanelContainer>
 
-          {/* RIGHT SIDE LOGIN FORM */}
-          <FormPanelContainer>
+        {/* RIGHT SIDE LOGIN FORM */}
+        <FormPanelContainer>
+          <FormInner>
 
             <Logo>🌿 HerbaScan</Logo>
 
@@ -307,7 +275,7 @@ export default function Login() {
 
                 <Input
                   type="password"
-                  placeholder="••••••••"
+                  placeholder="Enter password"
                   value={data.password}
                   onChange={(e: ChangeEvent<HTMLInputElement>) =>
                     setData("password", e.target.value)
@@ -336,8 +304,9 @@ export default function Login() {
               <Link href="/register">Create Account</Link>
             </BottomText>
 
-          </FormPanelContainer>
-        </AuthCard>
+          </FormInner>
+        </FormPanelContainer>
+
       </PageWrapper>
     </>
   );
