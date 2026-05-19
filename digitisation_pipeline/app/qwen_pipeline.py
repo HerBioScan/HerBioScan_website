@@ -44,8 +44,8 @@ IMPORTANT RULES:
 - Species must follow botanical binomial format.
 
 Return JSON ONLY in this format:
-
 {
+  "ocr_text": ["line1", "line2", "line3"],
   "field_validation": {
     "species": {"correct": true/false, "original": "", "suggestion": ""},
     "genus": {"correct": true/false, "original": "", "suggestion": ""},

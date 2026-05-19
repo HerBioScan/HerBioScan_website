@@ -59,10 +59,6 @@ def _load_local_env() -> None:
 
 
 _load_local_env()
-# MODEL_NAME=r"C:\Users\maxmi\.cache\huggingface\hub\models--Qwen--Qwen2.5-VL-3B-Instruct\snapshots\66285546d2b821cf421d4f5eb2576359d3770cd3"
-
-# 
-
 
 HF_CACHE = os.path.join(PIPELINE_ROOT, "hf_cache")
 MODEL_PATH = os.path.join(PIPELINE_ROOT, "models", "qwen-vl")
