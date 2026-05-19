@@ -700,6 +700,39 @@ const EmptyOutputText = styled.p`
   color: ${props => props.theme.mutedText};
 `;
 
+const RawOcrGroup = styled.div`
+  border-bottom: 1px solid ${props => props.theme.mutedText}30;
+  padding-bottom: 0.5rem;
+
+  label {
+    display: block;
+    font-size: 10px;
+    font-weight: 800;
+    color: ${props => props.theme.mutedText};
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.25rem;
+  }
+
+  textarea {
+    width: 100%;
+    border: none;
+    outline: none;
+    padding: 0;
+    font-size: 0.78rem;
+    font-family: monospace;
+    line-height: 1.55;
+    color: ${props => props.theme.text};
+    background: transparent;
+    resize: vertical;
+    min-height: 5.5rem;
+
+    &::placeholder {
+      color: ${props => props.theme.mutedText}80;
+    }
+  }
+`;
+
 const FilterCaption = styled.p`
   margin: 0.35rem 0 0 0;
   font-size: 0.72rem;
@@ -1181,6 +1214,19 @@ function extractCanonicalOcrDetails(llmVerified: Record<string, unknown> | null 
   });
 
   return extracted;
+}
+
+function extractRawOcrText(llmVerified: Record<string, unknown> | null | undefined): string {
+  if (!llmVerified) return "";
+
+  for (const key of ["raw_output", "raw_structured_output"]) {
+    const value = getNormalizedRecordValue(llmVerified, key);
+    if (typeof value === "string" && value.trim() !== "") {
+      return value.trim();
+    }
+  }
+
+  return "";
 }
 
 function labelizeField(key: string): string {
@@ -1774,6 +1820,11 @@ export default function Digitalisation1() {
     return OCR_FIELD_DISPLAY_ORDER.map((fieldKey) => [fieldKey, formData[fieldKey] ?? ""] as const);
   }, [formData]);
 
+  const rawOcrText = useMemo(
+    () => extractRawOcrText(selectedCard?.llm_verified ?? null),
+    [selectedCard]
+  );
+
   return (
     <PageContainer>
       <AppSidebar />
@@ -1912,6 +1963,16 @@ export default function Digitalisation1() {
                       />
                     </InputGroup>
                   ))}
+
+                  <RawOcrGroup>
+                    <label>Raw OCR Text</label>
+                    <textarea
+                      readOnly
+                      value={rawOcrText}
+                      placeholder="No raw OCR text available for this image."
+                      rows={6}
+                    />
+                  </RawOcrGroup>
                 </div>
 
                 <SaveButton type="submit" disabled={!selectedCard || isSaving}>
