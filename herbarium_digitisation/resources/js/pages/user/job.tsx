@@ -374,6 +374,10 @@ export default function HistoryPage() {
                         <Banner $tone="info">Loading job cards...</Banner>
                     ) : null}
 
+                    {!loading && jobs.length === 0 ? (
+                        <Banner $tone="info">No jobs yet. Submit a batch from the digitisation page to create your first card.</Banner>
+                    ) : jobs.length > 0 ? (
+
             <HistoryGrid>
               {jobs.map((item) => {
                 const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
@@ -495,14 +499,8 @@ export default function HistoryPage() {
                                 </HistoryCard>
                             );
                         })}
-
-                        {!loading && jobs.length === 0 ? (
-                            <Banner $tone="info">
-                                No jobs yet. Submit a batch from the
-                                digitisation page to create your first card.
-                            </Banner>
-                        ) : null}
                     </HistoryGrid>
+                     ) : null}
                 </ContentWrapper>
             </MainContent>
         </PageContainer>
