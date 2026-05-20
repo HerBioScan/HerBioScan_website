@@ -1,5 +1,6 @@
 import os
 import json
+import re
 from pathlib import Path
 from uuid import uuid4
 from typing import Any, Optional
@@ -284,6 +285,47 @@ def _normalize_llm_verified(raw_verified: Any) -> dict[str, Any]:
     }
 
 
+def _normalize_ocr_key(value: str) -> str:
+    return re.sub(r"_+", "_", re.sub(r"[^a-z0-9_]", "", re.sub(r"[\s-]+", "_", value.lower()))).strip("_")
+
+
+QWEN_FIELD_KEYS = {
+    "species",
+    "genus",
+    "family",
+    "country",
+    "region",
+    "locality",
+    "elevation",
+    "coordinates",
+    "institution",
+    "collector",
+    "collection_date",
+}
+
+QWEN_FIELD_KEYS_NORMALIZED = {_normalize_ocr_key(key) for key in QWEN_FIELD_KEYS}
+
+
+def _extract_field_validation_payload(parsed: dict[str, Any]) -> dict[str, Any]:
+    field_validation = parsed.get("field_validation")
+
+    if isinstance(field_validation, str):
+        field_validation = _extract_json_object(field_validation)
+
+    if isinstance(field_validation, dict):
+        return field_validation
+
+    candidates: dict[str, Any] = {}
+    for key, value in parsed.items():
+        if not isinstance(key, str):
+            continue
+
+        if _normalize_ocr_key(key) in QWEN_FIELD_KEYS_NORMALIZED:
+            candidates[key] = value
+
+    return candidates
+
+
 def _parse_qwen_output(raw_result: str) -> dict[str, Any]:
     """
     Parse the raw Qwen model output string into a llm_verified dict.
@@ -291,7 +333,16 @@ def _parse_qwen_output(raw_result: str) -> dict[str, Any]:
     JSON — there is no separate raw OCR text.
     """
     parsed = _extract_json_object(raw_result)
-    return _normalize_llm_verified(parsed)
+    if not isinstance(parsed, dict) or parsed == {}:
+        return _normalize_llm_verified({})
+
+    field_validation = _extract_field_validation_payload(parsed)
+    confidence = parsed.get("confidence", 0)
+
+    return _normalize_llm_verified({
+        "field_validation": field_validation,
+        "confidence": confidence,
+    })
 
 
 def _callback_payload(job_id: str, payload: dict[str, Any], callback_base_url: Optional[str] = None) -> None:
@@ -367,9 +418,33 @@ def _run_qwen_image(absolute_path: str, filename: str) -> dict[str, Any]:
     if raw_result.strip() == "":
         raise RuntimeError("Qwen service returned empty OCR result.")
 
-    # Qwen outputs structured JSON directly — there is no separate raw OCR text.
+    parsed_qwen = _extract_json_object(raw_result)
+    raw_text_lines = parsed_qwen.get("raw_text", [])
+    if isinstance(raw_text_lines, list):
+        ocr_text = "\n".join(str(line) for line in raw_text_lines if line)
+    elif isinstance(raw_text_lines, str):
+        trimmed = raw_text_lines.strip()
+        if trimmed.startswith("[") and trimmed.endswith("]"):
+            try:
+                parsed_lines = json.loads(trimmed)
+            except json.JSONDecodeError:
+                parsed_lines = None
+
+            if isinstance(parsed_lines, list):
+                ocr_text = "\n".join(str(line) for line in parsed_lines if line)
+            else:
+                ocr_text = raw_text_lines
+        else:
+            ocr_text = raw_text_lines
+    else:
+        ocr_text = ""
+
+    if ocr_text.strip() == "":
+        # Fallback for malformed Qwen JSON: keep the raw payload to aid debugging.
+        ocr_text = raw_result.strip()
+
     return {
-        "ocr_text": "",
+        "ocr_text": ocr_text,
         "llm_verified": _parse_qwen_output(raw_result),
     }
 
