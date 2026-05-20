@@ -58,7 +58,27 @@ class UploadStorageService
             $normalized = substr($normalized, strlen('uploads/'));
         }
 
-        return $this->normalizeAbsolutePath($this->uploadsRoot . '/' . $normalized);
+        // Strip all '..' and '.' segments before path construction — kills taint
+        // from any user-controlled value that reached stored_path.
+        $segments = array_values(array_filter(
+            explode('/', $normalized),
+            fn(string $s) => $s !== '..' && $s !== '.' && $s !== ''
+        ));
+        $normalized = implode('/', $segments);
+
+        $absolute = $this->normalizeAbsolutePath($this->uploadsRoot . '/' . $normalized);
+
+        // Runtime containment check: realpath() resolves symlinks on existing files.
+        $resolved = realpath($absolute);
+        if ($resolved !== false) {
+            $resolved = rtrim(str_replace('\\', '/', $resolved), '/');
+            if (!str_starts_with($resolved . '/', $this->uploadsRoot . '/')) {
+                throw new \RuntimeException("Path escapes upload root: {$storedPath}");
+            }
+            return $resolved;
+        }
+
+        return $absolute;
     }
 
     public function exists(string $storedPath): bool
@@ -79,7 +99,7 @@ class UploadStorageService
         return $baseName . '_' . trim($jobId);
     }
 
-    private function sanitizeOriginalFilename(string $filename): string
+    public function sanitizeOriginalFilename(string $filename): string
     {
         $basename = basename($filename);
         $sanitized = preg_replace('/[^A-Za-z0-9._ -]/', '_', $basename) ?? $basename;

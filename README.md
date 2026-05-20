@@ -149,7 +149,11 @@ python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003
 ```
 
-### 7. Make sure that Ollama is on for LLM Cross Checking
+### 7. Pull the LLM model and start Ollama for LLM Cross Checking
+```
+ollama pull llama3:8b
+```
+Then ensure Ollama is running before starting the OCR service.
 
 ### Common Debug  
 ```

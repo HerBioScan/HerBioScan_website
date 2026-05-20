@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { AppSidebar } from '@/components/app-sidebar';
 import {
     buildMainWorkflowProgress,
@@ -282,6 +282,32 @@ export default function HistoryPage() {
     const [jobs, setJobs] = useState<JobSummaryItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const userId = (usePage().props as any).auth?.user?.id as number | undefined;
+
+    useEffect(() => {
+        if (!window.Echo || !userId) return;
+
+        const channel = window.Echo.private(`digitisation.user.${userId}`);
+        channel.listen('DigitisationJobStatusUpdated', () => {
+            fetch('/api/digitisation/jobs?per_page=24', {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+            })
+                .then((r) => r.json())
+                .then((payload: unknown) => {
+                    const data = (payload as JobsSummaryResponse).data;
+                    if (Array.isArray(data)) setJobs(data);
+                })
+                .catch(() => {});
+        });
+
+        return () => {
+            window.Echo?.leave(`digitisation.user.${userId}`);
+        };
+    }, [userId]);
 
     useEffect(() => {
         let cancelled = false;

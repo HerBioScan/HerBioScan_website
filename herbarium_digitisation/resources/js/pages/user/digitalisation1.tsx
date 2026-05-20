@@ -1243,10 +1243,6 @@ function extractRawOcrText(card: OcrImageResult | null | undefined): string {
   if (!card) return "";
 
   if (typeof card.ocr_text === "string" && card.ocr_text.trim() !== "") {
-    if (isQwenJsonBlob(card.ocr_text)) {
-      // Qwen outputs structured JSON directly from the image — no separate raw text exists.
-      return "";
-    }
     return card.ocr_text.trim();
   }
 
@@ -2033,9 +2029,7 @@ export default function Digitalisation1() {
                       readOnly
                       value={rawOcrText}
                       placeholder={
-                        isQwen
-                          ? "Qwen extracts structured fields directly — no separate raw text is produced."
-                          : selectedCard
+                        selectedCard
                           ? "No raw OCR text recorded for this image."
                           : "Select an image to view raw OCR text."
                       }

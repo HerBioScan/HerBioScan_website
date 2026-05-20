@@ -1,5 +1,6 @@
 import os
 import json
+from pathlib import Path
 from uuid import uuid4
 from typing import Any, Optional
 
@@ -304,8 +305,12 @@ def _callback_payload(job_id: str, payload: dict[str, Any], callback_base_url: O
 
 
 def _save_upload(file: UploadFile, job_id: str) -> str:
-    safe_name = f"{job_id}_{uuid4().hex}_{file.filename}"
+    safe_filename = Path(file.filename or "upload").name
+    safe_name = f"{job_id}_{uuid4().hex}_{safe_filename}"
     path = os.path.join(UPLOAD_DIR, safe_name)
+
+    if os.path.commonpath([UPLOAD_DIR, os.path.abspath(path)]) != UPLOAD_DIR:
+        raise ValueError(f"Rejected upload path outside upload directory: {path}")
 
     with open(path, "wb") as f:
         f.write(file.file.read())
@@ -514,7 +519,8 @@ async def process_job(
 ):
 
     # Save uploaded file
-    file_path = os.path.join(UPLOAD_DIR, f"{job_id}_{file.filename}")
+    safe_filename = Path(file.filename or "upload").name
+    file_path = os.path.join(UPLOAD_DIR, f"{job_id}_{safe_filename}")
 
     with open(file_path, "wb") as f:
         f.write(await file.read())

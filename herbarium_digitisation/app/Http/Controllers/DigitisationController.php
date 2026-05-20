@@ -164,7 +164,7 @@ class DigitisationController extends Controller
 
         try {
             foreach ($request->file('files') as $file) {
-                $originalFilename = $file->getClientOriginalName();
+                $originalFilename = $this->uploadStorage->sanitizeOriginalFilename($file->getClientOriginalName());
                 $mimeType = $file->getMimeType();
                 $fileSize = $file->getSize();
 
@@ -692,17 +692,16 @@ class DigitisationController extends Controller
 
     private function isSegmentedArtifact(ExtractJobArtifact $artifact): bool
     {
-        $mediaType = strtolower((string) ($artifact->media_type ?? ''));
-        if ($mediaType !== 'image') {
+        $kind = strtolower((string) ($artifact->kind ?? ''));
+        $path = strtolower((string) ($artifact->source_path ?? ''));
+
+        $isSegmentation = str_starts_with($kind, 'segmentation') || str_contains($path, 'segmentation');
+        if (!$isSegmentation) {
             return false;
         }
 
-        $kind = strtolower((string) ($artifact->kind ?? ''));
-        if (str_starts_with($kind, 'segmentation')) {
-            return true;
-        }
-
-        return str_contains(strtolower((string) ($artifact->source_path ?? '')), 'segmentation');
+        $mediaType = strtolower((string) ($artifact->media_type ?? ''));
+        return $mediaType === '' || str_starts_with($mediaType, 'image');
     }
 
     private function extractEditableDetails(array $llmVerified): array

@@ -1,0 +1,107 @@
+# start-dev.ps1 - Launch all herbarium digitisation services in separate windows
+# Usage: powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
+# Optional flags:
+#   -SkipOcr      Skip OCR pipeline (port 8002)
+#   -SkipQwen     Skip Qwen OCR variant (port 8003) - requires GPU
+#   -SkipLm2      Skip LeafMachine2 (port 9000)
+#   -Lm2Path      Path to LeafMachine2 repo (default: D:\Github\LeafMachine2)
+
+param(
+    [switch]$SkipOcr,
+    [switch]$SkipQwen,
+    [switch]$SkipLm2,
+    [string]$Lm2Path = "D:\Github\LeafMachine2"
+)
+
+$Root = $PSScriptRoot
+
+function Start-Service {
+    param(
+        [string]$Name,
+        [string]$WorkDir,
+        [string]$Command
+    )
+    $full = "`$Host.UI.RawUI.WindowTitle = '$Name'; Write-Host ''; Write-Host '=== $Name ===' -ForegroundColor Cyan; Write-Host ''; cd '$WorkDir'; $Command; Write-Host 'Press any key to exit...'; `$null = `$Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')"
+    Start-Process powershell -ArgumentList "-NoExit", "-Command", $full -WindowStyle Normal -WorkingDirectory $WorkDir
+    Write-Host "  Started: [$Name]"
+}
+
+Write-Host ""
+Write-Host "=== Herbarium Digitisation - Dev Stack ===" -ForegroundColor Cyan
+Write-Host ""
+
+# 1. Laravel backend
+Write-Host "[1/7] Laravel backend (port 8000)" -ForegroundColor Yellow
+Start-Service -Name "Laravel" `
+    -WorkDir "$Root\herbarium_digitisation" `
+    -Command "php artisan serve --host 0.0.0.0 --port 8000"
+
+# 2. Vite / React frontend
+Write-Host "[2/7] Vite + React frontend (port 5173)" -ForegroundColor Yellow
+Start-Service -Name "Vite" `
+    -WorkDir "$Root\herbarium_digitisation" `
+    -Command "npm run dev"
+
+# 3. Queue worker
+Write-Host "[3/7] Queue worker (iqc + default)" -ForegroundColor Yellow
+Start-Service -Name "Queue" `
+    -WorkDir "$Root\herbarium_digitisation" `
+    -Command "php artisan queue:work --queue=iqc,default"
+
+# 4. Reverb WebSocket server
+Write-Host "[4/7] Reverb WebSocket (port 8080)" -ForegroundColor Yellow
+Start-Service -Name "Reverb" `
+    -WorkDir "$Root\herbarium_digitisation" `
+    -Command "php artisan reverb:start"
+
+# 5. AI identification microservice
+Write-Host "[5/7] AI identification (port 8001)" -ForegroundColor Yellow
+Start-Service -Name "AI-ID" `
+    -WorkDir "$Root\ai_service_identification" `
+    -Command ".\.venv\Scripts\Activate.ps1; python -m uvicorn app.main:app --reload --port 8001"
+
+# 6. IQC microservice
+Write-Host "[6/7] Image quality check (port 9001)" -ForegroundColor Yellow
+Start-Service -Name "IQC" `
+    -WorkDir "$Root\image_quality_check" `
+    -Command ".\.venv\Scripts\Activate.ps1; uvicorn app.main:app --host 0.0.0.0 --port 9001 --reload"
+
+# 7. OCR pipeline
+if (-not $SkipOcr) {
+    Write-Host "[7/7] OCR pipeline - Tesseract (port 8002)" -ForegroundColor Yellow
+    Start-Service -Name "OCR" `
+        -WorkDir "$Root\digitisation_pipeline\app" `
+        -Command "..\.ocr-venv\Scripts\Activate.ps1; python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
+} else {
+    Write-Host "[7/7] OCR pipeline skipped (-SkipOcr)" -ForegroundColor DarkGray
+}
+
+# 7b. Qwen OCR variant (optional, GPU)
+if (-not $SkipQwen) {
+    Write-Host "[opt]  Qwen OCR variant (port 8003) - GPU required" -ForegroundColor DarkYellow
+    $choice = Read-Host "  Start Qwen? (y/N)"
+    if ($choice -eq 'y') {
+        Start-Service -Name "OCR-Qwen" `
+            -WorkDir "$Root\digitisation_pipeline\app" `
+            -Command "..\.ocr-venv\Scripts\Activate.ps1; python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003"
+    }
+}
+
+# LeafMachine2 (separate repo)
+if (-not $SkipLm2) {
+    Write-Host "[opt]  LeafMachine2 (port 9000)" -ForegroundColor DarkYellow
+    if (Test-Path $Lm2Path) {
+        $choice = Read-Host "  Start LeafMachine2? (y/N)"
+        if ($choice -eq 'y') {
+            Start-Service -Name "LeafMachine2" `
+                -WorkDir $Lm2Path `
+                -Command ".\.venv\Scripts\Activate.ps1; uvicorn api.main:app --reload --port 9000"
+        }
+    } else {
+        Write-Host "  Lm2Path not found: $Lm2Path (pass -Lm2Path to override)" -ForegroundColor Red
+    }
+}
+
+Write-Host ""
+Write-Host "All services launched. Check individual windows for errors." -ForegroundColor Green
+Write-Host ""

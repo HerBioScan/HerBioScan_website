@@ -1,4 +1,5 @@
-﻿annotated-doc==0.0.4
+﻿--extra-index-url https://download.pytorch.org/whl/cu121
+annotated-doc==0.0.4
 annotated-types==0.7.0
 anyio==4.12.1
 asttokens==3.0.1
@@ -158,3 +159,10 @@ wcwidth==0.6.0
 websocket-client==1.9.0
 websockets==16.0
 zipp==3.23.0
+
+# added manually
+transformers
+rapidfuzz
+ultralytics
+pytesseract
+sentence-transformers
