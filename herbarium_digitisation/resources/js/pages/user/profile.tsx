@@ -9,13 +9,13 @@ import {
     ArrowLeft,
     Languages,
     Lock,
-    Globe,
     Moon,
     Sun,
     Building2,
     MapPin,
 } from 'lucide-react';
 import { Link, usePage, useForm } from '@inertiajs/react';
+import { passwordRequirements } from '@/lib/passwordUtils';
 
 const pulse = keyframes`
   0% { transform: scale(0.95); opacity: 0.7; }
@@ -219,20 +219,45 @@ const FieldWrapper = styled.div`
     }
 `;
 
-const Input = styled.input`
+const Input = styled.input<{ $readOnly?: boolean }>`
     width: 100%;
     padding: 1.2rem 1.2rem 1.2rem 3.8rem;
     border-radius: 20px;
-    background: ${(props) => props.theme.background}80;
+    background: ${(props) => props.$readOnly
+        ? props.theme.mutedText + '15'
+        : props.theme.background + '80'};
     border: 2px solid transparent;
     font-weight: 600;
-    color: ${(props) => props.theme.text};
+    color: ${(props) => props.$readOnly ? props.theme.mutedText : props.theme.text};
     font-size: 14px;
     transition: all 0.2s ease;
+    cursor: ${(props) => props.$readOnly ? 'default' : 'text'};
     &:focus {
         outline: none;
-        border-color: ${(props) => props.theme.accent};
-        background: ${(props) => props.theme.background};
+        border-color: ${(props) => props.$readOnly ? 'transparent' : props.theme.accent};
+        background: ${(props) => props.$readOnly
+            ? props.theme.mutedText + '15'
+            : props.theme.background};
+    }
+`;
+
+const RequirementsList = styled.ul`
+    list-style: none;
+    padding: 0.6rem 0.8rem;
+    margin: 0;
+    background: #f0f0f0;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+`;
+
+const Requirement = styled.li<{ $met: boolean }>`
+    color: ${(props) => (props.$met ? '#2e7d32' : '#888')};
+    &::before {
+        content: '${(props) => (props.$met ? '✓' : '○')}';
+        margin-right: 0.4rem;
     }
 `;
 
@@ -324,6 +349,9 @@ export default function ProfilePage() {
         photo: null,
         remove_photo: false,
     });
+
+    const reqs = passwordRequirements(data.password);
+    const allMet = Object.values(reqs).every(Boolean);
 
     const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -534,7 +562,7 @@ export default function ProfilePage() {
                         <div>
                             <SectionHeader>
                                 <User size={18} strokeWidth={3} />
-                                <h3>Profile Details</h3>
+                                <h3>Personal Information</h3>
                             </SectionHeader>
                             <FormGrid>
                                 <InputGroup>
@@ -568,7 +596,7 @@ export default function ProfilePage() {
                                         <Input
                                             value={data.email}
                                             readOnly
-                                            style={{ cursor: 'default' }}
+                                            $readOnly
                                             placeholder="email@example.com"
                                         />
                                     </FieldWrapper>
@@ -576,10 +604,22 @@ export default function ProfilePage() {
                             </FormGrid>
 
                             <SectionHeader>
-                                <Globe size={18} strokeWidth={3} />
-                                <h3>System Preference</h3>
+                                <ShieldCheck size={18} strokeWidth={3} />
+                                <h3>Account Details</h3>
                             </SectionHeader>
                             <FormGrid>
+                                <InputGroup>
+                                    <label>Administrative Role</label>
+                                    <FieldWrapper>
+                                        <ShieldCheck size={18} />
+                                        <Input
+                                            defaultValue="FDS Researcher"
+                                            readOnly
+                                            $readOnly
+                                        />
+                                    </FieldWrapper>
+                                </InputGroup>
+
                                 <InputGroup>
                                     <label>Preferred Language</label>
                                     <FieldWrapper>
@@ -587,11 +627,17 @@ export default function ProfilePage() {
                                         <Input
                                             value="English (UK)"
                                             readOnly
-                                            style={{ cursor: 'default' }}
+                                            $readOnly
                                         />
                                     </FieldWrapper>
                                 </InputGroup>
+                            </FormGrid>
 
+                            <SectionHeader>
+                                <Sun size={18} strokeWidth={3} />
+                                <h3>Appearance</h3>
+                            </SectionHeader>
+                            <FormGrid>
                                 <InputGroup>
                                     <label>Display Mode</label>
                                     <ThemeToggle>
@@ -621,21 +667,10 @@ export default function ProfilePage() {
 
                             <SectionHeader>
                                 <Lock size={18} strokeWidth={3} />
-                                <h3>Security & Access</h3>
+                                <h3>Change Password</h3>
                             </SectionHeader>
                             <FormGrid>
-                                <InputGroup>
-                                    <label>Administrative Role</label>
-                                    <FieldWrapper>
-                                        <ShieldCheck size={18} />
-                                        <Input
-                                            defaultValue="FDS Researcher"
-                                            disabled
-                                        />
-                                    </FieldWrapper>
-                                </InputGroup>
-
-                                <InputGroup>
+                                <InputGroup style={{ gridColumn: '1' }}>
                                     <label>Current Password</label>
                                     <FieldWrapper>
                                         <Lock size={18} />
@@ -663,7 +698,7 @@ export default function ProfilePage() {
                                     )}
                                 </InputGroup>
 
-                                <InputGroup>
+                                <InputGroup style={{ gridColumn: '1' }}>
                                     <label>New Password</label>
                                     <FieldWrapper>
                                         <Lock size={18} />
@@ -679,6 +714,15 @@ export default function ProfilePage() {
                                             placeholder="Enter new password"
                                         />
                                     </FieldWrapper>
+                                    {data.password.length > 0 && !allMet && (
+                                        <RequirementsList>
+                                            <Requirement $met={reqs.minLength}>At least 8 characters</Requirement>
+                                            <Requirement $met={reqs.hasUpper}>At least one uppercase letter</Requirement>
+                                            <Requirement $met={reqs.hasLower}>At least one lowercase letter</Requirement>
+                                            <Requirement $met={reqs.hasNumber}>At least one number</Requirement>
+                                            <Requirement $met={reqs.hasSymbol}>At least one special character (e.g. ! @ # $ % ^ &amp; * _ - + = ?)</Requirement>
+                                        </RequirementsList>
+                                    )}
                                     {errors.password && (
                                         <span
                                             style={{
@@ -691,7 +735,7 @@ export default function ProfilePage() {
                                     )}
                                 </InputGroup>
 
-                                <InputGroup>
+                                <InputGroup style={{ gridColumn: '1' }}>
                                     <label>Confirm New Password</label>
                                     <FieldWrapper>
                                         <Lock size={18} />

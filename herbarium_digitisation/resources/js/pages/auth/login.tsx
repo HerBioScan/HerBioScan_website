@@ -28,7 +28,9 @@ const InfoPanelContainer = styled.div`
     flex-direction: column;
     justify-content: center;
 
-    @media (max-width: 900px) { display: none; }
+    @media (max-width: 900px) {
+        display: none;
+    }
 `;
 
 const FormPanelContainer = styled.div`
@@ -41,7 +43,9 @@ const FormPanelContainer = styled.div`
     flex-direction: column;
     background: ${(props) => props.theme.background};
 
-    @media (max-width: 900px) { padding: 2.5rem; }
+    @media (max-width: 900px) {
+        padding: 2.5rem;
+    }
 `;
 
 const FormInner = styled.div`
@@ -77,9 +81,15 @@ const Circle = styled.div`
     align-items: center;
     justify-content: center;
 
-    img { width: 100%; object-fit: contain; }
+    img {
+        width: 100%;
+        object-fit: contain;
+    }
 
-    @media (max-width: 900px) { width: 250px; height: 250px; }
+    @media (max-width: 900px) {
+        width: 250px;
+        height: 250px;
+    }
 `;
 
 const WebsiteTitle = styled.h1`
@@ -131,17 +141,23 @@ const Label = styled.label`
 
 const Input = styled.input<{ $hasError?: boolean }>`
     padding: 1rem 1.1rem;
-    border: 1.5px solid ${(props) => (props.$hasError ? '#dc3545' : 'transparent')};
+    border: 1.5px solid
+        ${(props) => (props.$hasError ? '#dc3545' : 'transparent')};
     border-radius: 10px;
     background: ${(props) => props.theme.cardBg};
     color: ${(props) => props.theme.text};
     font-size: 0.95rem;
 
-    &::placeholder { color: ${(props) => props.theme.mutedText}; }
+    &::placeholder {
+        color: ${(props) => props.theme.mutedText};
+    }
 
     &:focus {
-        outline: 2px solid ${(props) =>
-            props.$hasError ? 'rgba(220,53,69,0.25)' : 'rgba(103, 152, 77, 0.25)'};
+        outline: 2px solid
+            ${(props) =>
+                props.$hasError
+                    ? 'rgba(220,53,69,0.25)'
+                    : 'rgba(103, 152, 77, 0.25)'};
     }
 `;
 
@@ -243,7 +259,8 @@ export default function Login() {
 
     const [showPassword, setShowPassword] = useState(false);
     const { flash } = usePage<{ flash: { success?: string } }>().props;
-    const sessionExpired = new URLSearchParams(window.location.search).get('expired') === '1';
+    const sessionExpired =
+        new URLSearchParams(window.location.search).get('expired') === '1';
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -282,9 +299,13 @@ export default function Login() {
 
                         <FormTitle>Login to your account</FormTitle>
 
-                        <FormSubtitle>Enter your credentials to continue</FormSubtitle>
+                        <FormSubtitle>
+                            Enter your credentials to continue
+                        </FormSubtitle>
 
-                        {flash?.success && <SuccessBanner>{flash.success}</SuccessBanner>}
+                        {flash?.success && (
+                            <SuccessBanner>{flash.success}</SuccessBanner>
+                        )}
                         {sessionExpired && (
                             <WarningBanner>
                                 Your session has expired. Please sign in again.
@@ -300,36 +321,57 @@ export default function Login() {
                                     maxLength={254}
                                     value={data.email}
                                     $hasError={!!errors.email}
-                                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                                        setData('email', e.target.value)
-                                    }
+                                    onChange={(
+                                        e: ChangeEvent<HTMLInputElement>,
+                                    ) => setData('email', e.target.value)}
                                 />
-                                {errors.email && <FieldError>{errors.email}</FieldError>}
+                                {errors.email && (
+                                    <FieldError>{errors.email}</FieldError>
+                                )}
                             </FormGroup>
 
                             <FormGroup>
                                 <Label>Password</Label>
                                 <PasswordWrapper>
                                     <Input
-                                        type={showPassword ? 'text' : 'password'}
+                                        type={
+                                            showPassword ? 'text' : 'password'
+                                        }
                                         placeholder="Enter password"
                                         maxLength={72}
                                         value={data.password}
                                         $hasError={!!errors.password}
-                                        style={{ flex: 1, paddingRight: '3rem' }}
-                                        onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                                        style={{
+                                            flex: 1,
+                                            paddingRight: '3rem',
+                                        }}
+                                        onChange={(
+                                            e: ChangeEvent<HTMLInputElement>,
+                                        ) =>
                                             setData('password', e.target.value)
                                         }
                                     />
                                     <ToggleButton
                                         type="button"
-                                        onClick={() => setShowPassword((v) => !v)}
-                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                        onClick={() =>
+                                            setShowPassword((v) => !v)
+                                        }
+                                        aria-label={
+                                            showPassword
+                                                ? 'Hide password'
+                                                : 'Show password'
+                                        }
                                     >
-                                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                        {showPassword ? (
+                                            <EyeOff size={18} />
+                                        ) : (
+                                            <Eye size={18} />
+                                        )}
                                     </ToggleButton>
                                 </PasswordWrapper>
-                                {errors.password && <FieldError>{errors.password}</FieldError>}
+                                {errors.password && (
+                                    <FieldError>{errors.password}</FieldError>
+                                )}
                             </FormGroup>
 
                             <ForgotPassword>
