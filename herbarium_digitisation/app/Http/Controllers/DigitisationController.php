@@ -266,6 +266,9 @@ class DigitisationController extends Controller
                 'iqc_metrics' => $image->iqc_metrics,
                 'exif_orientation' => $image->exif_orientation,
                 'normalized_rotation' => $image->normalized_rotation,
+                'manual_rotation' => $image->manual_rotation,
+                'user_override_decision' => $image->user_override_decision,
+                'effective_rotation' => $image->effectiveRotation(),
             ])->values(),
         ]);
     }
@@ -298,10 +301,11 @@ class DigitisationController extends Controller
         }
 
         $acceptedImages = $job->images
-            ->filter(fn($image) => $image->accepted_for_submission === true && $image->iqc_decision === 'accept')
+            ->filter(fn($image) => $image->effectivelyAccepted())
             ->map(fn($image) => [
                 'stored_path' => $image->stored_path,
                 'original_filename' => $image->original_filename,
+                'rotation' => $image->effectiveRotation(),
             ])
             ->filter(fn(array $image) => $this->uploadStorage->exists($image['stored_path']))
             ->values()
@@ -314,7 +318,7 @@ class DigitisationController extends Controller
         }
 
         $rejectedNames = $job->images
-            ->filter(fn($image) => $image->accepted_for_submission === false)
+            ->filter(fn($image) => !$image->effectivelyAccepted())
             ->pluck('original_filename')
             ->filter(fn($name) => is_string($name) && $name !== '')
             ->values()
@@ -424,7 +428,7 @@ class DigitisationController extends Controller
         }
 
         $images = $job->images
-            ->filter(fn($image) => $image->accepted_for_submission === true && $image->iqc_decision === 'accept')
+            ->filter(fn($image) => $image->effectivelyAccepted())
             ->map(fn($image) => [
                 'image_id' => $image->image_id,
                 'original_filename' => $image->original_filename,
@@ -441,6 +445,8 @@ class DigitisationController extends Controller
                 'editable_details' => $this->extractEditableDetails(is_array($image->ocr_llm_verified) ? $image->ocr_llm_verified : []),
                 'exif_orientation' => $image->exif_orientation,
                 'normalized_rotation' => $image->normalized_rotation,
+                'manual_rotation' => $image->manual_rotation,
+                'effective_rotation' => $image->effectiveRotation(),
             ])
             ->values();
 

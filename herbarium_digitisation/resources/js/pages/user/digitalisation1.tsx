@@ -2038,7 +2038,7 @@ export default function Digitalisation1() {
                   </RawOcrGroup>
 
                   {/* DEBUG PANEL — remove before production */}
-                  <details style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#6b7280" }}>
+                  {/* <details style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#6b7280" }}>
                     <summary style={{ cursor: "pointer", fontWeight: 700, marginBottom: "0.5rem" }}>
                       🐛 Debug: selected card payload
                     </summary>
@@ -2088,7 +2088,7 @@ export default function Digitalisation1() {
                         </pre>
                       </div>
                     </div>
-                  </details>
+                  </details> */}
                 </div>
 
                 <SaveButton type="submit" disabled={!selectedCard || isSaving}>

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DigitisationController;
 use App\Http\Controllers\DigitisationResultController;
+use App\Http\Controllers\ImageCorrectionController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
 use App\Http\Controllers\PredictController;
@@ -69,6 +70,8 @@ Route::get('/api/digitisation/jobs/{externalJobId}/artifacts/{artifactId}/previe
     ->name('digitisation.jobs.artifacts.preview');
 Route::post('/api/digitisation/jobs/{externalJobId}/images/{imageId}/details', [DigitisationController::class, 'saveImageDetails'])
     ->name('digitisation.jobs.images.details.save');
+Route::patch('/api/digitisation/jobs/{externalJobId}/images/{imageId}/correction', [ImageCorrectionController::class, 'update'])
+    ->name('digitisation.jobs.images.correction');
 
 // Result file proxy-download
 Route::get('/digitalisation/{job}/results/{filename}', [DigitisationResultController::class, 'download'])
