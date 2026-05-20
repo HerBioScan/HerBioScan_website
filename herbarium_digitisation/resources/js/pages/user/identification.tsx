@@ -448,6 +448,66 @@ export default function Identification() {
 
   //Fucntion
   // Handle file upload
+  const resolveCsrfToken = (): string => {
+    const metaToken = document
+      .querySelector('meta[name="csrf-token"]')
+      ?.getAttribute('content')
+      ?.trim();
+
+    if (metaToken) {
+      return metaToken;
+    }
+
+    const xsrfCookie = document.cookie
+      .split('; ')
+      .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
+      ?.split('=')
+      .slice(1)
+      .join('=');
+
+    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
+  };
+
+
+  async function pollJob(jobId: number) {
+    setPredictionLoading(true);
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/job-status/${jobId}`);
+        const data = await res.json();
+
+        if (data.status === "completed") {
+          clearInterval(interval);
+
+          const result = data.result;
+
+          const formatted = result.predictions.map((p: any) => ({
+            name: p.species,
+            score: (p.confidence * 100).toFixed(2),
+            refs: getRefs(p.class_index)
+          }));
+
+          setPredictions(formatted);
+          setHeatmapUrl(result.heatmap);
+
+          setPredictionLoading(false);
+        }
+
+        if (data.status === "failed") {
+          clearInterval(interval);
+          setPredictionLoading(false);
+        }
+
+      } catch (err) {
+        console.error(err);
+      }
+    }, 2000);
+
+    //  IMPORTANT CLEANUP
+    return () => clearInterval(interval);
+  }
+
   async function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -461,104 +521,38 @@ export default function Identification() {
     const formData = new FormData();
     formData.append("file", file);
 
-    const token = document
-      .querySelector('meta[name="csrf-token"]')
-      ?.getAttribute("content");
+    const token = resolveCsrfToken();
 
     try {
       const response = await fetch("/api/identify", {
         method: "POST",
-        headers: { "X-CSRF-TOKEN": token || "" },
+        headers: {// Only attach if a token was successfully found
+          ...(token ? { "X-CSRF-TOKEN": token } : {})
+        },
         body: formData,
         credentials: "include",
       });
 
-      
+
       if (!response.ok) {
         // This prevents the "Unexpected token <" crash
-        const errorText = await response.text(); 
+        const errorText = await response.text();
         console.error(`Server shifted gears and errored out: ${response.status}`, errorText);
         return;
       }
-      const data = await response.json();
-      const serverSavedPath = data.save_path;
-      const formatted = (data.predictions || []).map((p: any) => ({
-        name: p.name,
-        score: p.score,
-        refs: getRefs(p.classid)
-      }));
-      setPredictions(formatted);
-      
-      // save to database
-      if (formatted.length > 0) {
-        const top = formatted[0];
 
-        await fetch("/api/inference/save", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRF-TOKEN": token || ""
-          },
-          credentials: "include",
-          body: JSON.stringify({
-            predicted_label: top.name,
-            confidence_score: top.score,
-            inference_image_path: serverSavedPath
-          })
-        });
-      }
-      // If Grad-CAM tab is active, fetch the heatmap immediately
-      if (activeTab === "gradcam") {
-        fetchHeatmap(file);
-      }
+      const data = await response.json();
+
+      const jobId = data.job_id;
+
+      // start polling instead of expecting results immediately
+      pollJob(jobId);
+
     } catch (err) {
       console.error("Identify API error:", err);
-    } finally {
-      setPredictionLoading(false);
     }
   }
 
-  // Fetch heatmap
-  async function fetchHeatmap(file: File) {
-    try {
-      setImageLoading(true);
-
-      const token = document
-        .querySelector('meta[name="csrf-token"]')
-        ?.getAttribute("content");
-
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const response = await fetch("/api/heatmap", {
-        method: "POST",
-        headers: { "X-CSRF-TOKEN": token || "" },
-        body: formData,
-        credentials: "include",
-      });
-
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-      const data = await response.json();
-      setHeatmapUrl(data.heatmap);
-    } catch (err) {
-      console.error("Heatmap API error:", err);
-    } finally {
-      setImageLoading(false);
-    }
-  }
-
-  // Handle tab change
-  useEffect(() => {
-    if (
-      activeTab === "gradcam" &&
-      !heatmapUrl &&
-      currentFile
-    ) {
-      setImageLoading(true);
-      fetchHeatmap(currentFile);
-    }
-  }, [activeTab]);
 
   function getRefs(classId: number) {
     return [
@@ -677,25 +671,25 @@ export default function Identification() {
                             Distribution
                           </span>
                         )}
-                        </div>
-                        </div>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1, height: 'auto' }}>
-                        <h3 style={{ fontSize: '0.75rem', fontWeight: 800, color: '#9ca3af', textTransform: 'uppercase', marginBottom: '0.25rem' }}>
-                          Top 5 Species Distribution
-                        </h3>
-                        <LegendContainer>
-                          {predictions.slice(0, 5).map((res, idx) => (
-                              <LegendItem key={idx}>
-                                <Dot color={chartConfig[idx].color} />
-                                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                  {formatScientificName(res.name)}
-                                </span>
-                              </LegendItem>
-                          ))}
-                        </LegendContainer>
+                      </div>
                     </div>
-                    
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1, height: 'auto' }}>
+                      <h3 style={{ fontSize: '0.75rem', fontWeight: 800, color: '#9ca3af', textTransform: 'uppercase', marginBottom: '0.25rem' }}>
+                        Top 5 Species Distribution
+                      </h3>
+                      <LegendContainer>
+                        {predictions.slice(0, 5).map((res, idx) => (
+                          <LegendItem key={idx}>
+                            <Dot color={chartConfig[idx].color} />
+                            <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {formatScientificName(res.name)}
+                            </span>
+                          </LegendItem>
+                        ))}
+                      </LegendContainer>
+                    </div>
+
                   </>
                 )}
 

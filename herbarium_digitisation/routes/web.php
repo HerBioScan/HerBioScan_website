@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\DigitisationController;
 use App\Http\Controllers\DigitisationResultController;
-use App\Http\Controllers\ImageCorrectionController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
 use App\Http\Controllers\PredictController;
@@ -34,12 +33,12 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,
 // Route::get('/login', [AuthController::class, 'loginPage'])->name('login');
 
     // identification service route
-Route::post('/api/identify', [PredictController::class, 'identify']);
-Route::post('/api/heatmap', [PredictController::class, 'heatmap']);
-// save inferenve result
-Route::post('/api/inference/save', [PredictController::class, 'store']);
-// database endpoint to fetch all result
-Route::get('/api/history', [PredictController::class, 'history']);
+// Route::post('/api/identify', [PredictController::class, 'identify']);
+// Route::post('/api/heatmap', [PredictController::class, 'heatmap']);
+// // save inferenve result
+// Route::post('/api/inference/save', [PredictController::class, 'store']);
+// // database endpoint to fetch all result
+// Route::get('/api/history', [PredictController::class, 'history']);
 
 
 // map
@@ -70,8 +69,6 @@ Route::get('/api/digitisation/jobs/{externalJobId}/artifacts/{artifactId}/previe
     ->name('digitisation.jobs.artifacts.preview');
 Route::post('/api/digitisation/jobs/{externalJobId}/images/{imageId}/details', [DigitisationController::class, 'saveImageDetails'])
     ->name('digitisation.jobs.images.details.save');
-Route::patch('/api/digitisation/jobs/{externalJobId}/images/{imageId}/correction', [ImageCorrectionController::class, 'update'])
-    ->name('digitisation.jobs.images.correction');
 
 // Result file proxy-download
 Route::get('/digitalisation/{job}/results/{filename}', [DigitisationResultController::class, 'download'])

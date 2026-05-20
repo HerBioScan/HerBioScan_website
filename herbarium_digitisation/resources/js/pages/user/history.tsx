@@ -137,71 +137,157 @@ const Banner = styled.div<{ $tone: 'error' | 'info' }>`
 `;
 
 export default function HistoryPage() {
-  const [historyItems, setHistoryItems] = useState<any[]>([]);
+  const [jobs, setJobs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function fetchHistory() {
+    async function fetchDashboard() {
       try {
-        const response = await fetch("/api/history");
+        const response = await fetch("/api/identification-dashboard");
         const data = await response.json();
-        setHistoryItems(data);
+
+        setJobs(data.jobs || []);
       } catch (error) {
-        console.error("Failed to fetch history:", error);
+        console.error("Failed to fetch dashboard:", error);
       } finally {
         setLoading(false);
       }
     }
 
-    fetchHistory();
+    fetchDashboard();
   }, []);
 
   return (
     <PageContainer>
       <AppSidebar />
+
       <MainContent>
         <ContentWrapper>
           <Header>
-            <h1>Identification History</h1>
-            <p>Review and access specific herbarium sheet details</p>
+            <h1>Identification Jobs</h1>
+            <p>All uploaded specimens and processing status</p>
           </Header>
 
-          {loading && historyItems.length === 0 ? (
-            <Banner $tone="info">Loading history cards...</Banner>
+          {/* ================= LOADING ================= */}
+          {loading && jobs.length === 0 ? (
+            <Banner $tone="info">Loading jobs...</Banner>
           ) : null}
 
-          {!loading && historyItems.length === 0 ? (
+          {/* ================= EMPTY STATE ================= */}
+          {!loading && jobs.length === 0 ? (
             <Banner $tone="info">
-              No history yet. Identify a herbarium sheet to create your first card.
+              No identification jobs found. Upload an image to start.
             </Banner>
           ) : null}
 
-          {historyItems.length > 0 ? (
+          {/* ================= JOB GRID ================= */}
+          {jobs.length > 0 && (
             <HistoryGrid>
-              {historyItems.map((item) => (
-                <HistoryCard key={item.inference_id}>
+              {jobs.map((job) => (
+                <HistoryCard key={job.id}>
+                  {/* ================= IMAGE ================= */}
                   <CardImageStage>
-                    {/* Use the inference_image_path from database */}
-                    <img src={item.inference_image_path} alt={item.predicted_label} />
+                    <img
+                      src={
+                        job.file_path
+                          ? `/storage/${job.file_path}`
+                          : "/placeholder.jpg"
+                      }
+                      alt="specimen"
+                    />
                   </CardImageStage>
 
+                  {/* ================= STATUS BADGE ================= */}
+                  <div style={{ marginBottom: "10px" }}>
+                    <span
+                      style={{
+                        fontSize: "10px",
+                        padding: "4px 8px",
+                        borderRadius: "6px",
+                        color: "white",
+                        textTransform: "uppercase",
+                        fontWeight: 700,
+                        background:
+                          job.status === "completed"
+                            ? "#4a6741"
+                            : job.status === "processing"
+                            ? "#f59e0b"
+                            : "#ef4444",
+                      }}
+                    >
+                      {job.status}
+                    </span>
+                  </div>
+
+                  {/* ================= CONTENT ================= */}
                   <TopSpeciesList>
-                    <span className="list-header">Top Species Match</span>
-                    <SpeciesMatchRow>
-                      <span className="match-name">
-                        {formatScientificName(item.predicted_label)}
+                    {/* COMPLETED */}
+                    {job.status === "completed" && job.result ? (
+                      <>
+                        <span className="list-header">
+                          Top Prediction
+                        </span>
+
+                        <SpeciesMatchRow>
+                          <span className="match-name">
+                            {formatScientificName(
+                              job.result.predictions?.[0]?.species ||
+                                "Unknown"
+                            )}
+                          </span>
+
+                          <span className="match-percent">
+                            {(
+                              (job.result.predictions?.[0]
+                                ?.confidence || 0) * 100
+                            ).toFixed(2)}
+                            %
+                          </span>
+                        </SpeciesMatchRow>
+                      </>
+                    ) : null}
+
+                    {/* PROCESSING */}
+                    {job.status === "processing" && (
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          color: "#9ca3af",
+                        }}
+                      >
+                        Processing image... please wait
                       </span>
-                      <span className="match-percent">{item.confidence_score}%</span>
-                    </SpeciesMatchRow>
-                    {/* Displaying timestamp */}
-                    <span style={{ fontSize: '10px', color: '#9ca3af', marginTop: '10px', display: 'block' }}>
-                      Identified on: {new Date(item.created_at).toLocaleDateString()}
+                    )}
+
+                    {/* FAILED */}
+                    {job.status === "failed" && (
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          color: "#ef4444",
+                        }}
+                      >
+                        Failed: {job.error || "Unknown error"}
+                      </span>
+                    )}
+
+                    {/* ================= TIMESTAMP ================= */}
+                    <span
+                      style={{
+                        fontSize: "10px",
+                        color: "#9ca3af",
+                        marginTop: "10px",
+                        display: "block",
+                      }}
+                    >
+                      Created:{" "}
+                      {new Date(job.created_at).toLocaleString()}
                     </span>
                   </TopSpeciesList>
                 </HistoryCard>
               ))}
             </HistoryGrid>
-          ): null}
+          )}
         </ContentWrapper>
       </MainContent>
     </PageContainer>

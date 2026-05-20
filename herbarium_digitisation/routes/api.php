@@ -7,7 +7,8 @@ use App\Http\Middleware\VerifyCallbackToken;
 use App\Http\Middleware\VerifyIqcCallbackToken;
 use App\Http\Middleware\VerifyOcrCallbackToken;
 use Illuminate\Support\Facades\Route;
-
+use App\Http\Controllers\PredictController;
+use App\Http\Controllers\PredictionDashboardController;
 /*
 |--------------------------------------------------------------------------
 | Internal Callback Routes
@@ -40,3 +41,8 @@ Route::middleware(VerifyOcrCallbackToken::class)
             ->name('ocr.callback.status');
     });
 
+
+Route::post('/identify', [PredictController::class, 'identify']);
+Route::get('/job-status/{id}', [PredictController::class, 'getJobStatus']);
+
+Route::get('/identification-dashboard', [PredictionDashboardController::class, 'index']);
