@@ -235,7 +235,7 @@ def ocr_qwen(qwen_processor, qwen_model, device, image):
     with torch.no_grad():
         generated_ids = qwen_model.generate(
             **inputs,
-            max_new_tokens=600,
+            max_new_tokens=1024,
             do_sample=False,
             use_cache=True
         )
@@ -253,6 +253,8 @@ def ocr_qwen(qwen_processor, qwen_model, device, image):
     torch.cuda.empty_cache()
 
     return output.strip()
+
+
 
 # ===== CREATE RUN FOLDER ONCE =====
 def create_run_dir(base_dir="runs"):
