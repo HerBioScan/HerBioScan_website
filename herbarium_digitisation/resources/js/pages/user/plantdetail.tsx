@@ -529,7 +529,7 @@ export default function PlantDetails() {
                   $x={position.x}
                   $y={position.y}
                   $isDragging={isDragging}
-                  src={plant.sheet_image_path}
+                  src={plant.sheet_original_path ?? plant.sheet_image_path}
                   alt={plant.scientific_name}
                   onMouseDown={handleMouseDown}
                   onMouseMove={handleMouseMove}
