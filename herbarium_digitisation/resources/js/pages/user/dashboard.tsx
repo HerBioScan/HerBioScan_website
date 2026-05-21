@@ -15,6 +15,7 @@ const PageContainer = styled.div`
 
 const MainContent = styled.main`
   flex: 1;
+  font-family: 'Segoe UI', Tahoma, sans-serif;
   padding: 2.5rem;
   display: flex;
   flex-direction: column;
@@ -41,7 +42,8 @@ const AboutSection = styled.section`
     margin: 0 0 1rem 0;
   }
   p {
-    color: #6b7280;
+    color: ${props => props.theme.text};
+    font-size: 1.10rem;
     line-height: 1.6;
     margin: 0;
   }
@@ -119,7 +121,7 @@ const GalleryNameOverlay = styled.div`
 
   span {
     color: white;
-    font-size: 0.95rem;
+    font-size: 1rem;
     font-weight: 600;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
   }
@@ -205,7 +207,7 @@ const SpeciesNameOverlay = styled.div`
 
   span {
     color: white;
-    font-size: 0.95rem;
+    font-size: 1rem;
     font-weight: 600;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
   }
@@ -214,7 +216,7 @@ const SpeciesNameOverlay = styled.div`
 const SectionTitle = styled.h3`
   color: ${props => props.theme.text};
   text-transform: uppercase;
-  font-size: 0.85rem;
+  font-size: 1.125rem;
   letter-spacing: 0.15em;
   font-weight: 800;
   margin-bottom: 1.5rem;
@@ -233,10 +235,10 @@ const PageHeader = styled.header`
   }
   p {
     color: ${props => props.theme.mutedText};
-    font-size: 0.75rem;
+    font-size: 0.90rem;
     letter-spacing: 0.15em;
     text-transform: uppercase;
-    font-weight: 700;
+    font-weight: 800;
     margin-top: 0.25rem;
   }
 `;
