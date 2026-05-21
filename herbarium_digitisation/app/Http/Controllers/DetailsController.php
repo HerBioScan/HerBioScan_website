@@ -10,7 +10,7 @@ class DetailsController extends Controller
 {
     public function show(Request $request)
     {
-        $name = $request->query('scientific_name');
+        $sheetId = $request->query('sheet_id');
 
         $plant = DB::table('herbarium_sheets')
             ->join('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
@@ -23,7 +23,7 @@ class DetailsController extends Controller
                 'habitat',
                 'plant_description',
                 'collection_date',
-                'modified_date', 
+                'modified_date',
                 'sheet_image_path',
                 'sheet_thumbnail_path',
                 'sheet_original_path',
@@ -31,7 +31,7 @@ class DetailsController extends Controller
                 'institutions.institution_name',
                 'institutions.address'
             ])
-            ->where('herbarium_sheets.scientific_name', $name)
+            ->where('herbarium_sheets.sheet_id', $sheetId)
             ->first();
 
         if ($plant) {

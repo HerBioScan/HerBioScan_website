@@ -491,7 +491,7 @@ export default function PlantDetails() {
                 <ViewDetailsButton
                   onClick={() => {
                     router.get('/plant-details', {
-                      scientific_name: selectedSpecimen.name
+                      sheet_id: selectedSpecimen.id
                     });
                   }}
                 >
