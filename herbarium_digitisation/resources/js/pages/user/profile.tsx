@@ -13,6 +13,8 @@ import {
     Sun,
     Building2,
     MapPin,
+    Eye,
+    EyeOff,
 } from 'lucide-react';
 import { Link, usePage, useForm } from '@inertiajs/react';
 import { passwordRequirements } from '@/lib/passwordUtils';
@@ -219,6 +221,25 @@ const FieldWrapper = styled.div`
     }
 `;
 
+const EyeToggle = styled.button`
+    position: absolute;
+    right: 18px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    color: ${(props) => props.theme.mutedText};
+    display: flex;
+    align-items: center;
+    z-index: 1;
+
+    svg {
+        position: static;
+        color: inherit;
+        opacity: 1;
+    }
+`;
+
 const Input = styled.input<{ $readOnly?: boolean }>`
     width: 100%;
     padding: 1.2rem 1.2rem 1.2rem 3.8rem;
@@ -332,7 +353,7 @@ export default function ProfilePage() {
 
     const initials = getInitials(user?.name || 'Guest User');
 
-    const { data, setData, post, reset, processing, errors } = useForm<{
+    const { data, setData, post, reset, processing, errors, setError } = useForm<{
         name: string;
         email: string;
         current_password: string;
@@ -349,6 +370,10 @@ export default function ProfilePage() {
         photo: null,
         remove_photo: false,
     });
+
+    const [showCurrentPwd, setShowCurrentPwd] = useState(false);
+    const [showNewPwd, setShowNewPwd]         = useState(false);
+    const [showConfirmPwd, setShowConfirmPwd] = useState(false);
 
     const reqs = passwordRequirements(data.password);
     const allMet = Object.values(reqs).every(Boolean);
@@ -370,6 +395,10 @@ export default function ProfilePage() {
 
     const handleSave = (e: React.FormEvent) => {
         e.preventDefault();
+        if (data.password && data.password === data.current_password) {
+            setError('password', 'New password must be different from your current password.');
+            return;
+        }
         post('/profile', {
             preserveScroll: true,
             onSuccess: () => {
@@ -675,7 +704,7 @@ export default function ProfilePage() {
                                     <FieldWrapper>
                                         <Lock size={18} />
                                         <Input
-                                            type="password"
+                                            type={showCurrentPwd ? 'text' : 'password'}
                                             value={data.current_password}
                                             onChange={(e) =>
                                                 setData(
@@ -684,7 +713,11 @@ export default function ProfilePage() {
                                                 )
                                             }
                                             placeholder="Enter current password"
+                                            style={{ paddingRight: '3rem' }}
                                         />
+                                        <EyeToggle type="button" onClick={() => setShowCurrentPwd(v => !v)} aria-label={showCurrentPwd ? 'Hide password' : 'Show password'}>
+                                            {showCurrentPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                                        </EyeToggle>
                                     </FieldWrapper>
                                     {errors.current_password && (
                                         <span
@@ -703,7 +736,7 @@ export default function ProfilePage() {
                                     <FieldWrapper>
                                         <Lock size={18} />
                                         <Input
-                                            type="password"
+                                            type={showNewPwd ? 'text' : 'password'}
                                             value={data.password}
                                             onChange={(e) =>
                                                 setData(
@@ -712,7 +745,11 @@ export default function ProfilePage() {
                                                 )
                                             }
                                             placeholder="Enter new password"
+                                            style={{ paddingRight: '3rem' }}
                                         />
+                                        <EyeToggle type="button" onClick={() => setShowNewPwd(v => !v)} aria-label={showNewPwd ? 'Hide password' : 'Show password'}>
+                                            {showNewPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                                        </EyeToggle>
                                     </FieldWrapper>
                                     {data.password.length > 0 && !allMet && (
                                         <RequirementsList>
@@ -740,7 +777,7 @@ export default function ProfilePage() {
                                     <FieldWrapper>
                                         <Lock size={18} />
                                         <Input
-                                            type="password"
+                                            type={showConfirmPwd ? 'text' : 'password'}
                                             value={data.password_confirmation}
                                             onChange={(e) =>
                                                 setData(
@@ -749,7 +786,11 @@ export default function ProfilePage() {
                                                 )
                                             }
                                             placeholder="Re-enter new password"
+                                            style={{ paddingRight: '3rem' }}
                                         />
+                                        <EyeToggle type="button" onClick={() => setShowConfirmPwd(v => !v)} aria-label={showConfirmPwd ? 'Hide password' : 'Show password'}>
+                                            {showConfirmPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                                        </EyeToggle>
                                     </FieldWrapper>
                                     {errors.password_confirmation && (
                                         <span

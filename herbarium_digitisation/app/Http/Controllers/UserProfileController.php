@@ -34,6 +34,11 @@ class UserProfileController extends Controller
                     ->withErrors(['current_password' => 'The current password is incorrect.'])
                     ->withInput();
             }
+            if (Hash::check($request->password, $user->password)) {
+                return back()
+                    ->withErrors(['password' => 'New password must be different from your current password.'])
+                    ->withInput();
+            }
             $user->password = $request->password;
         }
 
