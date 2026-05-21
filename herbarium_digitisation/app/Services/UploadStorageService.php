@@ -4,10 +4,15 @@ namespace App\Services;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Intervention\Image\ImageManager;
+use Intervention\Image\Drivers\Gd\Driver;
 
 class UploadStorageService
 {
+    private const THUMBNAIL_WIDTH = 400;
+    private const THUMBNAIL_PUBLIC_PREFIX = 'digitisation/thumbnails';
     private string $uploadsRoot;
 
     public function __construct()
@@ -40,11 +45,15 @@ class UploadStorageService
         $file->move($jobDirectory, $storedFilename);
 
         $relativePath = $directorySegment . '/' . $storedFilename;
+        $absolutePath = $this->absolutePath($relativePath);
+
+        $thumbnailRelativePath = $this->generateThumbnail($absolutePath, $directorySegment, $storedFilename);
 
         return [
             'stored_path' => $relativePath,
-            'absolute_path' => $this->absolutePath($relativePath),
+            'absolute_path' => $absolutePath,
             'stored_filename' => $storedFilename,
+            'thumbnail_path' => $thumbnailRelativePath,
         ];
     }
 
@@ -97,6 +106,38 @@ class UploadStorageService
         $baseName = $baseName !== '' ? Str::limit($baseName, 48, '') : 'run';
 
         return $baseName . '_' . trim($jobId);
+    }
+
+    private const THUMBNAIL_SUPPORTED_MIME = [
+        'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp',
+    ];
+
+    private function generateThumbnail(string $sourceAbsolutePath, string $directorySegment, string $storedFilename): ?string
+    {
+        $mime = @mime_content_type($sourceAbsolutePath);
+        if ($mime === false || !in_array($mime, self::THUMBNAIL_SUPPORTED_MIME, true)) {
+            return null;
+        }
+
+        $previousLimit = ini_get('memory_limit');
+        ini_set('memory_limit', '1024M');
+
+        try {
+            $thumbStoragePath = self::THUMBNAIL_PUBLIC_PREFIX . '/' . $directorySegment . '/' . $storedFilename;
+
+            $encoded = (new ImageManager(new Driver()))
+                ->read($sourceAbsolutePath)
+                ->scaleDown(width: self::THUMBNAIL_WIDTH)
+                ->toJpeg(quality: 85);
+
+            Storage::disk('public')->put($thumbStoragePath, $encoded->toString());
+
+            return $thumbStoragePath;
+        } catch (\Throwable) {
+            return null;
+        } finally {
+            ini_set('memory_limit', $previousLimit);
+        }
     }
 
     public function sanitizeOriginalFilename(string $filename): string
