@@ -5,6 +5,7 @@ import { formatScientificName } from '@/lib/formatScientificName';
 import { ChevronRight, Image as ImageIcon, X, Maximize2 } from "lucide-react";
 // OR use Inertia's usePage
 import { usePage } from '@inertiajs/react';
+import { Eye, Lock } from "lucide-react";
 
 const PageContainer = styled.div`
   display: flex;
@@ -106,10 +107,17 @@ const TabButton = styled.button<{ $active: boolean }>`
   }
 `;
 
-const Dropzone = styled.div<{ $canClick: boolean }>`
+const EmptyStateText = styled.p`
+  color: ${props => props.theme.mutedText};
+  font-size: 1.1rem;
+  font-weight: 500;
+  text-align: center;
+`;
+
+const Dropzone = styled.div<{ $canClick: boolean; $isHistoryView?: boolean }>`
   flex: 1;
   background: ${props => props.theme.background};
-  border: 1px solid ${props => props.theme.mutedText}40;
+  border: 1px solid ${props => props.$isHistoryView ? props.theme.mutedText + '80' : props.theme.mutedText + '40'};
   border-radius: 1.25rem;
   display: flex;
   align-items: center;
@@ -117,17 +125,37 @@ const Dropzone = styled.div<{ $canClick: boolean }>`
   cursor: ${props => props.$canClick ? 'pointer' : 'default'};
   overflow: hidden;
   transition: all 0.2s;
+  position: relative;
 
-  &:hover {
-    background: ${props => props.$canClick ? props.theme.navHover : props.theme.background};
-  }
+  ${props => props.$isHistoryView && `
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.03);
+      pointer-events: none;
+    }
+  `}
 `;
 
-const EmptyStateText = styled.p`
-  color: ${props => props.theme.mutedText};
-  font-size: 1.1rem;
-  font-weight: 500;
-  text-align: center;
+const ReadOnlyBadge = styled.div`
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(4px);
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.35rem 0.8rem;
+  border-radius: 2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  z-index: 10;
+  pointer-events: none;
+  letter-spacing: 0.5px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
 `;
 
 const ImageWrapper = styled.div`
@@ -632,16 +660,16 @@ export default function Identification() {
                 </TabButton>
               </TabContainer>
 
-              <Dropzone $canClick={!isHistoryView && activeTab === 'raw'} onClick={() =>
-                !isHistoryView &&
-                activeTab === 'raw' &&
-                fileInputRef.current?.click()
-              }>
-                {isHistoryView && (
-                  <EmptyStateText>
-                    Viewing saved result (upload disabled)
-                  </EmptyStateText>
-                )}
+              <Dropzone
+                $canClick={!isHistoryView && activeTab === 'raw'}
+                $isHistoryView={isHistoryView}
+                onClick={() =>
+                  !isHistoryView &&
+                  activeTab === 'raw' &&
+                  fileInputRef.current?.click()
+                }
+              >
+                {/* Always show the file input if not history view */}
                 {!isHistoryView && (
                   <input
                     type="file"
@@ -650,22 +678,32 @@ export default function Identification() {
                     onChange={handleFileSelect}
                   />
                 )}
+
                 {!imageUrl ? (
+                  // No image case: show empty state
                   <EmptyStateText>
-                    {activeTab === 'raw' ? "📸 Click to upload field photo" : "No Image Selected"}
+                    {isHistoryView
+                      ? "No image available for this record"
+                      : (activeTab === 'raw' ? "📸 Click to upload field photo" : "No Image Selected")
+                    }
                   </EmptyStateText>
                 ) : (
-                  <ImageWrapper>
+                  // Image exists: show it with optional badge
+                  <>
+                    <ImageWrapper>
+                      <PreviewImage
+                        src={activeTab === "gradcam" ? heatmapUrl ?? imageUrl : imageUrl}
+                        onLoad={() => setImageLoading(false)}
+                        style={{ display: imageloading ? "none" : "block" }}
+                      />
+                    </ImageWrapper>
 
-                    {imageloading && <ImageSkeleton />}
-
-                    <PreviewImage
-                      src={activeTab === "gradcam" ? heatmapUrl ?? imageUrl : imageUrl}
-                      onLoad={() => setImageLoading(false)}
-                      style={{ display: imageloading ? "none" : "block" }}
-                    />
-
-                  </ImageWrapper>
+                    {isHistoryView && (
+                      <ReadOnlyBadge>
+                        <Lock size={12} /> View Only
+                      </ReadOnlyBadge>
+                    )}
+                  </>
                 )}
               </Dropzone>
             </Card>
