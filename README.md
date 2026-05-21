@@ -198,7 +198,7 @@ herbarium_digitisation/storage/app/public/herbarium-sheets/
    php artisan storage:link
    ```
 
-3. **Generate thumbnails** from the originals:
+3. Next, go to php.ini in XAMPP and uncomment (remove the ;) at the package that says gd, as the package is installed but disabled by default. Then, **generate thumbnails** from the originals:
    ```
    php artisan herbarium:generate-thumbnails
    ```
