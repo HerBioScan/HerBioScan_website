@@ -147,16 +147,23 @@ const Label = styled.label`
 
 const Input = styled.input<{ $hasError?: boolean }>`
     padding: 1rem 1.1rem;
-    border: 1.5px solid ${(props) => (props.$hasError ? '#dc3545' : 'transparent')};
+    border: 1.5px solid
+        ${(props) => (props.$hasError ? '#dc3545' : 'transparent')};
     border-radius: 10px;
     background: ${(props) => props.theme.cardBg};
     color: ${(props) => props.theme.text};
     font-size: 0.95rem;
 
-    &::placeholder { color: ${(props) => props.theme.mutedText}; }
+    &::placeholder {
+        color: ${(props) => props.theme.mutedText};
+    }
 
     &:focus {
-        outline: 2px solid ${(props) => (props.$hasError ? 'rgba(220,53,69,0.25)' : 'rgba(103, 152, 77, 0.25)')};
+        outline: 2px solid
+            ${(props) =>
+                props.$hasError
+                    ? 'rgba(220,53,69,0.25)'
+                    : 'rgba(103, 152, 77, 0.25)'};
     }
 `;
 
@@ -284,11 +291,13 @@ export default function Register() {
                                     maxLength={100}
                                     value={data.name}
                                     $hasError={!!errors.name}
-                                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                                        setData('name', e.target.value)
-                                    }
+                                    onChange={(
+                                        e: ChangeEvent<HTMLInputElement>,
+                                    ) => setData('name', e.target.value)}
                                 />
-                                {errors.name && <FieldError>{errors.name}</FieldError>}
+                                {errors.name && (
+                                    <FieldError>{errors.name}</FieldError>
+                                )}
                             </FormGroup>
 
                             <FormGroup>
@@ -299,72 +308,130 @@ export default function Register() {
                                     maxLength={254}
                                     value={data.email}
                                     $hasError={!!errors.email}
-                                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                                        setData('email', e.target.value)
-                                    }
+                                    onChange={(
+                                        e: ChangeEvent<HTMLInputElement>,
+                                    ) => setData('email', e.target.value)}
                                 />
-                                {errors.email && <FieldError>{errors.email}</FieldError>}
+                                {errors.email && (
+                                    <FieldError>{errors.email}</FieldError>
+                                )}
                             </FormGroup>
 
                             <FormGroup>
                                 <Label>Password</Label>
                                 <PasswordWrapper>
                                     <Input
-                                        type={showPassword ? 'text' : 'password'}
+                                        type={
+                                            showPassword ? 'text' : 'password'
+                                        }
                                         placeholder="Create a strong password"
                                         maxLength={72}
                                         value={data.password}
                                         $hasError={!!errors.password}
-                                        style={{ flex: 1, paddingRight: '3rem' }}
-                                        onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                                        style={{
+                                            flex: 1,
+                                            paddingRight: '3rem',
+                                        }}
+                                        onChange={(
+                                            e: ChangeEvent<HTMLInputElement>,
+                                        ) =>
                                             setData('password', e.target.value)
                                         }
                                     />
                                     <ToggleButton
                                         type="button"
-                                        onClick={() => setShowPassword((v) => !v)}
-                                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                        onClick={() =>
+                                            setShowPassword((v) => !v)
+                                        }
+                                        aria-label={
+                                            showPassword
+                                                ? 'Hide password'
+                                                : 'Show password'
+                                        }
                                     >
-                                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                        {showPassword ? (
+                                            <EyeOff size={18} />
+                                        ) : (
+                                            <Eye size={18} />
+                                        )}
                                     </ToggleButton>
                                 </PasswordWrapper>
                                 {/* Live checklist — shown as soon as the user starts typing */}
                                 {passwordFocused && !allMet && (
                                     <RequirementsList>
-                                        <Requirement $met={reqs.minLength}>At least 8 characters</Requirement>
-                                        <Requirement $met={reqs.hasUpper}>At least one uppercase letter</Requirement>
-                                        <Requirement $met={reqs.hasLower}>At least one lowercase letter</Requirement>
-                                        <Requirement $met={reqs.hasNumber}>At least one number</Requirement>
-                                        <Requirement $met={reqs.hasSymbol}>At least one special character (e.g. ! @ # $ % ^ &amp; * _ - + = ?)</Requirement>
+                                        <Requirement $met={reqs.minLength}>
+                                            At least 8 characters
+                                        </Requirement>
+                                        <Requirement $met={reqs.hasUpper}>
+                                            At least one uppercase letter
+                                        </Requirement>
+                                        <Requirement $met={reqs.hasLower}>
+                                            At least one lowercase letter
+                                        </Requirement>
+                                        <Requirement $met={reqs.hasNumber}>
+                                            At least one number
+                                        </Requirement>
+                                        <Requirement $met={reqs.hasSymbol}>
+                                            At least one special character (e.g.
+                                            ! @ # $ % ^ &amp; * _ - + = ?)
+                                        </Requirement>
                                     </RequirementsList>
                                 )}
-                                {errors.password && <FieldError>{errors.password}</FieldError>}
+                                {errors.password && (
+                                    <FieldError>{errors.password}</FieldError>
+                                )}
                             </FormGroup>
 
                             <FormGroup>
                                 <Label>Confirm Password</Label>
                                 <PasswordWrapper>
                                     <Input
-                                        type={showConfirmPassword ? 'text' : 'password'}
+                                        type={
+                                            showConfirmPassword
+                                                ? 'text'
+                                                : 'password'
+                                        }
                                         placeholder="Re-enter password"
                                         maxLength={72}
                                         value={data.password_confirmation}
-                                        $hasError={!!errors.password_confirmation}
-                                        style={{ flex: 1, paddingRight: '3rem' }}
-                                        onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                                            setData('password_confirmation', e.target.value)
+                                        $hasError={
+                                            !!errors.password_confirmation
+                                        }
+                                        style={{
+                                            flex: 1,
+                                            paddingRight: '3rem',
+                                        }}
+                                        onChange={(
+                                            e: ChangeEvent<HTMLInputElement>,
+                                        ) =>
+                                            setData(
+                                                'password_confirmation',
+                                                e.target.value,
+                                            )
                                         }
                                     />
                                     <ToggleButton
                                         type="button"
-                                        onClick={() => setShowConfirmPassword((v) => !v)}
-                                        aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                                        onClick={() =>
+                                            setShowConfirmPassword((v) => !v)
+                                        }
+                                        aria-label={
+                                            showConfirmPassword
+                                                ? 'Hide password'
+                                                : 'Show password'
+                                        }
                                     >
-                                        {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                        {showConfirmPassword ? (
+                                            <EyeOff size={18} />
+                                        ) : (
+                                            <Eye size={18} />
+                                        )}
                                     </ToggleButton>
                                 </PasswordWrapper>
                                 {errors.password_confirmation && (
-                                    <FieldError>{errors.password_confirmation}</FieldError>
+                                    <FieldError>
+                                        {errors.password_confirmation}
+                                    </FieldError>
                                 )}
                             </FormGroup>
 

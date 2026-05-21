@@ -415,7 +415,7 @@ export function AppSidebar() {
                 </BrandIconWrapper>
 
                 <BrandText $isCollapsed={isCollapsed}>
-                    <span>HERBARIUM</span>
+                    <span>HERBASCAN</span>
                     <span>HERBARIUM PLANT</span>
                 </BrandText>
             </Brand>
@@ -510,7 +510,12 @@ export function AppSidebar() {
                         <img
                             src={user.profile_photo_url as string}
                             alt={fullName}
-                            style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }}
+                            style={{
+                                width: '100%',
+                                height: '100%',
+                                borderRadius: '50%',
+                                objectFit: 'cover',
+                            }}
                         />
                     ) : (
                         fullName.substring(0, 2).toUpperCase()
