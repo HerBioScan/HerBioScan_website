@@ -336,7 +336,7 @@ export default function Home() {
                     key={index}
                     src={item.image_path}
                     onClick={() => {
-                      router.get('/plant-details', { scientific_name: item.name });
+                      router.get('/plant-details', { sheet_id: item.id });
                     }}
                     style={{ cursor: 'pointer' }}
                   >
@@ -363,7 +363,7 @@ export default function Home() {
                 style={{ cursor: 'pointer' }} // Makes the card look clickable
                 onClick={() => {
                   // Redirects to plant details using scientific_name just like the gallery and map
-                  router.get('/plant-details', { scientific_name: plant.name });
+                  router.get('/plant-details', { sheet_id: plant.id });
                 }}
               >
                 <div className="img-container">

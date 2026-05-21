@@ -14,6 +14,8 @@ class LinkLocalImages extends Command
 
     public function handle(): int
     {
+        $urlToFilename = $this->buildUrlToFilenameMap();
+
         $sheets = DB::table('herbarium_sheets')
             ->whereNotNull('sheet_image_path')
             ->select('sheet_id', 'sheet_image_path')
@@ -24,6 +26,15 @@ class LinkLocalImages extends Command
 
         foreach ($sheets as $sheet) {
             $filename = basename($sheet->sheet_image_path);
+
+            // Redirect-style URLs (e.g. Harvard) have no filename in the path
+            if (!str_contains($filename, '.')) {
+                $filename = $urlToFilename[$sheet->sheet_image_path] ?? null;
+                if (!$filename) {
+                    $missing++;
+                    continue;
+                }
+            }
 
             $originalPath  = 'herbarium-sheets/originals/' . $filename;
             $thumbnailPath = 'herbarium-sheets/thumbnails/' . $filename;
@@ -49,5 +60,28 @@ class LinkLocalImages extends Command
         $this->info("Linked: {$linked}, No local file found: {$missing}");
 
         return 0;
+    }
+
+    private function buildUrlToFilenameMap(): array
+    {
+        // Path is a bit finicky, if this doesnt work try ../util/image_mapping.csv
+        $csvPath = base_path('Console/util/image_mapping.csv');
+        if (!file_exists($csvPath)) {
+            return [];
+        }
+
+        $map    = [];
+        $handle = fopen($csvPath, 'r');
+        fgetcsv($handle); // skip header row
+
+        while (($row = fgetcsv($handle)) !== false) {
+            [$sheetId, $originalUrl, $finalUrl, $filename] = array_pad($row, 4, null);
+            if ($originalUrl && $filename) {
+                $map[trim($originalUrl)] = trim($filename);
+            }
+        }
+
+        fclose($handle);
+        return $map;
     }
 }

@@ -1,12 +1,14 @@
 # start-dev.ps1 - Launch all herbarium digitisation services in separate windows
 # Usage: powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 # Optional flags:
+#   -SkipOllama   Skip Ollama serve
 #   -SkipOcr      Skip OCR pipeline (port 8002)
 #   -SkipQwen     Skip Qwen OCR variant (port 8003) - requires GPU
 #   -SkipLm2      Skip LeafMachine2 (port 9000)
 #   -Lm2Path      Path to LeafMachine2 repo (default: D:\Github\LeafMachine2)
 
 param(
+    [switch]$SkipOllama,
     [switch]$SkipOcr,
     [switch]$SkipQwen,
     [switch]$SkipLm2,
@@ -31,49 +33,59 @@ Write-Host "=== Herbarium Digitisation - Dev Stack ===" -ForegroundColor Cyan
 Write-Host ""
 
 # 1. Laravel backend
-Write-Host "[1/7] Laravel backend (port 8000)" -ForegroundColor Yellow
+Write-Host "[1/8] Laravel backend (port 8000)" -ForegroundColor Yellow
 Start-Service -Name "Laravel" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "php artisan serve --host 0.0.0.0 --port 8000"
 
 # 2. Vite / React frontend
-Write-Host "[2/7] Vite + React frontend (port 5173)" -ForegroundColor Yellow
+Write-Host "[2/8] Vite + React frontend (port 5173)" -ForegroundColor Yellow
 Start-Service -Name "Vite" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "npm run dev"
 
 # 3. Queue worker
-Write-Host "[3/7] Queue worker (iqc + default)" -ForegroundColor Yellow
+Write-Host "[3/8] Queue worker (iqc + default)" -ForegroundColor Yellow
 Start-Service -Name "Queue" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "php artisan queue:work --queue=iqc,default"
 
 # 4. Reverb WebSocket server
-Write-Host "[4/7] Reverb WebSocket (port 8080)" -ForegroundColor Yellow
+Write-Host "[4/8] Reverb WebSocket (port 8080)" -ForegroundColor Yellow
 Start-Service -Name "Reverb" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "php artisan reverb:start"
 
 # 5. AI identification microservice
-Write-Host "[5/7] AI identification (port 8001)" -ForegroundColor Yellow
+Write-Host "[5/8] AI identification (port 8001)" -ForegroundColor Yellow
 Start-Service -Name "AI-ID" `
     -WorkDir "$Root\ai_service_identification" `
     -Command ".\.venv\Scripts\Activate.ps1; python -m uvicorn app.main:app --reload --port 8001"
 
 # 6. IQC microservice
-Write-Host "[6/7] Image quality check (port 9001)" -ForegroundColor Yellow
+Write-Host "[6/8] Image quality check (port 9001)" -ForegroundColor Yellow
 Start-Service -Name "IQC" `
     -WorkDir "$Root\image_quality_check" `
     -Command ".\.venv\Scripts\Activate.ps1; uvicorn app.main:app --host 0.0.0.0 --port 9001 --reload"
 
-# 7. OCR pipeline
+# 7. Ollama
+if (-not $SkipOllama) {
+    Write-Host "[7/8] Ollama serve" -ForegroundColor Yellow
+    Start-Service -Name "Ollama" `
+        -WorkDir "$Root" `
+        -Command "ollama serve"
+} else {
+    Write-Host "[7/8] Ollama skipped (-SkipOllama)" -ForegroundColor DarkGray
+}
+
+# 8. OCR pipeline
 if (-not $SkipOcr) {
-    Write-Host "[7/7] OCR pipeline - Tesseract (port 8002)" -ForegroundColor Yellow
+    Write-Host "[8/8] OCR pipeline - Tesseract (port 8002)" -ForegroundColor Yellow
     Start-Service -Name "OCR" `
         -WorkDir "$Root\digitisation_pipeline\app" `
         -Command "..\.ocr-venv\Scripts\Activate.ps1; python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
 } else {
-    Write-Host "[7/7] OCR pipeline skipped (-SkipOcr)" -ForegroundColor DarkGray
+    Write-Host "[8/8] OCR pipeline skipped (-SkipOcr)" -ForegroundColor DarkGray
 }
 
 # 7b. Qwen OCR variant (optional, GPU)
