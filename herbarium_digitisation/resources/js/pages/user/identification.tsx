@@ -843,7 +843,7 @@ export default function Identification() {
             </Card>
             {imageUrl && !predictionloading && (
               <VerificationCard $isColumn>
-                {jobMeta?.is_corrected && (
+                {Boolean(jobMeta?.is_corrected)&& (
                   <div style={{
                     width: '100%',
                     padding: '0.8rem 1rem',

@@ -63,7 +63,7 @@ const HistoryCard = styled.div`
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   display: flex;
   flex-direction: column;
-  /* height: 520px;  ❌ REMOVE FIXED HEIGHT */
+ 
   overflow: hidden;
   position: relative;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -106,7 +106,7 @@ const StatusBadge = styled.div<StatusProps>`
 `;
 const HumanBadge = styled.div`
   position: absolute;
-  bottom: 2rem;   // below status badge
+  bottom: 1rem; 
   right : 1rem;
 
   background: #dce7fc;
