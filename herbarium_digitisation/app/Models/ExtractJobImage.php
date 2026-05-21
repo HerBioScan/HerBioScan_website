@@ -14,6 +14,7 @@ class ExtractJobImage extends Model
         'job_id',
         'original_filename',
         'stored_path',
+        'thumbnail_path',
         'mime_type',
         'file_size',
         'width',

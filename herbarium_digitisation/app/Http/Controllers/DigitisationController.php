@@ -122,10 +122,12 @@ class DigitisationController extends Controller
                 'updated_at' => $job->updated_at?->toIso8601String(),
                 'is_active' => !($leafmachineTerminal && $ocrTerminal),
                 'preview_url' => $previewImage
-                    ? route('digitisation.jobs.images.preview', [
-                        'externalJobId' => $job->external_job_id,
-                        'imageId' => $previewImage->image_id,
-                    ])
+                    ? ($previewImage->thumbnail_path
+                        ? Storage::disk('public')->url($previewImage->thumbnail_path)
+                        : route('digitisation.jobs.images.preview', [
+                            'externalJobId' => $job->external_job_id,
+                            'imageId' => $previewImage->image_id,
+                        ]))
                     : null,
                 'preview_rotation' => $previewRotation,
             ];
@@ -176,6 +178,7 @@ class DigitisationController extends Controller
                 $job->images()->create([
                     'original_filename'  => $originalFilename,
                     'stored_path'        => $storedPath,
+                    'thumbnail_path'     => $stored['thumbnail_path'] ?? null,
                     'mime_type'          => $mimeType,
                     'file_size'          => $fileSize,
                     'width'              => $width,
