@@ -1,18 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import io
 import json
 import logging
 import os
-import time
 from dataclasses import dataclass
 from typing import Any
 
 import cv2
 import httpx
 import numpy as np
-import inspect
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from PIL import Image, ImageOps
 from dotenv import load_dotenv
@@ -24,44 +23,6 @@ logging.basicConfig(
     format="[IQC Service] %(asctime)s %(levelname)s %(message)s",
 )
 logger = logging.getLogger("iqc-service")
-
-# Compatibility shim for image-quality using deprecated skimage rescale(multichannel=...).
-try:
-    import scipy
-
-    if not hasattr(scipy, "ndarray"):
-        scipy.ndarray = np.ndarray
-
-    from skimage import transform as sk_transform
-    from skimage import color as sk_color
-
-    if "multichannel" not in inspect.signature(sk_transform.rescale).parameters:
-        _original_rescale = sk_transform.rescale
-
-        def _rescale_compat(*args: Any, **kwargs: Any) -> Any:
-            if "multichannel" in kwargs and "channel_axis" not in kwargs:
-                multichannel = bool(kwargs.pop("multichannel"))
-                kwargs["channel_axis"] = -1 if multichannel else None
-            return _original_rescale(*args, **kwargs)
-
-        sk_transform.rescale = _rescale_compat
-
-    _original_rgb2gray = sk_color.rgb2gray
-
-    def _rgb2gray_compat(image: Any, *args: Any, **kwargs: Any) -> Any:
-        array = np.asarray(image)
-        if array.ndim == 2:
-            return array
-        return _original_rgb2gray(image, *args, **kwargs)
-
-    sk_color.rgb2gray = _rgb2gray_compat
-except Exception:
-    pass
-
-try:
-    from imquality import brisque
-except Exception:  # pragma: no cover - fallback path when BRISQUE package unavailable
-    brisque = None
 
 app = FastAPI(title="Image Quality Check Service", version="0.1.0")
 
@@ -79,9 +40,9 @@ HARD_MIN_WIDTH = int(os.getenv("IQC_HARD_MIN_WIDTH", "1000"))
 HARD_MIN_HEIGHT = int(os.getenv("IQC_HARD_MIN_HEIGHT", "700"))
 MAX_FILE_BYTES = int(os.getenv("IQC_MAX_FILE_BYTES", str(50 * 1024 * 1024)))
 BLUR_THRESHOLD = float(os.getenv("IQC_LAPLACIAN_THRESHOLD", "120"))
-BRISQUE_THRESHOLD = float(os.getenv("IQC_BRISQUE_THRESHOLD", "40"))
-BRISQUE_MAX_DIM = int(os.getenv("IQC_BRISQUE_MAX_DIM", "1024"))
-BRISQUE_SKIP_ON_REJECT = os.getenv("IQC_BRISQUE_SKIP_ON_REJECT", "false").strip().lower() in {"1", "true", "yes", "on"}
+EXPOSURE_MIN_MEAN = float(os.getenv("IQC_EXPOSURE_MIN_MEAN", "30"))
+EXPOSURE_MAX_MEAN = float(os.getenv("IQC_EXPOSURE_MAX_MEAN", "220"))
+EXPOSURE_MIN_STD = float(os.getenv("IQC_EXPOSURE_MIN_STD", "20"))
 
 
 @dataclass
@@ -151,33 +112,15 @@ def _parse_manifest(raw_manifest: str | None) -> list[dict[str, Any]]:
     return [item for item in data if isinstance(item, dict)]
 
 
-def _prepare_brisque_image(image: Image.Image) -> Image.Image:
-    if BRISQUE_MAX_DIM <= 0:
-        return image
-
-    width, height = image.size
-    longest_side = max(width, height)
-
-    if longest_side <= BRISQUE_MAX_DIM:
-        return image
-
-    scale = BRISQUE_MAX_DIM / float(longest_side)
-    resized = (
-        max(1, int(round(width * scale))),
-        max(1, int(round(height * scale))),
-    )
-    return image.resize(resized, Image.Resampling.LANCZOS)
-
-
 async def process_and_callback(job_id: str, images: list[InMemoryImage]) -> None:
     logger.info("Processing IQC job_id=%s", job_id)
 
-    decisions: list[dict[str, Any]] = []
+    loop = asyncio.get_running_loop()
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        tasks = [loop.run_in_executor(pool, evaluate_image, img) for img in images]
+        decisions = list(await asyncio.gather(*tasks))
 
-    for image in images:
-        decision = evaluate_image(image)
-        decisions.append(decision)
-
+    for decision in decisions:
         logger.info(
             "Image evaluated job_id=%s file=%s decision=%s",
             job_id,
@@ -241,11 +184,16 @@ def evaluate_image(image: InMemoryImage) -> dict[str, Any]:
     metrics["height"] = height
 
     if width < HARD_MIN_WIDTH or height < HARD_MIN_HEIGHT:
-        decision = "reject"
-        reasons.append({
-            "code": "resolution_hard_fail",
-            "message": f"Image resolution too low ({width}x{height}).",
-        })
+        return {
+            "stored_path": image.stored_path,
+            "filename": image.filename,
+            "status": "completed",
+            "decision": "reject",
+            "reasons": [{"code": "resolution_hard_fail", "message": f"Image resolution too low ({width}x{height})."}],
+            "metrics": metrics,
+            "exif_orientation": exif_orientation,
+            "normalized_rotation": normalized_rotation,
+        }
     elif width < SOFT_MIN_WIDTH or height < SOFT_MIN_HEIGHT:
         reasons.append({
             "code": "resolution_soft_warning",
@@ -274,35 +222,23 @@ def evaluate_image(image: InMemoryImage) -> dict[str, Any]:
             "message": f"Focus score too low ({laplacian_var:.2f}).",
         })
 
-    brisque_score = None
-    if brisque is not None:
-        if BRISQUE_SKIP_ON_REJECT and decision == "reject":
-            metrics["brisque_skipped"] = True
-        else:
-            brisque_input = _prepare_brisque_image(rgb_image)
-            metrics["brisque_input_width"] = brisque_input.size[0]
-            metrics["brisque_input_height"] = brisque_input.size[1]
-            try:
-                start = time.perf_counter()
-                brisque_score = float(brisque.score(brisque_input))
-                metrics["brisque"] = brisque_score
-                metrics["brisque_ms"] = round((time.perf_counter() - start) * 1000, 2)
-            except Exception:
-                reasons.append({
-                    "code": "brisque_failed",
-                    "message": "BRISQUE score could not be computed.",
-                })
-    else:
-        reasons.append({
-            "code": "brisque_unavailable",
-            "message": "BRISQUE package unavailable in this deployment.",
-        })
+    exposure_mean = float(gray.mean())
+    exposure_std = float(gray.std())
+    metrics["exposure_mean"] = round(exposure_mean, 2)
+    metrics["exposure_std"] = round(exposure_std, 2)
 
-    if brisque_score is not None and brisque_score > BRISQUE_THRESHOLD:
+    if exposure_mean < EXPOSURE_MIN_MEAN or exposure_mean > EXPOSURE_MAX_MEAN:
         decision = "reject"
         reasons.append({
-            "code": "brisque_threshold_fail",
-            "message": f"BRISQUE score too high ({brisque_score:.2f}).",
+            "code": "exposure_fail",
+            "message": f"Image exposure out of range (mean={exposure_mean:.1f}).",
+        })
+
+    if exposure_std < EXPOSURE_MIN_STD:
+        decision = "reject"
+        reasons.append({
+            "code": "low_contrast",
+            "message": f"Image contrast too low (std={exposure_std:.1f}).",
         })
 
     return {
@@ -329,43 +265,43 @@ async def post_callback(job_id: str, payload: dict[str, Any]) -> None:
 
     attempts = max(1, CALLBACK_MAX_RETRIES)
 
-    for attempt in range(1, attempts + 1):
-        try:
-            async with httpx.AsyncClient(timeout=CALLBACK_TIMEOUT_SECONDS) as client:
+    async with httpx.AsyncClient(timeout=CALLBACK_TIMEOUT_SECONDS) as client:
+        for attempt in range(1, attempts + 1):
+            try:
                 response = await client.post(url, headers=headers, json=payload)
-        except httpx.TimeoutException as exc:
-            logger.warning(
-                "Callback timeout for job_id=%s attempt=%s/%s timeout=%ss error=%s",
-                job_id,
-                attempt,
-                attempts,
-                CALLBACK_TIMEOUT_SECONDS,
-                str(exc),
-            )
-        except httpx.RequestError as exc:
-            logger.warning(
-                "Callback request error for job_id=%s attempt=%s/%s error=%s",
-                job_id,
-                attempt,
-                attempts,
-                str(exc),
-            )
-        else:
-            if response.is_success:
-                logger.info("Callback delivered for job_id=%s with status_code=%s", job_id, response.status_code)
-                return
+            except httpx.TimeoutException as exc:
+                logger.warning(
+                    "Callback timeout for job_id=%s attempt=%s/%s timeout=%ss error=%s",
+                    job_id,
+                    attempt,
+                    attempts,
+                    CALLBACK_TIMEOUT_SECONDS,
+                    str(exc),
+                )
+            except httpx.RequestError as exc:
+                logger.warning(
+                    "Callback request error for job_id=%s attempt=%s/%s error=%s",
+                    job_id,
+                    attempt,
+                    attempts,
+                    str(exc),
+                )
+            else:
+                if response.is_success:
+                    logger.info("Callback delivered for job_id=%s with status_code=%s", job_id, response.status_code)
+                    return
 
-            logger.error(
-                "Callback failed for job_id=%s attempt=%s/%s status_code=%s body=%s",
-                job_id,
-                attempt,
-                attempts,
-                response.status_code,
-                response.text,
-            )
+                logger.error(
+                    "Callback failed for job_id=%s attempt=%s/%s status_code=%s body=%s",
+                    job_id,
+                    attempt,
+                    attempts,
+                    response.status_code,
+                    response.text,
+                )
 
-        if attempt < attempts:
-            await asyncio.sleep(max(0.0, CALLBACK_RETRY_DELAY_SECONDS))
+            if attempt < attempts:
+                await asyncio.sleep(max(0.0, CALLBACK_RETRY_DELAY_SECONDS))
 
     logger.error(
         "Callback permanently failed for job_id=%s after %s attempt(s)",
