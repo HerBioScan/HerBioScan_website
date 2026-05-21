@@ -122,10 +122,10 @@ class ImageQualityCheckStateService
             $rejectedList = $rejectedNames !== [] ? implode(', ', $rejectedNames) : 'all uploaded images';
 
             $job->update([
-                'status' => 'failed',
-                'success' => 'FAILED',
-                'error_message' => "Rejected images: {$rejectedList}. Please reupload clearer images.",
-                'failed_at' => now(),
+                'status' => 'accepted',
+                'accepted_at' => now(),
+                'error_message' => "All images were rejected: {$rejectedList}. Override decisions to submit manually.",
+                'progress_step' => 'quality_check_all_rejected_waiting_override',
             ]);
             return;
         }

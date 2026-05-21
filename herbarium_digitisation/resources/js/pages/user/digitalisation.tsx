@@ -423,6 +423,39 @@ const ZoomButton = styled.button`
   }
 `;
 
+const ForceAcceptButton = styled.button`
+  margin-top: 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+  border-radius: 0.4rem;
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+
+  &:hover {
+    background: #fde68a;
+    border-color: #f59e0b;
+  }
+`;
+
+const OverrideBadge = styled.div`
+  margin-top: 0.35rem;
+  padding: 0.3rem 0.5rem;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+  border-radius: 0.4rem;
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  text-align: center;
+`;
+
 export default function Digitalisation() {
 
   type OcrConfigProps = {
@@ -438,12 +471,16 @@ export default function Digitalisation() {
   type SlotIqcState = 'idle' | 'queued' | 'running' | 'accepted' | 'rejected';
 
   type JobImageResult = {
+    image_id?: number | null;
     original_filename?: string | null;
     iqc_status?: string | null;
     iqc_decision?: string | null;
     iqc_reasons?: Array<{ code?: string | null; message?: string | null }> | null;
     exif_orientation?: number | null;
     normalized_rotation?: number | null;
+    manual_rotation?: number | null;
+    user_override_decision?: string | null;
+    effective_rotation?: number | null;
   };
 
   type JobStatusPayload = {
@@ -482,6 +519,9 @@ export default function Digitalisation() {
   const [slotStates, setSlotStates] = useState<Record<number, SlotIqcState>>({});
   const [slotFailureStages, setSlotFailureStages] = useState<Record<number, string>>({});
   const [slotRotationCorrections, setSlotRotationCorrections] = useState<Record<number, number>>({});
+  const [slotImageIds, setSlotImageIds] = useState<Record<number, number>>({});
+  const [slotManualRotations, setSlotManualRotations] = useState<Record<number, number | null>>({});
+  const [slotUserOverrides, setSlotUserOverrides] = useState<Record<number, 'accept' | null>>({});
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
   const [isValidating, setIsValidating] = useState(false);
   const [isSubmittingBatch, setIsSubmittingBatch] = useState(false);
@@ -543,6 +583,9 @@ export default function Digitalisation() {
     setSlotStates({});
     setSlotFailureStages({});
     setSlotRotationCorrections({});
+    setSlotImageIds({});
+    setSlotManualRotations({});
+    setSlotUserOverrides({});
     setCurrentJobId(null);
     setIsValidating(false);
     setIsSubmittingBatch(false);
@@ -553,6 +596,61 @@ export default function Digitalisation() {
       ocrProgressStep: null,
       leafmachineProgressStep: null,
     });
+  };
+
+  const patchImageCorrection = async (
+    slotIndex: number,
+    body: { rotation?: number; override_decision?: string },
+  ) => {
+    const imageId = slotImageIds[slotIndex];
+    if (!imageId || !currentJobId) return;
+
+    const csrfToken = resolveCsrfToken();
+    try {
+      const response = await fetch(
+        `/api/digitisation/jobs/${encodeURIComponent(currentJobId)}/images/${imageId}/correction`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            ...(csrfToken !== '' ? { 'X-CSRF-TOKEN': csrfToken, 'X-XSRF-TOKEN': csrfToken } : {}),
+          },
+          credentials: 'include',
+          body: JSON.stringify(body),
+        },
+      );
+
+      if (!response.ok) return;
+
+      if ('rotation' in body && typeof body.rotation === 'number') {
+        setSlotManualRotations(prev => ({ ...prev, [slotIndex]: body.rotation! }));
+      }
+
+      if ('override_decision' in body && body.override_decision === 'accept') {
+        setSlotUserOverrides(prev => ({ ...prev, [slotIndex]: 'accept' }));
+        setSlotStates(prev => ({ ...prev, [slotIndex]: 'accepted' as SlotIqcState }));
+      }
+    } catch {
+      // silently ignore — user can retry
+    }
+  };
+
+  const handleRotateCW = () => {
+    const base = slotManualRotations[activeIndex] ?? slotRotationCorrections[activeIndex] ?? 0;
+    const next = (base + 90) % 360;
+    void patchImageCorrection(activeIndex, { rotation: next });
+  };
+
+  const handleRotateCCW = () => {
+    const base = slotManualRotations[activeIndex] ?? slotRotationCorrections[activeIndex] ?? 0;
+    const next = (base + 270) % 360;
+    void patchImageCorrection(activeIndex, { rotation: next });
+  };
+
+  const handleForceAccept = () => {
+    void patchImageCorrection(activeIndex, { override_decision: 'accept' });
   };
 
   const failureStageFromReasons = (reasons?: JobImageResult['iqc_reasons']) => {
@@ -634,17 +732,35 @@ export default function Digitalisation() {
         const nextStates: Record<number, SlotIqcState> = {};
         const nextFailureStages: Record<number, string> = {};
         const nextRotationCorrections: Record<number, number> = {};
+        const nextImageIds: Record<number, number> = {};
+        const nextManualRotations: Record<number, number | null> = {};
+        const nextUserOverrides: Record<number, 'accept' | null> = {};
 
         activeSlots.forEach((slotIndex, imageIndex) => {
           const imageResult = imageResults[imageIndex];
           const decision = (imageResult?.iqc_decision ?? '').toLowerCase();
+          const override = (imageResult?.user_override_decision ?? '').toLowerCase();
 
-          if (decision === 'accept') {
+          if (typeof imageResult?.image_id === 'number') {
+            nextImageIds[slotIndex] = imageResult.image_id;
+          }
+
+          if (typeof imageResult?.manual_rotation === 'number') {
+            nextManualRotations[slotIndex] = imageResult.manual_rotation;
+          }
+
+          if (override === 'accept') {
+            nextUserOverrides[slotIndex] = 'accept';
+          }
+
+          const effectivelyAccepted = decision === 'accept' || override === 'accept';
+
+          if (effectivelyAccepted) {
             nextStates[slotIndex] = 'accepted';
 
-            const correction = normalizeRotationDegrees(imageResult?.normalized_rotation);
-            if (correction > 0) {
-              nextRotationCorrections[slotIndex] = correction;
+            const iqcCorrection = normalizeRotationDegrees(imageResult?.normalized_rotation);
+            if (iqcCorrection > 0) {
+              nextRotationCorrections[slotIndex] = iqcCorrection;
             }
           } else if (decision === 'reject') {
             nextStates[slotIndex] = 'rejected';
@@ -659,6 +775,9 @@ export default function Digitalisation() {
         setSlotStates(nextStates);
         setSlotFailureStages(nextFailureStages);
         setSlotRotationCorrections(nextRotationCorrections);
+        setSlotImageIds(nextImageIds);
+        setSlotManualRotations(nextManualRotations);
+        setSlotUserOverrides(nextUserOverrides);
 
         if (latestIqcStatus === 'completed' || latestIqcStatus === 'failed') {
           stopPolling();
@@ -934,17 +1053,41 @@ export default function Digitalisation() {
 
     setSlotRotationCorrections(prev => {
       const next: Record<number, number> = {};
-
       Object.entries(prev).forEach(([rawKey, value]) => {
         const key = Number(rawKey);
-        if (key === index) {
-          return;
-        }
-
-        const shiftedKey = key > index ? key - 1 : key;
-        next[shiftedKey] = value;
+        if (key === index) return;
+        next[key > index ? key - 1 : key] = value;
       });
+      return next;
+    });
 
+    setSlotImageIds(prev => {
+      const next: Record<number, number> = {};
+      Object.entries(prev).forEach(([rawKey, value]) => {
+        const key = Number(rawKey);
+        if (key === index) return;
+        next[key > index ? key - 1 : key] = value;
+      });
+      return next;
+    });
+
+    setSlotManualRotations(prev => {
+      const next: Record<number, number | null> = {};
+      Object.entries(prev).forEach(([rawKey, value]) => {
+        const key = Number(rawKey);
+        if (key === index) return;
+        next[key > index ? key - 1 : key] = value;
+      });
+      return next;
+    });
+
+    setSlotUserOverrides(prev => {
+      const next: Record<number, 'accept' | null> = {};
+      Object.entries(prev).forEach(([rawKey, value]) => {
+        const key = Number(rawKey);
+        if (key === index) return;
+        next[key > index ? key - 1 : key] = value;
+      });
       return next;
     });
 
@@ -960,7 +1103,13 @@ export default function Digitalisation() {
 
   const activeState = slotStates[activeIndex] ?? 'idle';
   const badge = labelForState(activeState);
-  const activeRotationCorrection = slotRotationCorrections[activeIndex] ?? 0;
+  const activeIqcRotation = slotRotationCorrections[activeIndex] ?? 0;
+  const activeManualRotation = slotManualRotations[activeIndex] ?? null;
+  const activeRotationCorrection = activeManualRotation ?? activeIqcRotation;
+  const activeUserOverride = slotUserOverrides[activeIndex] ?? null;
+  const iqcCompleted = workflowSnapshot.iqcStatus === 'completed' || workflowSnapshot.iqcStatus === 'failed';
+  const showRotationControls = images[activeIndex] !== null && iqcCompleted && slotImageIds[activeIndex] !== undefined;
+  const showForceAccept = showRotationControls && activeState === 'rejected' && activeUserOverride !== 'accept';
   const filledIndices = files
     .map((file, index) => ({ file, index }))
     .filter(item => item.file !== null)
@@ -1040,16 +1189,22 @@ export default function Digitalisation() {
                     <ZoomControls>
                       <ZoomButton onClick={handleZoomIn} title="Zoom In">+</ZoomButton>
                       <ZoomButton onClick={handleZoomOut} title="Zoom Out">−</ZoomButton>
-                      <ZoomButton 
+                      <ZoomButton
                         onClick={() => {
-                          setZoomScale(1);      
-                          setPosition({ x: 0, y: 0 }); 
-                        }} 
-                        title="Reset Zoom" 
+                          setZoomScale(1);
+                          setPosition({ x: 0, y: 0 });
+                        }}
+                        title="Reset Zoom"
                         style={{fontSize: '8px', fontWeight: 800}}
                       >
                         RESET
                       </ZoomButton>
+                      {showRotationControls && (
+                        <>
+                          <ZoomButton onClick={handleRotateCCW} title="Rotate 90° counter-clockwise" style={{fontSize: '14px'}}>↺</ZoomButton>
+                          <ZoomButton onClick={handleRotateCW} title="Rotate 90° clockwise" style={{fontSize: '14px'}}>↻</ZoomButton>
+                        </>
+                      )}
                     </ZoomControls>
 
                     <PreviewImage
@@ -1086,9 +1241,30 @@ export default function Digitalisation() {
                   {activeRotationCorrection > 0 ? (
                     <OrientationText>
                       Orientation:
-                      <span className="value">Corrected ({formatRotationCorrection(activeRotationCorrection)})</span>
+                      <span className="value">
+                        {activeManualRotation !== null
+                          ? `Manual (${formatRotationCorrection(activeManualRotation)})`
+                          : `Corrected (${formatRotationCorrection(activeRotationCorrection)})`}
+                      </span>
                     </OrientationText>
                   ) : null}
+
+                  {activeManualRotation !== null && activeIqcRotation !== activeManualRotation && (
+                    <OrientationText style={{ opacity: 0.6, fontSize: '9px' }}>
+                      IQC:
+                      <span>{activeIqcRotation > 0 ? formatRotationCorrection(activeIqcRotation) : '0°'}</span>
+                    </OrientationText>
+                  )}
+
+                  {showForceAccept && (
+                    <ForceAcceptButton onClick={handleForceAccept} title="Override IQC rejection and proceed with this image">
+                      Override — proceed anyway
+                    </ForceAcceptButton>
+                  )}
+
+                  {activeUserOverride === 'accept' && activeState === 'accepted' && (
+                    <OverrideBadge>Quality override active</OverrideBadge>
+                  )}
 
                 </ValidationBadge>
               </PreviewContainer>

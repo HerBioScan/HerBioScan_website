@@ -85,10 +85,15 @@ type CanonicalOcrDetailKey =
   | "collector"
   | "collection_date";
 
+type LinkedLeafComponent = {
+  artifact: SegmentationArtifact;
+  measurement: PersistedMeasurement | null;
+};
+
 type SegmentationGroup = {
   key: string;
   title: string;
-  artifacts: SegmentationArtifact[];
+  components: LinkedLeafComponent[];
 };
 
 const NUMBER_FORMATTER = new Intl.NumberFormat("en-US", {
@@ -591,6 +596,101 @@ const SegmentationThumbLink = styled.a`
     object-fit: cover;
     display: block;
   }
+`;
+
+const SegmentationThumbButton = styled.button<{ $selected?: boolean }>`
+  display: block;
+  border: 2px solid ${props => props.$selected ? props.theme.accent : `${props.theme.mutedText}40`};
+  border-radius: 0.6rem;
+  overflow: hidden;
+  background: ${props => props.theme.background};
+  cursor: pointer;
+  padding: 0;
+  height: 96px;
+  width: 100%;
+  outline: none;
+  box-shadow: ${props => props.$selected ? `0 0 0 2px ${props.theme.accent}40` : 'none'};
+  transition: border-color 0.15s, box-shadow 0.15s;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 3px ${props => props.theme.accent}60;
+  }
+`;
+
+const LeafDetailPanel = styled.div`
+  margin-top: 0.75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid ${props => props.theme.mutedText}30;
+  border-radius: 0.75rem;
+  background: ${props => props.theme.cardBg};
+`;
+
+const LeafDetailHeader = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+`;
+
+const LeafDetailTitle = styled.span`
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: ${props => props.theme.text};
+`;
+
+const LeafDetailViewBtn = styled.button`
+  font-size: 0.75rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid ${props => props.theme.mutedText}50;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: ${props => props.theme.mutedText};
+  cursor: pointer;
+  &:hover { opacity: 0.75; }
+`;
+
+const LeafMeasurementGrid = styled.dl`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+`;
+
+const LeafMeasurementItem = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+`;
+
+const LeafMeasurementLabel = styled.dt`
+  font-size: 0.7rem;
+  color: ${props => props.theme.mutedText};
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 500;
+`;
+
+const LeafMeasurementValue = styled.dd`
+  font-size: 0.85rem;
+  color: ${props => props.theme.text};
+  font-weight: 600;
+  margin: 0;
+`;
+
+const LeafNoMeasurementText = styled.p`
+  font-size: 0.82rem;
+  color: ${props => props.theme.mutedText};
+  margin: 0;
+  font-style: italic;
 `;
 
 const SegmentationPreviewBackdrop = styled.div`
@@ -1454,6 +1554,26 @@ function inferSegmentationGroup(artifact: SegmentationArtifact): { key: string; 
   };
 }
 
+function linkMeasurementToArtifact(
+  artifact: SegmentationArtifact,
+  measurements: PersistedMeasurement[]
+): PersistedMeasurement | null {
+  const basename = artifact.source_path
+    .replace(/\\/g, "/")
+    .split("/")
+    .pop()
+    ?.replace(/\.[^.]+$/, "")
+    .toLowerCase() ?? "";
+
+  return (
+    measurements.find((m) => {
+      if (!m.component_name) return false;
+      const c = m.component_name.trim().toLowerCase();
+      return basename === c || basename.includes(c) || c.includes(basename);
+    }) ?? null
+  );
+}
+
 export default function Digitalisation1() {
   const jobId = useMemo(() => {
     if (typeof window === "undefined") {
@@ -1479,6 +1599,7 @@ export default function Digitalisation1() {
   const [outputs, setOutputs] = useState<PersistedOutputsResponse | null>(null);
   const [outputsError, setOutputsError] = useState<string | null>(null);
   const [previewArtifact, setPreviewArtifact] = useState<SegmentationArtifact | null>(null);
+  const [selectedLeafComponent, setSelectedLeafComponent] = useState<LinkedLeafComponent | null>(null);
   const csrfToken = useMemo(
     () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? "",
     []
@@ -1666,43 +1787,6 @@ export default function Digitalisation1() {
     );
   }, [selectedCard, storedSegmentations, selectedImageTokens]);
 
-  const groupedSegmentations = useMemo<SegmentationGroup[]>(() => {
-    const grouped = new Map<string, SegmentationGroup>();
-
-    filteredSegmentations.forEach((artifact) => {
-      const groupInfo = inferSegmentationGroup(artifact);
-      const existingGroup = grouped.get(groupInfo.key);
-
-      if (existingGroup) {
-        existingGroup.artifacts.push(artifact);
-        return;
-      }
-
-      grouped.set(groupInfo.key, {
-        key: groupInfo.key,
-        title: groupInfo.title,
-        artifacts: [artifact],
-      });
-    });
-
-    const priorityByKey: Record<string, number> = {
-      whole_leaves: 0,
-      partial_leaves: 1,
-    };
-
-    return Array.from(grouped.values())
-      .sort((a, b) => {
-        const aPriority = priorityByKey[a.key] ?? 100;
-        const bPriority = priorityByKey[b.key] ?? 100;
-
-        if (aPriority !== bPriority) {
-          return aPriority - bPriority;
-        }
-
-        return a.title.localeCompare(b.title);
-      });
-  }, [filteredSegmentations]);
-
   const filteredMeasurements = useMemo(() => {
     if (!selectedCard) {
       return measurements;
@@ -1725,6 +1809,47 @@ export default function Digitalisation1() {
       || containsImageToken(measurement.component_type, selectedImageTokens)
     );
   }, [measurements, selectedCard, selectedImageTokens]);
+
+  const groupedSegmentations = useMemo<SegmentationGroup[]>(() => {
+    const grouped = new Map<string, SegmentationGroup>();
+
+    filteredSegmentations.forEach((artifact) => {
+      const groupInfo = inferSegmentationGroup(artifact);
+      const linked: LinkedLeafComponent = {
+        artifact,
+        measurement: linkMeasurementToArtifact(artifact, filteredMeasurements),
+      };
+      const existingGroup = grouped.get(groupInfo.key);
+
+      if (existingGroup) {
+        existingGroup.components.push(linked);
+        return;
+      }
+
+      grouped.set(groupInfo.key, {
+        key: groupInfo.key,
+        title: groupInfo.title,
+        components: [linked],
+      });
+    });
+
+    const priorityByKey: Record<string, number> = {
+      whole_leaves: 0,
+      partial_leaves: 1,
+    };
+
+    return Array.from(grouped.values())
+      .sort((a, b) => {
+        const aPriority = priorityByKey[a.key] ?? 100;
+        const bPriority = priorityByKey[b.key] ?? 100;
+
+        if (aPriority !== bPriority) {
+          return aPriority - bPriority;
+        }
+
+        return a.title.localeCompare(b.title);
+      });
+  }, [filteredSegmentations, filteredMeasurements]);
 
   useEffect(() => {
     // Build a key that identifies when the form actually needs re-initialising:
@@ -2038,7 +2163,7 @@ export default function Digitalisation1() {
                   </RawOcrGroup>
 
                   {/* DEBUG PANEL — remove before production */}
-                  <details style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#6b7280" }}>
+                  {/* <details style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#6b7280" }}>
                     <summary style={{ cursor: "pointer", fontWeight: 700, marginBottom: "0.5rem" }}>
                       🐛 Debug: selected card payload
                     </summary>
@@ -2088,7 +2213,7 @@ export default function Digitalisation1() {
                         </pre>
                       </div>
                     </div>
-                  </details>
+                  </details> */}
                 </div>
 
                 <SaveButton type="submit" disabled={!selectedCard || isSaving}>
@@ -2103,99 +2228,130 @@ export default function Digitalisation1() {
             <FilterCaption>
               {selectedCard
                 ? `Filtered by selected image: ${selectedCard.original_filename}`
-                : "Select an image to filter segmented outputs and measurements."}
+                : "Select an image to filter leaf components."}
             </FilterCaption>
             {outputsError ? <ErrorText>{outputsError}</ErrorText> : null}
 
             <OutputsStack>
               <OutputCard>
-                <OutputCardTitle>Measurements</OutputCardTitle>
-
-                {filteredMeasurements.length === 0 ? (
-                  <EmptyOutputText>
-                    {!selectedCard
-                      ? "Select an image to view its measurements."
-                      : leafmachineStatus === "completed"
-                        ? "No measurements matched the selected image."
-                        : "Measurements will appear here after LeafMachine finishes processing."}
-                  </EmptyOutputText>
-                ) : (
-                  <TableWrap>
-                    <MeasurementTable>
-                      <thead>
-                        <tr>
-                          <th>Component</th>
-                          <th>Type</th>
-                          <th>Area (cm<sup>2</sup>)</th>
-                          <th>Perimeter (cm)</th>
-                          <th>Aspect Ratio</th>
-                          <th>Long Side (cm)</th>
-                          <th>Short Side (cm)</th>
-                          <th>Source</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredMeasurements.map((measurement) => (
-                          <tr key={measurement.measurement_id}>
-                            <td>{formatReadableLabel(measurement.component_name)}</td>
-                            <td>{formatMeasurementType(measurement.component_type)}</td>
-                            <td>{formatNumber(measurement.area)}</td>
-                            <td>{formatNumber(measurement.perimeter)}</td>
-                            <td>{formatAspectRatio(measurement.aspect_ratio)}</td>
-                            <td>{formatNumber(measurement.bbox_min_long_side)}</td>
-                            <td>{formatNumber(measurement.bbox_min_short_side)}</td>
-                            <td>{measurement.source_filename ?? "-"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </MeasurementTable>
-                  </TableWrap>
-                )}
-              </OutputCard>
-
-              <OutputCard>
-                <OutputCardTitle>Segmented Images By Class</OutputCardTitle>
+                <OutputCardTitle>Leaf Components</OutputCardTitle>
 
                 {filteredSegmentations.length === 0 ? (
                   <EmptyOutputText>
                     {!selectedCard
-                      ? "Select an image to view its segmented outputs."
+                      ? "Select an image to view its leaf components."
                       : leafmachineStatus === "completed"
-                        ? "No segmented images matched the selected image."
-                        : "Segmented images will appear here once LeafMachine output persistence completes."}
+                        ? "No leaf components matched the selected image."
+                        : "Leaf components will appear here once LeafMachine output persistence completes."}
                   </EmptyOutputText>
                 ) : (
                   <SegmentationGroups>
-                    {groupedSegmentations.map((group) => (
-                      <SegmentationGroupCard key={group.key}>
-                        <SegmentationGroupHeader>
-                          <SegmentationGroupTitle>{group.title}</SegmentationGroupTitle>
-                          <SegmentationGroupCount>
-                            {group.artifacts.length} image{group.artifacts.length === 1 ? "" : "s"}
-                          </SegmentationGroupCount>
-                        </SegmentationGroupHeader>
+                    {groupedSegmentations.map((group) => {
+                      const selectedInGroup = selectedLeafComponent &&
+                        group.components.some(
+                          (lc) => lc.artifact.artifact_id === selectedLeafComponent.artifact.artifact_id
+                        );
+                      return (
+                        <SegmentationGroupCard key={group.key}>
+                          <SegmentationGroupHeader>
+                            <SegmentationGroupTitle>{group.title}</SegmentationGroupTitle>
+                            <SegmentationGroupCount>
+                              {group.components.length} image{group.components.length === 1 ? "" : "s"}
+                            </SegmentationGroupCount>
+                          </SegmentationGroupHeader>
 
-                        <SegmentationGrid>
-                          {group.artifacts.map((artifact) => {
-                            return (
-                              <SegmentationTile key={artifact.artifact_id}>
-                                <SegmentationThumbLink
-                                  href={artifact.preview_url ?? "#"}
-                                  title={artifact.source_path}
-                                  onClick={(event) => openPreviewArtifact(event, artifact)}
-                                >
-                                  <img
-                                    src={artifact.preview_url ?? ""}
-                                    alt={artifact.source_path}
-                                    loading="lazy"
-                                  />
-                                </SegmentationThumbLink>
-                              </SegmentationTile>
-                            );
-                          })}
-                        </SegmentationGrid>
-                      </SegmentationGroupCard>
-                    ))}
+                          <SegmentationGrid>
+                            {group.components.map((lc) => {
+                              const isSelected =
+                                selectedLeafComponent?.artifact.artifact_id === lc.artifact.artifact_id;
+                              return (
+                                <SegmentationTile key={lc.artifact.artifact_id}>
+                                  <SegmentationThumbButton
+                                    $selected={isSelected}
+                                    title={lc.artifact.source_path}
+                                    onClick={() => setSelectedLeafComponent(isSelected ? null : lc)}
+                                    aria-pressed={isSelected}
+                                  >
+                                    <img
+                                      src={lc.artifact.preview_url ?? ""}
+                                      alt={lc.artifact.source_path}
+                                      loading="lazy"
+                                    />
+                                  </SegmentationThumbButton>
+                                </SegmentationTile>
+                              );
+                            })}
+                          </SegmentationGrid>
+
+                          {selectedInGroup && selectedLeafComponent ? (
+                            <LeafDetailPanel>
+                              <LeafDetailHeader>
+                                <LeafDetailTitle>
+                                  {formatReadableLabel(
+                                    selectedLeafComponent.measurement?.component_name ??
+                                    selectedLeafComponent.artifact.source_path.split("/").pop() ??
+                                    "Leaf Component"
+                                  )}
+                                </LeafDetailTitle>
+                                {selectedLeafComponent.artifact.preview_url ? (
+                                  <LeafDetailViewBtn
+                                    type="button"
+                                    onClick={() => setPreviewArtifact(selectedLeafComponent.artifact)}
+                                  >
+                                    View Full Image
+                                  </LeafDetailViewBtn>
+                                ) : null}
+                              </LeafDetailHeader>
+
+                              {selectedLeafComponent.measurement ? (
+                                <LeafMeasurementGrid>
+                                  <LeafMeasurementItem>
+                                    <LeafMeasurementLabel>Type</LeafMeasurementLabel>
+                                    <LeafMeasurementValue>
+                                      {formatMeasurementType(selectedLeafComponent.measurement.component_type)}
+                                    </LeafMeasurementValue>
+                                  </LeafMeasurementItem>
+                                  <LeafMeasurementItem>
+                                    <LeafMeasurementLabel>Area (cm²)</LeafMeasurementLabel>
+                                    <LeafMeasurementValue>
+                                      {formatNumber(selectedLeafComponent.measurement.area)}
+                                    </LeafMeasurementValue>
+                                  </LeafMeasurementItem>
+                                  <LeafMeasurementItem>
+                                    <LeafMeasurementLabel>Perimeter (cm)</LeafMeasurementLabel>
+                                    <LeafMeasurementValue>
+                                      {formatNumber(selectedLeafComponent.measurement.perimeter)}
+                                    </LeafMeasurementValue>
+                                  </LeafMeasurementItem>
+                                  <LeafMeasurementItem>
+                                    <LeafMeasurementLabel>Aspect Ratio</LeafMeasurementLabel>
+                                    <LeafMeasurementValue>
+                                      {formatAspectRatio(selectedLeafComponent.measurement.aspect_ratio)}
+                                    </LeafMeasurementValue>
+                                  </LeafMeasurementItem>
+                                  <LeafMeasurementItem>
+                                    <LeafMeasurementLabel>Long Side (cm)</LeafMeasurementLabel>
+                                    <LeafMeasurementValue>
+                                      {formatNumber(selectedLeafComponent.measurement.bbox_min_long_side)}
+                                    </LeafMeasurementValue>
+                                  </LeafMeasurementItem>
+                                  <LeafMeasurementItem>
+                                    <LeafMeasurementLabel>Short Side (cm)</LeafMeasurementLabel>
+                                    <LeafMeasurementValue>
+                                      {formatNumber(selectedLeafComponent.measurement.bbox_min_short_side)}
+                                    </LeafMeasurementValue>
+                                  </LeafMeasurementItem>
+                                </LeafMeasurementGrid>
+                              ) : (
+                                <LeafNoMeasurementText>
+                                  No measurement data for this component.
+                                </LeafNoMeasurementText>
+                              )}
+                            </LeafDetailPanel>
+                          ) : null}
+                        </SegmentationGroupCard>
+                      );
+                    })}
                   </SegmentationGroups>
                 )}
               </OutputCard>
