@@ -4,10 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-use App\Models\Inferences;
-use App\Models\User;
 use Illuminate\Support\Facades\Storage;
-use App\Jobs\RunIdentificationJob;
 use App\Models\JobStatus;
 use App\Models\IdentificationRequest;
 use App\Jobs\ProcessIdentificationJob;
@@ -43,6 +40,31 @@ class PredictController extends Controller
             'heatmap_url' => $request->heatmap_path
                 ? asset('storage/' . $request->heatmap_path)
                 : null,
+        ]);
+    }
+    public function confirmIdentification(Request $request)
+    {
+        $request->validate([
+            'request_id' => 'required|integer',
+            'corrected_species' => 'required|string'
+        ]);
+
+        $job = IdentificationRequest::findOrFail($request->request_id);
+
+        $job->corrected_species = $request->corrected_species;
+
+        $job->is_corrected = true;
+
+        $job->status = 'corrected';
+
+        //$job->corrected_by = auth()->users_id();
+
+        $job->corrected_at = now();
+
+        $job->save();
+
+        return response()->json([
+            'success' => true
         ]);
     }
 }

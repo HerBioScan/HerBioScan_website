@@ -9,6 +9,7 @@ use App\Http\Middleware\VerifyOcrCallbackToken;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\PredictController;
 use App\Http\Controllers\PredictionDashboardController;
+use App\Http\Controllers\IdentificationSpeciesController;
 use Inertia\Inertia;
 /*
 |--------------------------------------------------------------------------
@@ -44,13 +45,15 @@ Route::middleware(VerifyOcrCallbackToken::class)
 
 
 Route::post('/identify', [PredictController::class, 'identify']);
-Route::get(
-    '/identification-status/{id}',
-    [PredictController::class, 'status']
-);
+Route::get('/identification-status/{id}',[PredictController::class, 'status']);
 Route::get('/identification/{id}', function ($id) {
     return Inertia::render('user/identification', [
         'id' => $id
     ]);
 });
+Route::post('/confirm-identification', [PredictController::class, 'confirmIdentification']);
+
+
+Route::get('/species-labels', [IdentificationSpeciesController::class, 'index']);
+
 Route::get('/identification-dashboard', [PredictionDashboardController::class, 'index']);

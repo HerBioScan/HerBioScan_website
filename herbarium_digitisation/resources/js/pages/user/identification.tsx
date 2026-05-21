@@ -412,6 +412,63 @@ const ImageSkeleton = styled.div`
   }
 `;
 
+
+
+const CardHeading = styled.h3`
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #9ca3af;
+  margin-bottom: 0.5rem;
+`;
+
+const CardSubtext = styled.p`
+  font-size: 0.9rem;
+  color: #6b7280;
+  margin: 0;
+`;
+const VerificationCard = styled(Card)`
+  gap: 1rem;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+
+  /* FIX: Overrides fixed heights so the card expands to fit the button */
+  height: auto; 
+  min-height: max-content; 
+`;
+
+const SpeciesSelect = styled.select`
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%; /* Prevents stretching */
+  padding: 0.9rem;
+  border-radius: 0.9rem;
+  border: 1px solid #d1d5db;
+  background: white;
+  font-size: 0.95rem;
+  outline: none;
+`;
+
+const ConfirmButton = styled.button`
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%; /* Prevents stretching */
+  flex-shrink: 0;   /* Forces flexbox not to distort the element size */
+  padding: 0.9rem;
+  border-radius: 0.9rem;
+  border: none;
+  background: #4a6741;
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease;
+
+  &:hover {
+    background: #3b5234;
+  }
+`;
+
 const RefImage = styled.img`
   width: 100%;
   height: 100%;
@@ -479,8 +536,18 @@ export default function Identification() {
   const { props } = usePage();
   const { id } = usePage().props as { id?: number };
   const isHistoryView = !!id;
-  //Fucntion
 
+
+
+  //Human in the loop:
+  const [speciesOptions, setSpeciesOptions] = useState<any[]>([]);
+  const [selectedSpecies, setSelectedSpecies] = useState("");
+  const [savingCorrection, setSavingCorrection] = useState(false);
+  const [jobMeta, setJobMeta] = useState<any>(null);
+
+
+  //Fucntion
+  // On component mount, check if we're in history view and load existing request status
   useEffect(() => {
     const loadExistingRequest = async () => {
       if (!id) return;
@@ -489,7 +556,7 @@ export default function Identification() {
       try {
         const res = await fetch(`/api/identification-status/${id}`);
         const data = await res.json();
-        if (data.status === 'completed') {
+        if (data.status === 'completed' || data.status === 'corrected') {
           // Set image from stored path
           const imageFullUrl = `/storage/${data.image_path}`;
           setImageUrl(imageFullUrl);
@@ -502,6 +569,7 @@ export default function Identification() {
               refs: getRefs(p.class_index)
             }))
           );
+          setJobMeta(data);
           setActiveTab('raw');
         } else if (data.status === 'processing') {
           // Optionally show a message and start polling
@@ -522,6 +590,7 @@ export default function Identification() {
     loadExistingRequest();
   }, [id]);
 
+  // Polling effect to check job status every 2 seconds
   useEffect(() => {
     if (!requestId || !predictionloading) return;
 
@@ -544,6 +613,7 @@ export default function Identification() {
           //setHeatmapUrl(`/storage/${data.heatmap_path}`);
           setHeatmapUrl(data.heatmap_url);
           setPredictionLoading(false);
+          setJobMeta(data);
         }
 
         if (data.status === "failed") {
@@ -558,6 +628,28 @@ export default function Identification() {
 
     return () => clearInterval(interval);
   }, [requestId, predictionloading]);
+
+  // Load species options for human-in-the-loop dropdown
+  useEffect(() => {
+    async function loadSpecies() {
+      try {
+        const res = await fetch('/api/species-labels');
+        const data = await res.json();
+
+        setSpeciesOptions(data);
+
+        // default selected value
+        if (data.length > 0) {
+          setSelectedSpecies(data[0].species_name);
+        }
+
+      } catch (err) {
+        console.error('Failed loading species labels:', err);
+      }
+    }
+
+    loadSpecies();
+  }, []);
 
   // Handle file upload
   const resolveCsrfToken = (): string => {
@@ -624,11 +716,53 @@ export default function Identification() {
 
     } catch (err) {
       console.error("Identify API error:", err);
-      setPredictionLoading(false);   // 👈 reset loading on error
-      setImageUrl(null);             // optional: clear broken upload
+      setPredictionLoading(false);
+      setImageUrl(null);
     }
   }
 
+  async function handleConfirmSpecies() {
+
+    if (!requestId && !id) {
+      alert("No identification request found.");
+      return;
+    }
+
+    const finalRequestId = requestId || id; // Use the URL ID if we're in history view
+
+    try {
+      setSavingCorrection(true);
+
+      const response = await fetch('/api/confirm-identification', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-TOKEN': resolveCsrfToken(),
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          request_id: finalRequestId,
+          corrected_species: selectedSpecies
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        console.error(data);
+        alert("Failed to save correction.");
+        return;
+      }
+
+      alert("Species confirmation saved successfully.");
+
+    } catch (err) {
+      console.error(err);
+      alert("Error saving confirmation.");
+    } finally {
+      setSavingCorrection(false);
+    }
+  }
 
   function getRefs(classId: number) {
     return [
@@ -707,6 +841,51 @@ export default function Identification() {
                 )}
               </Dropzone>
             </Card>
+            {imageUrl && !predictionloading && (
+              <VerificationCard $isColumn>
+                {jobMeta?.is_corrected && (
+                  <div style={{
+                    width: '100%',
+                    padding: '0.8rem 1rem',
+                    borderRadius: '0.8rem',
+                    background: '#e8f5e9',
+                    border: '1px solid #a5d6a7',
+                    color: '#2e7d32',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    marginBottom: '1rem',
+                    textAlign: 'center'
+                  }}>
+                    Human corrected to:{" "}
+                    <span style={{ fontStyle: 'italic' }}>
+                      {formatScientificName(jobMeta.corrected_species)}
+                    </span>
+                  </div>
+                )}
+                <div>
+                  <CardHeading>Human Verification</CardHeading>
+                  <CardSubtext>
+                    Verify or correct the predicted species before saving.
+                  </CardSubtext>
+                </div>
+
+                <SpeciesSelect
+                  value={selectedSpecies}
+                  onChange={(e) => setSelectedSpecies(e.target.value)}
+                >
+                  {speciesOptions.map((species, idx) => (
+                    <option key={idx} value={species.species_name}>
+                      {formatScientificName(species.species_name)}
+                    </option>
+                  ))}
+                </SpeciesSelect>
+
+                <ConfirmButton onClick={handleConfirmSpecies} disabled={savingCorrection}>
+                  {savingCorrection ? 'Saving...' : 'Confirm Final Species'}
+                </ConfirmButton>
+
+              </VerificationCard>
+            )}
             {imageUrl && (
               <Card $height="33%" $center>
 
