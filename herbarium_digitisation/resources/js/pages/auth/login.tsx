@@ -3,6 +3,7 @@ import React, { FormEvent, ChangeEvent, useState } from 'react';
 import { useForm, Link, usePage } from '@inertiajs/react';
 import styled, { createGlobalStyle } from 'styled-components';
 import { Eye, EyeOff } from 'lucide-react';
+import { suggestedDomain } from '@/lib/emailUtils';
 
 const GlobalStyle = createGlobalStyle`
   body {
@@ -258,12 +259,25 @@ export default function Login() {
     });
 
     const [showPassword, setShowPassword] = useState(false);
+    const [emailError, setEmailError] = useState<string | null>(null);
     const { flash } = usePage<{ flash: { success?: string } }>().props;
     const sessionExpired =
         new URLSearchParams(window.location.search).get('expired') === '1';
 
+    const validateEmailDomain = (email: string) => {
+        const atIdx = email.lastIndexOf('@');
+        if (atIdx < 1 || !email.slice(atIdx + 1).includes('.')) {
+            setEmailError(null);
+            return;
+        }
+        const domain = email.slice(atIdx + 1);
+        const suggestion = suggestedDomain(domain);
+        setEmailError(suggestion ? `Did you mean @${suggestion}?` : null);
+    };
+
     const submit = (e: FormEvent) => {
         e.preventDefault();
+        if (emailError) return;
         post('/login');
     };
 
@@ -320,13 +334,15 @@ export default function Login() {
                                     placeholder="john@example.com"
                                     maxLength={254}
                                     value={data.email}
-                                    $hasError={!!errors.email}
-                                    onChange={(
-                                        e: ChangeEvent<HTMLInputElement>,
-                                    ) => setData('email', e.target.value)}
+                                    $hasError={!!errors.email || !!emailError}
+                                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                                        setData('email', e.target.value);
+                                        if (emailError) validateEmailDomain(e.target.value);
+                                    }}
+                                    onBlur={() => validateEmailDomain(data.email)}
                                 />
-                                {errors.email && (
-                                    <FieldError>{errors.email}</FieldError>
+                                {(emailError || errors.email) && (
+                                    <FieldError>{emailError ?? errors.email}</FieldError>
                                 )}
                             </FormGroup>
 
