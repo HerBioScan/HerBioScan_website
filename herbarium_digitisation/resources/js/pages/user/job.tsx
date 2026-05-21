@@ -17,6 +17,8 @@ interface StatusProps {
     $tone: 'ready' | 'processing' | 'failed';
 }
 
+type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
+
 type JobSummaryItem = {
     job_id: string;
     run_name: string | null;
@@ -49,6 +51,19 @@ type JobsSummaryResponse = {
 };
 
 const POLL_INTERVAL_MS = 4000;
+
+const FILTERS: { key: FilterKey; label: string }[] = [
+    { key: 'all', label: 'All' },
+    { key: 'successful', label: 'Completed' },
+    { key: 'processing', label: 'In Progress' },
+    { key: 'failed', label: 'Failed' },
+];
+
+const SECTIONS: { key: Exclude<FilterKey, 'all'>; label: string }[] = [
+    { key: 'successful', label: 'Completed' },
+    { key: 'processing', label: 'In Progress' },
+    { key: 'failed', label: 'Failed' },
+];
 
 const PageContainer = styled.div`
     display: flex;
@@ -92,6 +107,75 @@ const Header = styled.header`
     }
 `;
 
+const FilterBar = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 2rem;
+`;
+
+const FilterPill = styled.button<{ $active: boolean }>`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.85rem;
+    border-radius: 2rem;
+    border: 1px solid
+        ${(props) =>
+            props.$active ? props.theme.accent : props.theme.background};
+    background: ${(props) =>
+        props.$active ? props.theme.accent : props.theme.cardBg};
+    color: ${(props) =>
+        props.$active ? '#fff' : props.theme.mutedText};
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: all 0.18s ease;
+
+    &:hover {
+        border-color: ${(props) => props.theme.accent};
+        color: ${(props) => (props.$active ? '#fff' : props.theme.accent)};
+    }
+`;
+
+const PillCount = styled.span<{ $active: boolean }>`
+    background: ${(props) =>
+        props.$active ? 'rgba(255,255,255,0.25)' : props.theme.background};
+    color: inherit;
+    border-radius: 1rem;
+    padding: 0.05rem 0.4rem;
+    font-size: 0.65rem;
+    font-weight: 900;
+`;
+
+const SectionBlock = styled.div`
+    margin-bottom: 2.5rem;
+`;
+
+const SectionHeading = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+
+    span {
+        font-size: 0.7rem;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: ${(props) => props.theme.mutedText};
+    }
+
+    &::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: ${(props) => props.theme.background};
+    }
+`;
+
 const HistoryGrid = styled.div`
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -111,7 +195,6 @@ const HistoryCard = styled.div`
     position: relative;
 
     &:hover {
-        // transform: translateY(-8px);
         box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
         border-color: ${(props) => props.theme.accent};
     }
@@ -278,11 +361,144 @@ function normalizeRotationDegrees(value: number | null | undefined): number {
     return ((Math.round(value) % 360) + 360) % 360;
 }
 
+function getJobCategory(item: JobSummaryItem): Exclude<FilterKey, 'all'> {
+    const wf = buildMainWorkflowProgress({
+        hasUploadedImages: item.uploaded_images_count > 0,
+        iqcStatus: item.iqc_status,
+        ocrStatus: item.ocr_status,
+        leafmachineStatus: item.leafmachine_status,
+        ocrProgressStep: item.ocr_progress_step,
+        leafmachineProgressStep: item.leafmachine_progress_step,
+    });
+    if (wf.isCompleted) return 'successful';
+    if (wf.isFailed) return 'failed';
+    return 'processing';
+}
+
+function JobCard({ item }: { item: JobSummaryItem }) {
+    const ocrProgress = serviceProgressPercent(
+        item.ocr_status,
+        item.ocr_progress_step,
+    );
+    const leafmachineProgress = serviceProgressPercent(
+        item.leafmachine_status,
+        item.leafmachine_progress_step,
+    );
+    const engineLabel =
+        item.ocr_engine === 'qwen'
+            ? 'Qwen OCR'
+            : item.ocr_engine === 'tesseract'
+              ? 'Tesseract OCR'
+              : (item.ocr_engine ?? 'Default');
+
+    const workflow = buildMainWorkflowProgress({
+        hasUploadedImages: item.uploaded_images_count > 0,
+        iqcStatus: item.iqc_status,
+        ocrStatus: item.ocr_status,
+        leafmachineStatus: item.leafmachine_status,
+        ocrProgressStep: item.ocr_progress_step,
+        leafmachineProgressStep: item.leafmachine_progress_step,
+    });
+
+    const isOcrDone =
+        normalizeWorkflowStatus(item.ocr_status) === 'completed';
+    const isLm2Done =
+        normalizeWorkflowStatus(item.leafmachine_status) === 'completed';
+    const canOpenDetails =
+        item.iqc_status === 'completed' ||
+        ocrProgress > 0 ||
+        leafmachineProgress > 0;
+    const detailsHref = canOpenDetails
+        ? `/digitalisation1?job_id=${encodeURIComponent(item.job_id)}`
+        : '#';
+
+    let badgeTone: StatusProps['$tone'] = 'processing';
+    if (workflow.isCompleted) {
+        badgeTone = 'ready';
+    } else if (workflow.isFailed) {
+        badgeTone = 'failed';
+    }
+
+    const statusText = workflow.isCompleted
+        ? 'Ready'
+        : workflow.isFailed
+          ? 'Failed'
+          : 'Processing';
+
+    return (
+        <HistoryCard key={item.job_id}>
+            <StatusBadge $tone={badgeTone}>{statusText}</StatusBadge>
+
+            <CardTitleArea>
+                <div className="species-label">Run Name</div>
+                <h3>{item.run_name || `Job ${item.job_id.slice(0, 8)}`}</h3>
+            </CardTitleArea>
+
+            <CardImageStage>
+                {item.preview_url ? (
+                    <CardImagePreview
+                        src={item.preview_url}
+                        alt={item.run_name || item.job_id}
+                        $rotation={normalizeRotationDegrees(
+                            item.preview_rotation,
+                        )}
+                    />
+                ) : (
+                    <EmptyImageText>No preview</EmptyImageText>
+                )}
+            </CardImageStage>
+
+            <ProgressFooter>
+                <InlineMeta>
+                    Accepted: {item.accepted_images_count} | Rejected:{' '}
+                    {item.rejected_images_count}
+                </InlineMeta>
+                <InlineMeta>OCR Engine: {engineLabel}</InlineMeta>
+
+                <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
+                    <label>
+                        <span>OCR Module {isOcrDone && '→'}</span>
+                        <span className="action-text">
+                            {canOpenDetails ? 'VIEW DETAILS' : `${ocrProgress}%`}
+                        </span>
+                    </label>
+                    <BarBg>
+                        <BarFill
+                            $width={ocrProgress}
+                            $color={isOcrDone ? '#4a6741' : '#5d7356'}
+                        />
+                    </BarBg>
+                </ClickableModule>
+
+                <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
+                    <label>
+                        <span>LeafMachine Module {isLm2Done && '→'}</span>
+                        <span className="action-text">
+                            {canOpenDetails
+                                ? 'VIEW DETAILS'
+                                : `${leafmachineProgress}%`}
+                        </span>
+                    </label>
+                    <BarBg>
+                        <BarFill
+                            $width={leafmachineProgress}
+                            $color={isLm2Done ? '#4a6741' : '#5d7356'}
+                        />
+                    </BarBg>
+                </ClickableModule>
+            </ProgressFooter>
+        </HistoryCard>
+    );
+}
+
 export default function HistoryPage() {
     const [jobs, setJobs] = useState<JobSummaryItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const userId = (usePage().props as any).auth?.user?.id as number | undefined;
+    const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
+    const userId = (usePage().props as any).auth?.user?.id as
+        | number
+        | undefined;
 
     useEffect(() => {
         if (!window.Echo || !userId) return;
@@ -384,6 +600,22 @@ export default function HistoryPage() {
         };
     }, []);
 
+    const counts: Record<Exclude<FilterKey, 'all'>, number> = {
+        successful: 0,
+        processing: 0,
+        failed: 0,
+    };
+    jobs.forEach((j) => {
+        counts[getJobCategory(j)]++;
+    });
+
+    const visibleJobs =
+        activeFilter === 'all'
+            ? jobs
+            : jobs.filter((j) => getJobCategory(j) === activeFilter);
+
+    const hasJobs = jobs.length > 0;
+
     return (
         <PageContainer>
             <AppSidebar />
@@ -405,173 +637,91 @@ export default function HistoryPage() {
                             No jobs yet. Submit a batch from the digitisation
                             page to create your first card.
                         </Banner>
-                    ) : jobs.length > 0 ? (
-                        <HistoryGrid>
-                            {jobs.map((item) => {
-                                const ocrProgress = serviceProgressPercent(
-                                    item.ocr_status,
-                                    item.ocr_progress_step,
-                                );
-                                const leafmachineProgress =
-                                    serviceProgressPercent(
-                                        item.leafmachine_status,
-                                        item.leafmachine_progress_step,
+                    ) : null}
+
+                    {hasJobs ? (
+                        <>
+                            <FilterBar>
+                                {FILTERS.map(({ key, label }) => {
+                                    const count =
+                                        key === 'all'
+                                            ? jobs.length
+                                            : counts[key];
+                                    return (
+                                        <FilterPill
+                                            key={key}
+                                            $active={activeFilter === key}
+                                            onClick={() =>
+                                                setActiveFilter(key)
+                                            }
+                                        >
+                                            {label}
+                                            <PillCount
+                                                $active={activeFilter === key}
+                                            >
+                                                {count}
+                                            </PillCount>
+                                        </FilterPill>
                                     );
-                                const engineLabel =
-                                    item.ocr_engine === 'qwen'
-                                        ? 'Qwen OCR'
-                                        : item.ocr_engine === 'tesseract'
-                                          ? 'Tesseract OCR'
-                                          : (item.ocr_engine ?? 'Default');
+                                })}
+                            </FilterBar>
 
-                                const workflow = buildMainWorkflowProgress({
-                                    hasUploadedImages:
-                                        item.uploaded_images_count > 0,
-                                    iqcStatus: item.iqc_status,
-                                    ocrStatus: item.ocr_status,
-                                    leafmachineStatus: item.leafmachine_status,
-                                    ocrProgressStep: item.ocr_progress_step,
-                                    leafmachineProgressStep:
-                                        item.leafmachine_progress_step,
-                                });
-
-                                const isOcrDone =
-                                    normalizeWorkflowStatus(item.ocr_status) ===
-                                    'completed';
-                                const isLm2Done =
-                                    normalizeWorkflowStatus(
-                                        item.leafmachine_status,
-                                    ) === 'completed';
-                                const canOpenDetails =
-                                    item.iqc_status === 'completed' ||
-                                    ocrProgress > 0 ||
-                                    leafmachineProgress > 0;
-                                const detailsHref = canOpenDetails
-                                    ? `/digitalisation1?job_id=${encodeURIComponent(item.job_id)}`
-                                    : '#';
-
-                                let badgeTone: StatusProps['$tone'] =
-                                    'processing';
-                                if (workflow.isCompleted) {
-                                    badgeTone = 'ready';
-                                } else if (workflow.isFailed) {
-                                    badgeTone = 'failed';
-                                }
-
-                                const statusText = workflow.isCompleted
-                                    ? 'Ready'
-                                    : workflow.isFailed
-                                      ? 'Failed'
-                                      : 'Processing';
-
-                                return (
-                                    <HistoryCard key={item.job_id}>
-                                        <StatusBadge $tone={badgeTone}>
-                                            {statusText}
-                                        </StatusBadge>
-
-                                        <CardTitleArea>
-                                            <div className="species-label">
-                                                Run Name
-                                            </div>
-                                            <h3>
-                                                {item.run_name ||
-                                                    `Job ${item.job_id.slice(0, 8)}`}
-                                            </h3>
-                                        </CardTitleArea>
-
-                                        <CardImageStage>
-                                            {item.preview_url ? (
-                                                <CardImagePreview
-                                                    src={item.preview_url}
-                                                    alt={
-                                                        item.run_name ||
-                                                        item.job_id
-                                                    }
-                                                    $rotation={normalizeRotationDegrees(
-                                                        item.preview_rotation,
+                            {activeFilter === 'all' ? (
+                                <>
+                                    {SECTIONS.map(({ key, label }) => {
+                                        const sectionJobs = visibleJobs.filter(
+                                            (j) => getJobCategory(j) === key,
+                                        );
+                                        if (sectionJobs.length === 0)
+                                            return null;
+                                        return (
+                                            <SectionBlock key={key}>
+                                                <SectionHeading>
+                                                    <span>
+                                                        {label} (
+                                                        {sectionJobs.length})
+                                                    </span>
+                                                </SectionHeading>
+                                                <HistoryGrid>
+                                                    {sectionJobs.map(
+                                                        (item) => (
+                                                            <JobCard
+                                                                key={
+                                                                    item.job_id
+                                                                }
+                                                                item={item}
+                                                            />
+                                                        ),
                                                     )}
-                                                />
-                                            ) : (
-                                                <EmptyImageText>
-                                                    No preview
-                                                </EmptyImageText>
-                                            )}
-                                        </CardImageStage>
+                                                </HistoryGrid>
+                                            </SectionBlock>
+                                        );
+                                    })}
+                                </>
+                            ) : (
+                                <HistoryGrid>
+                                    {visibleJobs.map((item) => (
+                                        <JobCard
+                                            key={item.job_id}
+                                            item={item}
+                                        />
+                                    ))}
+                                </HistoryGrid>
+                            )}
 
-                                        <ProgressFooter>
-                                            <InlineMeta>
-                                                Accepted:{' '}
-                                                {item.accepted_images_count} |
-                                                Rejected:{' '}
-                                                {item.rejected_images_count}
-                                            </InlineMeta>
-                                            <InlineMeta>
-                                                OCR Engine: {engineLabel}
-                                            </InlineMeta>
-
-                                            {/* OCR LINK SECTION */}
-                                            <ClickableModule
-                                                href={detailsHref}
-                                                $enabled={canOpenDetails}
-                                            >
-                                                <label>
-                                                    <span>
-                                                        OCR Module{' '}
-                                                        {isOcrDone && '→'}
-                                                    </span>
-                                                    <span className="action-text">
-                                                        {canOpenDetails
-                                                            ? 'VIEW DETAILS'
-                                                            : `${ocrProgress}%`}
-                                                    </span>
-                                                </label>
-                                                <BarBg>
-                                                    <BarFill
-                                                        $width={ocrProgress}
-                                                        $color={
-                                                            isOcrDone
-                                                                ? '#4a6741'
-                                                                : '#5d7356'
-                                                        }
-                                                    />
-                                                </BarBg>
-                                            </ClickableModule>
-
-                                            {/* LEAF MACHINE LINK SECTION */}
-                                            <ClickableModule
-                                                href={detailsHref}
-                                                $enabled={canOpenDetails}
-                                            >
-                                                <label>
-                                                    <span>
-                                                        LeafMachine Module{' '}
-                                                        {isLm2Done && '→'}
-                                                    </span>
-                                                    <span className="action-text">
-                                                        {canOpenDetails
-                                                            ? 'VIEW DETAILS'
-                                                            : `${leafmachineProgress}%`}
-                                                    </span>
-                                                </label>
-                                                <BarBg>
-                                                    <BarFill
-                                                        $width={
-                                                            leafmachineProgress
-                                                        }
-                                                        $color={
-                                                            isLm2Done
-                                                                ? '#4a6741'
-                                                                : '#5d7356'
-                                                        }
-                                                    />
-                                                </BarBg>
-                                            </ClickableModule>
-                                        </ProgressFooter>
-                                    </HistoryCard>
-                                );
-                            })}
-                        </HistoryGrid>
+                            {activeFilter !== 'all' &&
+                            visibleJobs.length === 0 ? (
+                                <Banner $tone="info">
+                                    No{' '}
+                                    {
+                                        FILTERS.find(
+                                            (f) => f.key === activeFilter,
+                                        )?.label
+                                    }{' '}
+                                    jobs.
+                                </Banner>
+                            ) : null}
+                        </>
                     ) : null}
                 </ContentWrapper>
             </MainContent>

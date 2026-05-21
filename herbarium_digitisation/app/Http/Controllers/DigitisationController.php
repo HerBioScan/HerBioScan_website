@@ -88,6 +88,13 @@ class DigitisationController extends Controller
                     })
                     ->orWhere('progress_step', 'like', '%submitted%');
             })
+            ->orderByRaw("
+                CASE
+                    WHEN status = 'completed' AND ocr_status = 'completed' THEN 1
+                    WHEN status = 'failed'    OR  ocr_status = 'failed'    THEN 3
+                    ELSE 2
+                END ASC
+            ")
             ->orderByDesc('created_at')
             ->paginate($perPage);
 
