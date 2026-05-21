@@ -1,9 +1,12 @@
+// history.tsx
 import React from "react";
 import styled from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useEffect, useState } from "react";
+import { Link, router } from '@inertiajs/react';   
 
+// ---------- Styled components (mirroring job.tsx) ----------
 const PageContainer = styled.div`
   display: flex;
   background: ${props => props.theme.background};
@@ -25,7 +28,6 @@ const ContentWrapper = styled.div`
   display: flex;
   flex-direction: column;
   flex: 1;
-  box-sizing: border-box;
   padding: 0;
 `;
 
@@ -61,81 +63,191 @@ const HistoryCard = styled.div`
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   display: flex;
   flex-direction: column;
+  /* height: 520px;  ❌ REMOVE FIXED HEIGHT */
   overflow: hidden;
+  position: relative;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
   &:hover {
-    // transform: translateY(-4px);
-    box-shadow: 0 12px 20px -5px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
     border-color: ${props => props.theme.accent};
   }
 `;
+interface StatusProps {
+  $tone: 'ready' | 'processing' | 'failed';
+}
 
-const CardImageStage = styled.div`
-  height: 380px; 
-  background: #fdfdfd; 
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  padding: 10px;
-
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain; 
-  }
+const StatusBadge = styled.div<StatusProps>`
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: ${props => {
+    if (props.$tone === 'ready') return '#dcfce7';
+    if (props.$tone === 'failed') return '#fee2e2';
+    return '#fff7ed';
+  }};
+  color: ${props => {
+    if (props.$tone === 'ready') return '#166534';
+    if (props.$tone === 'failed') return '#991b1b';
+    return '#9a3412';
+  }};
+  padding: 0.25rem 0.6rem;
+  border-radius: 1rem;
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  z-index: 5;
+  border: 1px solid
+    ${props => {
+      if (props.$tone === 'ready') return '#bbf7d0';
+      if (props.$tone === 'failed') return '#fecaca';
+      return '#ffedd5';
+    }};
 `;
 
-const TopSpeciesList = styled.div`
+const CardTitleArea = styled.div`
   padding: 1.25rem;
-  border-top: 1px solid ${props => props.theme.background};
-  background: ${props => props.theme.cardBg};
+  border-bottom: 1px solid ${props => props.theme.background};
+  text-align: center;
 
-  .list-header {
+  .species-label {
     font-size: 9px;
     font-weight: 800;
     color: ${props => props.theme.mutedText};
     text-transform: uppercase;
-    margin-bottom: 12px;
-    display: block;
+    letter-spacing: 0.1em;
+    margin-bottom: 4px;
+  }
+
+  h3 {
+    padding-top: 0.5rem;
+    font-size: 1rem;
+    font-weight: 700;
+    color: ${props => props.theme.text};
+    margin: 0;
+    line-height: 1.3;
   }
 `;
 
-const SpeciesMatchRow = styled.div`
+const CardImageStage = styled.div`
+  height: 260px;   // FIXED HEIGHT
+  background: ${props => props.theme.background};
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 8px 0;
-  border-bottom: 1px solid ${props => props.theme.background}80;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+`;
 
-  &:last-child { border-bottom: none; }
+const CardImagePreview = styled.img`
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+`;
 
-  .match-name {
-    font-size: 0.875rem;
-    // font-style: italic;
-    font-weight: 600;
-    color: ${props => props.theme.text};
+const EmptyImageText = styled.span`
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: ${props => props.theme.mutedText};
+`;
+
+const ProgressFooter = styled.div`
+  padding: 1.25rem;
+  background: ${props => props.theme.cardBg};
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top:auto;
+`;
+
+const PredictionRow = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    font-weight: 800;
+    color: ${props => props.theme.mutedText};
+    text-transform: uppercase;
+    margin-bottom: 4px;
   }
 
+  .species-name {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: ${props => props.theme.text};
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+`;
+
+const BarBg = styled.div`
+  height: 6px;
+  background: ${props => props.theme.background};
+  border-radius: 10px;
+  overflow: hidden;
+`;
+
+interface BarFillProps {
+  $width: number;
+  $color?: string;
+}
+
+const BarFill = styled.div<BarFillProps>`
+  height: 100%;
+  width: ${props => props.$width}%;
+  background: ${props => props.$color || '#5d7356'};
+  transition: width 0.8s ease-in-out;
+`;
+
+const AdditionalMatches = styled.div`
+  margin-top: 8px;
+  border-top: 1px solid ${props => props.theme.background}80;
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+`;
+
+const MatchItem = styled.div`
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: ${props => props.theme.text};
+
   .match-percent {
-    font-size: 0.75rem;
     font-weight: 800;
     color: ${props => props.theme.accent};
   }
 `;
 
+const InlineMeta = styled.div`
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: ${props => props.theme.mutedText};
+  margin-top: 8px;
+  text-align: center;
+`;
+
 const Banner = styled.div<{ $tone: 'error' | 'info' }>`
   border-radius: 0.8rem;
-  border: 1px solid ${props => props.$tone === 'error' ? '#fecaca' : '#dbeafe'};
-  background: ${props => props.$tone === 'error' ? '#fef2f2' : '#eff6ff'};
-  color: ${props => props.$tone === 'error' ? '#991b1b' : '#1d4ed8'};
+  border: 1px solid ${props => (props.$tone === 'error' ? '#fecaca' : '#dbeafe')};
+  background: ${props => (props.$tone === 'error' ? '#fef2f2' : '#eff6ff')};
+  color: ${props => (props.$tone === 'error' ? '#991b1b' : '#1d4ed8')};
   padding: 0.75rem 0.9rem;
   margin-bottom: 1rem;
   font-size: 0.78rem;
   font-weight: 700;
 `;
 
+// ---------- Component ----------
 export default function HistoryPage() {
   const [jobs, setJobs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -145,7 +257,6 @@ export default function HistoryPage() {
       try {
         const response = await fetch("/api/identification-dashboard");
         const data = await response.json();
-
         setJobs(data.jobs || []);
       } catch (error) {
         console.error("Failed to fetch dashboard:", error);
@@ -157,10 +268,18 @@ export default function HistoryPage() {
     fetchDashboard();
   }, []);
 
+  // Helper to map status to badge tone
+  const getBadgeTone = (status: string): StatusProps['$tone'] => {
+    if (status === 'completed') return 'ready';
+    if (status === 'failed') return 'failed';
+    return 'processing'; // default to processing for unknown statuses
+  };
+
+  const formatConfidence = (confidence: number) => Number(confidence).toFixed(2);
+
   return (
     <PageContainer>
       <AppSidebar />
-
       <MainContent>
         <ContentWrapper>
           <Header>
@@ -168,124 +287,132 @@ export default function HistoryPage() {
             <p>All uploaded specimens and processing status</p>
           </Header>
 
-          {/* ================= LOADING ================= */}
           {loading && jobs.length === 0 ? (
             <Banner $tone="info">Loading jobs...</Banner>
           ) : null}
 
-          {/* ================= EMPTY STATE ================= */}
           {!loading && jobs.length === 0 ? (
             <Banner $tone="info">
               No identification jobs found. Upload an image to start.
             </Banner>
           ) : null}
 
-          {/* ================= JOB GRID ================= */}
           {jobs.length > 0 && (
             <HistoryGrid>
-              {jobs.map((job) => (
-                <HistoryCard key={job.id}>
-                  {/* ================= IMAGE ================= */}
-                  <CardImageStage>
-                    <img
-                      src={
-                        job.file_path
-                          ? `/storage/${job.file_path}`
-                          : "/placeholder.jpg"
-                      }
-                      alt="specimen"
-                    />
-                  </CardImageStage>
+              {jobs.map((job) => {
+                const tone = getBadgeTone(job.status);
+                const statusLabel =
+                  job.status === 'completed'
+                    ? 'Completed'
+                    : job.status === 'processing'
+                      ? 'Processing'
+                      : 'Failed';
 
-                  {/* ================= STATUS BADGE ================= */}
-                  <div style={{ marginBottom: "10px" }}>
-                    <span
-                      style={{
-                        fontSize: "10px",
-                        padding: "4px 8px",
-                        borderRadius: "6px",
-                        color: "white",
-                        textTransform: "uppercase",
-                        fontWeight: 700,
-                        background:
-                          job.status === "completed"
-                            ? "#4a6741"
-                            : job.status === "processing"
-                            ? "#f59e0b"
-                            : "#ef4444",
-                      }}
-                    >
-                      {job.status}
-                    </span>
-                  </div>
+                // Top prediction (first in predictions array)
+                const topPrediction = job.predictions?.[0] || null;
+                const topSpecies = topPrediction
+                  ? formatScientificName(topPrediction.species)
+                  : job.predicted_species
+                    ? formatScientificName(job.predicted_species)
+                    : '—';
+                const topConfidence = topPrediction
+                  ? topPrediction.confidence
+                  : job.confidence || 0;
 
-                  {/* ================= CONTENT ================= */}
-                  <TopSpeciesList>
-                    {/* COMPLETED */}
-                    {job.status === "completed" && job.result ? (
-                      <>
-                        <span className="list-header">
-                          Top Prediction
-                        </span>
+                // Additional predictions (skip first)
+                const additionalPredictions = job.predictions?.slice(1) || [];
 
-                        <SpeciesMatchRow>
-                          <span className="match-name">
-                            {formatScientificName(
-                              job.result.predictions?.[0]?.species ||
-                                "Unknown"
-                            )}
-                          </span>
+                return (
+                  <Link href={`/api/identification/${job.id}`}  style={{ textDecoration: 'none', display: 'block', height: '100%' } } key={job.id}>
+                  <HistoryCard key={job.id}>
+                    <StatusBadge $tone={tone}>{statusLabel}</StatusBadge>
 
-                          <span className="match-percent">
-                            {(
-                              (job.result.predictions?.[0]
-                                ?.confidence || 0) * 100
-                            ).toFixed(2)}
-                            %
-                          </span>
-                        </SpeciesMatchRow>
-                      </>
-                    ) : null}
+                    <CardTitleArea>
+                      <div className="species-label">
+                        {job.status === 'completed' ? 'Top match' : 'Status'}
+                      </div>
+                      <h3>
+                        {job.status === 'completed'
+                          ? topSpecies
+                          : job.status === 'processing'
+                            ? 'Processing image...'
+                            : job.error_message || 'Failed'}
+                      </h3>
+                    </CardTitleArea>
 
-                    {/* PROCESSING */}
-                    {job.status === "processing" && (
-                      <span
-                        style={{
-                          fontSize: "12px",
-                          color: "#9ca3af",
-                        }}
-                      >
-                        Processing image... please wait
-                      </span>
-                    )}
+                    <CardImageStage>
+                      {job.image_path ? (
+                        <CardImagePreview
+                          src={`/storage/${job.image_path}`}
+                          alt="specimen"
+                        />
+                      ) : (
+                        <EmptyImageText>No image</EmptyImageText>
+                      )}
+                    </CardImageStage>
 
-                    {/* FAILED */}
-                    {job.status === "failed" && (
-                      <span
-                        style={{
-                          fontSize: "12px",
-                          color: "#ef4444",
-                        }}
-                      >
-                        Failed: {job.error || "Unknown error"}
-                      </span>
-                    )}
+                    <ProgressFooter>
+                      {job.status === 'completed' && topPrediction && (
+                        <>
+                          <PredictionRow>
+                            <label>
+                              <span>Top match</span>
+                              <span>{formatConfidence(topConfidence)}%</span>
+                            </label>
+                            <div className="species-name">{topSpecies}</div>
+                            <BarBg>
+                              <BarFill $width={topConfidence} />
+                            </BarBg>
+                          </PredictionRow>
 
-                    {/* ================= TIMESTAMP ================= */}
-                    <span
-                      style={{
-                        fontSize: "10px",
-                        color: "#9ca3af",
-                        marginTop: "10px",
-                        display: "block",
-                      }}
-                    >
-                      Created:{" "}
-                      {new Date(job.created_at).toLocaleString()}
-                    </span>
-                  </TopSpeciesList>
-                </HistoryCard>
-              ))}
+                          {additionalPredictions.length > 0 && (
+                            <AdditionalMatches>
+                              <label>Additional matches</label>
+                              {additionalPredictions.slice(0, 3).map((pred: any, idx: number) => (
+                                <MatchItem key={idx}>
+                                  <span>{formatScientificName(pred.species)}</span>
+                                  <span className="match-percent">
+                                    {formatConfidence(pred.confidence)}%
+                                  </span>
+                                </MatchItem>
+                              ))}
+                            </AdditionalMatches>
+                          )}
+                        </>
+                      )}
+
+                      {job.status === 'processing' && (
+                        <PredictionRow>
+                          <label>Processing</label>
+                          <div className="species-name">
+                            Your image is being analysed…
+                          </div>
+                          <BarBg>
+                            <BarFill $width={0} />
+                          </BarBg>
+                        </PredictionRow>
+                      )}
+
+                      {job.status === 'failed' && (
+                        <PredictionRow>
+                          <label>Error</label>
+                          <div className="species-name">
+                            {job.error_message || 'Identification failed'}
+                          </div>
+                          <BarBg>
+                            <BarFill $width={0} $color="#ef4444" />
+                          </BarBg>
+                        </PredictionRow>
+                      )}
+
+                      <InlineMeta>
+                        Created: {new Date(job.created_at).toLocaleString()}
+                      </InlineMeta>
+                    </ProgressFooter>
+                  </HistoryCard>
+                  </Link>
+                );
+              })}
             </HistoryGrid>
           )}
         </ContentWrapper>

@@ -3,7 +3,8 @@ import styled from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { ChevronRight, Image as ImageIcon, X, Maximize2 } from "lucide-react";
-// import { heatmap } from "@/actions/App/Http/Controllers/PredictController";
+// OR use Inertia's usePage
+import { usePage } from '@inertiajs/react';
 
 const PageContainer = styled.div`
   display: flex;
@@ -444,9 +445,92 @@ export default function Identification() {
   const radius = 75;
   const circumference = 2 * Math.PI * radius;
   let currentOffset = 0;
-
-
+  // job tracking
+  const [requestId, setRequestId] = useState<number | null>(null);
+  //view history request ID from URL (if present)
+  const { props } = usePage();
+  const { id } = usePage().props as { id?: number };
+  const isHistoryView = !!id;
   //Fucntion
+
+  useEffect(() => {
+    const loadExistingRequest = async () => {
+      if (!id) return;
+
+      setPredictionLoading(true);
+      try {
+        const res = await fetch(`/api/identification-status/${id}`);
+        const data = await res.json();
+        if (data.status === 'completed') {
+          // Set image from stored path
+          const imageFullUrl = `/storage/${data.image_path}`;
+          setImageUrl(imageFullUrl);
+          setCurrentFile(null); // no file object, just URL
+          setHeatmapUrl(data.heatmap_path ? `/storage/${data.heatmap_path}` : null);
+          setPredictions(
+            (data.predictions || []).map((p: any) => ({
+              name: p.species,
+              score: Number(p.confidence).toFixed(2),
+              refs: getRefs(p.class_index)
+            }))
+          );
+          setActiveTab('raw');
+        } else if (data.status === 'processing') {
+          // Optionally show a message and start polling
+          setImageUrl(`/storage/${data.image_path}`);
+          setPredictionLoading(true);
+          setRequestId(data.request_id);
+          // The existing polling effect will handle updates
+        } else if (data.status === 'failed') {
+          console.error('Job failed:', data.error_message);
+        }
+      } catch (err) {
+        console.error('Failed to load existing identification:', err);
+      } finally {
+        setPredictionLoading(false);
+      }
+    };
+
+    loadExistingRequest();
+  }, [id]);
+
+  useEffect(() => {
+    if (!requestId || !predictionloading) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/identification-status/${requestId}`);
+        const data = await res.json();
+
+        if (data.status === "completed") {
+          clearInterval(interval);
+
+          setPredictions(
+            data.predictions.map((p: any) => ({
+              name: p.species,
+              score: Number(p.confidence).toFixed(2),
+              refs: getRefs(p.class_index)
+            }))
+          );
+
+          //setHeatmapUrl(`/storage/${data.heatmap_path}`);
+          setHeatmapUrl(data.heatmap_url);
+          setPredictionLoading(false);
+        }
+
+        if (data.status === "failed") {
+          clearInterval(interval);
+          setPredictionLoading(false);
+        }
+
+      } catch (err) {
+        console.error(err);
+      }
+    }, 2000);
+
+    return () => clearInterval(interval);
+  }, [requestId, predictionloading]);
+
   // Handle file upload
   const resolveCsrfToken = (): string => {
     const metaToken = document
@@ -469,46 +553,8 @@ export default function Identification() {
   };
 
 
-  async function pollJob(jobId: number) {
-    setPredictionLoading(true);
-
-    const interval = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/job-status/${jobId}`);
-        const data = await res.json();
-
-        if (data.status === "completed") {
-          clearInterval(interval);
-
-          const result = data.result;
-
-          const formatted = result.predictions.map((p: any) => ({
-            name: p.species,
-            score: (p.confidence * 100).toFixed(2),
-            refs: getRefs(p.class_index)
-          }));
-
-          setPredictions(formatted);
-          setHeatmapUrl(result.heatmap);
-
-          setPredictionLoading(false);
-        }
-
-        if (data.status === "failed") {
-          clearInterval(interval);
-          setPredictionLoading(false);
-        }
-
-      } catch (err) {
-        console.error(err);
-      }
-    }, 2000);
-
-    //  IMPORTANT CLEANUP
-    return () => clearInterval(interval);
-  }
-
   async function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
+    if (isHistoryView) return;
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -541,15 +587,17 @@ export default function Identification() {
         return;
       }
 
-      const data = await response.json();
-
-      const jobId = data.job_id;
-
       // start polling instead of expecting results immediately
-      pollJob(jobId);
+      const data = await response.json();
+      console.log("IDENTIFICATION RESPONSE:", data);
+      setRequestId(data.request_id);
+      console.log("POLLING REQUEST ID:", data.request_id);
+      setPredictionLoading(true);
 
     } catch (err) {
       console.error("Identify API error:", err);
+      setPredictionLoading(false);   // 👈 reset loading on error
+      setImageUrl(null);             // optional: clear broken upload
     }
   }
 
@@ -584,13 +632,24 @@ export default function Identification() {
                 </TabButton>
               </TabContainer>
 
-              <Dropzone $canClick={activeTab === 'raw'} onClick={() => activeTab === 'raw' && fileInputRef.current?.click()}>
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  hidden
-                  onChange={handleFileSelect}
-                />
+              <Dropzone $canClick={!isHistoryView && activeTab === 'raw'} onClick={() =>
+                !isHistoryView &&
+                activeTab === 'raw' &&
+                fileInputRef.current?.click()
+              }>
+                {isHistoryView && (
+                  <EmptyStateText>
+                    Viewing saved result (upload disabled)
+                  </EmptyStateText>
+                )}
+                {!isHistoryView && (
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    hidden
+                    onChange={handleFileSelect}
+                  />
+                )}
                 {!imageUrl ? (
                   <EmptyStateText>
                     {activeTab === 'raw' ? "📸 Click to upload field photo" : "No Image Selected"}

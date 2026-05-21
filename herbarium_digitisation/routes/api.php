@@ -9,6 +9,7 @@ use App\Http\Middleware\VerifyOcrCallbackToken;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\PredictController;
 use App\Http\Controllers\PredictionDashboardController;
+use Inertia\Inertia;
 /*
 |--------------------------------------------------------------------------
 | Internal Callback Routes
@@ -43,6 +44,13 @@ Route::middleware(VerifyOcrCallbackToken::class)
 
 
 Route::post('/identify', [PredictController::class, 'identify']);
-Route::get('/job-status/{id}', [PredictController::class, 'getJobStatus']);
-
+Route::get(
+    '/identification-status/{id}',
+    [PredictController::class, 'status']
+);
+Route::get('/identification/{id}', function ($id) {
+    return Inertia::render('user/identification', [
+        'id' => $id
+    ]);
+});
 Route::get('/identification-dashboard', [PredictionDashboardController::class, 'index']);

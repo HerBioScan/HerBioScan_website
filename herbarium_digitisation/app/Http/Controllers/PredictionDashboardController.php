@@ -2,16 +2,19 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Inferences;
-use App\Models\JobStatus;
+use App\Models\IdentificationRequest;
+
 
 class PredictionDashboardController extends Controller
 {
     public function index()
     {
+        $jobs = IdentificationRequest::with('predictions')
+            ->orderBy('created_at', 'desc')
+            ->get();
+
         return response()->json([
-            "jobs" => JobStatus::orderBy('created_at', 'desc')->get(),
-            "history" => Inferences::orderBy('created_at', 'desc')->get(),
+            'jobs' => $jobs
         ]);
     }
 }
