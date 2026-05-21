@@ -21,6 +21,7 @@ Route::middleware('auth')->group(function () {
     Route::inertia('/history', 'user/history')->name('history');
     Route::inertia('/profile', 'user/profile')->name('profile');
     Route::post('/profile', [UserProfileController::class, 'update'])->name('profile.update.user');
+    Route::inertia('/stats', 'user/stats')->name('stats');
 });
 
 Route::inertia('/admin/admin_dashboard', 'admin/admin_dashboard')->name('admin_dashboard');
@@ -47,6 +48,8 @@ Route::get('/herbarium-sheets', [MapController::class, 'getSpecimens']);
 Route::get('/plant-details', [DetailsController::class, 'show']);
 // home
 Route::get('/home-data', [DashboardController::class, 'getDashboardData']);
+// stats
+Route::get('/stats-data', [DashboardController::class, 'getStats']);
 
 // ─── Digitisation ────────────────────────────────────────────────────────────
 Route::get('/digitalisation', [DigitisationController::class, 'index'])

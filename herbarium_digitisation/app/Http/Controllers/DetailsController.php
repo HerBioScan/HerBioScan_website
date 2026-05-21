@@ -25,12 +25,24 @@ class DetailsController extends Controller
                 'collection_date',
                 'modified_date', 
                 'sheet_image_path',
+                'sheet_thumbnail_path',
+                'sheet_original_path',
 
                 'institutions.institution_name',
                 'institutions.address'
             ])
             ->where('herbarium_sheets.scientific_name', $name)
             ->first();
+
+        if ($plant) {
+            $plant->sheet_original_path = $plant->sheet_original_path
+                ? '/storage/' . $plant->sheet_original_path
+                : ($plant->sheet_image_path ?? null);
+
+            $plant->sheet_thumbnail_path = $plant->sheet_thumbnail_path
+                ? '/storage/' . $plant->sheet_thumbnail_path
+                : $plant->sheet_original_path;
+        }
 
         return Inertia::render('user/plantdetail', [
             'plant' => $plant

@@ -163,7 +163,7 @@ export default function HistoryPage() {
         <ContentWrapper>
           <Header>
             <h1>Identification History</h1>
-            <p>Review and access specific herbarium sheet details</p>
+            <p>A personal record of every herbarium sheet you've submitted for identification.</p>
           </Header>
 
           {loading && historyItems.length === 0 ? (

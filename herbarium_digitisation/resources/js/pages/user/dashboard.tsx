@@ -4,7 +4,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import axios from "axios";
-import { Link, router  } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 
 const PageContainer = styled.div`
   display: flex;
@@ -220,6 +220,27 @@ const SectionTitle = styled.h3`
   margin-bottom: 1.5rem;
 `;
 
+const PageHeader = styled.header`
+  padding: 0.5rem 0 0.5rem 0;
+  h1 {
+    font-size: 1.875rem;
+    font-weight: 800;
+    color: ${props => props.theme.brandText};
+    margin: 0;
+    span {
+      color: ${props => props.theme.accent};
+    }
+  }
+  p {
+    color: ${props => props.theme.mutedText};
+    font-size: 0.75rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    font-weight: 700;
+    margin-top: 0.25rem;
+  }
+`;
+
 const FooterLogoContainer = styled.div`
   display: flex;
   justify-content: center;
@@ -239,6 +260,8 @@ const FooterLogoContainer = styled.div`
 export default function Home() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const theme = useTheme() as any;
+  const { auth } = usePage().props as any;
+  const userName = auth?.user?.name ?? 'there';
 
   // 1. Establish state variables to safely hold dynamic backend arrays
   const [galleryImages, setGalleryImages] = useState<any[]>([]);
@@ -279,6 +302,11 @@ export default function Home() {
       <AppSidebar />
       
       <MainContent>
+        <PageHeader>
+          <h1>Welcome, <span>{userName}</span></h1>
+          <p>Sarawak Herbarium Digitisation Platform</p>
+        </PageHeader>
+
         <AboutSection>
           <h2>About</h2>
           <p>
