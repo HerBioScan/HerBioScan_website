@@ -187,6 +187,10 @@ herbarium_digitisation/storage/app/public/herbarium-sheets/
    ```
    herbarium_digitisation/storage/app/public/herbarium-sheets/originals/
    ```
+   **Get image_mapping.csv** from a teammate and place them at:
+   ```
+   herbarium_digitisation/app/Console/util/
+   ```
 
 2. **Create the storage symlink** (only needed once per machine):
    ```
@@ -207,7 +211,7 @@ herbarium_digitisation/storage/app/public/herbarium-sheets/
 
 ### Adding new images later
 
-Drop new files into `originals/`, then run:
+Drop new files into `originals/`, then run (do not run if you already have thumbnails generated):
 ```
 php artisan herbarium:generate-thumbnails
 php artisan herbarium:link-local-images
