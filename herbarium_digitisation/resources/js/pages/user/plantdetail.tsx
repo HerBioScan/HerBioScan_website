@@ -52,19 +52,19 @@ const shimmer = keyframes`
 `;
 
 const HerbariumImageContainer = styled.div`
-    background: ${(props) => props.theme.cardBg};
-    flex: 0 0 450px; /* Maintains your preferred width */
-    min-height: 600px;
-    padding: 1.5rem;
-    border-radius: 12px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
-    display: flex;
-    flex-direction: column; /* Stack children vertically */
-    align-items: center;
-    justify-content: center;
-    border: 1px solid ${(props) => props.theme.mutedText}20;
-    position: relative;
-    overflow: hidden;
+  background: ${props => props.theme.cardBg};
+  flex: 0 0 450px;
+  min-height: 600px;
+  padding: 0.25rem;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid ${props => props.theme.mutedText}20;
+  position: relative;
+  overflow: hidden;
 `;
 
 const ImageSkeleton = styled.div`
@@ -79,16 +79,24 @@ const ImageSkeleton = styled.div`
     z-index: 1;
 `;
 
-const SpecimenImage = styled.img<{ $isVisible: boolean }>`
-    width: 100%;
-    height: 100%; /* Force image to fill the container height */
-    max-height: 750px;
-    object-fit: contain;
-    background: white;
-    border-radius: 4px;
-    opacity: ${(props) => (props.$isVisible ? 1 : 0)};
-    transition: opacity 0.3s ease-in-out;
-    z-index: 2;
+const SpecimenImage = styled.img<{ $isVisible: boolean; $scale: number; $x: number; $y: number; $isDragging: boolean }>`
+  flex: 1;
+  min-height: 0;
+  max-height: 580px;
+  width: 100%;
+  object-fit: contain;
+  background: white;
+  border-radius: 4px;
+  opacity: ${props => props.$isVisible ? 1 : 0};
+  transform: ${({ $scale, $x, $y }) => `translate(${$x}px, ${$y}px) scale(${$scale})`};
+  transform-origin: center;
+  transition: ${({ $isDragging }) => ($isDragging ? 'none' : 'opacity 0.3s ease, transform 0.2s ease-out')};
+  cursor: ${({ $scale }) => ($scale > 1 ? 'grab' : 'default')};
+  z-index: 2;
+
+  &:active {
+    cursor: ${({ $scale }) => ($scale > 1 ? 'grabbing' : 'default')};
+  }
 `;
 
 const DetailsContainer = styled.div`
@@ -157,6 +165,42 @@ const NoImageState = styled.div`
     padding: 4rem 0;
 `;
 
+const ZoomControls = styled.div`
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  z-index: 15;
+`;
+
+const ZoomButton = styled.button`
+  width: 2.2rem;
+  height: 2.2rem;
+  background: ${props => props.theme.cardBg};
+  color: ${props => props.theme.text};
+  border: 1px solid ${props => props.theme.mutedText}40;
+  border-radius: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+
+  &:hover {
+    background: ${props => props.theme.background};
+    border-color: ${props => props.theme.accent};
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+`;
+
 const BackButton = styled.button`
     align-self: flex-start;
     display: flex;
@@ -182,8 +226,11 @@ const BackButton = styled.button`
 `;
 
 export default function PlantDetails() {
-    const { plant } = usePage().props as any;
-    const [imageLoading, setImageLoading] = useState(true);
+  const { plant } = usePage().props as any;
+  const [imageLoading, setImageLoading] = useState(true);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
 
     useEffect(() => {
         setImageLoading(true);
@@ -200,6 +247,22 @@ export default function PlantDetails() {
         );
     }
 
+  useEffect(() => {
+    setZoomScale(1);
+    setPosition({ x: 0, y: 0 });
+  }, [plant?.sheet_image_path]);
+
+  const handleZoomIn  = () => setZoomScale(prev => Math.min(prev + 0.25, 3));
+  const handleZoomOut = () => setZoomScale(prev => Math.max(prev - 0.25, 1));
+  const handleMouseDown = (_e: React.MouseEvent) => { if (zoomScale > 1) setIsDragging(true); };
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (isDragging && zoomScale > 1) {
+      setPosition(prev => ({ x: prev.x + e.movementX, y: prev.y + e.movementY }));
+    }
+  };
+  const handleMouseUp = () => setIsDragging(false);
+
+  if (!plant) {
     return (
         <MainLayout>
             <AppSidebar />
@@ -229,6 +292,10 @@ export default function PlantDetails() {
                                 {imageLoading && <ImageSkeleton />}
                                 <SpecimenImage
                                     $isVisible={!imageLoading}
+                                    $scale={1}
+                                    $x={0}
+                                    $y={0}
+                                    $isDragging={false}
                                     src={
                                         plant.sheet_original_path ??
                                         plant.sheet_image_path
@@ -423,4 +490,146 @@ export default function PlantDetails() {
             </ContentArea>
         </MainLayout>
     );
+  }
+
+  return (
+    <MainLayout>
+      <AppSidebar />
+
+      <ContentArea>
+        <BackButton onClick={() => window.history.back()}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+          Return 
+        </BackButton>
+
+        <SpecimenLayout>
+          
+          <HerbariumImageContainer>
+            {(plant.sheet_original_path || plant.sheet_image_path) ? (
+              <>
+                {imageLoading && <ImageSkeleton />}
+                <ZoomControls>
+                  <ZoomButton onClick={handleZoomIn} title="Zoom In" disabled={zoomScale >= 3}>+</ZoomButton>
+                  <ZoomButton onClick={handleZoomOut} title="Zoom Out" disabled={zoomScale <= 1}>−</ZoomButton>
+                  <ZoomButton
+                    onClick={() => { setZoomScale(1); setPosition({ x: 0, y: 0 }); }}
+                    title="Reset Zoom"
+                    style={{ fontSize: '8px', fontWeight: 800 }}
+                    disabled={zoomScale === 1 && position.x === 0 && position.y === 0}
+                  >
+                    RESET
+                  </ZoomButton>
+                </ZoomControls>
+                <SpecimenImage
+                  $isVisible={!imageLoading}
+                  $scale={zoomScale}
+                  $x={position.x}
+                  $y={position.y}
+                  $isDragging={isDragging}
+                  src={plant.sheet_image_path}
+                  alt={plant.scientific_name}
+                  onMouseDown={handleMouseDown}
+                  onMouseMove={handleMouseMove}
+                  onMouseUp={handleMouseUp}
+                  onMouseLeave={handleMouseUp}
+                  draggable={false}
+                  onLoad={() => setImageLoading(false)}
+                  onError={(e) => {
+                    setImageLoading(false);
+                    (e.target as HTMLImageElement).src = 'https://via.placeholder.com/400x600?text=Specimen+Image+Not+Found';
+                  }}
+                />
+              </>
+            ) : (
+              <NoImageState>
+                <ImageIcon size={64} strokeWidth={1} />
+                <p>No specimen image available</p>
+              </NoImageState>
+            )}
+          </HerbariumImageContainer>
+
+          <DetailsContainer>
+            <DetailHeader>
+              <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Info size={20} color="#c7bebd" />
+                Specimen Metadata
+              </h2>
+            </DetailHeader>
+
+            <InfoGrid>
+              <InfoItem>
+                <label><Leaf size={14} /> Species Name</label>
+                <p>{formatScientificName(plant.scientific_name)}</p>
+              </InfoItem>
+              
+              <InfoItem>
+                <label><Leaf size={14} /> Family Name</label>
+                <p style={{ fontStyle: 'italic' }}>{plant.family_name || "N/A"}</p>
+              </InfoItem>
+              
+              <InfoItem>
+                <label><User size={14} /> Collector</label>
+                <p>{plant.collector_name || "Unknown"}</p>
+              </InfoItem>
+              
+              <InfoItem>
+                <label><Globe size={14} /> Country</label>
+                <p>{plant.country}</p>
+              </InfoItem>
+
+              <InfoItem>
+                <label><Calendar size={14} /> Collection Date</label>
+                <p>{plant.collection_date || "N/A"}</p>
+              </InfoItem>
+
+              <InfoItem>
+                <label><Calendar size={14} /> Modified Date</label>
+                <p>{plant.modified_date || "N/A"}</p>
+              </InfoItem>
+
+              <InfoItem>
+                <label><Building2 size={14} /> Institution</label>
+                <p>{plant.institution_name || "N/A"}</p>
+              </InfoItem>
+
+              <InfoItem>
+                <label><MapPin size={14} /> Institution Address</label>
+                <p>{plant.address || "N/A"}</p>
+              </InfoItem>
+
+              <div style={{ gridColumn: '1 / -1', marginTop: '0.5rem' }}>
+                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Trees size={14} /> Habitat
+                </label>
+                <p style={{ marginTop: '0.4rem', fontWeight: 500 }}>
+                  {plant.habitat || "No habitat data available."}
+                </p>
+              </div>
+
+              <div style={{ gridColumn: '1 / -1', marginTop: '0.5rem' }}>
+                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <MapPin size={14} /> Locality
+                </label>
+                <p style={{ marginTop: '0.4rem', fontWeight: 500 }}>
+                  {plant.locality || "No habitat data available."}
+                </p>
+              </div>
+
+              <div style={{ gridColumn: '1 / -1', marginTop: '1rem' }}>
+                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <FileText size={14} />Description
+                </label>
+                <p style={{ marginTop: '0.4rem', fontWeight: 500 }}>
+                  {plant.plant_description || "No description available for this Sarawak specimen."}
+                </p>
+            </div>
+            </InfoGrid>
+          </DetailsContainer>
+        </SpecimenLayout>
+      </ContentArea>
+    </MainLayout>
+  );
 }

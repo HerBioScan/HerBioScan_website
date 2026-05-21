@@ -76,7 +76,7 @@ const GlassCard = styled.div`
 
 const LeftColumn = styled(GlassCard)`
   flex: 1;
-  padding: 2rem;
+  padding: 1rem;
 `;
 
 const RightColumn = styled(GlassCard)`
@@ -169,6 +169,7 @@ const ThumbNumber = styled.span`
 
 const PreviewContainer = styled.div`
   flex: 1;
+  height: 580px;
   position: relative;
   background: ${props => props.theme.background};
   border-radius: 1rem;
@@ -181,8 +182,8 @@ const PreviewContainer = styled.div`
 `;
 
 const PreviewImage = styled.img<{ $rotation: number; $scale: number; $x: number; $y: number; $isDragging: boolean }>`
-  max-height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
-  max-width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
+  height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
+  width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
   object-fit: contain;
   transform: ${({ $rotation, $scale, $x, $y }) => 
     `translate(${$x}px, ${$y}px) rotate(${$rotation}deg) scale(${$scale})`};
@@ -420,6 +421,12 @@ const ZoomButton = styled.button`
   &:hover {
     background: ${props => props.theme.background};
     border-color: ${props => props.theme.accent};
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    pointer-events: none;
   }
 `;
 
@@ -1142,7 +1149,7 @@ export default function Digitalisation() {
   }, [activeIndex]);
 
   const handleZoomIn = () => setZoomScale(prev => Math.min(prev + 0.25, 3));
-  const handleZoomOut = () => setZoomScale(prev => Math.max(prev - 0.25, 0.5));
+  const handleZoomOut = () => setZoomScale(prev => Math.max(prev - 0.25, 1));
 
   const handleMouseDown = (e: React.MouseEvent) => {
     if (zoomScale > 1) {
@@ -1187,8 +1194,8 @@ export default function Digitalisation() {
                     </DeleteButton>
                     
                     <ZoomControls>
-                      <ZoomButton onClick={handleZoomIn} title="Zoom In">+</ZoomButton>
-                      <ZoomButton onClick={handleZoomOut} title="Zoom Out">−</ZoomButton>
+                      <ZoomButton onClick={handleZoomIn} title="Zoom In" disabled={zoomScale >= 3}>+</ZoomButton>
+                      <ZoomButton onClick={handleZoomOut} title="Zoom Out" disabled={zoomScale <= 1}>−</ZoomButton>
                       <ZoomButton
                         onClick={() => {
                           setZoomScale(1);
@@ -1196,6 +1203,7 @@ export default function Digitalisation() {
                         }}
                         title="Reset Zoom"
                         style={{fontSize: '8px', fontWeight: 800}}
+                        disabled={zoomScale === 1 && position.x === 0 && position.y === 0}
                       >
                         RESET
                       </ZoomButton>

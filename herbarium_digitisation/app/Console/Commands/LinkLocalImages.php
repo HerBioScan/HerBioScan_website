@@ -65,7 +65,7 @@ class LinkLocalImages extends Command
     private function buildUrlToFilenameMap(): array
     {
         // Path is a bit finicky, if this doesnt work try ../util/image_mapping.csv
-        $csvPath = base_path('Console/util/image_mapping.csv');
+        $csvPath = base_path('app/Console/util/image_mapping.csv');
         if (!file_exists($csvPath)) {
             return [];
         }

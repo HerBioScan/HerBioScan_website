@@ -263,8 +263,31 @@ const MALAYSIA_BOUNDS: L.LatLngBoundsExpression = [
   [7.2, 119.0]
 ];
 
+const WORLD_BOUNDS: L.LatLngBoundsExpression = [
+  [-85, -180],
+  [85, 180]
+];
+
 function MapRecenter({ markers, reset }: { markers: any[], reset?: boolean }) {
   const map = useMap();
+
+  useEffect(() => {
+    const handleZoom = () => {
+      const currentZoom = map.getZoom();
+      if (currentZoom <= 3) {
+        map.dragging.disable(); 
+      } else {
+        map.dragging.enable();  
+      }
+    };
+
+    handleZoom();
+    map.on("zoomend", handleZoom);
+
+    return () => {
+      map.off("zoomend", handleZoom);
+    };
+  }, [map]);
 
   useEffect(() => {
     if (reset || markers.length === 0) {
@@ -352,7 +375,14 @@ export default function PlantDetails() {
       <AppSidebar />
       <ContentArea>
         <MapSection>
-          <MapContainer bounds={MALAYSIA_BOUNDS} zoomControl={false} style={{ height: "100%", width: "100%" }}>
+          <MapContainer 
+            bounds={MALAYSIA_BOUNDS} 
+            zoomControl={false} 
+            style={{ height: "100%", width: "100%" }}
+            minZoom={3}                
+            maxBounds={WORLD_BOUNDS}  
+            maxBoundsViscosity={1.0} 
+          >
             <ZoomControl position="topleft" />
             <TileLayer 
               url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}" 
