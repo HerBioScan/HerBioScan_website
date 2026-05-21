@@ -202,13 +202,13 @@ export default function PlantDetails() {
         <SpecimenLayout>
           
           <HerbariumImageContainer>
-            {plant.sheet_image_path ? (
+            {(plant.sheet_original_path || plant.sheet_image_path) ? (
               <>
                 {imageLoading && <ImageSkeleton />}
-                <SpecimenImage 
+                <SpecimenImage
                   $isVisible={!imageLoading}
-                  src={plant.sheet_image_path} 
-                  alt={plant.scientific_name} 
+                  src={plant.sheet_original_path ?? plant.sheet_image_path}
+                  alt={plant.scientific_name}
                   onLoad={() => setImageLoading(false)}
                   onError={(e) => {
                     setImageLoading(false);

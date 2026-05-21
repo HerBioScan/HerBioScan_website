@@ -8,6 +8,7 @@ import {
     MapPinned,
     Archive,
     History,
+    BarChart2,
     ChevronLeft,
     ChevronRight,
     LogOut,
@@ -440,6 +441,15 @@ export function AppSidebar() {
                 >
                     <MapPinned size={18} />
                     <LinkText $isCollapsed={isCollapsed}>Map</LinkText>
+                </NavLink>
+
+                <NavLink
+                    href="/stats"
+                    className={url === '/stats' ? 'active' : ''}
+                    $isCollapsed={isCollapsed}
+                >
+                    <BarChart2 size={18} />
+                    <LinkText $isCollapsed={isCollapsed}>Statistics</LinkText>
                 </NavLink>
 
                 <NavLink

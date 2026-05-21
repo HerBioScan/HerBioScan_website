@@ -22,5 +22,7 @@ class DatabaseSeeder extends Seeder
             AssociatedSpeciesSeeder::class,
             InferencesSeeder::class,
         ]);
+
+        $this->command->call('herbarium:link-local-images');
     }
 }

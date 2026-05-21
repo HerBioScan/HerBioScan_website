@@ -169,6 +169,54 @@ This command allows firewall rules to specific ports to allow communication expl
 
 DO NOT RUN QWEN_OCR WITHOUT GPU
 
+## Local Herbarium Sheet Images
+
+The homepage gallery and plant detail pages serve images from local storage rather than external URLs to avoid network lag. These image files are **not committed to the repo** — you need to set them up manually after cloning.
+
+### Folder structure
+
+```
+herbarium_digitisation/storage/app/public/herbarium-sheets/
+├── originals/    ← full-resolution source images (10–35 MB each)
+└── thumbnails/   ← auto-generated compressed versions (~300 KB each)
+```
+
+### First-time setup (after cloning or migrate:fresh --seed)
+
+1. **Get the original images** from a teammate (ask for the `herbarium-sheets/originals/` folder) and place them at:
+   ```
+   herbarium_digitisation/storage/app/public/herbarium-sheets/originals/
+   ```
+
+2. **Create the storage symlink** (only needed once per machine):
+   ```
+   cd herbarium_digitisation
+   php artisan storage:link
+   ```
+
+3. **Generate thumbnails** from the originals:
+   ```
+   php artisan herbarium:generate-thumbnails
+   ```
+
+4. **Link the images to database records** (run this after every `migrate:fresh --seed` too):
+   ```
+   php artisan herbarium:link-local-images
+   ```
+   You should see `Linked: 22, No local file found: 178` if all originals are present.
+
+### Adding new images later
+
+Drop new files into `originals/`, then run:
+```
+php artisan herbarium:generate-thumbnails
+php artisan herbarium:link-local-images
+```
+
+> **Note:** Without the images, the homepage gallery and recent species grid will be empty — the app still works, those sections just won't show cards.
+
+---
+
 ## Database Setup
 
 1. `php artisan migrate` creates the database schema

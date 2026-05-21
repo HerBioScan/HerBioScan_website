@@ -3,6 +3,7 @@ import React, { FormEvent, ChangeEvent, useState } from 'react';
 import { useForm, Link } from '@inertiajs/react';
 import styled, { createGlobalStyle } from 'styled-components';
 import { Eye, EyeOff } from 'lucide-react';
+import { passwordRequirements } from '@/lib/passwordUtils';
 
 const GlobalStyle = createGlobalStyle`
   body {
@@ -238,18 +239,6 @@ const BottomText = styled.p`
     }
 `;
 
-// Password requirement checks — mirrors the backend Password rules exactly
-function passwordRequirements(password: string) {
-    return {
-        minLength:   password.length >= 8,
-        maxLength:   password.length <= 72,
-        hasUpper:    /[A-Z]/.test(password),
-        hasLower:    /[a-z]/.test(password),
-        hasNumber:   /[0-9]/.test(password),
-        hasSymbol:   /[^A-Za-z0-9]/.test(password),
-    };
-}
-
 export default function Register() {
     const { data, setData, post, processing, errors } = useForm({
         name: '',
@@ -263,6 +252,7 @@ export default function Register() {
 
     const reqs = passwordRequirements(data.password);
     const passwordFocused = data.password.length > 0;
+    const allMet = Object.values(reqs).every(Boolean);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -339,13 +329,13 @@ export default function Register() {
                                     </ToggleButton>
                                 </PasswordWrapper>
                                 {/* Live checklist — shown as soon as the user starts typing */}
-                                {passwordFocused && (
+                                {passwordFocused && !allMet && (
                                     <RequirementsList>
                                         <Requirement $met={reqs.minLength}>At least 8 characters</Requirement>
                                         <Requirement $met={reqs.hasUpper}>At least one uppercase letter</Requirement>
                                         <Requirement $met={reqs.hasLower}>At least one lowercase letter</Requirement>
                                         <Requirement $met={reqs.hasNumber}>At least one number</Requirement>
-                                        <Requirement $met={reqs.hasSymbol}>At least one special character</Requirement>
+                                        <Requirement $met={reqs.hasSymbol}>At least one special character (e.g. ! @ # $ % ^ &amp; * _ - + = ?)</Requirement>
                                     </RequirementsList>
                                 )}
                                 {errors.password && <FieldError>{errors.password}</FieldError>}

@@ -18,10 +18,14 @@ digitisation_pipeline/ocr-env
 digitisation_pipeline/ner-models
 digitisation_pipeline/__pycache__
 herbarium_digitisation/uploads
+
 image_quality_check/imagequality
 image_quality_check/.env
 image_quality_check/iqc-env
 image_quality_check/app/__pycache__
 image_quality_check/iqc-env
 image_quality_check/app/__pycache__
+
+util
 .vscode
+
