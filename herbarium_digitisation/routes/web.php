@@ -8,7 +8,7 @@ use App\Http\Controllers\PredictController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\DetailsController;
 use App\Http\Controllers\AuthController;
-use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\StatsController;
 use App\Http\Controllers\UserProfileController;
 
 Route::middleware('auth')->group(function () {
@@ -47,9 +47,9 @@ Route::get('/herbarium-sheets', [MapController::class, 'getSpecimens']);
 // plant detail
 Route::get('/plant-details', [DetailsController::class, 'show']);
 // home
-Route::get('/home-data', [DashboardController::class, 'getDashboardData']);
+Route::get('/home-data', [StatsController::class, 'getDashboardData']);
 // stats
-Route::get('/stats-data', [DashboardController::class, 'getStats']);
+Route::get('/stats-data', [StatsController::class, 'getStats']);
 
 // ─── Digitisation ────────────────────────────────────────────────────────────
 Route::get('/digitalisation', [DigitisationController::class, 'index'])
