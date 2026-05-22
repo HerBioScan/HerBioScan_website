@@ -298,19 +298,19 @@ const createLeafIcon = (count: number) => L.divIcon({
       ${count > 1 ? `<div style="position: absolute; top: 0; right: 0; background: #c0392b; color: white; border-radius: 50%; width: 17px; height: 17px; font-size: 9px; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1.5px solid white; box-sizing: border-box;">${count}</div>` : ''}
     </div>
   `,
-    className: 'custom-leaf-pin',
-    iconSize: [40, 40],
-    iconAnchor: [20, 40],
+  className: 'custom-leaf-pin',
+  iconSize: [40, 40],
+  iconAnchor: [20, 40],
 });
 
 const MALAYSIA_BOUNDS: L.LatLngBoundsExpression = [
-    [1.3, 100.0],
-    [7.2, 119.0],
+  [1.3, 100.0],
+  [7.2, 119.0],
 ];
 
 const WORLD_BOUNDS: L.LatLngBoundsExpression = [
-    [-85, -180],
-    [85, 180],
+  [-85, -180],
+  [85, 180],
 ];
 
 function HeatmapLayer({ markers }: { markers: any[] }) {
@@ -332,69 +332,70 @@ function HeatmapLayer({ markers }: { markers: any[] }) {
 }
 
 function MapRecenter({ markers, reset }: { markers: any[]; reset?: boolean }) {
-    const map = useMap();
+  const map = useMap();
 
-    useEffect(() => {
-        const handleZoom = () => {
-            const currentZoom = map.getZoom();
-            if (currentZoom <= 3) {
-                map.dragging.disable();
-            } else {
-                map.dragging.enable();
-            }
-        };
+  useEffect(() => {
+    const handleZoom = () => {
+      const currentZoom = map.getZoom();
+      if (currentZoom <= 3) {
+        map.dragging.disable();
+      } else {
+        map.dragging.enable();
+      }
+    };
 
-        handleZoom();
-        map.on('zoomend', handleZoom);
+    handleZoom();
+    map.on('zoomend', handleZoom);
 
-        return () => {
-            map.off('zoomend', handleZoom);
-        };
-    }, [map]);
+    return () => {
+      map.off('zoomend', handleZoom);
+    };
+  }, [map]);
 
-    useEffect(() => {
-        if (reset || markers.length === 0) {
-            map.fitBounds(MALAYSIA_BOUNDS, {
-                padding: [50, 50],
-                duration: 1.5,
-            });
-        } else if (markers.length > 0) {
-            const bounds = L.latLngBounds(
-                markers.map((m) => m.coords as [number, number]),
-            );
+  useEffect(() => {
+    if (reset || markers.length === 0) {
+      map.fitBounds(MALAYSIA_BOUNDS, {
+        padding: [50, 50],
+        duration: 1.5,
+      });
+    } else if (markers.length > 0) {
+      const bounds = L.latLngBounds(
+        markers.map((m) => m.coords as [number, number]),
+      );
 
-            if (markers.length === 1) {
-                map.flyTo(markers[0].coords, 10, { duration: 1.5 });
-            } else {
-                map.fitBounds(bounds, { padding: [70, 70], duration: 1.5 });
-            }
-        }
-    }, [markers, map, reset]);
+      if (markers.length === 1) {
+        map.flyTo(markers[0].coords, 10, { duration: 1.5 });
+      } else {
+        map.fitBounds(bounds, { padding: [70, 70], duration: 1.5 });
+      }
+    }
+  }, [markers, map, reset]);
 
-    return null;
+  return null;
 }
 
 export default function PlantDetails() {
-    const [allSpecies, setAllSpecies] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+  // const theme = useTheme() as any;
+  const [allSpecies, setAllSpecies] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        const fetchData = async () => {
-            try {
-                const response = await axios.get('/herbarium-sheets');
-                setAllSpecies(response.data);
-                setLoading(false);
-            } catch (error) {
-                console.error('Database connection failed:', error);
-                setLoading(false);
-            }
-        };
-        fetchData();
-    }, []);
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const response = await axios.get('/herbarium-sheets');
+        setAllSpecies(response.data);
+        setLoading(false);
+      } catch (error) {
+        console.error('Database connection failed:', error);
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, []);
 
-    const [filterMode, setFilterMode] = useState<'single' | 'range'>('single');
-    const [year, setYear] = useState<number | 'all'>('all');
-    const [range, setRange] = useState({ min: 1950, max: 2026 });
+  const [filterMode, setFilterMode] = useState<'single' | 'range'>('single');
+  const [year, setYear] = useState<number | 'all'>('all');
+  const [range, setRange] = useState({ min: 1950, max: 2026 });
 
   const [showHeatmap, setShowHeatmap] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -406,19 +407,19 @@ export default function PlantDetails() {
   const [isResetting, setIsResetting] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        function handleClickOutside(event: MouseEvent) {
-            if (
-                dropdownRef.current &&
-                !dropdownRef.current.contains(event.target as Node)
-            ) {
-                setIsDropdownOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return () =>
-            document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsDropdownOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () =>
+      document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const visibleMarkers = allSpecies.filter(s => {
     if (selectedId !== null) return s.id === selectedId;
@@ -680,29 +681,29 @@ export default function PlantDetails() {
                                     </div>
                                 )}
 
-                                {/* 2. Details Section */}
-                                <h4
-                                    style={{
-                                        margin: '0 0 4px 0',
-                                        color: '#3b82f6',
-                                        fontSize: '1rem',
-                                    }}
-                                >
-                                    {formatScientificName(
-                                        selectedSpecimen.name,
-                                    )}
-                                </h4>
-                                <p
-                                    style={{
-                                        fontSize: '0.8rem',
-                                        fontWeight: 'bold',
-                                        color: '#666',
-                                        marginBottom: '8px',
-                                        fontStyle: 'italic',
-                                    }}
-                                >
-                                    {selectedSpecimen.family}
-                                </p>
+              {/* 2. Details Section */}
+              <h4
+                style={{
+                  margin: '0 0 4px 0',
+                  color: '#3b82f6',
+                  fontSize: '1rem',
+                }}
+              >
+                {formatScientificName(
+                  selectedSpecimen.name,
+                )}
+              </h4>
+              <p
+                style={{
+                  fontSize: '0.8rem',
+                  fontWeight: 'bold',
+                  color: '#666',
+                  marginBottom: '8px',
+                  fontStyle: 'italic',
+                }}
+              >
+                {selectedSpecimen.family}
+              </p>
 
                                 <div
                                     style={{
@@ -769,118 +770,118 @@ export default function PlantDetails() {
                         )}
                     </SpecimenCard>
 
-                    <SliderWrapper>
-                        <label>
-                            <span>Timeline Range</span>
-                            <span className="year-badge">
-                                {range.min} — {range.max}
-                            </span>
-                        </label>
+        <SliderWrapper>
+          <label>
+            <span>Timeline Range</span>
+            <span className="year-badge">
+              {range.min} — {range.max}
+            </span>
+          </label>
 
-                        <div
-                            style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '4px',
-                                marginTop: '8px',
-                            }}
-                        >
-                            <DualSliderContainer>
-                                <SliderTrack />
-                                {/* START YEAR SLIDER (Sage Green) */}
-                                <MultiRangeInput
-                                    isLeft={true}
-                                    type="range"
-                                    min="1950"
-                                    max="2026"
-                                    value={range.min}
-                                    onChange={(e) => {
-                                        const val = Math.min(
-                                            parseInt(e.target.value),
-                                            range.max - 1,
-                                        );
-                                        setRange({ ...range, min: val });
-                                    }}
-                                />
-                                {/* END YEAR SLIDER (Deep Gold) */}
-                                <MultiRangeInput
-                                    type="range"
-                                    min="1950"
-                                    max="2026"
-                                    value={range.max}
-                                    onChange={(e) => {
-                                        const val = Math.max(
-                                            parseInt(e.target.value),
-                                            range.min + 1,
-                                        );
-                                        setRange({ ...range, max: val });
-                                    }}
-                                />
-                            </DualSliderContainer>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px',
+              marginTop: '8px',
+            }}
+          >
+            <DualSliderContainer>
+              <SliderTrack />
+              {/* START YEAR SLIDER (Sage Green) */}
+              <MultiRangeInput
+                isLeft={true}
+                type="range"
+                min="1950"
+                max="2026"
+                value={range.min}
+                onChange={(e) => {
+                  const val = Math.min(
+                    parseInt(e.target.value),
+                    range.max - 1,
+                  );
+                  setRange({ ...range, min: val });
+                }}
+              />
+              {/* END YEAR SLIDER (Deep Gold) */}
+              <MultiRangeInput
+                type="range"
+                min="1950"
+                max="2026"
+                value={range.max}
+                onChange={(e) => {
+                  const val = Math.max(
+                    parseInt(e.target.value),
+                    range.min + 1,
+                  );
+                  setRange({ ...range, max: val });
+                }}
+              />
+            </DualSliderContainer>
 
-                            <div
-                                style={{
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    marginTop: '4px',
-                                }}
-                            >
-                                <div
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '4px',
-                                    }}
-                                >
-                                    <div
-                                        style={{
-                                            width: '8px',
-                                            height: '8px',
-                                            borderRadius: '50%',
-                                            background: '#5d7356',
-                                        }}
-                                    />
-                                    <span
-                                        style={{
-                                            fontSize: '0.65rem',
-                                            color: '#5d7356',
-                                            fontWeight: 800,
-                                        }}
-                                    >
-                                        FROM: {range.min}
-                                    </span>
-                                </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                marginTop: '4px',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                }}
+              >
+                <div
+                  style={{
+                    width: '8px',
+                    height: '8px',
+                    borderRadius: '50%',
+                    background: '#5d7356',
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: '0.65rem',
+                    color: '#5d7356',
+                    fontWeight: 800,
+                  }}
+                >
+                  FROM: {range.min}
+                </span>
+              </div>
 
-                                <div
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '4px',
-                                    }}
-                                >
-                                    <span
-                                        style={{
-                                            fontSize: '0.65rem',
-                                            color: '#c48b32',
-                                            fontWeight: 800,
-                                        }}
-                                    >
-                                        TO: {range.max}
-                                    </span>
-                                    <div
-                                        style={{
-                                            width: '8px',
-                                            height: '8px',
-                                            borderRadius: '50%',
-                                            background: '#c48b32',
-                                        }}
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    </SliderWrapper>
-                </ControlPanel>
-            </ContentArea>
-        </MainLayout>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: '0.65rem',
+                    color: '#c48b32',
+                    fontWeight: 800,
+                  }}
+                >
+                  TO: {range.max}
+                </span>
+                <div
+                  style={{
+                    width: '8px',
+                    height: '8px',
+                    borderRadius: '50%',
+                    background: '#c48b32',
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        </SliderWrapper>
+      </ControlPanel>
+    </ContentArea>
+        </MainLayout >
     );
 }
