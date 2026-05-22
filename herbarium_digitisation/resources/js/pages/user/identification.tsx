@@ -53,6 +53,7 @@ const ContentGrid = styled.div`
   width: 100%;
   margin: 0;
   padding: 0 0 2.5rem 0;
+  height: 1030px
 `;
 
 const LeftColumn = styled.div`
@@ -174,6 +175,7 @@ const ImageWrapper = styled.div`
   position: relative;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
   width: 100%;
   align-self: stretch;
   display: flex;
@@ -221,7 +223,7 @@ const ZoomButton = styled.button`
 
 const PreviewImage = styled.img<{ $scale: number; $x: number; $y: number; $isDragging: boolean }>`
   width: 100%;
-  height: 100%;
+  max-height: 100%;
   object-fit: contain;
   border-radius: 0.5rem;
   transition: ${props => props.$isDragging ? 'none' : 'filter 0.3s ease, transform 0.2s ease-out'};
@@ -234,11 +236,10 @@ const PreviewImage = styled.img<{ $scale: number; $x: number; $y: number; $isDra
 `;
 
 const ResultsList = styled.div`
-  height: 850px;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  overflow-y: auto;
+  overflow-y: visible;
   padding: 15px 10px 15px 5px;
   overflow-x: visible;
 
@@ -1107,91 +1108,6 @@ export default function Identification() {
                 )}
               </Dropzone>
             </Card>
-            {imageUrl && (
-              <Card $center style={{ padding: '1.5rem' }}>
-
-                {/* STATE 1: Loading */}
-                {predictionloading && <ImageSkeleton />}
-
-                {/* STATE 2: Results */}
-                {!predictionloading && predictions.length > 0 && (
-                  <>
-                    <div style={{ position: 'relative', width: '11rem', height: '11rem', flexShrink: 0 }}>
-                      <svg viewBox="0 0 176 176" style={{ transform: 'rotate(-90deg)' }}>
-                        <circle cx="88" cy="88" r={radius} stroke="#f0f0e8" strokeWidth="18" fill="transparent" />
-
-                        {chartConfig.map((segment, index) => {
-                          const strokeDasharray = (segment.percent / 100) * circumference;
-                          const dashOffset = currentOffset;
-                          currentOffset -= strokeDasharray;
-
-                          return (
-                            <DonutSegment
-                              key={index}
-                              cx="88"
-                              cy="88"
-                              r={radius}
-                              stroke={segment.color}
-                              strokeWidth="18"
-                              fill="transparent"
-                              strokeDasharray={`${strokeDasharray} ${circumference}`}
-                              strokeDashoffset={dashOffset}
-                              strokeLinecap="butt"
-                              onMouseMove={() => setHoveredData({ name: predictions[index].name, percent: segment.percent })}
-                              onMouseLeave={() => setHoveredData(null)}
-                            />
-                          );
-                        })}
-                      </svg>
-                      <div style={{
-                        position: 'absolute',
-                        inset: 0,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        textAlign: 'center',
-                        padding: '2rem',
-                        pointerEvents: 'none'
-                      }}>
-                        {hoveredData ? (
-                          <>
-                            <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#4a6741' }}>
-                              {hoveredData.percent}%
-                            </span>
-                            <span style={{ fontSize: '0.6rem', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', marginTop: '2px' }}>
-                              {formatScientificName(hoveredData.name)}
-                            </span>
-                          </>
-                        ) : (
-                          <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase' }}>
-                            Distribution
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1, height: 'auto' }}>
-                      <h3 style={{ fontSize: '0.75rem', fontWeight: 800, color: '#9ca3af', textTransform: 'uppercase', marginBottom: '0.25rem' }}>
-                        Top 5 Species Distribution
-                      </h3>
-                      <LegendContainer>
-                        {predictions.slice(0, 5).map((res, idx) => (
-                          <LegendItem key={idx}>
-                            <Dot color={chartConfig[idx].color} />
-                            <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {formatScientificName(res.name)}
-                            </span>
-                          </LegendItem>
-                        ))}
-                      </LegendContainer>
-                    </div>
-
-                  </>
-                )}
-
-              </Card>
-            )}
           </LeftColumn>
 
 
@@ -1328,14 +1244,13 @@ export default function Identification() {
               </VerificationCard>
             )}
 
-            {!predictionloading && predictions.length > 0 && (
-              <CardHeading style={{ padding: '0 5px', marginBottom: 0 }}>
-                Top 5 Predicted Species
-              </CardHeading>
-            )}
-
             <ResultsList>
-
+              {!predictionloading && predictions.length > 0 && (
+                <CardHeading style={{ padding: '0 5px', marginBottom: 0 }}>
+                  Top 5 Predicted Species
+                </CardHeading>
+              )}
+              
               {/* STATE 1: No image */}
               {!imageUrl && (
                 <div style={{ textAlign: 'center', padding: '40px', color: '#9ca3af' }}>
