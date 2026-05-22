@@ -464,7 +464,7 @@ function JobCard({
   );
 
   return isNavigable ? (
-    <Link href={`/api/identification/${job.id}`} style={{ textDecoration: 'none', display: 'block', height: '100%' }}>
+    <Link href={`/identification/${job.id}`} style={{ textDecoration: 'none', display: 'block', height: '100%' }}>
       {card}
     </Link>
   ) : (
