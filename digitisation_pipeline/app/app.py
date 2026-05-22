@@ -6,6 +6,9 @@ from uuid import uuid4
 from typing import Any, Optional
 
 import requests
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).parent.parent / ".env")
 from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, HTTPException
 
 try:
@@ -191,6 +194,7 @@ UPLOAD_DIR = os.path.join(PROJECT_ROOT, "herbarium_digitisation", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 OCR_CALLBACK_BASE_URL = os.getenv("OCR_CALLBACK_URL")
+OCR_CALLBACK_TOKEN = os.getenv("OCR_CALLBACK_TOKEN", "")
 OCR_CALLBACK_TIMEOUT = _env_int("OCR_CALLBACK_TIMEOUT", 20, aliases=["OCR_CALLBACK_TIMEOUT_SECONDS"])
 
 OCR_DEFAULT_ENGINE = os.getenv("OCR_DEFAULT_ENGINE", "tesseract")
@@ -349,8 +353,9 @@ def _callback_payload(job_id: str, payload: dict[str, Any], callback_base_url: O
     resolved_base_url = (callback_base_url or OCR_CALLBACK_BASE_URL).rstrip('/')
     callback_url = f"{resolved_base_url}/{job_id}/status"
 
+    headers = {"Authorization": f"Bearer {OCR_CALLBACK_TOKEN}"}
     try:
-        requests.post(callback_url, json=payload, timeout=OCR_CALLBACK_TIMEOUT)
+        requests.post(callback_url, json=payload, headers=headers, timeout=OCR_CALLBACK_TIMEOUT)
     except Exception as exc:
         print(f"OCR callback failed for job {job_id}: {exc}")
 

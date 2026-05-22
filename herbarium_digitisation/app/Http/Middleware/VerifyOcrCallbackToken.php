@@ -9,14 +9,27 @@ use Symfony\Component\HttpFoundation\Response;
 
 class VerifyOcrCallbackToken
 {
-    /**
-     * Service auth disabled for local development.
-     */
     public function handle(Request $request, Closure $next): Response
     {
-        Log::debug('VerifyOcrCallbackToken: service auth is disabled; callback accepted.', [
-            'ip' => $request->ip(),
-        ]);
+        $expected = config('services.ocr_pipeline.callback_token');
+
+        if (empty($expected)) {
+            Log::error('VerifyOcrCallbackToken: OCR_CALLBACK_TOKEN not set — rejecting request.', [
+                'ip' => $request->ip(),
+            ]);
+
+            return response()->json(['message' => 'Service misconfigured.'], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+
+        $provided = $request->bearerToken();
+
+        if (empty($provided) || !hash_equals($expected, $provided)) {
+            Log::warning('VerifyOcrCallbackToken: invalid or missing token.', [
+                'ip' => $request->ip(),
+            ]);
+
+            return response()->json(['message' => 'Unauthorized.'], Response::HTTP_UNAUTHORIZED);
+        }
 
         return $next($request);
     }

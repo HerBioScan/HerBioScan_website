@@ -240,6 +240,43 @@ php artisan herbarium:link-local-images
 
 ---
 
+## Security — Microservice Callback Tokens
+
+Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/ocr/jobs`, `/api/internal/leafmachine/jobs`) are protected by shared secret bearer tokens. Each microservice must send its token in every callback request or Laravel returns 401.
+
+### Setup
+
+**1. Generate tokens** (run once, keep the output):
+```powershell
+php artisan tinker --execute="echo implode(PHP_EOL, ['LM2_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32))]);"
+```
+
+**2. Add to `herbarium_digitisation/.env`:**
+```
+LM2_CALLBACK_TOKEN=<generated>
+IQC_CALLBACK_TOKEN=<generated>
+OCR_CALLBACK_TOKEN=<generated>
+```
+
+**3. Add matching token to `image_quality_check/.env`:**
+```
+IQC_CALLBACK_TOKEN=<same value as above>
+```
+
+**4. Add matching token to `digitisation_pipeline/.env`:**
+```
+OCR_CALLBACK_TOKEN=<same value as above>
+```
+
+**5. Add matching token to LeafMachine2 `.env`:**
+```
+LM2_CALLBACK_TOKEN=<same value as above>
+```
+
+> If a token env var is missing or empty, Laravel returns 500 (misconfigured) rather than silently accepting the request.
+
+---
+
 ## Database Setup
 
 1. `php artisan migrate` creates the database schema
