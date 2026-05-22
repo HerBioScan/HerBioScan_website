@@ -4,10 +4,15 @@ import { MapContainer, TileLayer, Marker, ZoomControl, useMap, Tooltip } from "r
 import { formatScientificName } from '@/lib/formatScientificName';
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
+import "leaflet.heat";
 import { AppSidebar } from '@/components/app-sidebar';
-import { RotateCcw, Search, X } from "lucide-react";
+import { RotateCcw, Search, X, Flame, MapPin } from "lucide-react";
 import axios from "axios";
 import { router } from '@inertiajs/react';
+
+declare module "leaflet" {
+  function heatLayer(latlngs: [number, number, number?][], options?: Record<string, unknown>): L.Layer;
+}
 
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
@@ -35,24 +40,42 @@ const MapSection = styled.div`
   flex-direction: column;
 `;
 
-const ResetButton = styled.button`
+const MapToolbar = styled.div`
   position: absolute;
   bottom: 2rem;
   left: 2rem;
   z-index: 1000;
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1.25rem;
+  align-items: stretch;
   background: ${(props) => props.theme.sidebar};
-  color: ${(props) => props.theme.text};
   border: 1px solid ${(props) => props.theme.background}80;
-  border-radius: 8px;
-  font-weight: 600;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+  overflow: hidden;
+`;
+
+const ToolbarDivider = styled.div`
+  width: 1px;
+  background: ${(props) => props.theme.background}80;
+  flex-shrink: 0;
+`;
+
+const ToolbarBtn = styled.button<{ $active?: boolean }>`
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.7rem 1.1rem;
+  background: ${(props) => props.$active ? props.theme.accent : 'transparent'};
+  color: ${(props) => props.$active ? 'white' : props.theme.text};
+  border: none;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-  transition: all 0.2s;
-  &:hover { background: ${(props) => props.theme.accent}; color: white; }
+  transition: background 0.2s, color 0.2s;
+  &:hover {
+    background: ${(props) => props.$active ? props.theme.accent : props.theme.background};
+  }
 `;
 
 const ControlPanel = styled.aside`
@@ -110,12 +133,26 @@ const SuggestionList = styled.ul`
 `;
 
 const SuggestionItem = styled.li`
-  padding: 0.8rem 1rem;
+  padding: 0.6rem 1rem;
   cursor: pointer;
-  font-size: 0.85rem;
   border-radius: 8px;
   color: ${(props) => props.theme.text};
   &:hover { background: ${(props) => props.theme.accent}; color: white; }
+  &:hover .suggestion-meta { color: rgba(255,255,255,0.75); }
+`;
+
+const SuggestionName = styled.div`
+  font-size: 0.85rem;
+  font-weight: 600;
+`;
+
+const SuggestionMeta = styled.div`
+  font-size: 0.72rem;
+  color: ${(props) => props.theme.mutedText};
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 `;
 
 const SpecimenCard = styled.div`
@@ -268,6 +305,24 @@ const WORLD_BOUNDS: L.LatLngBoundsExpression = [
   [85, 180]
 ];
 
+function HeatmapLayer({ markers }: { markers: any[] }) {
+  const map = useMap();
+
+  useEffect(() => {
+    const points: [number, number, number][] = markers.map(m => [m.coords[0], m.coords[1], 1]);
+    const heat = L.heatLayer(points, {
+      radius: 35,
+      blur: 25,
+      minOpacity: 0.45,
+      gradient: { 0.2: '#4575b4', 0.45: '#91bfdb', 0.65: '#fee090', 0.85: '#fc8d59', 1.0: '#d73027' },
+    }).addTo(map);
+
+    return () => { map.removeLayer(heat); };
+  }, [markers, map]);
+
+  return null;
+}
+
 function MapRecenter({ markers, reset }: { markers: any[], reset?: boolean }) {
   const map = useMap();
 
@@ -329,9 +384,11 @@ export default function PlantDetails() {
   const [year, setYear] = useState<number | "all">("all");
   const [range, setRange] = useState({ min: 1950, max: 2026 });
 
+  const [showHeatmap, setShowHeatmap] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [filterTerm, setFilterTerm] = useState(""); 
-  const [selectedSpecimen, setSelectedSpecimen] = useState<any>(null); 
+  const [filterTerm, setFilterTerm] = useState("");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedSpecimen, setSelectedSpecimen] = useState<any>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -347,23 +404,27 @@ export default function PlantDetails() {
   }, []);
 
   const visibleMarkers = allSpecies.filter(s => {
-    const matchesSearch = s.name.toLowerCase().includes(filterTerm.toLowerCase());
-    
-    const specimenYear = s.year || 0; 
+    if (selectedId !== null) return s.id === selectedId;
+
+    const matchesSearch = filterTerm === "" || s.name.toLowerCase().includes(filterTerm.toLowerCase());
+    const specimenYear = s.year || 0;
     const matchesYear = specimenYear >= range.min && specimenYear <= range.max;
-    
+
     return matchesSearch && matchesYear;
   });
 
   const handleSelect = (specimen: any) => {
     setSearchTerm(specimen.name);
     setFilterTerm(specimen.name);
+    setSelectedId(specimen.id);
+    setSelectedSpecimen(specimen);
     setIsDropdownOpen(false);
   };
 
   const handleReset = () => {
     setSearchTerm("");
     setFilterTerm("");
+    setSelectedId(null);
     setSelectedSpecimen(null);
     setRange({ min: 1950, max: 2026 });
     setIsResetting(true);
@@ -384,12 +445,24 @@ export default function PlantDetails() {
             maxBoundsViscosity={1.0} 
           >
             <ZoomControl position="topleft" />
-            <TileLayer 
-              url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}" 
-              maxZoom={15} 
-            />
+            {showHeatmap ? (
+              <TileLayer
+                key="dark"
+                url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+                attribution='&copy; <a href="https://carto.com/">CARTO</a>'
+                maxZoom={15}
+              />
+            ) : (
+              <TileLayer
+                key="topo"
+                url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
+                maxZoom={15}
+              />
+            )}
             <MapRecenter markers={visibleMarkers} reset={isResetting} />
-            {visibleMarkers.map((specimen) => (
+            {showHeatmap
+              ? <HeatmapLayer markers={allSpecies} />
+              : visibleMarkers.map((specimen) => (
               <Marker 
                 key={specimen.id} 
                 position={specimen.coords as [number, number]}
@@ -448,7 +521,16 @@ export default function PlantDetails() {
               </Marker>
             ))}
           </MapContainer>
-          <ResetButton onClick={handleReset}><RotateCcw size={16} /> RESET VIEW</ResetButton>
+          <MapToolbar>
+            <ToolbarBtn onClick={handleReset}>
+              <RotateCcw size={14} /> RESET VIEW
+            </ToolbarBtn>
+            <ToolbarDivider />
+            <ToolbarBtn $active={showHeatmap} onClick={() => setShowHeatmap(v => !v)}>
+              {showHeatmap ? <MapPin size={14} /> : <Flame size={14} />}
+              {showHeatmap ? 'PINS' : 'HEATMAP'}
+            </ToolbarBtn>
+          </MapToolbar>
         </MapSection>
 
         <ControlPanel>
@@ -460,17 +542,26 @@ export default function PlantDetails() {
                 placeholder="Search species..."
                 value={searchTerm}
                 onFocus={() => setIsDropdownOpen(true)}
-                onChange={(e) => { setSearchTerm(e.target.value); setIsDropdownOpen(true); }}
+                onChange={(e) => { setSearchTerm(e.target.value); setSelectedId(null); setIsDropdownOpen(true); }}
                 onKeyDown={(e) => e.key === 'Enter' && setFilterTerm(searchTerm)}
               />
-              {searchTerm && <X size={16} onClick={() => {setSearchTerm(""); setFilterTerm(""); setSelectedSpecimen(null);}} style={{ cursor: 'pointer' }} />}
+              {searchTerm && <X size={16} onClick={() => { setSearchTerm(""); setFilterTerm(""); setSelectedId(null); setSelectedSpecimen(null); }} style={{ cursor: 'pointer' }} />}
             </SearchBox>
             
             {isDropdownOpen && (
               <SuggestionList>
-                {allSpecies.filter(s => s.name.toLowerCase().includes(searchTerm.toLowerCase())).map(s => (
-                  <SuggestionItem key={s.id} onClick={() => handleSelect(s)}>{s.name}</SuggestionItem>
-                ))}
+                {allSpecies
+                  .filter(s => s.name.toLowerCase().includes(searchTerm.toLowerCase()))
+                  .slice(0, 30)
+                  .map(s => (
+                    <SuggestionItem key={s.id} onClick={() => handleSelect(s)}>
+                      <SuggestionName>{formatScientificName(s.name)}</SuggestionName>
+                      <SuggestionMeta className="suggestion-meta">
+                        {[s.family !== 'N/A' ? s.family : null, s.country, s.location].filter(Boolean).join(' · ')}
+                      </SuggestionMeta>
+                    </SuggestionItem>
+                  ))
+                }
               </SuggestionList>
             )}
           </PanelSection>

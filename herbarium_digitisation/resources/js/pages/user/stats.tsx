@@ -369,7 +369,7 @@ export default function StatsPage() {
                         <StatInfo>
                             <StatValue>{loading ? "—" : data?.no_coords.toLocaleString()}</StatValue>
                             <StatLabel>Missing Coordinates</StatLabel>
-                        </StatInfo>
+                        </StatInfo>.
                     </StatCard>
 
                     <StatCard>
