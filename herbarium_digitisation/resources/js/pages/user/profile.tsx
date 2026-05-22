@@ -17,6 +17,16 @@ import {
     EyeOff,
 } from 'lucide-react';
 import { Link, usePage, useForm } from '@inertiajs/react';
+import {
+    Dialog,
+    DialogTrigger,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogDescription,
+    DialogFooter,
+    DialogClose,
+} from '@/components/ui/dialog';
 import { passwordRequirements } from '@/lib/passwordUtils';
 
 const pulse = keyframes`
@@ -244,21 +254,25 @@ const Input = styled.input<{ $readOnly?: boolean }>`
     width: 100%;
     padding: 1.2rem 1.2rem 1.2rem 3.8rem;
     border-radius: 20px;
-    background: ${(props) => props.$readOnly
-        ? props.theme.mutedText + '15'
-        : props.theme.background + '80'};
+    background: ${(props) =>
+        props.$readOnly
+            ? props.theme.mutedText + '15'
+            : props.theme.background + '80'};
     border: 2px solid transparent;
     font-weight: 600;
-    color: ${(props) => props.$readOnly ? props.theme.mutedText : props.theme.text};
+    color: ${(props) =>
+        props.$readOnly ? props.theme.mutedText : props.theme.text};
     font-size: 14px;
     transition: all 0.2s ease;
-    cursor: ${(props) => props.$readOnly ? 'default' : 'text'};
+    cursor: ${(props) => (props.$readOnly ? 'default' : 'text')};
     &:focus {
         outline: none;
-        border-color: ${(props) => props.$readOnly ? 'transparent' : props.theme.accent};
-        background: ${(props) => props.$readOnly
-            ? props.theme.mutedText + '15'
-            : props.theme.background};
+        border-color: ${(props) =>
+            props.$readOnly ? 'transparent' : props.theme.accent};
+        background: ${(props) =>
+            props.$readOnly
+                ? props.theme.mutedText + '15'
+                : props.theme.background};
     }
 `;
 
@@ -333,6 +347,67 @@ const SaveBtn = styled.button`
     }
 `;
 
+const ModalCancelBtn = styled.button`
+    padding: 0.75rem 1.5rem;
+    background: transparent;
+    border: 1.5px solid ${(props) => props.theme.mutedText}60;
+    border-radius: 20px;
+    font-weight: 700;
+    font-size: 12px;
+    color: ${(props) => props.theme.mutedText};
+    cursor: pointer;
+    transition: all 0.2s ease;
+
+    &:hover {
+        border-color: ${(props) => props.theme.mutedText};
+        background: ${(props) => props.theme.mutedText}15;
+    }
+`;
+
+const ModalSubmitBtn = styled.button`
+    padding: 0.75rem 1.5rem;
+    background: ${(props) => props.theme.secondaryGreen};
+    color: white;
+    border: none;
+    border-radius: 20px;
+    font-weight: 800;
+    font-size: 12px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s ease;
+
+    &:hover:not(:disabled) {
+        background: ${(props) => props.theme.accent};
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+`;
+
+const ChangePasswordBtn = styled.button`
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0.9rem 1.8rem;
+    background: transparent;
+    color: ${(props) => props.theme.accent};
+    border: 1.5px solid ${(props) => props.theme.accent};
+    border-radius: 20px;
+    font-weight: 800;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: all 0.2s ease;
+
+    &:hover {
+        background: ${(props) => props.theme.accent};
+        color: white;
+    }
+`;
+
 export default function ProfilePage() {
     const { props } = usePage();
     const user = props.auth?.user;
@@ -352,30 +427,67 @@ export default function ProfilePage() {
 
     const initials = getInitials(user?.name || 'Guest User');
 
-    const { data, setData, post, reset, processing, errors, setError } = useForm<{
-        name: string;
-        email: string;
-        current_password: string;
-        password: string;
-        password_confirmation: string;
-        photo: File | null;
-        remove_photo: boolean;
-    }>({
-        name: user?.name || '',
-        email: user?.email || '',
-        current_password: '',
-        password: '',
-        password_confirmation: '',
-        photo: null,
-        remove_photo: false,
-    });
+    const { data, setData, post, reset, processing, errors, setError, clearErrors } =
+        useForm<{
+            name: string;
+            email: string;
+            current_password: string;
+            password: string;
+            password_confirmation: string;
+            photo: File | null;
+            remove_photo: boolean;
+        }>({
+            name: user?.name || '',
+            email: user?.email || '',
+            current_password: '',
+            password: '',
+            password_confirmation: '',
+            photo: null,
+            remove_photo: false,
+        });
 
     const [showCurrentPwd, setShowCurrentPwd] = useState(false);
-    const [showNewPwd, setShowNewPwd]         = useState(false);
+    const [showNewPwd, setShowNewPwd] = useState(false);
     const [showConfirmPwd, setShowConfirmPwd] = useState(false);
+    const [modalOpen, setModalOpen]       = useState(false);
+    const [passwordPending, setPasswordPending] = useState(false);
 
     const reqs = passwordRequirements(data.password);
     const allMet = Object.values(reqs).every(Boolean);
+
+    const openModal = () => {
+        clearErrors('current_password', 'password', 'password_confirmation');
+        setModalOpen(true);
+    };
+
+    const cancelModal = () => {
+        setModalOpen(false);
+        reset('current_password', 'password', 'password_confirmation');
+        setPasswordPending(false);
+    };
+
+    const confirmPasswordChange = () => {
+        let valid = true;
+        if (!data.current_password) {
+            setError('current_password', 'Please enter your current password.');
+            valid = false;
+        }
+        if (!allMet) {
+            setError('password', 'Password does not meet all requirements.');
+            valid = false;
+        }
+        if (data.password !== data.password_confirmation) {
+            setError('password_confirmation', 'Passwords do not match.');
+            valid = false;
+        }
+        if (data.password && data.password === data.current_password) {
+            setError('password', 'New password must be different from your current password.');
+            valid = false;
+        }
+        if (!valid) return;
+        setModalOpen(false);
+        setPasswordPending(true);
+    };
 
     const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -394,15 +506,17 @@ export default function ProfilePage() {
 
     const handleSave = (e: React.FormEvent) => {
         e.preventDefault();
-        if (data.password && data.password === data.current_password) {
-            setError('password', 'New password must be different from your current password.');
-            return;
-        }
         post('/profile', {
             preserveScroll: true,
             onSuccess: () => {
                 reset('current_password', 'password', 'password_confirmation');
+                setPasswordPending(false);
                 alert('Profile Updated!');
+            },
+            onError: (errs) => {
+                if (errs.current_password || errs.password || errs.password_confirmation) {
+                    setModalOpen(true);
+                }
             },
         });
     };
@@ -695,114 +809,268 @@ export default function ProfilePage() {
 
                             <SectionHeader>
                                 <Lock size={18} strokeWidth={3} />
-                                <h3>Change Password</h3>
+                                <h3>SECURITY</h3>
                             </SectionHeader>
-                            <FormGrid>
-                                <InputGroup style={{ gridColumn: '1' }}>
-                                    <label>Current Password</label>
-                                    <FieldWrapper>
-                                        <Lock size={18} />
-                                        <Input
-                                            type={showCurrentPwd ? 'text' : 'password'}
-                                            value={data.current_password}
-                                            onChange={(e) =>
-                                                setData(
-                                                    'current_password',
-                                                    e.target.value,
-                                                )
-                                            }
-                                            placeholder="Enter current password"
-                                            style={{ paddingRight: '3rem' }}
-                                        />
-                                        <EyeToggle type="button" onClick={() => setShowCurrentPwd(v => !v)} aria-label={showCurrentPwd ? 'Hide password' : 'Show password'}>
-                                            {showCurrentPwd ? <EyeOff size={16} /> : <Eye size={16} />}
-                                        </EyeToggle>
-                                    </FieldWrapper>
-                                    {errors.current_password && (
-                                        <span
-                                            style={{
-                                                color: 'red',
-                                                fontSize: '10px',
-                                            }}
-                                        >
-                                            {errors.current_password}
-                                        </span>
-                                    )}
-                                </InputGroup>
 
-                                <InputGroup style={{ gridColumn: '1' }}>
-                                    <label>New Password</label>
-                                    <FieldWrapper>
-                                        <Lock size={18} />
-                                        <Input
-                                            type={showNewPwd ? 'text' : 'password'}
-                                            value={data.password}
-                                            onChange={(e) =>
-                                                setData(
-                                                    'password',
-                                                    e.target.value,
-                                                )
-                                            }
-                                            placeholder="Enter new password"
-                                            style={{ paddingRight: '3rem' }}
-                                        />
-                                        <EyeToggle type="button" onClick={() => setShowNewPwd(v => !v)} aria-label={showNewPwd ? 'Hide password' : 'Show password'}>
-                                            {showNewPwd ? <EyeOff size={16} /> : <Eye size={16} />}
-                                        </EyeToggle>
-                                    </FieldWrapper>
-                                    {data.password.length > 0 && !allMet && (
-                                        <RequirementsList>
-                                            <Requirement $met={reqs.minLength}>At least 8 characters</Requirement>
-                                            <Requirement $met={reqs.hasUpper}>At least one uppercase letter</Requirement>
-                                            <Requirement $met={reqs.hasLower}>At least one lowercase letter</Requirement>
-                                            <Requirement $met={reqs.hasNumber}>At least one number</Requirement>
-                                            <Requirement $met={reqs.hasSymbol}>At least one special character (e.g. ! @ # $ % ^ &amp; * _ - + = ?)</Requirement>
-                                        </RequirementsList>
-                                    )}
-                                    {errors.password && (
-                                        <span
-                                            style={{
-                                                color: 'red',
-                                                fontSize: '10px',
-                                            }}
-                                        >
-                                            {errors.password}
-                                        </span>
-                                    )}
-                                </InputGroup>
+                            <Dialog
+                                open={modalOpen}
+                                onOpenChange={(open) => { if (!open) cancelModal(); }}
+                            >
+                                <DialogTrigger asChild>
+                                    <ChangePasswordBtn type="button" onClick={openModal}>
+                                        <Lock size={15} />
+                                        Change Password
+                                    </ChangePasswordBtn>
+                                </DialogTrigger>
 
-                                <InputGroup style={{ gridColumn: '1' }}>
-                                    <label>Confirm New Password</label>
-                                    <FieldWrapper>
-                                        <Lock size={18} />
-                                        <Input
-                                            type={showConfirmPwd ? 'text' : 'password'}
-                                            value={data.password_confirmation}
-                                            onChange={(e) =>
-                                                setData(
-                                                    'password_confirmation',
-                                                    e.target.value,
-                                                )
-                                            }
-                                            placeholder="Re-enter new password"
-                                            style={{ paddingRight: '3rem' }}
-                                        />
-                                        <EyeToggle type="button" onClick={() => setShowConfirmPwd(v => !v)} aria-label={showConfirmPwd ? 'Hide password' : 'Show password'}>
-                                            {showConfirmPwd ? <EyeOff size={16} /> : <Eye size={16} />}
-                                        </EyeToggle>
-                                    </FieldWrapper>
-                                    {errors.password_confirmation && (
-                                        <span
-                                            style={{
-                                                color: 'red',
-                                                fontSize: '10px',
-                                            }}
+                                <DialogContent style={{ maxWidth: '480px' }}>
+                                    <DialogHeader>
+                                        <DialogTitle>
+                                            Change Password
+                                        </DialogTitle>
+                                        <DialogDescription>
+                                            Enter your current password and
+                                            choose a new one.
+                                        </DialogDescription>
+                                    </DialogHeader>
+
+                                    <div
+                                        style={{
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            gap: '1.5rem',
+                                            padding: '0.5rem 0',
+                                        }}
+                                    >
+                                        <InputGroup>
+                                            <label>Current Password</label>
+                                            <FieldWrapper>
+                                                <Lock size={18} />
+                                                <Input
+                                                    type={
+                                                        showCurrentPwd
+                                                            ? 'text'
+                                                            : 'password'
+                                                    }
+                                                    value={
+                                                        data.current_password
+                                                    }
+                                                    onChange={(e) =>
+                                                        setData(
+                                                            'current_password',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Enter current password"
+                                                    style={{
+                                                        paddingRight: '3rem',
+                                                    }}
+                                                />
+                                                <EyeToggle
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setShowCurrentPwd(
+                                                            (v) => !v,
+                                                        )
+                                                    }
+                                                    aria-label={
+                                                        showCurrentPwd
+                                                            ? 'Hide'
+                                                            : 'Show'
+                                                    }
+                                                >
+                                                    {showCurrentPwd ? (
+                                                        <EyeOff size={16} />
+                                                    ) : (
+                                                        <Eye size={16} />
+                                                    )}
+                                                </EyeToggle>
+                                            </FieldWrapper>
+                                            {errors.current_password && (
+                                                <span
+                                                    style={{
+                                                        color: 'red',
+                                                        fontSize: '10px',
+                                                    }}
+                                                >
+                                                    {errors.current_password}
+                                                </span>
+                                            )}
+                                        </InputGroup>
+
+                                        <InputGroup>
+                                            <label>New Password</label>
+                                            <FieldWrapper>
+                                                <Lock size={18} />
+                                                <Input
+                                                    type={
+                                                        showNewPwd
+                                                            ? 'text'
+                                                            : 'password'
+                                                    }
+                                                    value={data.password}
+                                                    onChange={(e) =>
+                                                        setData(
+                                                            'password',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Enter new password"
+                                                    style={{
+                                                        paddingRight: '3rem',
+                                                    }}
+                                                />
+                                                <EyeToggle
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setShowNewPwd((v) => !v)
+                                                    }
+                                                    aria-label={
+                                                        showNewPwd
+                                                            ? 'Hide'
+                                                            : 'Show'
+                                                    }
+                                                >
+                                                    {showNewPwd ? (
+                                                        <EyeOff size={16} />
+                                                    ) : (
+                                                        <Eye size={16} />
+                                                    )}
+                                                </EyeToggle>
+                                            </FieldWrapper>
+                                            {data.password.length > 0 &&
+                                                !allMet && (
+                                                    <RequirementsList>
+                                                        <Requirement
+                                                            $met={
+                                                                reqs.minLength
+                                                            }
+                                                        >
+                                                            At least 8
+                                                            characters
+                                                        </Requirement>
+                                                        <Requirement
+                                                            $met={reqs.hasUpper}
+                                                        >
+                                                            At least one
+                                                            uppercase letter
+                                                        </Requirement>
+                                                        <Requirement
+                                                            $met={reqs.hasLower}
+                                                        >
+                                                            At least one
+                                                            lowercase letter
+                                                        </Requirement>
+                                                        <Requirement
+                                                            $met={
+                                                                reqs.hasNumber
+                                                            }
+                                                        >
+                                                            At least one number
+                                                        </Requirement>
+                                                        <Requirement
+                                                            $met={
+                                                                reqs.hasSymbol
+                                                            }
+                                                        >
+                                                            At least one special
+                                                            character (e.g. ! @
+                                                            # $ % ^ &amp; * _ -
+                                                            + = ?)
+                                                        </Requirement>
+                                                    </RequirementsList>
+                                                )}
+                                            {errors.password && (
+                                                <span
+                                                    style={{
+                                                        color: 'red',
+                                                        fontSize: '10px',
+                                                    }}
+                                                >
+                                                    {errors.password}
+                                                </span>
+                                            )}
+                                        </InputGroup>
+
+                                        <InputGroup>
+                                            <label>Confirm New Password</label>
+                                            <FieldWrapper>
+                                                <Lock size={18} />
+                                                <Input
+                                                    type={
+                                                        showConfirmPwd
+                                                            ? 'text'
+                                                            : 'password'
+                                                    }
+                                                    value={
+                                                        data.password_confirmation
+                                                    }
+                                                    onChange={(e) =>
+                                                        setData(
+                                                            'password_confirmation',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Re-enter new password"
+                                                    style={{
+                                                        paddingRight: '3rem',
+                                                    }}
+                                                />
+                                                <EyeToggle
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setShowConfirmPwd(
+                                                            (v) => !v,
+                                                        )
+                                                    }
+                                                    aria-label={
+                                                        showConfirmPwd
+                                                            ? 'Hide'
+                                                            : 'Show'
+                                                    }
+                                                >
+                                                    {showConfirmPwd ? (
+                                                        <EyeOff size={16} />
+                                                    ) : (
+                                                        <Eye size={16} />
+                                                    )}
+                                                </EyeToggle>
+                                            </FieldWrapper>
+                                            {errors.password_confirmation && (
+                                                <span
+                                                    style={{
+                                                        color: 'red',
+                                                        fontSize: '10px',
+                                                    }}
+                                                >
+                                                    {
+                                                        errors.password_confirmation
+                                                    }
+                                                </span>
+                                            )}
+                                        </InputGroup>
+                                    </div>
+
+                                    <DialogFooter style={{ gap: '0.75rem' }}>
+                                        <DialogClose asChild>
+                                            <ModalCancelBtn type="button" onClick={cancelModal}>
+                                                Cancel
+                                            </ModalCancelBtn>
+                                        </DialogClose>
+                                        <ModalSubmitBtn
+                                            type="button"
+                                            onClick={confirmPasswordChange}
                                         >
-                                            {errors.password_confirmation}
-                                        </span>
-                                    )}
-                                </InputGroup>
-                            </FormGrid>
+                                            Confirm
+                                        </ModalSubmitBtn>
+                                    </DialogFooter>
+                                </DialogContent>
+                            </Dialog>
+                            {passwordPending && (
+                                <p style={{ fontSize: '11px', fontWeight: 700, marginTop: '0.6rem', color: '#4a6741' }}>
+                                    Password change pending — click Save Changes to apply.
+                                </p>
+                            )}
                         </div>
 
                         <SaveBtn type="submit" disabled={processing}>

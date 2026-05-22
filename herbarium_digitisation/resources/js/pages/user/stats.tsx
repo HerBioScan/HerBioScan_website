@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
-import styled from "styled-components";
-import { AppSidebar } from "@/components/app-sidebar";
-import axios from "axios";
+import React, { useEffect, useState } from 'react';
+import styled from 'styled-components';
+import { AppSidebar } from '@/components/app-sidebar';
+import axios from 'axios';
 import {
     BarChart,
     Bar,
@@ -16,8 +16,8 @@ import {
     Pie,
     Cell,
     Legend,
-} from "recharts";
-import { Database, MapPin, MapPinOff, Image } from "lucide-react";
+} from 'recharts';
+import { Database, MapPin, MapPinOff, Image } from 'lucide-react';
 
 const PageContainer = styled.div`
     display: flex;
@@ -40,7 +40,7 @@ const MainContent = styled.main`
 const PageHeader = styled.header`
     padding: 0.5rem 0 0.5rem 0;
     h1 {
-        font-size: 1.875rem;
+        font-size: 2.25rem;
         font-weight: 800;
         color: ${(p) => p.theme.brandText};
         margin: 0;
@@ -151,8 +151,13 @@ const Skeleton = styled.div`
     background: ${(p) => p.theme.background};
     animation: pulse 1.4s ease-in-out infinite;
     @keyframes pulse {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.4; }
+        0%,
+        100% {
+            opacity: 1;
+        }
+        50% {
+            opacity: 0.4;
+        }
     }
 `;
 
@@ -193,7 +198,9 @@ const FilterSelect = styled.select`
     padding: 0.35rem 0.75rem;
     cursor: pointer;
     outline: none;
-    &:focus { border-color: ${(p) => p.theme.accent}; }
+    &:focus {
+        border-color: ${(p) => p.theme.accent};
+    }
 `;
 
 const ToggleGroup = styled.div`
@@ -209,10 +216,14 @@ const ToggleBtn = styled.button<{ $active: boolean }>`
     padding: 0.35rem 0.8rem;
     border: none;
     cursor: pointer;
-    background: ${(p) => p.$active ? p.theme.accent : p.theme.background};
-    color: ${(p) => p.$active ? "#fff" : p.theme.text};
-    transition: background 0.15s, color 0.15s;
-    &:not(:last-child) { border-right: 1px solid ${(p) => p.theme.text}22; }
+    background: ${(p) => (p.$active ? p.theme.accent : p.theme.background)};
+    color: ${(p) => (p.$active ? '#fff' : p.theme.text)};
+    transition:
+        background 0.15s,
+        color 0.15s;
+    &:not(:last-child) {
+        border-right: 1px solid ${(p) => p.theme.text}22;
+    }
 `;
 
 const ClearBtn = styled.button`
@@ -225,24 +236,36 @@ const ClearBtn = styled.button`
     margin-left: auto;
     padding: 0.35rem 0;
     text-decoration: underline;
-    &:hover { opacity: 0.7; }
+    &:hover {
+        opacity: 0.7;
+    }
 `;
 
 const FAMILY_COLORS = [
-    "#5d7356", "#c48b32", "#7b9e6b", "#d4a853", "#4a5e41",
-    "#b07a2c", "#8fad7e", "#e0b96e", "#3d5236", "#9a6a24",
+    '#5d7356',
+    '#c48b32',
+    '#7b9e6b',
+    '#d4a853',
+    '#4a5e41',
+    '#b07a2c',
+    '#8fad7e',
+    '#e0b96e',
+    '#3d5236',
+    '#9a6a24',
 ];
-const ACCENT = "#5d7356";
-const GOLD = "#c48b32";
+const ACCENT = '#5d7356';
+const GOLD = '#c48b32';
 
 function toYearArray(obj: Record<string, number>) {
     const raw = Object.entries(obj)
         .map(([y, c]) => ({ year: parseInt(y, 10), count: c }))
-        .filter(e => !isNaN(e.year));
+        .filter((e) => !isNaN(e.year));
     if (raw.length === 0) return [];
-    const minYear = Math.floor(Math.min(...raw.map(e => e.year)) / 10) * 10;
-    const maxYear = Math.ceil(Math.max(...raw.map(e => e.year)) / 10) * 10;
-    const lookup: Record<number, number> = Object.fromEntries(raw.map(e => [e.year, e.count]));
+    const minYear = Math.floor(Math.min(...raw.map((e) => e.year)) / 10) * 10;
+    const maxYear = Math.ceil(Math.max(...raw.map((e) => e.year)) / 10) * 10;
+    const lookup: Record<number, number> = Object.fromEntries(
+        raw.map((e) => [e.year, e.count]),
+    );
     const result = [];
     for (let y = minYear; y <= maxYear; y++) {
         result.push({ year: y, count: lookup[y] ?? 0 });
@@ -260,33 +283,38 @@ export default function StatsPage() {
     // allCountries is populated once from the first response and never replaced,
     // so the dropdown list stays stable while filter re-fetches happen.
     const [allCountries, setAllCountries] = useState<string[]>([]);
-    const [selectedCountry, setSelectedCountry] = useState("");
-    const [coordsFilter, setCoordsFilter] = useState<"all" | "with" | "without">("all");
+    const [selectedCountry, setSelectedCountry] = useState('');
+    const [coordsFilter, setCoordsFilter] = useState<
+        'all' | 'with' | 'without'
+    >('all');
 
     useEffect(() => {
         setLoading(true);
         // Build params object — omit keys that have no value so the URL stays clean
         const params: Record<string, string> = {};
         if (selectedCountry) params.country = selectedCountry;
-        if (coordsFilter !== "all") params.has_coords = coordsFilter;
+        if (coordsFilter !== 'all') params.has_coords = coordsFilter;
 
-        axios.get("/stats-data", { params }).then((res) => {
+        axios.get('/stats-data', { params }).then((res) => {
             setData(res.data);
             // Only store the countries list from the first fetch; it's always
             // unfiltered on the backend so there's no point re-setting it.
-            setAllCountries((prev) => prev.length > 0 ? prev : res.data.all_countries ?? []);
+            setAllCountries((prev) =>
+                prev.length > 0 ? prev : (res.data.all_countries ?? []),
+            );
             setLoading(false);
         });
-    // Re-fetch whenever either filter changes
+        // Re-fetch whenever either filter changes
     }, [selectedCountry, coordsFilter]);
 
-    const isFiltered = selectedCountry !== "" || coordsFilter !== "all";
+    const isFiltered = selectedCountry !== '' || coordsFilter !== 'all';
 
     const collectionYearData = data ? toYearArray(data.by_collection_year) : [];
     const collectionYearTicks = React.useMemo(() => {
         if (collectionYearData.length === 0) return [];
         const min = collectionYearData[0].year as number;
-        const max = collectionYearData[collectionYearData.length - 1].year as number;
+        const max = collectionYearData[collectionYearData.length - 1]
+            .year as number;
         const ticks = [];
         for (let y = min; y <= max; y += 20) ticks.push(y);
         return ticks;
@@ -297,8 +325,8 @@ export default function StatsPage() {
 
     const coordPieData = data
         ? [
-              { name: "With Coords", value: data.with_coords },
-              { name: "Missing Coords", value: data.no_coords },
+              { name: 'With Coords', value: data.with_coords },
+              { name: 'Missing Coords', value: data.no_coords },
           ]
         : [];
 
@@ -307,7 +335,9 @@ export default function StatsPage() {
             <AppSidebar />
             <MainContent>
                 <PageHeader>
-                    <h1>Herbarium <span>Statistics</span></h1>
+                    <h1>
+                        Herbarium <span>Statistics</span>
+                    </h1>
                     <p>Insights and trends across the digitised collection</p>
                 </PageHeader>
 
@@ -320,7 +350,9 @@ export default function StatsPage() {
                         >
                             <option value="">All countries</option>
                             {allCountries.map((c) => (
-                                <option key={c} value={c}>{c}</option>
+                                <option key={c} value={c}>
+                                    {c}
+                                </option>
                             ))}
                         </FilterSelect>
                     </FilterGroup>
@@ -328,14 +360,34 @@ export default function StatsPage() {
                     <FilterGroup>
                         <FilterLabel>Coordinates</FilterLabel>
                         <ToggleGroup>
-                            <ToggleBtn $active={coordsFilter === "all"} onClick={() => setCoordsFilter("all")}>All</ToggleBtn>
-                            <ToggleBtn $active={coordsFilter === "with"} onClick={() => setCoordsFilter("with")}>With</ToggleBtn>
-                            <ToggleBtn $active={coordsFilter === "without"} onClick={() => setCoordsFilter("without")}>Without</ToggleBtn>
+                            <ToggleBtn
+                                $active={coordsFilter === 'all'}
+                                onClick={() => setCoordsFilter('all')}
+                            >
+                                All
+                            </ToggleBtn>
+                            <ToggleBtn
+                                $active={coordsFilter === 'with'}
+                                onClick={() => setCoordsFilter('with')}
+                            >
+                                With
+                            </ToggleBtn>
+                            <ToggleBtn
+                                $active={coordsFilter === 'without'}
+                                onClick={() => setCoordsFilter('without')}
+                            >
+                                Without
+                            </ToggleBtn>
                         </ToggleGroup>
                     </FilterGroup>
 
                     {isFiltered && (
-                        <ClearBtn onClick={() => { setSelectedCountry(""); setCoordsFilter("all"); }}>
+                        <ClearBtn
+                            onClick={() => {
+                                setSelectedCountry('');
+                                setCoordsFilter('all');
+                            }}
+                        >
                             Clear filters
                         </ClearBtn>
                     )}
@@ -347,7 +399,9 @@ export default function StatsPage() {
                             <Database size={20} />
                         </StatIcon>
                         <StatInfo>
-                            <StatValue>{loading ? "—" : data?.total.toLocaleString()}</StatValue>
+                            <StatValue>
+                                {loading ? '—' : data?.total.toLocaleString()}
+                            </StatValue>
                             <StatLabel>Total Entries</StatLabel>
                         </StatInfo>
                     </StatCard>
@@ -357,7 +411,11 @@ export default function StatsPage() {
                             <MapPin size={20} />
                         </StatIcon>
                         <StatInfo>
-                            <StatValue>{loading ? "—" : data?.with_coords.toLocaleString()}</StatValue>
+                            <StatValue>
+                                {loading
+                                    ? '—'
+                                    : data?.with_coords.toLocaleString()}
+                            </StatValue>
                             <StatLabel>With Coordinates</StatLabel>
                         </StatInfo>
                     </StatCard>
@@ -367,9 +425,14 @@ export default function StatsPage() {
                             <MapPinOff size={20} />
                         </StatIcon>
                         <StatInfo>
-                            <StatValue>{loading ? "—" : data?.no_coords.toLocaleString()}</StatValue>
+                            <StatValue>
+                                {loading
+                                    ? '—'
+                                    : data?.no_coords.toLocaleString()}
+                            </StatValue>
                             <StatLabel>Missing Coordinates</StatLabel>
-                        </StatInfo>.
+                        </StatInfo>
+                        .
                     </StatCard>
 
                     <StatCard>
@@ -377,7 +440,11 @@ export default function StatsPage() {
                             <Image size={20} />
                         </StatIcon>
                         <StatInfo>
-                            <StatValue>{loading ? "—" : data?.with_images.toLocaleString()}</StatValue>
+                            <StatValue>
+                                {loading
+                                    ? '—'
+                                    : data?.with_images.toLocaleString()}
+                            </StatValue>
                             <StatLabel>With Images</StatLabel>
                         </StatInfo>
                     </StatCard>
@@ -391,21 +458,39 @@ export default function StatsPage() {
                     ) : (
                         <AreaChart
                             responsive
-                            style={{ width: "100%", aspectRatio: 3 }}
+                            style={{ width: '100%', aspectRatio: 3 }}
                             data={collectionYearData}
                             margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
                         >
                             <defs>
-                                <linearGradient id="collectionGradient" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor={ACCENT} stopOpacity={0.3} />
-                                    <stop offset="95%" stopColor={ACCENT} stopOpacity={0} />
+                                <linearGradient
+                                    id="collectionGradient"
+                                    x1="0"
+                                    y1="0"
+                                    x2="0"
+                                    y2="1"
+                                >
+                                    <stop
+                                        offset="5%"
+                                        stopColor={ACCENT}
+                                        stopOpacity={0.3}
+                                    />
+                                    <stop
+                                        offset="95%"
+                                        stopColor={ACCENT}
+                                        stopOpacity={0}
+                                    />
                                 </linearGradient>
                             </defs>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#00000010" vertical={true} />
+                            <CartesianGrid
+                                strokeDasharray="3 3"
+                                stroke="#00000010"
+                                vertical={true}
+                            />
                             <XAxis
                                 dataKey="year"
                                 type="number"
-                                domain={["dataMin", "dataMax"]}
+                                domain={['dataMin', 'dataMax']}
                                 ticks={collectionYearTicks}
                                 tickFormatter={(v) => String(v)}
                                 tick={{ fontSize: 11 }}
@@ -417,7 +502,10 @@ export default function StatsPage() {
                             />
                             <Tooltip
                                 labelFormatter={(label) => `Year: ${label}`}
-                                formatter={(value: number) => [value, "Specimens collected"]}
+                                formatter={(value: number) => [
+                                    value,
+                                    'Specimens collected',
+                                ]}
                             />
                             <Area
                                 type="monotone"
@@ -442,10 +530,22 @@ export default function StatsPage() {
                                 <BarChart
                                     layout="vertical"
                                     data={familyData}
-                                    margin={{ top: 4, right: 16, left: 8, bottom: 0 }}
+                                    margin={{
+                                        top: 4,
+                                        right: 16,
+                                        left: 8,
+                                        bottom: 0,
+                                    }}
                                 >
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#00000010" horizontal={false} />
-                                    <XAxis type="number" tick={{ fontSize: 11 }} />
+                                    <CartesianGrid
+                                        strokeDasharray="3 3"
+                                        stroke="#00000010"
+                                        horizontal={false}
+                                    />
+                                    <XAxis
+                                        type="number"
+                                        tick={{ fontSize: 11 }}
+                                    />
                                     <YAxis
                                         type="category"
                                         dataKey="name"
@@ -455,7 +555,14 @@ export default function StatsPage() {
                                     <Tooltip />
                                     <Bar dataKey="count" radius={[0, 4, 4, 0]}>
                                         {familyData.map((_, i) => (
-                                            <Cell key={i} fill={FAMILY_COLORS[i % FAMILY_COLORS.length]} />
+                                            <Cell
+                                                key={i}
+                                                fill={
+                                                    FAMILY_COLORS[
+                                                        i % FAMILY_COLORS.length
+                                                    ]
+                                                }
+                                            />
                                         ))}
                                     </Bar>
                                 </BarChart>
@@ -472,10 +579,22 @@ export default function StatsPage() {
                                 <BarChart
                                     layout="vertical"
                                     data={collectorData}
-                                    margin={{ top: 4, right: 16, left: 8, bottom: 0 }}
+                                    margin={{
+                                        top: 4,
+                                        right: 16,
+                                        left: 8,
+                                        bottom: 0,
+                                    }}
                                 >
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#00000010" horizontal={false} />
-                                    <XAxis type="number" tick={{ fontSize: 11 }} />
+                                    <CartesianGrid
+                                        strokeDasharray="3 3"
+                                        stroke="#00000010"
+                                        horizontal={false}
+                                    />
+                                    <XAxis
+                                        type="number"
+                                        tick={{ fontSize: 11 }}
+                                    />
                                     <YAxis
                                         type="category"
                                         dataKey="name"
@@ -483,7 +602,11 @@ export default function StatsPage() {
                                         width={120}
                                     />
                                     <Tooltip />
-                                    <Bar dataKey="count" fill={ACCENT} radius={[0, 4, 4, 0]} />
+                                    <Bar
+                                        dataKey="count"
+                                        fill={ACCENT}
+                                        radius={[0, 4, 4, 0]}
+                                    />
                                 </BarChart>
                             </ResponsiveContainer>
                         )}
@@ -498,10 +621,22 @@ export default function StatsPage() {
                                 <BarChart
                                     layout="vertical"
                                     data={countryData}
-                                    margin={{ top: 4, right: 16, left: 8, bottom: 0 }}
+                                    margin={{
+                                        top: 4,
+                                        right: 16,
+                                        left: 8,
+                                        bottom: 0,
+                                    }}
                                 >
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#00000010" horizontal={false} />
-                                    <XAxis type="number" tick={{ fontSize: 11 }} />
+                                    <CartesianGrid
+                                        strokeDasharray="3 3"
+                                        stroke="#00000010"
+                                        horizontal={false}
+                                    />
+                                    <XAxis
+                                        type="number"
+                                        tick={{ fontSize: 11 }}
+                                    />
                                     <YAxis
                                         type="category"
                                         dataKey="name"
@@ -509,7 +644,11 @@ export default function StatsPage() {
                                         width={100}
                                     />
                                     <Tooltip />
-                                    <Bar dataKey="count" fill={GOLD} radius={[0, 4, 4, 0]} />
+                                    <Bar
+                                        dataKey="count"
+                                        fill={GOLD}
+                                        radius={[0, 4, 4, 0]}
+                                    />
                                 </BarChart>
                             </ResponsiveContainer>
                         )}
@@ -534,12 +673,20 @@ export default function StatsPage() {
                                         <Cell fill={ACCENT} />
                                         <Cell fill="#e05252" />
                                     </Pie>
-                                    <Tooltip formatter={(v: number) => v.toLocaleString()} />
+                                    <Tooltip
+                                        formatter={(v: number) =>
+                                            v.toLocaleString()
+                                        }
+                                    />
                                     <Legend
                                         iconType="circle"
                                         iconSize={10}
                                         formatter={(value) => (
-                                            <span style={{ fontSize: "0.8rem" }}>{value}</span>
+                                            <span
+                                                style={{ fontSize: '0.8rem' }}
+                                            >
+                                                {value}
+                                            </span>
                                         )}
                                     />
                                 </PieChart>
