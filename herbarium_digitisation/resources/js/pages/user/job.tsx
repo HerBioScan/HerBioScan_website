@@ -300,7 +300,6 @@ const ClickableModule = styled(Link)<{ $enabled: boolean }>`
     &:hover {
       background: ${props.theme.background};
       border-color: ${props.theme.accent}40;
-      transform: translateY(-2px);
     }
   `}
 

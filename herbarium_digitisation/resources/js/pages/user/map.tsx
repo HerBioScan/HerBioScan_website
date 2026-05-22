@@ -230,7 +230,6 @@ const ViewDetailsButton = styled.button`
     background: #5d7356;
     color: white;
     box-shadow: 0 4px 10px rgba(93, 115, 86, 0.2);
-    transform: translateY(-1px);
 
     svg {
       transform: translateX(4px);

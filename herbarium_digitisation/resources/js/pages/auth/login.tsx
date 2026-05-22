@@ -210,7 +210,6 @@ const SubmitButton = styled.button`
 
     &:hover {
         background: ${(props) => props.theme.accent};
-        transform: translateY(-3px);
     }
 
     &:disabled {
@@ -335,14 +334,21 @@ export default function Login() {
                                     maxLength={254}
                                     value={data.email}
                                     $hasError={!!errors.email || !!emailError}
-                                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                                    onChange={(
+                                        e: ChangeEvent<HTMLInputElement>,
+                                    ) => {
                                         setData('email', e.target.value);
-                                        if (emailError) validateEmailDomain(e.target.value);
+                                        if (emailError)
+                                            validateEmailDomain(e.target.value);
                                     }}
-                                    onBlur={() => validateEmailDomain(data.email)}
+                                    onBlur={() =>
+                                        validateEmailDomain(data.email)
+                                    }
                                 />
                                 {(emailError || errors.email) && (
-                                    <FieldError>{emailError ?? errors.email}</FieldError>
+                                    <FieldError>
+                                        {emailError ?? errors.email}
+                                    </FieldError>
                                 )}
                             </FormGroup>
 
@@ -390,9 +396,9 @@ export default function Login() {
                                 )}
                             </FormGroup>
 
-                            <ForgotPassword>
+                            {/* <ForgotPassword>
                                 <a href="#">Forgot Password?</a>
-                            </ForgotPassword>
+                            </ForgotPassword> */}
 
                             <SubmitButton type="submit" disabled={processing}>
                                 {processing ? 'Signing in...' : 'Login'}
