@@ -6,24 +6,43 @@
 3.1. check and edit configuration for database connection as well as ensure that XAMPP is running the local MySQL server
 4. generate an encryption key by running 'php artisan key:generate'
 
-## AI Identification Microservice
+## AI Identification Microservice Setup and Execution Instructions
+Open two separate terminal windows to run both services and job queue simultaneously.
 
-### 1. Go to ai_service_identification/ directory  
-### 2. Create and activate virtual environment  
-```
+### Terminal 1: AI Identification Microservice
+
+```bash
+# 1. Navigate to the service directory
+cd ai_service_identification/
+
+# 2. Create and activate the virtual environment
 python -m venv .venv
 .venv\Scripts\activate
-```
 
-### 3. Install main dependencies   
-```
+# 3. Install required dependencies
 pip install -r requirements.txt
-```
 
-### 4. Run the microservice 
-```
+# 4. Start the microservice
 python -m uvicorn app.main:app --reload --port 8001
 ```
+
+---
+
+### Terminal 2: Job queue
+
+```bash
+# 1. Navigate to the digitization directory
+cd herbarium_digitasation/
+
+# 2. Run database migrations to create required tables
+php artisan migrate
+
+# 3. Start the background job worker
+php artisan queue:work identification_database --queue=identification
+```
+
+---
+
 
 ---
 
