@@ -30,6 +30,7 @@ EXIF_ORIENTATION_TAG = 274
 ROTATION_BY_EXIF = {1: 0, 3: 180, 6: 270, 8: 90}
 
 CALLBACK_URL = os.getenv("IQC_CALLBACK_URL", "")
+CALLBACK_TOKEN = os.getenv("IQC_CALLBACK_TOKEN", "")
 CALLBACK_TIMEOUT_SECONDS = float(os.getenv("IQC_CALLBACK_TIMEOUT_SECONDS", "30"))
 CALLBACK_MAX_RETRIES = int(os.getenv("IQC_CALLBACK_MAX_RETRIES", "3"))
 CALLBACK_RETRY_DELAY_SECONDS = float(os.getenv("IQC_CALLBACK_RETRY_DELAY_SECONDS", "1.5"))
@@ -261,6 +262,7 @@ async def post_callback(job_id: str, payload: dict[str, Any]) -> None:
     url = f"{CALLBACK_URL.rstrip('/')}/{job_id}/status"
     headers = {
         "Content-Type": "application/json",
+        "Authorization": f"Bearer {CALLBACK_TOKEN}",
     }
 
     attempts = max(1, CALLBACK_MAX_RETRIES)

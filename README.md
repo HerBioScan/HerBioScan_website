@@ -6,24 +6,43 @@
 3.1. check and edit configuration for database connection as well as ensure that XAMPP is running the local MySQL server
 4. generate an encryption key by running 'php artisan key:generate'
 
-## AI Identification Microservice
+## AI Identification Microservice Setup and Execution Instructions
+Open two separate terminal windows to run both services and job queue simultaneously.
 
-### 1. Go to ai_service_identification/ directory  
-### 2. Create and activate virtual environment  
-```
+### Terminal 1: AI Identification Microservice
+
+```bash
+# 1. Navigate to the service directory
+cd ai_service_identification/
+
+# 2. Create and activate the virtual environment
 python -m venv .venv
 .venv\Scripts\activate
-```
 
-### 3. Install main dependencies   
-```
+# 3. Install required dependencies
 pip install -r requirements.txt
-```
 
-### 4. Run the microservice 
-```
+# 4. Start the microservice
 python -m uvicorn app.main:app --reload --port 8001
 ```
+
+---
+
+### Terminal 2: Job queue
+
+```bash
+# 1. Navigate to the digitization directory
+cd herbarium_digitasation/
+
+# 2. Run database migrations to create required tables
+php artisan migrate
+
+# 3. Start the background job worker
+php artisan queue:work identification_database --queue=identification
+```
+
+---
+
 
 ---
 
@@ -218,6 +237,43 @@ php artisan herbarium:link-local-images
 ```
 
 > **Note:** Without the images, the homepage gallery and recent species grid will be empty — the app still works, those sections just won't show cards.
+
+---
+
+## Security — Microservice Callback Tokens
+
+Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/ocr/jobs`, `/api/internal/leafmachine/jobs`) are protected by shared secret bearer tokens. Each microservice must send its token in every callback request or Laravel returns 401.
+
+### Setup
+
+**1. Generate tokens** (run once, keep the output):
+```powershell
+php artisan tinker --execute="echo implode(PHP_EOL, ['LM2_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32))]);"
+```
+
+**2. Add to `herbarium_digitisation/.env`:**
+```
+LM2_CALLBACK_TOKEN=<generated>
+IQC_CALLBACK_TOKEN=<generated>
+OCR_CALLBACK_TOKEN=<generated>
+```
+
+**3. Add matching token to `image_quality_check/.env`:**
+```
+IQC_CALLBACK_TOKEN=<same value as above>
+```
+
+**4. Add matching token to `digitisation_pipeline/.env`:**
+```
+OCR_CALLBACK_TOKEN=<same value as above>
+```
+
+**5. Add matching token to LeafMachine2 `.env`:**
+```
+LM2_CALLBACK_TOKEN=<same value as above>
+```
+
+> If a token env var is missing or empty, Laravel returns 500 (misconfigured) rather than silently accepting the request.
 
 ---
 

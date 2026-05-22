@@ -225,7 +225,6 @@ const SubmitButton = styled.button`
 
     &:hover {
         background: ${(props) => props.theme.accent};
-        transform: translateY(-3px);
     }
 
     &:disabled {

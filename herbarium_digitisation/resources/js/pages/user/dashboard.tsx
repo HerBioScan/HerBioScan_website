@@ -166,7 +166,6 @@ const SpeciesCard = styled.div`
   transition: transform 0.2s, box-shadow 0.2s;
 
   &:hover {
-    transform: translateY(-5px);
     box-shadow: 0 12px 20px -5px rgba(0, 0, 0, 0.1);
   }
 

@@ -330,7 +330,6 @@ const SaveBtn = styled.button`
     cursor: pointer;
     &:hover {
         background: ${(props) => props.theme.accent};
-        transform: translateY(-3px);
     }
 `;
 

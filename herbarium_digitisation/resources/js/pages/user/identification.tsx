@@ -437,17 +437,86 @@ const VerificationCard = styled(Card)`
   height: auto; 
   min-height: max-content; 
 `;
-
-const SpeciesSelect = styled.select`
-  box-sizing: border-box;
+const CustomSelectWrapper = styled.div`
+  position: relative;
   width: 100%;
-  max-width: 100%; /* Prevents stretching */
-  padding: 0.9rem;
-  border-radius: 0.9rem;
-  border: 1px solid #d1d5db;
-  background: white;
+`;
+
+const CustomSelectButton = styled.button`
+  width: 100%;
+  padding: 1rem;
+
+  border-radius: 1rem;
+  border: 1px solid ${props => props.theme.mutedText}30;
+
+  background: ${props => props.theme.cardBg};
+  color: ${props => props.theme.text};
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  cursor: pointer;
+
   font-size: 0.95rem;
-  outline: none;
+  font-weight: 600;
+
+  transition: all 0.2s ease;
+
+  &:hover {
+    border-color: ${props => props.theme.accent};
+  }
+`;
+
+const DropdownMenu = styled.div`
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  right: 0;
+
+  background: ${props => props.theme.cardBg};
+
+  border-radius: 1rem;
+  border: 1px solid ${props => props.theme.mutedText}20;
+
+  box-shadow: 0 12px 30px rgba(0,0,0,0.08);
+
+  z-index: 200;
+
+  max-height: 280px;
+  overflow-y: auto;
+  overflow-x: hidden;
+
+  padding: 0.4rem;
+
+  scrollbar-width: thin;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: ${props => props.theme.mutedText}40;
+    border-radius: 999px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+`;
+
+const DropdownItem = styled.div`
+  padding: 0.9rem 1rem;
+
+  cursor: pointer;
+
+  border-radius: 0.75rem;
+
+  transition: all 0.15s ease;
+
+  &:hover {
+    background: ${props => props.theme.background};
+  }
 `;
 
 const ConfirmButton = styled.button`
@@ -473,6 +542,23 @@ const RefImage = styled.img`
   width: 100%;
   height: 100%;
   object-fit: cover;
+`;
+
+const CorrectedSpeciesBanner = styled.div`
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border-radius: 0.8rem;
+  background: #e8f5e9;
+  border: 1px solid #a5d6a7;
+  color: #2e7d32;
+  font-size: 0.75rem;
+  font-weight: 700;
+  margin-bottom: 1rem;
+  text-align: center;
+
+  span.scientific {
+    font-style: italic;
+  }
 `;
 
 export default function Identification() {
@@ -545,8 +631,27 @@ export default function Identification() {
   const [savingCorrection, setSavingCorrection] = useState(false);
   const [jobMeta, setJobMeta] = useState<any>(null);
 
+  //Custom selection list
+  const [dropdownOpen, setDropdownOpen] = useState(false);
 
   //Fucntion
+  // Helper to split scientific name into italicized genus/species and normal author
+  function splitScientificName(fullName: string) {
+    const parts = fullName.trim().split(" ");
+
+    if (parts.length < 2) {
+      return {
+        scientific: fullName,
+        author: ""
+      };
+    }
+
+    return {
+      scientific: `${parts[0]} ${parts[1]}`,
+      author: parts.slice(2).join(" ")
+    };
+  }
+
   // On component mount, check if we're in history view and load existing request status
   useEffect(() => {
     const loadExistingRequest = async () => {
@@ -843,24 +948,28 @@ export default function Identification() {
             </Card>
             {imageUrl && !predictionloading && (
               <VerificationCard $isColumn>
-                {Boolean(jobMeta?.is_corrected)&& (
-                  <div style={{
-                    width: '100%',
-                    padding: '0.8rem 1rem',
-                    borderRadius: '0.8rem',
-                    background: '#e8f5e9',
-                    border: '1px solid #a5d6a7',
-                    color: '#2e7d32',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    marginBottom: '1rem',
-                    textAlign: 'center'
-                  }}>
-                    Human corrected to:{" "}
-                    <span style={{ fontStyle: 'italic' }}>
-                      {formatScientificName(jobMeta.corrected_species)}
-                    </span>
-                  </div>
+                {Boolean(jobMeta?.is_corrected) && (
+                  <CorrectedSpeciesBanner>
+                    Human corrected to:{' '}
+                    {(() => {
+                      if (!jobMeta?.corrected_species) return null;
+
+                      const { scientific, author } = splitScientificName(jobMeta.corrected_species);
+
+                      return (
+                        <>
+                          <span style={{ fontStyle: 'italic' }}>{scientific}</span>
+                          {author && (
+                            <>
+                              {' '}
+                              <span>{author}</span>
+                            </>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </CorrectedSpeciesBanner>
+
                 )}
                 <div>
                   <CardHeading>Human Verification</CardHeading>
@@ -869,16 +978,62 @@ export default function Identification() {
                   </CardSubtext>
                 </div>
 
-                <SpeciesSelect
-                  value={selectedSpecies}
-                  onChange={(e) => setSelectedSpecies(e.target.value)}
-                >
-                  {speciesOptions.map((species, idx) => (
-                    <option key={idx} value={species.species_name}>
-                      {formatScientificName(species.species_name)}
-                    </option>
-                  ))}
-                </SpeciesSelect>
+                <CustomSelectWrapper>
+
+                  <CustomSelectButton
+                    type="button"
+                    onClick={() => setDropdownOpen(prev => !prev)}
+                  >
+                    <div>
+                      <span style={{ fontStyle: "italic" }}>
+                        {splitScientificName(selectedSpecies).scientific}
+                      </span>
+
+                      {splitScientificName(selectedSpecies).author && (
+                        <span style={{ marginLeft: "0.35rem" }}>
+                          {splitScientificName(selectedSpecies).author}
+                        </span>
+                      )}
+                    </div>
+
+                    <ChevronRight
+                      size={18}
+                      style={{
+                        transform: dropdownOpen ? "rotate(90deg)" : "rotate(0deg)",
+                        transition: "0.2s ease"
+                      }}
+                    />
+                  </CustomSelectButton>
+
+                  {dropdownOpen && (
+                    <DropdownMenu>
+                      {speciesOptions.map((species, idx) => {
+                        const formatted = splitScientificName(species.species_name);
+
+                        return (
+                          <DropdownItem
+                            key={idx}
+                            onClick={() => {
+                              setSelectedSpecies(species.species_name);
+                              setDropdownOpen(false);
+                            }}
+                          >
+                            <span style={{ fontStyle: "italic" }}>
+                              {formatted.scientific}
+                            </span>
+
+                            {formatted.author && (
+                              <span style={{ marginLeft: "0.35rem" }}>
+                                {formatted.author}
+                              </span>
+                            )}
+                          </DropdownItem>
+                        );
+                      })}
+                    </DropdownMenu>
+                  )}
+
+                </CustomSelectWrapper>
 
                 <ConfirmButton onClick={handleConfirmSpecies} disabled={savingCorrection}>
                   {savingCorrection ? 'Saving...' : 'Confirm Final Species'}
@@ -887,7 +1042,7 @@ export default function Identification() {
               </VerificationCard>
             )}
             {imageUrl && (
-              <Card $height="33%" $center>
+              <Card $height="33%" $center style={{ padding: '1.5rem' }}>
 
                 {/* STATE 1: Loading */}
                 {predictionloading && <ImageSkeleton />}
@@ -930,7 +1085,7 @@ export default function Identification() {
                         alignItems: 'center',
                         justifyContent: 'center',
                         textAlign: 'center',
-                        padding: '1.5rem',
+                        padding: '2rem',
                         pointerEvents: 'none'
                       }}>
                         {hoveredData ? (
