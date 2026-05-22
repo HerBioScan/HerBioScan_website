@@ -373,9 +373,10 @@ function JobCard({
   const topConfidence = topPrediction ? topPrediction.confidence : job.confidence || 0;
   const additionalPredictions = job.predictions?.slice(1) || [];
 
-  return (
-    <Link href={`/api/identification/${job.id}`} style={{ textDecoration: 'none', display: 'block', height: '100%' }}>
-      <HistoryCard>
+  const isNavigable = job.status === 'completed' || job.status === 'corrected';
+
+  const card = (
+    <HistoryCard style={{ cursor: isNavigable ? 'pointer' : 'default' }}>
         <StatusBadge $tone={tone}>{statusLabel}</StatusBadge>
 
         <CardTitleArea>
@@ -460,7 +461,14 @@ function JobCard({
           <InlineMeta>Created: {new Date(job.created_at).toLocaleString()}</InlineMeta>
         </ProgressFooter>
       </HistoryCard>
+  );
+
+  return isNavigable ? (
+    <Link href={`/api/identification/${job.id}`} style={{ textDecoration: 'none', display: 'block', height: '100%' }}>
+      {card}
     </Link>
+  ) : (
+    <div style={{ display: 'block', height: '100%' }}>{card}</div>
   );
 }
 
