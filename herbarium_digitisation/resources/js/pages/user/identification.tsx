@@ -15,6 +15,7 @@ const PageContainer = styled.div`
 
 const MainContent = styled.main`
   flex: 1;
+  font-family: 'Segoe UI', Tahoma, sans-serif;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -35,24 +36,23 @@ const Header = styled.header`
   }
 
   p {
-    color:${props => props.theme.mutedText};
-    font-size: 0.75rem;
+    color: ${props => props.theme.mutedText};
+    font-size: 0.90rem;
     letter-spacing: 0.15em;
     text-transform: uppercase;
-    font-weight: 700;
+    font-weight: 800;
     margin-top: 0.25rem;
   }
 `;
 
 const ContentGrid = styled.div`
   display: flex;
-  flex: 1;
+  align-items: stretch;
   gap: 2rem;
   max-width: 80rem;
   width: 100%;
   margin: 0;
   padding: 0 0 2.5rem 0;
-  overflow: visible; 
 `;
 
 const LeftColumn = styled.div`
@@ -63,6 +63,14 @@ const LeftColumn = styled.div`
   min-height: 0;
 `;
 
+const RightColumn = styled.div`
+  display: flex;
+  flex-direction: column;
+  width: 450px;
+  flex-shrink: 0;
+  gap: 1.5rem;
+`;
+
 const Card = styled.div<{ $height?: string; $isColumn?: boolean; $center?: boolean }>`
   background: ${props => props.theme.cardBg};
   border-radius: 1.5rem;
@@ -71,12 +79,14 @@ const Card = styled.div<{ $height?: string; $isColumn?: boolean; $center?: boole
   padding: 1.5rem;
   display: flex;
   position: relative;
-  height: ${props => props.$height || 'auto'};
   flex-direction: ${props => props.$isColumn ? 'column' : 'row'};
   align-items: ${props => props.$center ? 'center' : 'stretch'};
   gap: ${props => props.$center ? '2.5rem' : '0'};
   min-height: 0;
-  overflow: visible; 
+  overflow: visible;
+  height: ${props => props.$height || 'auto'};
+  flex-shrink: ${props => props.$height ? '0' : '1'};
+  box-sizing: border-box;
 `;
 
 const TabContainer = styled.div`
@@ -116,10 +126,12 @@ const EmptyStateText = styled.p`
 
 const Dropzone = styled.div<{ $canClick: boolean; $isHistoryView?: boolean }>`
   flex: 1;
+  min-height: 0;
   background: ${props => props.theme.background};
   border: 1px solid ${props => props.$isHistoryView ? props.theme.mutedText + '80' : props.theme.mutedText + '40'};
   border-radius: 1.25rem;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   cursor: ${props => props.$canClick ? 'pointer' : 'default'};
@@ -160,30 +172,75 @@ const ReadOnlyBadge = styled.div`
 
 const ImageWrapper = styled.div`
   position: relative;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   width: 100%;
+  align-self: stretch;
   display: flex;
   justify-content: center;
+  padding: 1rem;
   align-items: center;
+  box-sizing: border-box;
 `;
 
-const PreviewImage = styled.img`
-  max-height: 100%;
-  max-width: 100%;
+const ZoomControls = styled.div`
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  z-index: 15;
+`;
+
+const ZoomButton = styled.button`
+  width: 2.2rem;
+  height: 2.2rem;
+  background: ${props => props.theme.cardBg};
+  color: ${props => props.theme.text};
+  border: 1px solid ${props => props.theme.mutedText}40;
+  border-radius: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+
+  &:hover {
+    background: ${props => props.theme.background};
+    border-color: ${props => props.theme.accent};
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+`;
+
+const PreviewImage = styled.img<{ $scale: number; $x: number; $y: number; $isDragging: boolean }>`
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   border-radius: 0.5rem;
-  transition: filter 0.3s ease;
-  
+  transition: ${props => props.$isDragging ? 'none' : 'filter 0.3s ease, transform 0.2s ease-out'};
+  transform: translate(${props => props.$x}px, ${props => props.$y}px) scale(${props => props.$scale});
+  cursor: ${props => props.$scale > 1 ? 'grab' : 'default'};
+
+  &:active {
+    cursor: ${props => props.$scale > 1 ? 'grabbing' : 'default'};
+  }
 `;
 
 const ResultsList = styled.div`
-  width: 450px;
+  height: 650px;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
   overflow-y: auto;
-  padding: 15px 10px 15px 5px; 
-  overflow-x: visible; 
+  padding: 15px 10px 15px 5px;
+  overflow-x: visible;
 
   &::-webkit-scrollbar { width: 5px; }
   &::-webkit-scrollbar-thumb { background: ${props => props.theme.mutedText}40; border-radius: 20px; }
@@ -581,6 +638,11 @@ export default function Identification() {
   const [predictionloading, setPredictionLoading] = useState(false);
   const [imageloading, setImageLoading] = useState(false);
 
+  // Zoom state
+  const [zoomScale, setZoomScale] = useState(1);
+  const [zoomPosition, setZoomPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+
   // Prediction 
   const [predictions, setPredictions] = useState<Prediction[]>([]);
 
@@ -737,6 +799,12 @@ useEffect(() => {
   return () => clearInterval(interval);
 }, [requestId, predictionloading]);
 
+// Reset zoom when image changes
+useEffect(() => {
+  setZoomScale(1);
+  setZoomPosition({ x: 0, y: 0 });
+}, [imageUrl]);
+
 // Load species options for human-in-the-loop dropdown
 useEffect(() => {
   async function loadSpecies() {
@@ -880,6 +948,18 @@ function getRefs(classId: number) {
   ];
 }
 
+const handleZoomIn = () => setZoomScale(prev => Math.min(prev + 0.25, 3));
+const handleZoomOut = () => setZoomScale(prev => Math.max(prev - 0.25, 1));
+
+const handleMouseDown = (e: React.MouseEvent) => {
+  if (zoomScale > 1) setIsDragging(true);
+};
+const handleMouseMove = (e: React.MouseEvent) => {
+  if (isDragging && zoomScale > 1) {
+    setZoomPosition(prev => ({ x: prev.x + e.movementX, y: prev.y + e.movementY }));
+  }
+};
+const handleMouseUp = () => setIsDragging(false);
 
 return (
   <PageContainer>
@@ -892,7 +972,7 @@ return (
 
       <ContentGrid>
         <LeftColumn>
-          <Card $height="60%" $isColumn>
+          <Card $isColumn style={{ flex: 1, minHeight: 0 }}>
             <TabContainer>
               <TabButton $active={activeTab === 'gradcam'} onClick={() => setActiveTab('gradcam')}>
                 GradCAM
@@ -932,11 +1012,39 @@ return (
               ) : (
                 // Image exists: show it with optional badge
                 <>
+                  <ZoomControls>
+                    <ZoomButton
+                      onClick={(e) => { e.stopPropagation(); handleZoomIn(); }}
+                      title="Zoom In"
+                      disabled={zoomScale >= 3}
+                    >+</ZoomButton>
+                    <ZoomButton
+                      onClick={(e) => { e.stopPropagation(); handleZoomOut(); }}
+                      title="Zoom Out"
+                      disabled={zoomScale <= 1}
+                    >−</ZoomButton>
+                    <ZoomButton
+                      onClick={(e) => { e.stopPropagation(); setZoomScale(1); setZoomPosition({ x: 0, y: 0 }); }}
+                      title="Reset Zoom"
+                      style={{ fontSize: '8px', fontWeight: 800 }}
+                      disabled={zoomScale === 1 && zoomPosition.x === 0 && zoomPosition.y === 0}
+                    >RESET</ZoomButton>
+                  </ZoomControls>
+
                   <ImageWrapper>
                     <PreviewImage
                       src={activeTab === "gradcam" ? heatmapUrl ?? imageUrl : imageUrl}
                       onLoad={() => setImageLoading(false)}
                       style={{ display: imageloading ? "none" : "block" }}
+                      $scale={zoomScale}
+                      $x={zoomPosition.x}
+                      $y={zoomPosition.y}
+                      $isDragging={isDragging}
+                      onMouseDown={handleMouseDown}
+                      onMouseMove={handleMouseMove}
+                      onMouseUp={handleMouseUp}
+                      onMouseLeave={handleMouseUp}
+                      draggable={false}
                     />
                   </ImageWrapper>
 
@@ -949,103 +1057,8 @@ return (
               )}
             </Dropzone>
           </Card>
-          {imageUrl && !predictionloading && (
-            <VerificationCard $isColumn>
-              {Boolean(jobMeta?.is_corrected) && (
-                <CorrectedSpeciesBanner>
-                  Human corrected to:{' '}
-                  {(() => {
-                    if (!jobMeta?.corrected_species) return null;
-
-                    const { scientific, author } = splitScientificName(jobMeta.corrected_species);
-
-                    return (
-                      <>
-                        <span style={{ fontStyle: 'italic' }}>{scientific}</span>
-                        {author && (
-                          <>
-                            {' '}
-                            <span>{author}</span>
-                          </>
-                        )}
-                      </>
-                    );
-                  })()}
-                </CorrectedSpeciesBanner>
-
-              )}
-              <div>
-                <CardHeading>Human Verification</CardHeading>
-                <CardSubtext>
-                  Verify or correct the predicted species before saving.
-                </CardSubtext>
-              </div>
-
-              <CustomSelectWrapper>
-
-                <CustomSelectButton
-                  type="button"
-                  onClick={() => setDropdownOpen(prev => !prev)}
-                >
-                  <div>
-                    <span style={{ fontStyle: "italic" }}>
-                      {splitScientificName(selectedSpecies).scientific}
-                    </span>
-
-                    {splitScientificName(selectedSpecies).author && (
-                      <span style={{ marginLeft: "0.35rem" }}>
-                        {splitScientificName(selectedSpecies).author}
-                      </span>
-                    )}
-                  </div>
-
-                  <ChevronRight
-                    size={18}
-                    style={{
-                      transform: dropdownOpen ? "rotate(90deg)" : "rotate(0deg)",
-                      transition: "0.2s ease"
-                    }}
-                  />
-                </CustomSelectButton>
-
-                {dropdownOpen && (
-                  <DropdownMenu>
-                    {speciesOptions.map((species, idx) => {
-                      const formatted = splitScientificName(species.species_name);
-
-                      return (
-                        <DropdownItem
-                          key={idx}
-                          onClick={() => {
-                            setSelectedSpecies(species.species_name);
-                            setDropdownOpen(false);
-                          }}
-                        >
-                          <span style={{ fontStyle: "italic" }}>
-                            {formatted.scientific}
-                          </span>
-
-                          {formatted.author && (
-                            <span style={{ marginLeft: "0.35rem" }}>
-                              {formatted.author}
-                            </span>
-                          )}
-                        </DropdownItem>
-                      );
-                    })}
-                  </DropdownMenu>
-                )}
-
-              </CustomSelectWrapper>
-
-              <ConfirmButton onClick={handleConfirmSpecies} disabled={savingCorrection}>
-                {savingCorrection ? 'Saving...' : 'Confirm Final Species'}
-              </ConfirmButton>
-
-            </VerificationCard>
-          )}
           {imageUrl && (
-            <Card $height="33%" $center style={{ padding: '1.5rem' }}>
+            <Card $center style={{ padding: '1.5rem' }}>
 
               {/* STATE 1: Loading */}
               {predictionloading && <ImageSkeleton />}
@@ -1132,6 +1145,101 @@ return (
         </LeftColumn>
 
 
+        <RightColumn>
+          {imageUrl && !predictionloading && (
+            <VerificationCard $isColumn>
+              {Boolean(jobMeta?.is_corrected) && (
+                <CorrectedSpeciesBanner>
+                  Human corrected to:{' '}
+                  {(() => {
+                    if (!jobMeta?.corrected_species) return null;
+
+                    const { scientific, author } = splitScientificName(jobMeta.corrected_species);
+
+                    return (
+                      <>
+                        <span style={{ fontStyle: 'italic' }}>{scientific}</span>
+                        {author && (
+                          <>
+                            {' '}
+                            <span>{author}</span>
+                          </>
+                        )}
+                      </>
+                    );
+                  })()}
+                </CorrectedSpeciesBanner>
+              )}
+              <div>
+                <CardHeading>Human Verification</CardHeading>
+                <CardSubtext>
+                  Verify or correct the predicted species before saving.
+                </CardSubtext>
+              </div>
+
+              <CustomSelectWrapper>
+                <CustomSelectButton
+                  type="button"
+                  onClick={() => setDropdownOpen(prev => !prev)}
+                >
+                  <div>
+                    <span style={{ fontStyle: "italic" }}>
+                      {splitScientificName(selectedSpecies).scientific}
+                    </span>
+                    {splitScientificName(selectedSpecies).author && (
+                      <span style={{ marginLeft: "0.35rem" }}>
+                        {splitScientificName(selectedSpecies).author}
+                      </span>
+                    )}
+                  </div>
+                  <ChevronRight
+                    size={18}
+                    style={{
+                      transform: dropdownOpen ? "rotate(90deg)" : "rotate(0deg)",
+                      transition: "0.2s ease"
+                    }}
+                  />
+                </CustomSelectButton>
+
+                {dropdownOpen && (
+                  <DropdownMenu>
+                    {speciesOptions.map((species, idx) => {
+                      const formatted = splitScientificName(species.species_name);
+                      return (
+                        <DropdownItem
+                          key={idx}
+                          onClick={() => {
+                            setSelectedSpecies(species.species_name);
+                            setDropdownOpen(false);
+                          }}
+                        >
+                          <span style={{ fontStyle: "italic" }}>
+                            {formatted.scientific}
+                          </span>
+                          {formatted.author && (
+                            <span style={{ marginLeft: "0.35rem" }}>
+                              {formatted.author}
+                            </span>
+                          )}
+                        </DropdownItem>
+                      );
+                    })}
+                  </DropdownMenu>
+                )}
+              </CustomSelectWrapper>
+
+              <ConfirmButton onClick={handleConfirmSpecies} disabled={savingCorrection}>
+                {savingCorrection ? 'Saving...' : 'Confirm Final Species'}
+              </ConfirmButton>
+            </VerificationCard>
+          )}
+
+          {!predictionloading && predictions.length > 0 && (
+            <CardHeading style={{ padding: '0 5px', marginBottom: 0 }}>
+              Top 5 Predicted Species
+            </CardHeading>
+          )}
+
         <ResultsList>
 
           {/* STATE 1: No image */}
@@ -1197,7 +1305,8 @@ return (
             </ResultCardContainer>
           ))}
 
-        </ResultsList>
+          </ResultsList>
+        </RightColumn>
       </ContentGrid>
 
       {selectedRef && (
