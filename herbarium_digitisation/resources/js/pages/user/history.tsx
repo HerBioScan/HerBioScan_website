@@ -66,7 +66,7 @@ const Header = styled.header`
 
 const HistoryGrid = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 2rem;
   padding-bottom: 3rem;
 `;
@@ -430,7 +430,7 @@ function JobCard({
               </PredictionRow>
               {additionalPredictions.length > 0 && (
                 <AdditionalMatches>
-                  <label>Model predictions</label>
+                  <label>Additional matches</label>
                   {additionalPredictions.slice(0, 3).map((pred: any, idx: number) => (
                     <MatchItem key={idx}>
                       <span>{formatScientificName(pred.species)}</span>
@@ -442,7 +442,7 @@ function JobCard({
             </>
           )}
 
-          {job.status === 'processing' && (
+          {(job.status === 'processing' || job.status === 'pending')&& (
             <PredictionRow>
               <label>Processing</label>
               <div className="species-name">Your image is being analysed…</div>

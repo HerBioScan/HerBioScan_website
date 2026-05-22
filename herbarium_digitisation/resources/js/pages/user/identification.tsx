@@ -234,7 +234,7 @@ const PreviewImage = styled.img<{ $scale: number; $x: number; $y: number; $isDra
 `;
 
 const ResultsList = styled.div`
-  height: 650px;
+  height: 850px;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
@@ -251,7 +251,7 @@ const ResultCardContainer = styled.div`
   border-radius: 1.25rem;
   border: 1px solid ${props => props.theme.mutedText}20;
   transition: all 0.3s ease;
-  overflow: hidden;
+   overflow: visible;
 
   &:hover {
     border-color: ${props => props.theme.accent};
