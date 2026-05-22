@@ -13,7 +13,10 @@ class IdentificationSpeciesController extends Controller
 
         // It's a good habit to check if the file exists first to prevent crashes
         if (!file_exists($path)) {
-            return response()->json(['error' => 'Species file not found.'], 404);
+            return response()->json([
+                'error' => 'Species file not found.',
+                'attempted_path' => $path
+            ], 404);
         }
 
         $rows = array_map('str_getcsv', file($path));
