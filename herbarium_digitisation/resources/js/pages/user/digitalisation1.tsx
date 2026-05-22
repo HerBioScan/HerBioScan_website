@@ -170,6 +170,25 @@ const pulse = keyframes`
   100% { transform: scale(1); opacity: 1; }
 `;
 
+const shimmer = keyframes`
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+`;
+
+const SkeletonBar = styled.div<{ $width?: string }>`
+    height: 1rem;
+    width: ${({ $width }) => $width ?? '100%'};
+    border-radius: 0.4rem;
+    background: linear-gradient(
+        90deg,
+        ${(props) => props.theme.mutedText}18 25%,
+        ${(props) => props.theme.mutedText}30 50%,
+        ${(props) => props.theme.mutedText}18 75%
+    );
+    background-size: 800px 100%;
+    animation: ${shimmer} 1.4s ease-in-out infinite;
+`;
+
 const PageContainer = styled.div`
     display: flex;
     background: ${(props) => props.theme.background};
@@ -2276,6 +2295,12 @@ export default function Digitalisation1() {
 
     const isQwen = isQwenCard(selectedCard ?? null);
 
+    const isOcrPending =
+        loading ||
+        (!!selectedCard &&
+            selectedCard.ocr_status !== 'completed' &&
+            selectedCard.ocr_status !== 'failed');
+
     return (
         <PageContainer>
             <AppSidebar />
@@ -2485,38 +2510,87 @@ export default function Digitalisation1() {
                                         </select>
                                     </SelectWrap>
 
-                                    {orderedFormEntries.map(
-                                        ([fieldKey, fieldValue]) => (
-                                            <InputGroup key={fieldKey}>
-                                                <label>
-                                                    {labelizeField(fieldKey)}
-                                                </label>
-                                                <input
-                                                    type="text"
-                                                    name={fieldKey}
-                                                    placeholder={`Enter ${labelizeField(fieldKey)}...`}
-                                                    value={fieldValue}
-                                                    onChange={handleInputChange}
-                                                />
-                                            </InputGroup>
-                                        ),
-                                    )}
+                                    {isOcrPending
+                                        ? OCR_FIELD_DISPLAY_ORDER.map(
+                                              (fieldKey, i) => (
+                                                  <InputGroup key={fieldKey}>
+                                                      <label>
+                                                          {labelizeField(
+                                                              fieldKey,
+                                                          )}
+                                                      </label>
+                                                      <SkeletonBar
+                                                          $width={
+                                                              [
+                                                                  '72%',
+                                                                  '55%',
+                                                                  '60%',
+                                                                  '80%',
+                                                                  '65%',
+                                                                  '90%',
+                                                                  '45%',
+                                                                  '70%',
+                                                                  '75%',
+                                                                  '68%',
+                                                                  '52%',
+                                                              ][i] ?? '70%'
+                                                          }
+                                                      />
+                                                  </InputGroup>
+                                              ),
+                                          )
+                                        : orderedFormEntries.map(
+                                              ([fieldKey, fieldValue]) => (
+                                                  <InputGroup key={fieldKey}>
+                                                      <label>
+                                                          {labelizeField(
+                                                              fieldKey,
+                                                          )}
+                                                      </label>
+                                                      <input
+                                                          type="text"
+                                                          name={fieldKey}
+                                                          placeholder={`Enter ${labelizeField(fieldKey)}...`}
+                                                          value={fieldValue}
+                                                          onChange={
+                                                              handleInputChange
+                                                          }
+                                                      />
+                                                  </InputGroup>
+                                              ),
+                                          )}
 
                                     <RawOcrGroup>
                                         <label>
                                             Raw OCR Text
                                             {isQwen ? ' (Qwen)' : ''}
                                         </label>
-                                        <textarea
-                                            readOnly
-                                            value={rawOcrText}
-                                            placeholder={
-                                                selectedCard
-                                                    ? 'No raw OCR text recorded for this image.'
-                                                    : 'Select an image to view raw OCR text.'
-                                            }
-                                            rows={6}
-                                        />
+                                        {isOcrPending ? (
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    gap: '0.5rem',
+                                                    paddingTop: '0.25rem',
+                                                }}
+                                            >
+                                                <SkeletonBar $width="100%" />
+                                                <SkeletonBar $width="85%" />
+                                                <SkeletonBar $width="92%" />
+                                                <SkeletonBar $width="60%" />
+                                            </div>
+                                        ) : (
+                                            <textarea
+                                                readOnly
+                                                value={rawOcrText}
+                                                placeholder={
+                                                    selectedCard
+                                                        ? 'No raw OCR text recorded for this image.'
+                                                        : 'Select an image to view raw OCR text.'
+                                                }
+                                                rows={6}
+                                            />
+                                        )}
                                     </RawOcrGroup>
 
                                     {/* DEBUG PANEL — remove before production */}
