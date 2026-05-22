@@ -293,6 +293,7 @@ const PreviewCard = styled.div`
     padding: 1.5rem;
     position: relative;
     display: flex;
+    align-self: flex-start;
 `;
 
 const ImageStage = styled.div`
@@ -458,6 +459,13 @@ const DetailsSidebar = styled.div`
     padding: 2rem;
     display: flex;
     flex-direction: column;
+    height: 620px;
+    overflow-y: auto;
+    align-self: flex-start;
+    box-sizing: border-box;
+
+    &::-webkit-scrollbar {width: 5px;}
+    &::-webkit-scrollbar-thumb {background: ${(props) => props.theme.mutedText}40; border-radius: 10px;}
 `;
 
 const DetailsTitle = styled.h2`
