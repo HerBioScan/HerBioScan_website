@@ -538,7 +538,7 @@ export default function ProfilePage() {
                 <NavigationRow>
                     <BackLink href="/">
                         <ArrowLeft size={16} strokeWidth={3} />
-                        Back to Dashboard
+                        Back to Home
                     </BackLink>
                 </NavigationRow>
 
@@ -598,7 +598,7 @@ export default function ProfilePage() {
                         <h2
                             style={{
                                 margin: '0.5rem 0',
-                                color: '#2d3748',
+                                color: '#4a6741',
                                 fontSize: '2rem',
                                 fontWeight: 900,
                             }}
