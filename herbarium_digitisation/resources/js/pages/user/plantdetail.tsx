@@ -225,6 +225,13 @@ const BackButton = styled.button`
     }
 `;
 
+const formatDate = (dateStr: string) => {
+    const [datePart] = dateStr.split(' ');
+    const [year, month, day] = datePart.split('-');
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return `${day} ${months[parseInt(month, 10) - 1]} ${year}`;
+};
+
 export default function PlantDetails() {
   const { plant } = usePage().props as any;
   const [imageLoading, setImageLoading] = useState(true);
@@ -364,7 +371,7 @@ export default function PlantDetails() {
                                 </label>
                                 <p>
                                     {plant.collection_date
-                                        ? plant.collection_date.split(' ')[0]
+                                        ? formatDate(plant.collection_date)
                                         : 'N/A'}
                                 </p>
                             </InfoItem>
@@ -375,7 +382,7 @@ export default function PlantDetails() {
                                 </label>
                                 <p>
                                     {plant.modified_date
-                                        ? plant.modified_date.split(' ')[0]
+                                        ? formatDate(plant.modified_date)
                                         : 'N/A'}
                                 </p>
                             </InfoItem>
@@ -582,12 +589,12 @@ export default function PlantDetails() {
 
               <InfoItem>
                 <label><Calendar size={14} /> Collection Date</label>
-                <p>{plant.collection_date || "N/A"}</p>
+                <p>{plant.collection_date ? formatDate(plant.collection_date) : "N/A"}</p>
               </InfoItem>
 
               <InfoItem>
                 <label><Calendar size={14} /> Modified Date</label>
-                <p>{plant.modified_date || "N/A"}</p>
+                <p>{plant.modified_date ? formatDate(plant.modified_date) : "N/A"}</p>
               </InfoItem>
 
               <InfoItem>
