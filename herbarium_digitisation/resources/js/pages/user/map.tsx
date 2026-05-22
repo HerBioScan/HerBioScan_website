@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import styled from 'styled-components';
 import {
     MapContainer,
@@ -285,15 +285,17 @@ const ViewDetailsButton = styled.button`
     }
 `;
 
-const LeafIcon = L.divIcon({
+const createLeafIcon = (count: number) => L.divIcon({
     html: `
-    <div style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0px 3px 5px rgba(0,0,0,0.3));">
-      <svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M12 2C7.58 2 4 5.58 4 10C4 15.25 12 22 12 22C12 22 20 15.25 20 10C20 5.58 16.42 2 12 2Z" fill="#4b6e40"/>
-        <circle cx="12" cy="10" r="5.5" fill="#ffffff"/>
-        <!-- Sprout Graphic -->
-        <path d="M12 13V9.5M12 9.5C12 8 10.5 7.5 9.5 8.5C9 9 9.5 10.5 12 10.5M12 9.5C12 8 13.5 7.5 14.5 8.5C15 9 14.5 10.5 12 10.5" stroke="#4b6e40" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
+    <div style="position: relative; width: 40px; height: 40px;">
+      <div style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0px 3px 5px rgba(0,0,0,0.3));">
+        <svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2C7.58 2 4 5.58 4 10C4 15.25 12 22 12 22C12 22 20 15.25 20 10C20 5.58 16.42 2 12 2Z" fill="#4b6e40"/>
+          <circle cx="12" cy="10" r="5.5" fill="#ffffff"/>
+          <path d="M12 13V9.5M12 9.5C12 8 10.5 7.5 9.5 8.5C9 9 9.5 10.5 12 10.5M12 9.5C12 8 13.5 7.5 14.5 8.5C15 9 14.5 10.5 12 10.5" stroke="#4b6e40" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      ${count > 1 ? `<div style="position: absolute; top: 0; right: 0; background: #c0392b; color: white; border-radius: 50%; width: 17px; height: 17px; font-size: 9px; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1.5px solid white; box-sizing: border-box;">${count}</div>` : ''}
     </div>
   `,
     className: 'custom-leaf-pin',
@@ -399,6 +401,7 @@ export default function PlantDetails() {
   const [filterTerm, setFilterTerm] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selectedSpecimen, setSelectedSpecimen] = useState<any>(null);
+  const [selectedGroup, setSelectedGroup] = useState<any[] | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -427,11 +430,22 @@ export default function PlantDetails() {
     return matchesSearch && matchesYear;
   });
 
+  const groupedMarkers = useMemo(() => {
+    const groups = new Map<string, any[]>();
+    for (const s of visibleMarkers) {
+      const key = `${s.coords[0]},${s.coords[1]}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(s);
+    }
+    return Array.from(groups.values());
+  }, [visibleMarkers]);
+
   const handleSelect = (specimen: any) => {
     setSearchTerm(specimen.name);
     setFilterTerm(specimen.name);
     setSelectedId(specimen.id);
     setSelectedSpecimen(specimen);
+    setSelectedGroup(null);
     setIsDropdownOpen(false);
   };
 
@@ -440,6 +454,7 @@ export default function PlantDetails() {
     setFilterTerm("");
     setSelectedId(null);
     setSelectedSpecimen(null);
+    setSelectedGroup(null);
     setRange({ min: 1950, max: 2026 });
     setIsResetting(true);
     setTimeout(() => setIsResetting(false), 1500);
@@ -476,64 +491,60 @@ export default function PlantDetails() {
             <MapRecenter markers={visibleMarkers} reset={isResetting} />
             {showHeatmap
               ? <HeatmapLayer markers={allSpecies} />
-              : visibleMarkers.map((specimen) => (
-              <Marker 
-                key={specimen.id} 
-                position={specimen.coords as [number, number]}
-                icon={LeafIcon}
-                eventHandlers={{ 
-                  click: () => {
-                    setSelectedSpecimen(null);
-                    setTimeout(() => setSelectedSpecimen(specimen), 10);
-                  } 
-                }}
-              >
-                <Tooltip 
-                  direction="top" 
-                  offset={[0, -20]} 
-                  opacity={1}
-                  className="custom-tooltip" 
-                >
-                  <div style={{ 
-                    textAlign: 'center', 
-                    width: '180px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    padding: '8px'
-                  }}>
-                    <strong style={{ 
-                      fontSize: '0.9rem', 
-                      marginBottom: '8px',
-                      color: '#333',
-                      width: '100%',
-                      wordBreak: 'break-word',
-                      whiteSpace: 'normal'
-                    }}>
-                      {formatScientificName(specimen.name)}
-                    </strong>
-                    
-                    {specimen.image && (
-                      <div style={{ 
-                        width: '100%', 
-                        height: '140px', 
-                        backgroundColor: '#f9f9f9',
-                        borderRadius: '4px',
-                        overflow: 'hidden',
-                        display: 'flex',
-                        justifyContent: 'center'
-                      }}>
-                        <img 
-                          src={specimen.image} 
-                          alt={specimen.name} 
-                          style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }} 
-                        />
+              : groupedMarkers.map((group) => {
+                const rep = group[0];
+                const count = group.length;
+                return (
+                  <Marker
+                    key={`${rep.coords[0]},${rep.coords[1]}`}
+                    position={rep.coords as [number, number]}
+                    icon={createLeafIcon(count)}
+                    eventHandlers={{
+                      click: () => {
+                        if (count === 1) {
+                          setSelectedGroup(null);
+                          setSelectedSpecimen(null);
+                          setTimeout(() => setSelectedSpecimen(rep), 10);
+                        } else {
+                          setSelectedSpecimen(null);
+                          setSelectedGroup(group);
+                        }
+                      }
+                    }}
+                  >
+                    <Tooltip direction="top" offset={[0, -20]} opacity={1} className="custom-tooltip">
+                      <div style={{ textAlign: 'center', width: '180px', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '8px' }}>
+                        {count === 1 ? (
+                          <>
+                            <strong style={{ fontSize: '0.9rem', marginBottom: '8px', color: '#333', width: '100%', wordBreak: 'break-word', whiteSpace: 'normal' }}>
+                              {formatScientificName(rep.name)}
+                            </strong>
+                            {rep.image && (
+                              <div style={{ width: '100%', height: '140px', backgroundColor: '#f9f9f9', borderRadius: '4px', overflow: 'hidden', display: 'flex', justifyContent: 'center' }}>
+                                <img src={rep.image} alt={rep.name} style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }} />
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <strong style={{ fontSize: '0.85rem', marginBottom: '6px', color: '#333' }}>
+                              {count} specimens at this location
+                            </strong>
+                            <div style={{ width: '100%', textAlign: 'left' }}>
+                              {group.slice(0, 4).map(s => (
+                                <div key={s.id} style={{ fontSize: '0.75rem', color: '#555', padding: '3px 0', borderBottom: '1px solid #eee' }}>
+                                  {formatScientificName(s.name)}
+                                </div>
+                              ))}
+                              {count > 4 && <div style={{ fontSize: '0.7rem', color: '#999', marginTop: '4px' }}>+{count - 4} more</div>}
+                            </div>
+                          </>
+                        )}
                       </div>
-                    )}
-                  </div>
-                </Tooltip>
-              </Marker>
-            ))}
+                    </Tooltip>
+                  </Marker>
+                );
+              })}
           </MapContainer>
           <MapToolbar>
             <ToolbarBtn onClick={handleReset}>
@@ -582,14 +593,56 @@ export default function PlantDetails() {
 
                     <SpecimenCard
                         style={{
-                            opacity: selectedSpecimen ? 1 : 0.5,
-                            borderStyle: selectedSpecimen ? 'solid' : 'dashed',
+                            opacity: (selectedSpecimen || selectedGroup) ? 1 : 0.5,
+                            borderStyle: (selectedSpecimen || selectedGroup) ? 'solid' : 'dashed',
                             display: 'flex',
                             flexDirection: 'column',
                             height: 'auto',
                         }}
                     >
-                        {selectedSpecimen ? (
+                        {selectedGroup && !selectedSpecimen ? (
+                            <div style={{ textAlign: 'left', width: '100%' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#c0392b', flexShrink: 0 }} />
+                                    <span style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#555' }}>
+                                        {selectedGroup.length} specimens at this location
+                                    </span>
+                                </div>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '320px', overflowY: 'auto', paddingRight: '4px' }}>
+                                    {selectedGroup.map(s => (
+                                        <button
+                                            key={s.id}
+                                            onClick={() => setSelectedSpecimen(s)}
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '10px',
+                                                background: 'transparent',
+                                                border: '1px solid #5d735620',
+                                                borderRadius: '10px',
+                                                padding: '8px 10px',
+                                                cursor: 'pointer',
+                                                textAlign: 'left',
+                                                width: '100%',
+                                                transition: 'background 0.15s',
+                                            }}
+                                            onMouseEnter={e => (e.currentTarget.style.background = '#5d735610')}
+                                            onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+                                        >
+                                            {s.image ? (
+                                                <img src={s.image} alt={s.name} style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '6px', flexShrink: 0 }} />
+                                            ) : (
+                                                <div style={{ width: '40px', height: '40px', background: '#f0f0f0', borderRadius: '6px', flexShrink: 0 }} />
+                                            )}
+                                            <div>
+                                                <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#3b82f6' }}>{formatScientificName(s.name)}</div>
+                                                <div style={{ fontSize: '0.7rem', color: '#888', marginTop: '2px' }}>{s.family !== 'N/A' ? s.family : ''}</div>
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        ) : selectedSpecimen ? (
                             <div style={{ textAlign: 'left', width: '100%' }}>
                                 {/* 1. Direct HTTPS Image Rendering */}
                                 {selectedSpecimen.image ? (
@@ -673,6 +726,14 @@ export default function PlantDetails() {
                                         {selectedSpecimen.full_date}
                                     </p>
                                 </div>
+                                {selectedGroup && (
+                                    <button
+                                        onClick={() => setSelectedSpecimen(null)}
+                                        style={{ alignSelf: 'flex-start', marginTop: '12px', background: 'transparent', border: 'none', color: '#888', fontSize: '0.75rem', cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
+                                    >
+                                        ← Back to {selectedGroup.length} specimens
+                                    </button>
+                                )}
                                 <ViewDetailsButton
                                     onClick={() => {
                                         router.get('/plant-details', {
