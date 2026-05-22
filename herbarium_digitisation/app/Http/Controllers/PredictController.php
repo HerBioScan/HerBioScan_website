@@ -15,7 +15,7 @@ class PredictController extends Controller
 
     public function identify(Request $request)
     {
-        $path = $request->file('file')->store('identifications', 'public');
+        $path = $request->file('file')->store('identification_pipeline/uploads', 'public');
 
         $identification = IdentificationRequest::create([
             'image_path' => $path,

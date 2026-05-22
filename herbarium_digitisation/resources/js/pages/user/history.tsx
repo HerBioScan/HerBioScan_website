@@ -6,6 +6,21 @@ import { formatScientificName } from '@/lib/formatScientificName';
 import { useEffect, useState } from "react";
 import { Link, router } from '@inertiajs/react';
 
+type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
+
+const FILTERS: { key: FilterKey; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'successful', label: 'Completed' },
+  { key: 'processing', label: 'In Progress' },
+  { key: 'failed', label: 'Failed' },
+];
+
+const SECTIONS: { key: Exclude<FilterKey, 'all'>; label: string }[] = [
+  { key: 'successful', label: 'Completed' },
+  { key: 'processing', label: 'In Progress' },
+  { key: 'failed', label: 'Failed' },
+];
+
 // ---------- Styled components (mirroring job.tsx) ----------
 const PageContainer = styled.div`
   display: flex;
@@ -51,7 +66,7 @@ const Header = styled.header`
 
 const HistoryGrid = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
   gap: 2rem;
   padding-bottom: 3rem;
 `;
@@ -264,11 +279,195 @@ const Banner = styled.div<{ $tone: 'error' | 'info' }>`
   font-weight: 700;
 `;
 
+const FilterBar = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 2rem;
+`;
+
+const FilterPill = styled.button<{ $active: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 2rem;
+  border: 1px solid ${props => props.$active ? props.theme.accent : props.theme.background};
+  background: ${props => props.$active ? props.theme.accent : props.theme.cardBg};
+  color: ${props => props.$active ? '#fff' : props.theme.mutedText};
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: all 0.18s ease;
+
+  &:hover {
+    border-color: ${props => props.theme.accent};
+    color: ${props => props.$active ? '#fff' : props.theme.accent};
+  }
+`;
+
+const PillCount = styled.span<{ $active: boolean }>`
+  background: ${props => props.$active ? 'rgba(255,255,255,0.25)' : props.theme.background};
+  color: inherit;
+  border-radius: 1rem;
+  padding: 0.05rem 0.4rem;
+  font-size: 0.65rem;
+  font-weight: 900;
+`;
+
+const SectionBlock = styled.div`
+  margin-bottom: 2.5rem;
+`;
+
+const SectionHeading = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+
+  span {
+    font-size: 0.7rem;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: ${props => props.theme.mutedText};
+  }
+
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: ${props => props.theme.background};
+  }
+`;
+
 
 // ---------- Component ----------
+function getJobCategory(status: string): Exclude<FilterKey, 'all'> {
+  if (status === 'completed' || status === 'corrected') return 'successful';
+  if (status === 'failed') return 'failed';
+  return 'processing';
+}
+
+function JobCard({
+  job,
+  getBadgeTone,
+  formatConfidence,
+}: {
+  job: any;
+  getBadgeTone: (status: string) => StatusProps['$tone'];
+  formatConfidence: (n: number) => string;
+}) {
+  const tone = getBadgeTone(job.status);
+  const statusLabel =
+    job.status === 'completed' ? 'Completed' :
+    job.status === 'corrected' ? 'Corrected' :
+    job.status === 'processing' || job.status === 'pending' ? 'Processing' : 'Failed';
+
+  const topPrediction = job.predictions?.[0] || null;
+  const topSpecies = topPrediction
+    ? formatScientificName(topPrediction.species)
+    : job.predicted_species ? formatScientificName(job.predicted_species) : '—';
+  const topConfidence = topPrediction ? topPrediction.confidence : job.confidence || 0;
+  const additionalPredictions = job.predictions?.slice(1) || [];
+
+  return (
+    <Link href={`/api/identification/${job.id}`} style={{ textDecoration: 'none', display: 'block', height: '100%' }}>
+      <HistoryCard>
+        <StatusBadge $tone={tone}>{statusLabel}</StatusBadge>
+
+        <CardTitleArea>
+          <div className="species-label">Job ID</div>
+          <h3>#{job.id}</h3>
+        </CardTitleArea>
+
+        <CardImageStage>
+          {job.status === 'corrected' && <HumanBadge>Human Corrected</HumanBadge>}
+          {job.image_path ? (
+            <CardImagePreview src={`/storage/${job.image_path}`} alt="specimen" />
+          ) : (
+            <EmptyImageText>No image</EmptyImageText>
+          )}
+        </CardImageStage>
+
+        <ProgressFooter>
+          {job.status === 'corrected' && job.corrected_species && (
+            <>
+              <PredictionRow>
+                <label>
+                  <span>Human correction</span>
+                  <span>100%</span>
+                </label>
+                <div className="species-name">{formatScientificName(job.corrected_species)}</div>
+                <BarBg><BarFill $width={100} $color="#2563eb" /></BarBg>
+              </PredictionRow>
+              {job.predictions?.length > 0 && (
+                <AdditionalMatches>
+                  <label>Model predictions</label>
+                  {job.predictions.slice(0, 3).map((pred: any, idx: number) => (
+                    <MatchItem key={idx}>
+                      <span>{formatScientificName(pred.species)}</span>
+                      <span className="match-percent">{formatConfidence(pred.confidence)}%</span>
+                    </MatchItem>
+                  ))}
+                </AdditionalMatches>
+              )}
+            </>
+          )}
+
+          {job.status === 'completed' && topPrediction && (
+            <>
+              <PredictionRow>
+                <label>
+                  <span>Top match</span>
+                  <span>{formatConfidence(topConfidence)}%</span>
+                </label>
+                <div className="species-name">{topSpecies}</div>
+                <BarBg><BarFill $width={topConfidence} /></BarBg>
+              </PredictionRow>
+              {additionalPredictions.length > 0 && (
+                <AdditionalMatches>
+                  <label>Model predictions</label>
+                  {additionalPredictions.slice(0, 3).map((pred: any, idx: number) => (
+                    <MatchItem key={idx}>
+                      <span>{formatScientificName(pred.species)}</span>
+                      <span className="match-percent">{formatConfidence(pred.confidence)}%</span>
+                    </MatchItem>
+                  ))}
+                </AdditionalMatches>
+              )}
+            </>
+          )}
+
+          {job.status === 'processing' && (
+            <PredictionRow>
+              <label>Processing</label>
+              <div className="species-name">Your image is being analysed…</div>
+              <BarBg><BarFill $width={0} /></BarBg>
+            </PredictionRow>
+          )}
+
+          {job.status === 'failed' && (
+            <PredictionRow>
+              <label>Error</label>
+              <div className="species-name">{job.error_message || 'Identification failed'}</div>
+              <BarBg><BarFill $width={0} $color="#ef4444" /></BarBg>
+            </PredictionRow>
+          )}
+
+          <InlineMeta>Created: {new Date(job.created_at).toLocaleString()}</InlineMeta>
+        </ProgressFooter>
+      </HistoryCard>
+    </Link>
+  );
+}
+
 export default function HistoryPage() {
   const [jobs, setJobs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
 
   useEffect(() => {
     async function fetchDashboard() {
@@ -295,6 +494,20 @@ export default function HistoryPage() {
 
   const formatConfidence = (confidence: number) => Number(confidence).toFixed(2);
 
+  const counts: Record<Exclude<FilterKey, 'all'>, number> = {
+    successful: 0,
+    processing: 0,
+    failed: 0,
+  };
+  jobs.forEach((j) => { counts[getJobCategory(j.status)]++; });
+
+  const visibleJobs =
+    activeFilter === 'all'
+      ? jobs
+      : jobs.filter((j) => getJobCategory(j.status) === activeFilter);
+
+  const hasJobs = jobs.length > 0;
+
   return (
     <PageContainer>
       <AppSidebar />
@@ -315,185 +528,68 @@ export default function HistoryPage() {
             </Banner>
           ) : null}
 
-          {jobs.length > 0 && (
-            <HistoryGrid>
-              {jobs.map((job) => {
-                const tone = getBadgeTone(job.status);
-                const statusLabel =
-                  job.status === 'completed'
-                    ? 'Completed'
-                    : job.status === 'corrected'
-                      ? 'Corrected'
-                      : job.status === 'processing'
-                        ? 'Processing'
-                        : 'Failed';
+          {hasJobs && (
+            <>
+              <FilterBar>
+                {FILTERS.map(({ key, label }) => {
+                  const count = key === 'all' ? jobs.length : counts[key];
+                  return (
+                    <FilterPill
+                      key={key}
+                      $active={activeFilter === key}
+                      onClick={() => setActiveFilter(key)}
+                    >
+                      {label}
+                      <PillCount $active={activeFilter === key}>{count}</PillCount>
+                    </FilterPill>
+                  );
+                })}
+              </FilterBar>
 
-                // Top prediction (first in predictions array)
-                const topPrediction = job.predictions?.[0] || null;
-
-                const topSpecies = topPrediction
-                  ? formatScientificName(topPrediction.species)
-                  : job.predicted_species
-                    ? formatScientificName(job.predicted_species)
-                    : '—';
-                const topConfidence = topPrediction
-                  ? topPrediction.confidence
-                  : job.confidence || 0;
-
-                const correctedSpecies = job.corrected_species
-                  ? formatScientificName(job.corrected_species)
-                  : null;
-
-                // Additional predictions (skip first)
-                const additionalPredictions = job.predictions?.slice(1) || [];
-
-                return (
-                  <Link href={`/api/identification/${job.id}`} style={{ textDecoration: 'none', display: 'block', height: '100%' }} key={job.id}>
-                    <HistoryCard key={job.id}>
-                      <StatusBadge $tone={tone}>{statusLabel}</StatusBadge>
-
-                      <CardTitleArea>
-                        <div className="species-label">
-                          Job ID
-                        </div>
-
-                        <h3>
-                          #{job.id}
-                        </h3>
-                      </CardTitleArea>
-
-                      <CardImageStage>
-                        {job.status === 'corrected' && (
-                          <HumanBadge>
-                            Human Corrected
-                          </HumanBadge>
-                        )}
-                        {job.image_path ? (
-                          <CardImagePreview
-                            src={`/storage/${job.image_path}`}
-                            alt="specimen"
-                          />
-                        ) : (
-                          <EmptyImageText>No image</EmptyImageText>
-                        )}
-                      </CardImageStage>
-
-                      <ProgressFooter>
-
-                        {/* =========================
-      HUMAN CORRECTION MODE
-  ========================== */}
-                        {job.status === 'corrected' && job.corrected_species && (
-                          <>
-                            {/* Human correction (TOP MATCH) */}
-                            <PredictionRow>
-                              <label>
-                                <span>Human correction</span>
-                                <span>100%</span>
-                              </label>
-
-                              <div className="species-name">
-                                {formatScientificName(job.corrected_species)}
-                              </div>
-
-                              <BarBg>
-                                <BarFill $width={100} $color="#2563eb" />
-                              </BarBg>
-                            </PredictionRow>
-
-                            {/* Model predictions */}
-                            {job.predictions?.length > 0 && (
-                              <AdditionalMatches>
-                                <label>Model predictions</label>
-
-                                {job.predictions.slice(0, 3).map((pred: any, idx: number) => (
-                                  <MatchItem key={idx}>
-                                    <span>{formatScientificName(pred.species)}</span>
-                                    <span className="match-percent">
-                                      {formatConfidence(pred.confidence)}%
-                                    </span>
-                                  </MatchItem>
-                                ))}
-                              </AdditionalMatches>
-                            )}
-                          </>
-                        )}
-
-                        {/* =========================
-                              NORMAL COMPLETED MODE
-                          ========================== */}
-                        {job.status === 'completed' && topPrediction && (
-                          <>
-                            <PredictionRow>
-                              <label>
-                                <span>Top match</span>
-                                <span>{formatConfidence(topConfidence)}%</span>
-                              </label>
-
-                              <div className="species-name">{topSpecies}</div>
-
-                              <BarBg>
-                                <BarFill $width={topConfidence} />
-                              </BarBg>
-                            </PredictionRow>
-
-                            {additionalPredictions.length > 0 && (
-                              <AdditionalMatches>
-                                <label>Model predictions</label>
-
-                                {additionalPredictions.slice(0, 3).map((pred: any, idx: number) => (
-                                  <MatchItem key={idx}>
-                                    <span>{formatScientificName(pred.species)}</span>
-                                    <span className="match-percent">
-                                      {formatConfidence(pred.confidence)}%
-                                    </span>
-                                  </MatchItem>
-                                ))}
-                              </AdditionalMatches>
-                            )}
-                          </>
-                        )}
-
-                        {/* =========================
-                            PROCESSING
-                        ========================== */}
-                        {job.status === 'processing' && (
-                          <PredictionRow>
-                            <label>Processing</label>
-                            <div className="species-name">
-                              Your image is being analysed…
-                            </div>
-                            <BarBg>
-                              <BarFill $width={0} />
-                            </BarBg>
-                          </PredictionRow>
-                        )}
-
-                        {/* =========================
-                              FAILED
-                          ========================== */}
-                        {job.status === 'failed' && (
-                          <PredictionRow>
-                            <label>Error</label>
-                            <div className="species-name">
-                              {job.error_message || 'Identification failed'}
-                            </div>
-                            <BarBg>
-                              <BarFill $width={0} $color="#ef4444" />
-                            </BarBg>
-                          </PredictionRow>
-                        )}
-
-                        <InlineMeta>
-                          Created: {new Date(job.created_at).toLocaleString()}
-                        </InlineMeta>
-
-                      </ProgressFooter>
-                    </HistoryCard>
-                  </Link>
-                );
-              })}
-            </HistoryGrid>
+              {activeFilter === 'all' ? (
+                <>
+                  {SECTIONS.map(({ key, label }) => {
+                    const sectionJobs = jobs.filter((j) => getJobCategory(j.status) === key);
+                    if (sectionJobs.length === 0) return null;
+                    return (
+                      <SectionBlock key={key}>
+                        <SectionHeading>
+                          <span>{label} ({sectionJobs.length})</span>
+                        </SectionHeading>
+                        <HistoryGrid>
+                          {sectionJobs.map((job) => (
+                            <JobCard
+                              key={job.id}
+                              job={job}
+                              getBadgeTone={getBadgeTone}
+                              formatConfidence={formatConfidence}
+                            />
+                          ))}
+                        </HistoryGrid>
+                      </SectionBlock>
+                    );
+                  })}
+                </>
+              ) : (
+                <>
+                  <HistoryGrid>
+                    {visibleJobs.map((job) => (
+                      <JobCard
+                        key={job.id}
+                        job={job}
+                        getBadgeTone={getBadgeTone}
+                        formatConfidence={formatConfidence}
+                      />
+                    ))}
+                  </HistoryGrid>
+                  {visibleJobs.length === 0 && (
+                    <Banner $tone="info">
+                      No {FILTERS.find((f) => f.key === activeFilter)?.label} jobs.
+                    </Banner>
+                  )}
+                </>
+              )}
+            </>
           )}
         </ContentWrapper>
       </MainContent>

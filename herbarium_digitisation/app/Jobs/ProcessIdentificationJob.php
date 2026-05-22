@@ -88,7 +88,7 @@ class ProcessIdentificationJob implements ShouldQueue
 
                 $heatmapBinary = base64_decode($heatmapData);
 
-                $heatmapFileName = 'heatmaps/' . $request->id . '.png';
+                $heatmapFileName = 'identification_pipeline/heatmaps/' . $request->id . '.png';
 
                 Storage::disk('public')->put($heatmapFileName, $heatmapBinary);
 
