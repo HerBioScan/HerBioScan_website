@@ -100,17 +100,17 @@ export const buildMainWorkflowProgress = (input: WorkflowProgressInput): Workflo
     },
     {
       id: 2,
-      label: "Run IQC",
+      label: "Image Quality Check",
       state: stateFor(step2Completed, step1Completed && !step2Completed && !step2Failed, step2Failed),
     },
     {
       id: 3,
-      label: "OCR + LeafMachine Accepted",
+      label: "Extraction",
       state: stateFor(step3Completed, step2Completed && !step3Completed && !step4Failed, step3Failed),
     },
     {
       id: 4,
-      label: "Running -> Completed",
+      label: "Completed",
       state: stateFor(step4Completed, step3Completed && !step4Completed && !step4Failed, step4Failed),
     },
   ];
