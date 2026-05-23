@@ -343,7 +343,19 @@ const SectionHeading = styled.div`
   }
 `;
 
+const ClickableLabel = styled.label`
+  text-align: left;
+  font-size: 1rem;
+  justify-content: center;
+  font-weight: 1000;
+  color: ${props => props.theme.text};
+  cursor: pointer;
+  transition: color 0.2s ease;
 
+  &:hover {
+    color: #166534; 
+  }
+`;
 // ---------- Component ----------
 function getJobCategory(status: string): Exclude<FilterKey, 'all'> {
   if (status === 'completed' || status === 'corrected') return 'successful';
@@ -406,13 +418,17 @@ function JobCard({
               </PredictionRow>
               {job.predictions?.length > 0 && (
                 <AdditionalMatches>
-                  <label>Model predictions</label>
+                  <ClickableLabel >
+                    {"Additional Matches >"}
+                  </ClickableLabel>
+                  {/* 
                   {job.predictions.slice(0, 3).map((pred: any, idx: number) => (
                     <MatchItem key={idx}>
                       <span>{formatScientificName(pred.species)}</span>
                       <span className="match-percent">{formatConfidence(pred.confidence)}%</span>
                     </MatchItem>
                   ))}
+                    */}
                 </AdditionalMatches>
               )}
             </>
@@ -430,13 +446,17 @@ function JobCard({
               </PredictionRow>
               {additionalPredictions.length > 0 && (
                 <AdditionalMatches>
-                  <label>Additional matches</label>
+                  <ClickableLabel>
+                    {"Additional Matches >"}
+                  </ClickableLabel>
+                  {/*
                   {additionalPredictions.slice(0, 3).map((pred: any, idx: number) => (
                     <MatchItem key={idx}>
                       <span>{formatScientificName(pred.species)}</span>
                       <span className="match-percent">{formatConfidence(pred.confidence)}%</span>
                     </MatchItem>
                   ))}
+                    */}
                 </AdditionalMatches>
               )}
             </>

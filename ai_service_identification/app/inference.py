@@ -1,13 +1,51 @@
 # infrence.py #
 
 import torch
+import torch.nn.functional as F
 import open_clip
 from PIL import Image
+from torchvision import transforms
 import cv2
 import numpy as np
 import base64
 from pytorch_grad_cam import GradCAMPlusPlus
 from pytorch_grad_cam.utils.image import show_cam_on_image
+
+# Stage A class order matches training: index 0 = invalid, index 1 = valid
+_STAGE_A_CLASS_NAMES = ["invalid", "valid"]
+
+_stage_a_preprocess = transforms.Compose([
+    transforms.Resize(256),
+    transforms.CenterCrop(224),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+])
+
+
+def run_stage_a(image: Image.Image, stage_a_model, threshold: float = 0.5):
+    """
+    Run Stage A valid/invalid classification.
+    Returns a dict with is_valid, pred_label, p_valid, confidence.
+    """
+    device = next(stage_a_model.parameters()).device
+    tensor = _stage_a_preprocess(image).unsqueeze(0).to(device)
+
+    with torch.no_grad():
+        logits = stage_a_model(tensor)
+        if isinstance(logits, (list, tuple)):
+            logits = logits[0]
+        probs = F.softmax(logits, dim=1)[0]
+
+    pred_idx = int(probs.argmax().item())
+    p_valid = float(probs[1].item())  # index 1 is always "valid"
+
+    return {
+        "pred_label": _STAGE_A_CLASS_NAMES[pred_idx],
+        "confidence": float(probs[pred_idx].item()),
+        "p_valid": round(p_valid, 4),
+        "threshold": threshold,
+        "is_valid": p_valid >= threshold,
+    }
 
 # ---------------- CLASS TEXT EMBEDDINGS ---------------- #
 @torch.no_grad()

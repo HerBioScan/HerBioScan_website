@@ -2,10 +2,9 @@ import React, { useState, useRef, useEffect } from "react";
 import styled from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
-import { ChevronRight, Image as ImageIcon, X, Maximize2 } from "lucide-react";
+import { ChevronRight, X, Maximize2, Lock } from "lucide-react";
 // OR use Inertia's usePage
 import { usePage } from '@inertiajs/react';
-import { Eye, Lock } from "lucide-react";
 
 const PageContainer = styled.div`
   display: flex;
@@ -626,6 +625,32 @@ const RefImage = styled.img`
   object-fit: cover;
 `;
 
+const InvalidImageCard = styled.div`
+  background: #fff5f5;
+  border: 1px solid #fca5a5;
+  border-radius: 1.25rem;
+  padding: 2rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: center;
+
+  h4 {
+    font-size: 1rem;
+    font-weight: 800;
+    color: #b91c1c;
+    margin: 0;
+  }
+
+  p {
+    font-size: 0.85rem;
+    color: #ef4444;
+    margin: 0;
+    line-height: 1.5;
+  }
+`;
+
 const CorrectedSpeciesBanner = styled.div`
   width: 100%;
   padding: 0.8rem 1rem;
@@ -648,7 +673,7 @@ export default function Identification() {
   //Prediction type
   type Prediction = {
     name: string;
-    score: number;
+    score: number; // stored as percentage (0–100)
     refs: string[];
   };
 
@@ -706,11 +731,14 @@ export default function Identification() {
   // job tracking
   const [requestId, setRequestId] = useState<number | null>(null);
   //view history request ID from URL (if present)
-  const { props } = usePage();
   const { id } = usePage().props as { id?: number };
   const isHistoryView = !!id;
 
 
+
+  // Job failure state
+  const [jobFailed, setJobFailed] = useState(false);
+  const [jobErrorMessage, setJobErrorMessage] = useState<string | null>(null);
 
   //Human in the loop:
   const [speciesOptions, setSpeciesOptions] = useState<any[]>([]);
@@ -783,7 +811,7 @@ export default function Identification() {
           setPredictions(
             (data.predictions || []).map((p: any) => ({
               name: p.species,
-              score: Number(p.confidence).toFixed(2),
+              score: Number(p.confidence),
               refs: getRefs(p.class_index)
             }))
           );
@@ -794,7 +822,9 @@ export default function Identification() {
           setPredictionLoading(true);
           setRequestId(data.request_id);
         } else if (data.status === 'failed') {
-          console.error('Job failed:', data.error_message);
+          setImageUrl(`/storage/${data.image_path}`);
+          setJobFailed(true);
+          setJobErrorMessage(data.error_message || null);
         }
 
       } catch (err) {
@@ -822,7 +852,7 @@ export default function Identification() {
           setPredictions(
             data.predictions.map((p: any) => ({
               name: p.species,
-              score: Number(p.confidence).toFixed(2),
+              score: Number(p.confidence),
               refs: getRefs(p.class_index)
             }))
           );
@@ -836,6 +866,8 @@ export default function Identification() {
         if (data.status === "failed") {
           clearInterval(interval);
           setPredictionLoading(false);
+          setJobFailed(true);
+          setJobErrorMessage(data.error_message || null);
         }
 
       } catch (err) {
@@ -903,7 +935,9 @@ export default function Identification() {
 
     setImageUrl(URL.createObjectURL(file));
     setCurrentFile(file);
-    setHeatmapUrl(null); //reset previous heatmap 
+    setHeatmapUrl(null);
+    setJobFailed(false);
+    setJobErrorMessage(null);
     setPredictionLoading(true);
     setPredictions([]);
 
@@ -1112,7 +1146,7 @@ export default function Identification() {
 
 
           <RightColumn>
-            {imageUrl && !predictionloading && (
+            {imageUrl && !predictionloading && !jobFailed && (
               <VerificationCard $isColumn>
                 {Boolean(jobMeta?.is_corrected) && (
                   <CorrectedSpeciesBanner>
@@ -1245,7 +1279,7 @@ export default function Identification() {
             )}
 
             <ResultsList>
-              {!predictionloading && predictions.length > 0 && (
+              {!predictionloading && !jobFailed && predictions.length > 0 && (
                 <CardHeading style={{ padding: '0 5px', marginBottom: 0 }}>
                   Top 5 Predicted Species
                 </CardHeading>
@@ -1269,8 +1303,25 @@ export default function Identification() {
                 </LoadingSkeleton>
               )}
 
+              {/* STATE 2.5: Job failed (Stage A rejected) */}
+              {!predictionloading && jobFailed && (
+                <InvalidImageCard>
+                  <span style={{ fontSize: '2.5rem' }}>🌿</span>
+                  <h4>Not a Plant Image</h4>
+                  <p>
+                    This image was not recognised as a herbarium specimen or plant photo.
+                    Please upload a clear image of a plant or herbarium sheet.
+                  </p>
+                  {jobErrorMessage && (
+                    <p style={{ fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
+                      {jobErrorMessage}
+                    </p>
+                  )}
+                </InvalidImageCard>
+              )}
+
               {/* STATE 3: Results */}
-              {!predictionloading && predictions.map((res, i) => (
+              {!predictionloading && !jobFailed && predictions.map((res, i) => (
                 <ResultCardContainer key={i}>
                   <ResultMainRow onClick={() => setExpandedIndex(expandedIndex === i ? null : i)}>
                     <ToggleIcon $isExpanded={expandedIndex === i}>
@@ -1285,7 +1336,7 @@ export default function Identification() {
                       <ProgressBar $width={res.score}><div /></ProgressBar>
                     </SpeciesInfo>
 
-                    <ScoreText>{res.score}%</ScoreText>
+                    <ScoreText>{res.score.toFixed(2)}%</ScoreText>
                   </ResultMainRow>
 
                   <ExpandedDetails $isExpanded={expandedIndex === i}>
