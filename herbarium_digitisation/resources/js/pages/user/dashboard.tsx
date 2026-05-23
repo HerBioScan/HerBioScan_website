@@ -2,9 +2,9 @@ import React, { useRef, useState, useEffect } from "react";
 import styled, { useTheme } from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
-import { ChevronLeft, ChevronRight, ScanText, Microscope, Ruler, ArrowRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ScanText, Microscope, BarChart2 } from 'lucide-react';
 import axios from "axios";
-import { Link, router, usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 
 const PageContainer = styled.div`
   display: flex;
@@ -24,6 +24,9 @@ const MainContent = styled.main`
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
+  height: 100vh;
+  overflow-y: auto;
+  scroll-snap-type: y proximity;
 `;
 
 const AboutSection = styled.section`
@@ -34,9 +37,10 @@ const AboutSection = styled.section`
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.02);
   width: 100%;
   box-sizing: border-box;
-  
+  scroll-snap-align: start;
+
   display: grid;
-  grid-template-columns: 1.2fr 0.8fr; /* Asymmetric split layout */
+  grid-template-columns: 1.2fr 0.8fr;
   gap: 4rem;
   align-items: start;
 
@@ -66,6 +70,7 @@ const AboutMainContent = styled.div`
     font-weight: 800;
     margin: 0 0 0.5rem 0;
     line-height: 1.2;
+    text-align: center;
   }
 
   p {
@@ -87,7 +92,7 @@ const AboutMainContent = styled.div`
 `;
 
 const AboutSidePanel = styled.div`
-  background: ${props => props.theme.background}; /* Uses page background to contrast nicely against cardBg */
+  background: ${props => props.theme.background};
   padding: 2rem;
   border-radius: 1.25rem;
   border: 1px solid rgba(0, 0, 0, 0.03);
@@ -104,7 +109,7 @@ const SidePanelTitle = styled.h4`
   letter-spacing: 0.15em;
   margin: 0;
   padding-bottom: 0.75rem;
-  border-bottom: 2px solid ${props => props.theme.accent}20; /* Subtle transparent accent line */
+  border-bottom: 2px solid ${props => props.theme.accent}20;
 `;
 
 const MetaGridItem = styled.div`
@@ -125,7 +130,7 @@ const MetaGridItem = styled.div`
     font-size: 1rem;
     font-weight: 600;
   }
-  
+
   a {
     color: ${props => props.theme.accent};
     text-decoration: none;
@@ -135,7 +140,7 @@ const MetaGridItem = styled.div`
     align-items: center;
     gap: 0.25rem;
     transition: opacity 0.2s;
-    
+
     &:hover {
       opacity: 0.8;
     }
@@ -149,7 +154,7 @@ const GalleryWrapper = styled.section`
   gap: 1rem;
   width: 100%;
   max-width: 100%;
-  min-width: 0; 
+  min-width: 0;
   box-sizing: border-box;
 `;
 
@@ -160,9 +165,9 @@ const CarouselContainer = styled.div`
   overflow-x: auto;
   padding: 0.5rem 0;
   scroll-behavior: smooth;
-  min-width: 0; 
+  min-width: 0;
   width: 100%;
-  
+
   &::-webkit-scrollbar { display: none; }
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -170,7 +175,7 @@ const CarouselContainer = styled.div`
 
 const GalleryImage = styled.div`
   width: calc((100% - 3rem) / 3);
-  height: 450px;
+  height: 520px;
   border-radius: 1.25rem;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
   flex-shrink: 0;
@@ -238,18 +243,19 @@ const IconButton = styled.button`
   }
 `;
 
-
 const SectionTitle = styled.h3`
   color: ${props => props.theme.text};
   text-transform: uppercase;
   font-size: 1.125rem;
   letter-spacing: 0.15em;
   font-weight: 800;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1rem;
+  text-align: center;
 `;
 
 const PageHeader = styled.header`
   padding: 0.5rem 0 0.5rem 0;
+  scroll-snap-align: start;
   h1 {
     font-size: 1.80rem;
     font-weight: 800;
@@ -284,18 +290,21 @@ const PageFooter = styled.footer`
 
 const PipelineSection = styled.section`
   background: ${props => props.theme.cardBg};
-  padding: 2.5rem;
+  padding: 3rem;
   border-radius: 1.5rem;
   border: 1px solid ${props => props.theme.background};
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   width: 100%;
   box-sizing: border-box;
   text-align: center;
+  scroll-snap-align: start;
+  margin-bottom: 2rem;
+  margin-top: 2rem;
 `;
 
 const PipelineLabel = styled.p`
-  color: ${props => props.theme.accent};
-  font-size: 0.75rem;
+  color: ${props => props.theme.brandText || props.theme.text};
+  font-size: 1.4rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.2em;
@@ -304,21 +313,21 @@ const PipelineLabel = styled.p`
 
 const PipelineTitle = styled.h2`
   color: ${props => props.theme.accent};
-  font-size: 1.875rem;
+  font-size: 1.5rem;
   font-weight: 800;
-  margin: 0 0 0.5rem 0;
+  margin: 0 0 0.8rem 0;
 `;
 
 const PipelineSubtitle = styled.p`
   color: ${props => props.theme.mutedText};
-  font-size: 1rem;
-  margin: 0 0 2.5rem 0;
+  font-size: 1.1rem;
+  margin: 0 0 5rem 0;
 `;
 
 const PipelineGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 2rem;
+  gap: 4rem;
 `;
 
 const PipelineCard = styled.div`
@@ -337,21 +346,41 @@ const PipelineIconCircle = styled.div`
   align-items: center;
   justify-content: center;
   color: white;
+  margin-bottom: 0.75rem;
 `;
 
 const PipelineStepTitle = styled.h4`
   color: ${props => props.theme.text};
-  font-size: 1rem;
+  font-size: 1.2rem;
   font-weight: 700;
   margin: 0;
 `;
 
 const PipelineStepDesc = styled.p`
   color: ${props => props.theme.mutedText};
-  font-size: 0.9rem;
+  font-size: 1rem;
   line-height: 1.5;
   margin: 0;
 `;
+
+const PipelineTryButton = styled.button`
+  margin-top: 0.5rem;
+  padding: 0.45rem 1.25rem;
+  border-radius: 2rem;
+  border: 2px solid ${props => props.theme.accent};
+  background: transparent;
+  color: ${props => props.theme.accent};
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+
+  &:hover {
+    background: ${props => props.theme.accent};
+    color: white;
+  }
+`;
+
 
 export default function Home() {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -360,29 +389,25 @@ export default function Home() {
   const { auth } = usePage().props as any;
   const userName = auth?.user?.name ?? 'there';
 
-  // 1. Establish state variables to safely hold dynamic backend arrays
   const [galleryImages, setGalleryImages] = useState<any[]>([]);
   const [recentSpecies, setRecentSpecies] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // 2. Fetch runtime data blocks straight from DashboardController
   useEffect(() => {
     const fetchDashboardContent = async () => {
       try {
         const response = await axios.get('/home-data');
-        
-        // Match the JSON keys returned by your backend controller map
         setGalleryImages(response.data.gallery || []);
         setRecentSpecies(response.data.recent || []);
-        setLoading(false);
       } catch (error) {
-        console.error("Dashboard controller synchronization failed:", error);
+        console.error("Dashboard data fetch failed:", error);
+      } finally {
         setLoading(false);
       }
     };
     fetchDashboardContent();
   }, []);
-  
+
   const handleScroll = (direction: 'left' | 'right') => {
     if (scrollRef.current) {
       const scrollAmount = scrollRef.current.clientWidth;
@@ -403,11 +428,10 @@ export default function Home() {
     }
   };
 
-
   return (
     <PageContainer>
       <AppSidebar />
-      
+
       <MainContent>
         <PageHeader>
           <h1>Welcome, <span>{userName}</span></h1>
@@ -415,35 +439,38 @@ export default function Home() {
         </PageHeader>
 
         <PipelineSection>
-          <PipelineLabel>Our Pipeline</PipelineLabel>
+          <SectionTitle>Our Pipeline</SectionTitle>
           <PipelineTitle>How It Works</PipelineTitle>
-          <PipelineSubtitle>Intelligent automation in three powerful steps.</PipelineSubtitle>
+          <PipelineSubtitle>Three powerful features that drive our digitisation platform.</PipelineSubtitle>
           <PipelineGrid>
             <PipelineCard>
               <PipelineIconCircle><ScanText size={32} /></PipelineIconCircle>
-              <PipelineStepTitle>OCR</PipelineStepTitle>
-              <PipelineStepDesc>Extracts text from plant images or labels.</PipelineStepDesc>
+              <PipelineStepTitle>OCR + LeafMachine2</PipelineStepTitle>
+              <PipelineStepDesc>Extracts text from plant images or labels with leaf measurement and masking analysis.</PipelineStepDesc>
+              <PipelineTryButton onClick={() => router.get('/digitalisation')}>Try it out</PipelineTryButton>
             </PipelineCard>
             <PipelineCard>
               <PipelineIconCircle><Microscope size={32} /></PipelineIconCircle>
-              <PipelineStepTitle>Cross Domain Identification</PipelineStepTitle>
+              <PipelineStepTitle>Cross-Domain Identification</PipelineStepTitle>
               <PipelineStepDesc>Plant species identification across domains.</PipelineStepDesc>
+              <PipelineTryButton onClick={() => router.get('/identification')}>Try it out</PipelineTryButton>
             </PipelineCard>
             <PipelineCard>
-              <PipelineIconCircle><Ruler size={32} /></PipelineIconCircle>
-              <PipelineStepTitle>LeafMachine2</PipelineStepTitle>
-              <PipelineStepDesc>Leaf measurement and masking analysis.</PipelineStepDesc>
+              <PipelineIconCircle><BarChart2 size={32} /></PipelineIconCircle>
+              <PipelineStepTitle>Data Analytics</PipelineStepTitle>
+              <PipelineStepDesc>Explore specimen statistics, species distribution, coordinate coverage, and collection trends.</PipelineStepDesc>
+              <PipelineTryButton onClick={() => router.get('/stats')}>Try it out</PipelineTryButton>
             </PipelineCard>
           </PipelineGrid>
         </PipelineSection>
 
-        <div>
+        <div style={{ scrollSnapAlign: 'start', marginBottom: '4rem' }}>
           <SectionTitle>Herbarium Gallery</SectionTitle>
           <GalleryWrapper>
             <IconButton onClick={() => handleScroll('left')}>
               <ChevronLeft size={24} />
             </IconButton>
-            
+
             <CarouselContainer ref={scrollRef}>
               {loading ? (
                 <div style={{ padding: "20px", color: theme.mutedText }}>Loading gallery items...</div>
@@ -464,14 +491,14 @@ export default function Home() {
                 ))
               )}
             </CarouselContainer>
-            
+
             <IconButton onClick={() => handleScroll('right')}>
               <ChevronRight size={24} />
             </IconButton>
           </GalleryWrapper>
         </div>
 
-        <div>
+        <div style={{ scrollSnapAlign: 'start', marginBottom: '4rem' }}>
           <SectionTitle>Recent Herbarium Added</SectionTitle>
           <GalleryWrapper>
             <IconButton onClick={() => handleRecentScroll('left')}>
@@ -503,16 +530,17 @@ export default function Home() {
           </GalleryWrapper>
         </div>
 
+
         <AboutSection>
           <AboutMainContent>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              <span className="meta-tag">Project Overview</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+              <h2>Project Overview</h2>
               <p>
                 Automated Digitisation and Information Extraction from Herbarium Specimens is a project developed in collaboration with the Neuon Ai. The project aims to digitise herbarium specimens by converting physical plant records into accessible digital data. By automatically extracting important information such as species names, collection dates, and collection locations from specimen images, the system helps preserve and manage botanical records more efficiently.
                 The project supports biodiversity research, conservation efforts, and educational purposes by improving access to herbarium data in Sarawak.
               </p>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
               <h2>About the Initiative</h2>
               <p>
                 The platform integrates custom-trained Optical Character Recognition (OCR) systems and automated parsing workflows to handle dense labels smoothly. Backed by cutting-edge cross-domain computer vision modeling, it links contemporary field research directly with cataloged herbarium sheets to streamline biodiversity workflows.
@@ -525,7 +553,7 @@ export default function Home() {
 
           <AboutSidePanel>
             <SidePanelTitle>Project Metadata</SidePanelTitle>
-            
+
             <MetaGridItem>
               <label>Collaboration Partner</label>
               <span>Neuon AI</span>
