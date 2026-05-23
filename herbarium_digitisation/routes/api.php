@@ -47,8 +47,6 @@ Route::middleware(VerifyOcrCallbackToken::class)
 Route::post('/identify', [PredictController::class, 'identify']);
 Route::get('/identification-status/{id}',[PredictController::class, 'status']);
 
-Route::post('/confirm-identification', [PredictController::class, 'confirmIdentification']);
-
 
 Route::get('/species-labels', [IdentificationSpeciesController::class, 'index']);
 

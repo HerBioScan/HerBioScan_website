@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use App\Models\JobStatus;
@@ -57,7 +58,7 @@ class PredictController extends Controller
 
         $job->status = 'corrected';
 
-        //$job->corrected_by = auth()->users_id();
+        $job->corrected_by = Auth::id();
 
         $job->corrected_at = now();
 

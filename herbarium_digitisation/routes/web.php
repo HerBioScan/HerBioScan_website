@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DigitisationController;
+use App\Http\Controllers\PredictController;
 use App\Http\Controllers\DigitisationResultController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
@@ -13,6 +14,7 @@ use App\Http\Controllers\UserProfileController;
 use Inertia\Inertia;
 
 Route::middleware('auth')->group(function () {
+    Route::post('/api/confirm-identification', [PredictController::class, 'confirmIdentification']);
     Route::inertia('/', 'user/dashboard')->name('dashboard');
     Route::inertia('/identification', 'user/identification')->name('identification');
     Route::inertia('/digitalisation1', 'user/digitalisation1')->name('digitalisation1');
