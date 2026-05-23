@@ -52,7 +52,6 @@ const ContentGrid = styled.div`
   width: 100%;
   margin: 0;
   padding: 0 0 2.5rem 0;
-  height: 1030px
 `;
 
 const LeftColumn = styled.div`
