@@ -8,9 +8,11 @@
 
 ## AI Identification Microservice Setup and Execution Instructions
 Open two separate terminal windows to run both services and job queue simultaneously.
-> **Note:**  get the "class_statistics_without_test.csv" from teammate, place it under "herbarium_digitisation/storage/app/public/identification_pipeline". Otherwise identification.tsx won't render.
+> **Note:**  get the "*class_statistics_without_test.csv*" from teammate, place it under "herbarium_digitisation/storage/app/public/identification_pipeline". Otherwise identification.tsx won't render.
   
-> **Note:** get the models weight from teamate, place it under "ai_service_identification/models", create the folder if not exist
+> **Note:** get the 3 files (*best_bioclip_last_trans.pt, class_text_features.pt, stageA_valid_final_best.pth*) from teamates, place it under "ai_service_identification/models", create the folder if not exist 
+ 
+
 
 ### Terminal 1: AI Identification Microservice
 
