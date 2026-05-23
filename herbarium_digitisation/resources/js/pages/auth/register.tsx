@@ -1,16 +1,18 @@
-// register.tsx
 import React, { FormEvent, ChangeEvent, useState } from 'react';
 import { useForm, Link } from '@inertiajs/react';
 import styled, { createGlobalStyle } from 'styled-components';
 import { Eye, EyeOff } from 'lucide-react';
 import { suggestedDomain } from '@/lib/emailUtils';
 import { passwordRequirements } from '@/lib/passwordUtils';
+import {
+    FormLabel,
+    FormSubtitle,
+    FormTitle,
+    PrimaryButton as SubmitButton,
+} from '@/styles/shared';
 
 const GlobalStyle = createGlobalStyle`
-  body {
-    margin: 0;
-    font-family: 'Segoe UI', Tahoma, sans-serif;
-  }
+  body { margin: 0; }
   * { box-sizing: border-box; }
 `;
 
@@ -117,17 +119,6 @@ const Logo = styled.div`
     margin-bottom: 2rem;
 `;
 
-const FormTitle = styled.h2`
-    font-size: 2.5rem;
-    margin-bottom: 0.5rem;
-    color: ${(props) => props.theme.text};
-`;
-
-const FormSubtitle = styled.p`
-    color: ${(props) => props.theme.mutedText};
-    margin-bottom: 2rem;
-`;
-
 const Form = styled.form`
     display: flex;
     flex-direction: column;
@@ -138,12 +129,6 @@ const FormGroup = styled.div`
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-`;
-
-const Label = styled.label`
-    font-size: 0.85rem;
-    color: ${(props) => props.theme.mutedText};
-    font-weight: 600;
 `;
 
 const Input = styled.input<{ $hasError?: boolean }>`
@@ -187,7 +172,7 @@ const RequirementsList = styled.ul`
 `;
 
 const Requirement = styled.li<{ $met: boolean }>`
-    color: ${(props) => (props.$met ? '#2e7d32' : '#888')};
+    color: ${(props) => (props.$met ? '#2e7d32' : '#64748b')};
     &::before {
         content: '${(props) => (props.$met ? '✓' : '○')}';
         margin-right: 0.4rem;
@@ -210,28 +195,6 @@ const ToggleButton = styled.button`
     color: ${(props) => props.theme.mutedText};
     display: flex;
     align-items: center;
-`;
-
-const SubmitButton = styled.button`
-    margin-top: 1rem;
-    padding: 1rem;
-    border: none;
-    border-radius: 10px;
-    background: ${(props) => props.theme.secondaryGreen};
-    color: white;
-    font-weight: 700;
-    font-size: 1rem;
-    cursor: pointer;
-
-    &:hover {
-        background: ${(props) => props.theme.accent};
-    }
-
-    &:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-        transform: none;
-    }
 `;
 
 const BottomText = styled.p`
@@ -297,7 +260,7 @@ export default function Register() {
 
                         <Form onSubmit={submit}>
                             <FormGroup>
-                                <Label>Full Name</Label>
+                                <FormLabel>Full Name</FormLabel>
                                 <Input
                                     type="text"
                                     placeholder="John Doe"
@@ -314,26 +277,33 @@ export default function Register() {
                             </FormGroup>
 
                             <FormGroup>
-                                <Label>Email Address</Label>
+                                <FormLabel>Email Address</FormLabel>
                                 <Input
                                     type="email"
                                     placeholder="john@example.com"
                                     maxLength={254}
                                     value={data.email}
                                     $hasError={!!errors.email || !!emailError}
-                                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                                    onChange={(
+                                        e: ChangeEvent<HTMLInputElement>,
+                                    ) => {
                                         setData('email', e.target.value);
-                                        if (emailError) validateEmailDomain(e.target.value);
+                                        if (emailError)
+                                            validateEmailDomain(e.target.value);
                                     }}
-                                    onBlur={() => validateEmailDomain(data.email)}
+                                    onBlur={() =>
+                                        validateEmailDomain(data.email)
+                                    }
                                 />
                                 {(emailError || errors.email) && (
-                                    <FieldError>{emailError ?? errors.email}</FieldError>
+                                    <FieldError>
+                                        {emailError ?? errors.email}
+                                    </FieldError>
                                 )}
                             </FormGroup>
 
                             <FormGroup>
-                                <Label>Password</Label>
+                                <FormLabel>Password</FormLabel>
                                 <PasswordWrapper>
                                     <Input
                                         type={
@@ -398,7 +368,7 @@ export default function Register() {
                             </FormGroup>
 
                             <FormGroup>
-                                <Label>Confirm Password</Label>
+                                <FormLabel>Confirm Password</FormLabel>
                                 <PasswordWrapper>
                                     <Input
                                         type={

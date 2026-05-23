@@ -1,15 +1,17 @@
-// login.tsx
 import React, { FormEvent, ChangeEvent, useState } from 'react';
 import { useForm, Link, usePage } from '@inertiajs/react';
 import styled, { createGlobalStyle } from 'styled-components';
 import { Eye, EyeOff } from 'lucide-react';
 import { suggestedDomain } from '@/lib/emailUtils';
+import {
+    FormLabel,
+    FormSubtitle,
+    FormTitle,
+    PrimaryButton as SubmitButton,
+} from '@/styles/shared';
 
 const GlobalStyle = createGlobalStyle`
-  body {
-    margin: 0;
-    font-family: 'Segoe UI', Tahoma, sans-serif;
-  }
+  body { margin: 0; }
   * { box-sizing: border-box; }
 `;
 
@@ -111,17 +113,6 @@ const Logo = styled.div`
     margin-bottom: 2rem;
 `;
 
-const FormTitle = styled.h2`
-    font-size: 2.5rem;
-    margin-bottom: 0.5rem;
-    color: ${(props) => props.theme.text};
-`;
-
-const FormSubtitle = styled.p`
-    color: ${(props) => props.theme.mutedText};
-    margin-bottom: 2rem;
-`;
-
 const Form = styled.form`
     display: flex;
     flex-direction: column;
@@ -132,12 +123,6 @@ const FormGroup = styled.div`
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-`;
-
-const Label = styled.label`
-    font-size: 0.85rem;
-    color: ${(props) => props.theme.mutedText};
-    font-weight: 600;
 `;
 
 const Input = styled.input<{ $hasError?: boolean }>`
@@ -193,29 +178,6 @@ const ForgotPassword = styled.div`
         color: ${(props) => props.theme.secondaryGreen};
         font-size: 0.9rem;
         font-weight: 600;
-    }
-`;
-
-const SubmitButton = styled.button`
-    margin-top: 1rem;
-    padding: 1rem;
-    border: none;
-    border-radius: 10px;
-    background: ${(props) => props.theme.secondaryGreen};
-    color: white;
-    font-weight: 700;
-    font-size: 1rem;
-    cursor: pointer;
-    transition: 0.2s;
-
-    &:hover {
-        background: ${(props) => props.theme.accent};
-    }
-
-    &:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-        transform: none;
     }
 `;
 
@@ -327,7 +289,7 @@ export default function Login() {
 
                         <Form onSubmit={submit}>
                             <FormGroup>
-                                <Label>Email Address</Label>
+                                <FormLabel>Email Address</FormLabel>
                                 <Input
                                     type="email"
                                     placeholder="john@example.com"
@@ -353,7 +315,7 @@ export default function Login() {
                             </FormGroup>
 
                             <FormGroup>
-                                <Label>Password</Label>
+                                <FormLabel>Password</FormLabel>
                                 <PasswordWrapper>
                                     <Input
                                         type={

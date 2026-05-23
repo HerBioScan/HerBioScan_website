@@ -4,56 +4,12 @@ import styled, { keyframes } from "styled-components";
 import {AppSidebar} from '@/components/app-sidebar'; 
 import { WorkflowStepper } from "@/components/workflow-stepper";
 import { buildMainWorkflowProgress } from "@/lib/workflow-progress";
+import { PageContainer, MainContent, ContentWrapper, GlassCard as SharedGlassCard, PageHeader as Header, ZoomButton } from '@/styles/shared';
 
 const pulse = keyframes`
   0% { opacity: 1; }
   50% { opacity: 0.5; }
   100% { opacity: 1; }
-`;
-
-const PageContainer = styled.div`
-  display: flex;
-  background: ${props => props.theme.background};
-  min-height: 100vh;
-  width: 100%;
-`;
-
-const MainContent = styled.main`
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  padding: 2.5rem;
-  min-width: 0;
-`;
-
-const ContentWrapper = styled.div`
-  max-width: 80rem;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-`;
-
-const Header = styled.header`
-  padding: 1.5rem 0 2rem 0;
-
-  h1 {
-    font-size: 1.875rem;
-    font-weight: 800;
-    color: ${props => props.theme.brandText};
-    margin: 0;
-  }
-
-  p {
-    color: ${props => props.theme.mutedText};
-    font-size: 0.75rem;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    font-weight: 700;
-    margin-top: 0.25rem;
-  }
 `;
 
 const LayoutGrid = styled.div`
@@ -65,11 +21,7 @@ const LayoutGrid = styled.div`
   padding-bottom: 2rem;
 `;
 
-const GlassCard = styled.div`
-  background: ${props => props.theme.cardBg};
-  border-radius: 1.5rem;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-  border: 1px solid ${props => props.theme.background === '#f3f4f6' ? '#f3f4f6' : '#374151'};
+const GlassCard = styled(SharedGlassCard)`
   display: flex;
   flex-direction: column;
 `;
@@ -85,7 +37,7 @@ const RightColumn = styled(GlassCard)`
 `;
 
 const SectionTitle = styled.h2`
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 800;
   color: ${props => props.theme.mutedText};
   text-transform: uppercase;
@@ -162,7 +114,7 @@ const ThumbImage = styled.img<{ $rotation: number }>`
 `;
 
 const ThumbNumber = styled.span`
-  font-size: 10px;
+  font-size: 0.75rem;
   font-weight: 800;
   color: ${props => props.theme.mutedText};
 `;
@@ -211,7 +163,7 @@ const ImageLabel = styled.div`
   padding: 0.4rem 0.8rem;
   border-radius: 4px;
   border: 1px solid ${props => props.theme.mutedText}40;
-  font-size: 9px;
+  font-size: 0.75rem;
   font-weight: 800;
   color: ${props => props.theme.text};
   text-transform: uppercase;
@@ -230,7 +182,7 @@ const ValidationBadge = styled.div`
 `;
 
 const ValidationTitle = styled.div`
-  font-size: 9px;
+  font-size: 0.75rem;
   font-weight: 800;
   color: ${props => props.theme.mutedText};
   text-transform: uppercase;
@@ -240,7 +192,7 @@ const ValidationTitle = styled.div`
 `;
 
 const StatusText = styled.div<{ $tone: 'neutral' | 'success' | 'danger' }>`
-  font-size: 11px;
+  font-size: 0.8125rem;
   font-weight: 800;
   text-transform: uppercase;
   display: flex;
@@ -264,7 +216,7 @@ const StatusText = styled.div<{ $tone: 'neutral' | 'success' | 'danger' }>`
 
 const OrientationText = styled.div`
   margin-top: 0.45rem;
-  font-size: 10px;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   color: ${props => props.theme.mutedText};
@@ -320,7 +272,7 @@ const RunNameInput = styled.input`
 
 const SelectLabel = styled.label`
   display: block;
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 800;
   color: ${props => props.theme.mutedText};
   text-transform: uppercase;
@@ -404,31 +356,6 @@ const ZoomControls = styled.div`
   z-index: 15;
 `;
 
-const ZoomButton = styled.button`
-  width: 2.2rem;
-  height: 2.2rem;
-  background: ${props => props.theme.cardBg};
-  color: ${props => props.theme.text};
-  border: 1px solid ${props => props.theme.mutedText}40;
-  border-radius: 0.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-  cursor: pointer;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-
-  &:hover {
-    background: ${props => props.theme.background};
-    border-color: ${props => props.theme.accent};
-  }
-
-  &:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
-    pointer-events: none;
-  }
-`;
 
 const ForceAcceptButton = styled.button`
   margin-top: 0.5rem;
@@ -438,7 +365,7 @@ const ForceAcceptButton = styled.button`
   color: #92400e;
   border: 1px solid #fcd34d;
   border-radius: 0.4rem;
-  font-size: 9px;
+  font-size: 0.75rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -457,7 +384,7 @@ const OverrideBadge = styled.div`
   color: #92400e;
   border: 1px solid #fcd34d;
   border-radius: 0.4rem;
-  font-size: 9px;
+  font-size: 0.75rem;
   font-weight: 800;
   text-transform: uppercase;
   text-align: center;
@@ -1202,7 +1129,7 @@ export default function Digitalisation() {
                           setPosition({ x: 0, y: 0 });
                         }}
                         title="Reset Zoom"
-                        style={{fontSize: '8px', fontWeight: 800}}
+                        style={{fontSize: '0.75rem', fontWeight: 800}}
                         disabled={zoomScale === 1 && position.x === 0 && position.y === 0}
                       >
                         RESET
@@ -1258,7 +1185,7 @@ export default function Digitalisation() {
                   ) : null}
 
                   {activeManualRotation !== null && activeIqcRotation !== activeManualRotation && (
-                    <OrientationText style={{ opacity: 0.6, fontSize: '9px' }}>
+                    <OrientationText style={{ opacity: 0.6, fontSize: '0.75rem' }}>
                       IQC:
                       <span>{activeIqcRotation > 0 ? formatRotationCorrection(activeIqcRotation) : '0°'}</span>
                     </OrientationText>
@@ -1354,7 +1281,7 @@ export default function Digitalisation() {
               )}
 
               {filledIndices.length > 0 && (
-                <div style={{ marginTop: '0.65rem', fontSize: '0.72rem', color: '#6b7280', fontWeight: 700 }}>
+                <div style={{ marginTop: '0.65rem', fontSize: '0.75rem', color: '#64748b', fontWeight: 700 }}>
                   Accepted: {acceptedSlots} | Rejected: {rejectedSlots} | Checking: {pendingSlots}
                 </div>
               )}

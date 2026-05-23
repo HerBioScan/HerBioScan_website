@@ -1,33 +1,33 @@
-import React, { useState, useRef } from "react";
-import styled, { useTheme } from "styled-components";
+import React, { useState } from "react";
+import styled from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
 import { 
   UserPlus, 
   Search, 
-  MoreVertical, 
   ShieldCheck, 
   UserCog, 
   Trash2, 
   Mail 
 } from 'lucide-react';
+import {
+  MainContent as SharedMainContent,
+  MutedText,
+  PageContainer,
+  PageTitle,
+  PrimaryButton,
+  StatusBadge,
+} from '@/styles/shared';
 
-const PageContainer = styled.div`
-  display: flex;
-  background: ${props => props.theme.background};
-  min-height: 100vh;
-  width: 100%;
+const MainContent = styled(SharedMainContent)`
+  margin-left: 16rem; 
+  height: 100vh;
 `;
 
-const MainContent = styled.main`
-  margin-left: 16rem; 
-  flex: 1;
-  padding: 2.5rem;
+const HeaderRow = styled.header`
   display: flex;
-  flex-direction: column;
-  gap: 2rem;
-  height: 100vh;
-  overflow-y: auto;
-  box-sizing: border-box;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1.5rem;
 `;
 
 const StatsGrid = styled.div`
@@ -44,7 +44,7 @@ const StatCard = styled.div`
   display: flex;
   flex-direction: column;
   
-  span { font-size: 0.85rem; color: #6b7280; font-weight: 600; }
+  span { font-size: 0.85rem; color: #64748b; font-weight: 600; }
   h4 { font-size: 1.5rem; margin: 0.5rem 0 0 0; color: ${props => props.theme.accent}; }
 `;
 
@@ -83,7 +83,7 @@ const UserTable = styled.table`
     background: #f9fafb;
     font-size: 0.75rem;
     text-transform: uppercase;
-    color: #6b7280;
+    color: #64748b;
     letter-spacing: 0.05em;
   }
 
@@ -96,40 +96,24 @@ const UserTable = styled.table`
   tr:hover { background-color: #fcfcfc; }
 `;
 
-const StatusBadge = styled.span<{ active: boolean }>`
-  padding: 0.25rem 0.75rem;
-  border-radius: 1rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  background: ${props => props.active ? '#dcfce7' : '#fee2e2'};
-  color: ${props => props.active ? '#15803d' : '#991b1b'};
-`;
-
 const ActionBtn = styled.button`
   background: transparent;
   border: none;
   cursor: pointer;
-  color: #9ca3af;
+  color: #64748b;
   &:hover { color: ${props => props.theme.accent}; }
 `;
 
-const PrimaryButton = styled.button`
-  background: ${props => props.theme.secondaryGreen || '#10b981'};
-  color: white;
-  padding: 0.6rem 1.2rem;
-  border-radius: 0.75rem;
-  border: none;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+const UserName = styled.div`
   font-weight: 600;
-  cursor: pointer;
-  &:hover { opacity: 0.9; }
+`;
+
+const UserEmail = styled.div`
+  font-size: 0.8rem;
+  color: ${props => props.theme.mutedText};
 `;
 
 export default function AdminDashboard() {
-  const theme = useTheme() as any;
-
   // Mock Data for User Management
   const [users] = useState([
     { id: 1, name: "Dr. Ahmad Salim", email: "ahmad@fds.gov.my", role: "Admin", status: "Active" },
@@ -141,16 +125,16 @@ export default function AdminDashboard() {
     <PageContainer>
       <AppSidebar />
       
-      <MainContent>
-        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+      <MainContent $gap="2rem" $overflowY="auto">
+        <HeaderRow>
           <div>
-            <h2 style={{ margin: 0, fontSize: '1.8rem', fontWeight: 800 }}>Account Management</h2>
-            <p style={{ color: '#6b7280', margin: '0.5rem 0 0 0' }}>Manage system users and their access levels.</p>
+            <PageTitle>Account Management</PageTitle>
+            <MutedText>Manage system users and their access levels.</MutedText>
           </div>
-          <PrimaryButton>
+          <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem' }}>
             <UserPlus size={18} /> Add New User
           </PrimaryButton>
-        </header>
+        </HeaderRow>
 
         <StatsGrid>
           <StatCard>
@@ -170,7 +154,7 @@ export default function AdminDashboard() {
         <TableContainer>
           <Toolbar>
             <div className="search-box">
-              <Search size={18} color="#9ca3af" />
+              <Search size={18} color="#64748b" />
               <input type="text" placeholder="Search by name or email..." />
             </div>
             <div style={{ display: 'flex', gap: '1rem' }}>
@@ -192,12 +176,15 @@ export default function AdminDashboard() {
               {users.map((user) => (
                 <tr key={user.id}>
                   <td>
-                    <div style={{ fontWeight: 600 }}>{user.name}</div>
-                    <div style={{ fontSize: '0.8rem', color: '#6b7280' }}>{user.email}</div>
+                    <UserName>{user.name}</UserName>
+                    <UserEmail>{user.email}</UserEmail>
                   </td>
                   <td>{user.role}</td>
                   <td>
-                    <StatusBadge active={user.status === "Active"}>
+                    <StatusBadge
+                      $inline
+                      $tone={user.status === "Active" ? 'active' : 'inactive'}
+                    >
                       {user.status}
                     </StatusBadge>
                   </td>

@@ -1,3 +1,27 @@
+import styled from 'styled-components';
+import { typography } from '@/styles/shared';
+
+const Header = styled.header<{ $variant: 'default' | 'small' }>`
+    margin-bottom: ${(p) => (p.$variant === 'small' ? '0' : '2rem')};
+`;
+
+const Title = styled.h2<{ $variant: 'default' | 'small' }>`
+    color: ${(p) => p.theme.text};
+    font-size: ${(p) =>
+        p.$variant === 'small' ? '1rem' : typography.sizes.sectionTitle};
+    font-weight: ${(p) =>
+        p.$variant === 'small'
+            ? typography.weights.medium
+            : typography.weights.semibold};
+    margin: 0 0 ${(p) => (p.$variant === 'small' ? '0.125rem' : '0')};
+`;
+
+const Description = styled.p`
+    color: ${(p) => p.theme.mutedText};
+    font-size: 0.875rem;
+    margin: 0.125rem 0 0;
+`;
+
 export default function Heading({
     title,
     description,
@@ -8,19 +32,9 @@ export default function Heading({
     variant?: 'default' | 'small';
 }) {
     return (
-        <header className={variant === 'small' ? '' : 'mb-8 space-y-0.5'}>
-            <h2
-                className={
-                    variant === 'small'
-                        ? 'mb-0.5 text-base font-medium'
-                        : 'text-xl font-semibold tracking-tight'
-                }
-            >
-                {title}
-            </h2>
-            {description && (
-                <p className="text-sm text-muted-foreground">{description}</p>
-            )}
-        </header>
+        <Header $variant={variant}>
+            <Title $variant={variant}>{title}</Title>
+            {description && <Description>{description}</Description>}
+        </Header>
     );
 }

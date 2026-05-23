@@ -18,45 +18,15 @@ import {
     Legend,
 } from 'recharts';
 import { Database, MapPin, MapPinOff, Image } from 'lucide-react';
-
-const PageContainer = styled.div`
-    display: flex;
-    background: ${(p) => p.theme.background};
-    min-height: 100vh;
-    width: 100%;
-`;
-
-const MainContent = styled.main`
-    flex: 1;
-    padding: 2.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
-    min-width: 0;
-    box-sizing: border-box;
-    overflow-y: auto;
-`;
-
-const PageHeader = styled.header`
-    padding: 0.5rem 0 0.5rem 0;
-    h1 {
-        font-size: 2.25rem;
-        font-weight: 800;
-        color: ${(p) => p.theme.brandText};
-        margin: 0;
-        span {
-            color: ${(p) => p.theme.accent};
-        }
-    }
-    p {
-        color: ${(p) => p.theme.mutedText};
-        font-size: 0.75rem;
-        letter-spacing: 0.15em;
-        text-transform: uppercase;
-        font-weight: 700;
-        margin-top: 0.25rem;
-    }
-`;
+import {
+    CardTitle as ChartTitle,
+    ChartCard,
+    FilterLabel,
+    FilterPanel as FilterBar,
+    MainContent,
+    PageContainer,
+    PageHeader,
+} from '@/styles/shared';
 
 const StatGrid = styled.div`
     display: grid;
@@ -114,37 +84,6 @@ const ChartsGrid = styled.div`
     gap: 1.5rem;
 `;
 
-const FullWidthChartCard = styled.div`
-    background: ${(p) => p.theme.sidebar};
-    border-radius: 1rem;
-    padding: 1.75rem;
-    border: 1px solid ${(p) => p.theme.background};
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-`;
-
-const ChartCard = styled.div`
-    background: ${(p) => p.theme.sidebar};
-    border-radius: 1rem;
-    padding: 1.75rem;
-    border: 1px solid ${(p) => p.theme.background};
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-`;
-
-const ChartTitle = styled.h3`
-    font-size: 0.85rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-    color: ${(p) => p.theme.text}99;
-    margin: 0;
-`;
-
 const Skeleton = styled.div`
     height: 220px;
     border-radius: 8px;
@@ -161,31 +100,10 @@ const Skeleton = styled.div`
     }
 `;
 
-const FilterBar = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 1.5rem;
-    background: ${(p) => p.theme.sidebar};
-    border-radius: 1rem;
-    padding: 1rem 1.5rem;
-    border: 1px solid ${(p) => p.theme.background};
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-    flex-wrap: wrap;
-`;
-
 const FilterGroup = styled.div`
     display: flex;
     align-items: center;
     gap: 0.625rem;
-`;
-
-const FilterLabel = styled.span`
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: ${(p) => p.theme.text}88;
-    white-space: nowrap;
 `;
 
 const FilterSelect = styled.select`
@@ -333,8 +251,8 @@ export default function StatsPage() {
     return (
         <PageContainer>
             <AppSidebar />
-            <MainContent>
-                <PageHeader>
+            <MainContent $gap="2rem" $overflowY="auto">
+                <PageHeader $compact>
                     <h1>
                         Herbarium <span>Statistics</span>
                     </h1>
@@ -451,7 +369,7 @@ export default function StatsPage() {
                 </StatGrid>
 
                 {/* Full-width area chart for collection timeline */}
-                <FullWidthChartCard>
+                <ChartCard>
                     <ChartTitle>Collection Activity Over Time</ChartTitle>
                     {loading ? (
                         <Skeleton />
@@ -502,8 +420,8 @@ export default function StatsPage() {
                             />
                             <Tooltip
                                 labelFormatter={(label) => `Year: ${label}`}
-                                formatter={(value: number) => [
-                                    value,
+                                formatter={(value) => [
+                                    value ?? 0,
                                     'Specimens collected',
                                 ]}
                             />
@@ -518,7 +436,7 @@ export default function StatsPage() {
                             />
                         </AreaChart>
                     )}
-                </FullWidthChartCard>
+                </ChartCard>
 
                 <ChartsGrid>
                     <ChartCard>
@@ -674,8 +592,8 @@ export default function StatsPage() {
                                         <Cell fill="#e05252" />
                                     </Pie>
                                     <Tooltip
-                                        formatter={(v: number) =>
-                                            v.toLocaleString()
+                                        formatter={(value) =>
+                                            Number(value ?? 0).toLocaleString()
                                         }
                                     />
                                     <Legend

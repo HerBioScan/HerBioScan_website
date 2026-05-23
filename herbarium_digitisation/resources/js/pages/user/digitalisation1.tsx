@@ -12,6 +12,7 @@ import {
     buildMainWorkflowProgress,
     normalizeWorkflowStatus,
 } from '@/lib/workflow-progress';
+import { PageContainer, MainContent, ContentWrapper, PageHeader as Header, StatusBadge, ZoomButton } from '@/styles/shared';
 
 type OcrImageResult = {
     image_id: number;
@@ -189,51 +190,6 @@ const SkeletonBar = styled.div<{ $width?: string }>`
     animation: ${shimmer} 1.4s ease-in-out infinite;
 `;
 
-const PageContainer = styled.div`
-    display: flex;
-    background: ${(props) => props.theme.background};
-    min-height: 100vh;
-    width: 100%;
-`;
-
-const MainContent = styled.main`
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    padding: 2.5rem;
-`;
-
-const ContentWrapper = styled.div`
-    max-width: 88rem;
-    width: 100%;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-`;
-
-const Header = styled.header`
-    padding: 1.5rem 0 2.5rem 0;
-
-    h1 {
-        font-size: 1.875rem;
-        font-weight: 800;
-        color: ${(props) => props.theme.brandText};
-        margin: 0;
-    }
-
-    p {
-        color: ${(props) => props.theme.mutedText};
-        font-size: 0.75rem;
-        letter-spacing: 0.15em;
-        text-transform: uppercase;
-        font-weight: 700;
-        margin-top: 0.25rem;
-    }
-`;
-
 const StatusPanel = styled.section`
     // background: white;
     // border-radius: 1rem;
@@ -245,34 +201,6 @@ const StatusPanel = styled.section`
     // gap: 0.75rem;
     // flex-wrap: wrap;
     // margin-bottom: 1.5rem;
-`;
-
-const StatusBadge = styled.span<{ $tone: 'ok' | 'warn' | 'error' | 'info' }>`
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    border-radius: 999px;
-    padding: 0.4rem 0.8rem;
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    background: ${({ $tone }) =>
-        $tone === 'ok'
-            ? '#dcfce7'
-            : $tone === 'error'
-              ? '#fee2e2'
-              : $tone === 'info'
-                ? '#e0f2fe'
-                : '#fef3c7'};
-    color: ${({ $tone }) =>
-        $tone === 'ok'
-            ? '#166534'
-            : $tone === 'error'
-              ? '#991b1b'
-              : $tone === 'info'
-                ? '#1d4ed8'
-                : '#92400e'};
 `;
 
 const LayoutGrid = styled.div`
@@ -351,31 +279,6 @@ const ZoomControls = styled.div`
     z-index: 20;
 `;
 
-const ZoomButton = styled.button`
-    width: 2.2rem;
-    height: 2.2rem;
-    background: ${(props) => props.theme.cardBg};
-    color: ${(props) => props.theme.text};
-    border: 1px solid ${(props) => props.theme.mutedText}40;
-    border-radius: 0.5rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.2rem;
-    cursor: pointer;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-
-    &:hover {
-        background: ${(props) => props.theme.background};
-        border-color: ${(props) => props.theme.accent};
-    }
-
-    &:disabled {
-        opacity: 0.35;
-        cursor: not-allowed;
-        pointer-events: none;
-    }
-`;
 
 const ValidationOverlay = styled.div`
     position: absolute;
@@ -393,7 +296,7 @@ const ValidationOverlay = styled.div`
 `;
 
 const StatusText = styled.div<{ $tone: 'ok' | 'warn' | 'error' }>`
-    font-size: 10px;
+    font-size: 0.75rem;
     font-weight: 800;
     text-transform: uppercase;
     display: flex;
@@ -435,10 +338,10 @@ const StatusText = styled.div<{ $tone: 'ok' | 'warn' | 'error' }>`
 
 const ValidationMetaText = styled.div`
     margin-top: 0.45rem;
-    font-size: 10px;
+    font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
-    color: #6b7280;
+    color: #64748b;
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -470,7 +373,7 @@ const DetailsSidebar = styled.div`
 
 const DetailsTitle = styled.h2`
     text-align: center;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 800;
     color: ${(props) => props.theme.mutedText};
     text-transform: uppercase;
@@ -483,7 +386,7 @@ const SelectWrap = styled.div`
 
     label {
         display: block;
-        font-size: 10px;
+        font-size: 0.75rem;
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -515,7 +418,7 @@ const InputGroup = styled.div`
 
     label {
         display: block;
-        font-size: 10px;
+        font-size: 0.75rem;
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -618,7 +521,7 @@ const OutputCard = styled.div`
 
 const OutputCardTitle = styled.h4`
     margin: 0 0 0.55rem 0;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -655,7 +558,7 @@ const SegmentationGroupTitle = styled.h5`
 `;
 
 const SegmentationGroupCount = styled.span`
-    font-size: 0.67rem;
+    font-size: 0.75rem;
     color: ${(props) => props.theme.mutedText};
     font-weight: 700;
 `;
@@ -772,7 +675,7 @@ const LeafMeasurementItem = styled.div`
 `;
 
 const LeafMeasurementLabel = styled.dt`
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     color: ${(props) => props.theme.mutedText};
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -890,7 +793,7 @@ const MeasurementTable = styled.table`
 
     th {
         background: ${(props) => props.theme.background};
-        font-size: 0.7rem;
+        font-size: 0.75rem;
         letter-spacing: 0.05em;
         text-transform: uppercase;
         color: ${(props) => props.theme.mutedText};
@@ -909,7 +812,7 @@ const RawOcrGroup = styled.div`
 
     label {
         display: block;
-        font-size: 10px;
+        font-size: 0.75rem;
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -938,7 +841,7 @@ const RawOcrGroup = styled.div`
 
 const FilterCaption = styled.p`
     margin: 0.35rem 0 0 0;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 700;
     color: ${(props) => props.theme.mutedText};
 `;
@@ -2314,7 +2217,7 @@ export default function Digitalisation1() {
             <AppSidebar />
 
             <MainContent>
-                <ContentWrapper>
+                <ContentWrapper $maxWidth="88rem">
                     <Header>
                         <h1>Plant Details</h1>
                         <p>Analyze and Save Specimen Data</p>
@@ -2324,7 +2227,7 @@ export default function Digitalisation1() {
                         <div>
                             <strong>Job:</strong> {jobId ?? '-'}
                         </div>
-                        <StatusBadge $tone="info">
+                        <StatusBadge $inline $tone="info">
                             Engine:{' '}
                             {data?.ocr_engine === 'qwen'
                                 ? 'Qwen OCR'
@@ -2332,10 +2235,10 @@ export default function Digitalisation1() {
                                   ? 'Tesseract OCR'
                                   : (data?.ocr_engine ?? 'Default')}
                         </StatusBadge>
-                        <StatusBadge $tone={toneForStatus(statusText)}>
+                        <StatusBadge $inline $tone={toneForStatus(statusText)}>
                             OCR: {statusText}
                         </StatusBadge>
-                        <StatusBadge $tone={leafmachineTone}>
+                        <StatusBadge $inline $tone={leafmachineTone}>
                             LeafMachine: {leafmachineStatus}
                         </StatusBadge>
                         <div>
@@ -2382,7 +2285,7 @@ export default function Digitalisation1() {
                                                 }}
                                                 title="Reset"
                                                 style={{
-                                                    fontSize: '8px',
+                                                    fontSize: '0.75rem',
                                                     fontWeight: 800,
                                                 }}
                                                 disabled={
@@ -2429,8 +2332,8 @@ export default function Digitalisation1() {
                             <ValidationOverlay>
                                 <p
                                     style={{
-                                        fontSize: '9px',
-                                        color: '#9ca3af',
+                                        fontSize: '0.75rem',
+                                        color: '#64748b',
                                         fontWeight: 800,
                                         textTransform: 'uppercase',
                                         letterSpacing: '0.1em',
@@ -2602,7 +2505,7 @@ export default function Digitalisation1() {
                                     </RawOcrGroup>
 
                                     {/* DEBUG PANEL — remove before production */}
-                                    {/* <details style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#6b7280" }}>
+                                    {/* <details style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#64748b" }}>
                     <summary style={{ cursor: "pointer", fontWeight: 700, marginBottom: "0.5rem" }}>
                       🐛 Debug: selected card payload
                     </summary>

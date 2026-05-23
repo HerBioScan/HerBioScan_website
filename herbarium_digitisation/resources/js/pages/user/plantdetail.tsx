@@ -411,7 +411,7 @@ export default function PlantDetails() {
                                     style={{
                                         fontSize: '0.75rem',
                                         fontWeight: 700,
-                                        color: '#94a3b8',
+                                        color: '#64748b',
                                         textTransform: 'uppercase',
                                         display: 'flex',
                                         alignItems: 'center',
@@ -441,7 +441,7 @@ export default function PlantDetails() {
                                     style={{
                                         fontSize: '0.75rem',
                                         fontWeight: 700,
-                                        color: '#94a3b8',
+                                        color: '#64748b',
                                         textTransform: 'uppercase',
                                         display: 'flex',
                                         alignItems: 'center',
@@ -471,7 +471,7 @@ export default function PlantDetails() {
                                     style={{
                                         fontSize: '0.75rem',
                                         fontWeight: 700,
-                                        color: '#94a3b8',
+                                        color: '#64748b',
                                         textTransform: 'uppercase',
                                         display: 'flex',
                                         alignItems: 'center',
@@ -524,7 +524,7 @@ export default function PlantDetails() {
                   <ZoomButton
                     onClick={() => { setZoomScale(1); setPosition({ x: 0, y: 0 }); }}
                     title="Reset Zoom"
-                    style={{ fontSize: '8px', fontWeight: 800 }}
+                    style={{ fontSize: '0.75rem', fontWeight: 800 }}
                     disabled={zoomScale === 1 && position.x === 0 && position.y === 0}
                   >
                     RESET
@@ -608,7 +608,7 @@ export default function PlantDetails() {
               </InfoItem>
 
               <div style={{ gridColumn: '1 / -1', marginTop: '0.5rem' }}>
-                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Trees size={14} /> Habitat
                 </label>
                 <p style={{ marginTop: '0.4rem', fontWeight: 500 }}>
@@ -617,7 +617,7 @@ export default function PlantDetails() {
               </div>
 
               <div style={{ gridColumn: '1 / -1', marginTop: '0.5rem' }}>
-                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <MapPin size={14} /> Locality
                 </label>
                 <p style={{ marginTop: '0.4rem', fontWeight: 500 }}>
@@ -626,7 +626,7 @@ export default function PlantDetails() {
               </div>
 
               <div style={{ gridColumn: '1 / -1', marginTop: '1rem' }}>
-                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <FileText size={14} />Description
                 </label>
                 <p style={{ marginTop: '0.4rem', fontWeight: 500 }}>

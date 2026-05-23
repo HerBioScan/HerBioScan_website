@@ -121,7 +121,7 @@ const BrandText = styled.div<CollapsibleProps>`
         letter-spacing: 0.02em;
     }
     span:last-child {
-        font-size: 9px;
+        font-size: 0.75rem;
         color: ${(props) => props.theme.text};
         opacity: 0.6;
         font-weight: 600;
@@ -164,7 +164,7 @@ const Nav = styled.nav`
 `;
 
 const NavSection = styled.p<CollapsibleProps>`
-    font-size: 10px;
+    font-size: 0.75rem;
     font-weight: 800;
     color: ${(props) => props.theme.text};
     opacity: ${(props) => (props.$isCollapsed ? 0 : 0.5)};
@@ -290,7 +290,7 @@ const Info = styled.div<CollapsibleProps>`
         margin: 0;
     }
     p:last-child {
-        font-size: 8px;
+        font-size: 0.75rem;
         font-weight: 600;
         color: ${(props) => props.theme.text};
         margin: 0;
@@ -313,7 +313,7 @@ const LogoutAction = styled.div<CollapsibleProps>`
 
     /* 2. Changed base text color to red (#ef4444) */
     color: #ef4444;
-    font-size: 11px;
+    font-size: 0.8125rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;

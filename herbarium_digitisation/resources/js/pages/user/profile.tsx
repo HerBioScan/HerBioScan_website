@@ -65,7 +65,7 @@ const BackLink = styled(Link)`
     color: ${(props) => props.theme.accent};
     text-decoration: none;
     font-weight: 800;
-    font-size: 11px;
+    font-size: 0.8125rem;
     text-transform: uppercase;
     letter-spacing: 0.12em;
     transition: all 0.2s ease;
@@ -148,7 +148,7 @@ const AccountRow = styled.div`
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 11px;
+    font-size: 0.8125rem;
     font-weight: 800;
     color: ${(props) => props.theme.mutedText};
     text-transform: uppercase;
@@ -161,7 +161,7 @@ const StatusBubble = styled.div<{ isVerified: boolean }>`
     gap: 6px;
     padding: 4px 12px;
     border-radius: 12px;
-    font-size: 10px;
+    font-size: 0.75rem;
     font-weight: 900;
 
     background: ${(props) => (props.isVerified ? '#e6fffa' : '#fff5f5')};
@@ -212,7 +212,7 @@ const InputGroup = styled.div`
     flex-direction: column;
     gap: 10px;
     label {
-        font-size: 10px;
+        font-size: 0.75rem;
         font-weight: 900;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -289,7 +289,7 @@ const RequirementsList = styled.ul`
 `;
 
 const Requirement = styled.li<{ $met: boolean }>`
-    color: ${(props) => (props.$met ? '#2e7d32' : '#888')};
+    color: ${(props) => (props.$met ? '#2e7d32' : '#64748b')};
     &::before {
         content: '${(props) => (props.$met ? '✓' : '○')}';
         margin-right: 0.4rem;
@@ -315,7 +315,7 @@ const ModeBtn = styled.button<{ active?: boolean }>`
     border-radius: 14px;
     border: none;
     font-weight: 800;
-    font-size: 10px;
+    font-size: 0.75rem;
     text-transform: uppercase;
     cursor: pointer;
     background: ${(props) =>
@@ -584,7 +584,7 @@ export default function ProfilePage() {
                                         border: 'none',
                                         cursor: 'pointer',
                                         color: '#e53e3e',
-                                        fontSize: '10px',
+                                        fontSize: '0.75rem',
                                         fontWeight: 800,
                                         textTransform: 'uppercase',
                                         letterSpacing: '0.05em',
@@ -615,7 +615,7 @@ export default function ProfilePage() {
                             <p
                                 style={{
                                     color: '#4a6741',
-                                    fontSize: '11px',
+                                    fontSize: '0.8125rem',
                                     fontWeight: 900,
                                     margin: 0,
                                     textTransform: 'uppercase',
@@ -633,7 +633,7 @@ export default function ProfilePage() {
                                 textAlign: 'left',
                             }}
                         >
-                            {/* <p style={{ fontSize: '10px', color: '#a0aec0', fontWeight: 800, textTransform: 'uppercase', marginBottom: '1.5rem', textAlign: 'center' }}>Affiliation</p> */}
+                            {/* <p style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 800, textTransform: 'uppercase', marginBottom: '1.5rem', textAlign: 'center' }}>Affiliation</p> */}
                             <div
                                 style={{
                                     display: 'flex',
@@ -646,7 +646,7 @@ export default function ProfilePage() {
                                         display: 'flex',
                                         gap: '12px',
                                         alignItems: 'center',
-                                        color: '#4a5568',
+                                        color: '#475569',
                                     }}
                                 >
                                     <Building2 size={16} color="#4a6741" />
@@ -664,7 +664,7 @@ export default function ProfilePage() {
                                         display: 'flex',
                                         gap: '12px',
                                         alignItems: 'center',
-                                        color: '#4a5568',
+                                        color: '#475569',
                                     }}
                                 >
                                     <MapPin size={16} color="#4a6741" />
@@ -689,8 +689,8 @@ export default function ProfilePage() {
                             </AccountRow> */}
                             <div
                                 style={{
-                                    color: '#a0aec0',
-                                    fontSize: '10px',
+                                    color: '#64748b',
+                                    fontSize: '0.75rem',
                                     fontWeight: 700,
                                     textTransform: 'uppercase',
                                 }}
@@ -723,7 +723,7 @@ export default function ProfilePage() {
                                         <span
                                             style={{
                                                 color: 'red',
-                                                fontSize: '10px',
+                                                fontSize: '0.75rem',
                                             }}
                                         >
                                             {errors.name}
@@ -890,7 +890,7 @@ export default function ProfilePage() {
                                                 <span
                                                     style={{
                                                         color: 'red',
-                                                        fontSize: '10px',
+                                                        fontSize: '0.75rem',
                                                     }}
                                                 >
                                                     {errors.current_password}
@@ -984,7 +984,7 @@ export default function ProfilePage() {
                                                 <span
                                                     style={{
                                                         color: 'red',
-                                                        fontSize: '10px',
+                                                        fontSize: '0.75rem',
                                                     }}
                                                 >
                                                     {errors.password}
@@ -1040,7 +1040,7 @@ export default function ProfilePage() {
                                                 <span
                                                     style={{
                                                         color: 'red',
-                                                        fontSize: '10px',
+                                                        fontSize: '0.75rem',
                                                     }}
                                                 >
                                                     {
@@ -1067,7 +1067,7 @@ export default function ProfilePage() {
                                 </DialogContent>
                             </Dialog>
                             {passwordPending && (
-                                <p style={{ fontSize: '11px', fontWeight: 700, marginTop: '0.6rem', color: '#4a6741' }}>
+                                <p style={{ fontSize: '0.8125rem', fontWeight: 700, marginTop: '0.6rem', color: '#4a6741' }}>
                                     Password change pending — click Save Changes to apply.
                                 </p>
                             )}
