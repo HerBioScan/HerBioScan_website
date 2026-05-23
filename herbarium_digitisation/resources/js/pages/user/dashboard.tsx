@@ -28,29 +28,117 @@ const MainContent = styled.main`
 
 const AboutSection = styled.section`
   background: ${props => props.theme.cardBg};
-  padding: 2.5rem;
+  padding: 3.5rem;
   border-radius: 1.5rem;
   border: 1px solid ${props => props.theme.background};
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.02);
   width: 100%;
   box-sizing: border-box;
+  
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr; /* Asymmetric split layout */
+  gap: 4rem;
+  align-items: start;
+
+  @media (max-width: 1024px) {
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+    padding: 2.5rem;
+  }
+`;
+
+const AboutMainContent = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+
+  span.meta-tag {
+    color: ${props => props.theme.accent};
+    font-size: 1rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+  }
 
   h2 {
-    color: ${props => props.theme.accent};
-    font-size: 1.875rem;
+    color: ${props => props.theme.brandText || props.theme.text};
+    font-size: 1.25rem;
     font-weight: 800;
-    margin: 0 0 1rem 0;
-    text-align: center;
+    margin: 0 0 0.5rem 0;
+    line-height: 1.2;
   }
+
   p {
     color: ${props => props.theme.text};
-    font-size: 1.10rem;
-    line-height: 1.6;
+    font-size: 0.9rem;
+    line-height: 1.75;
     margin: 0;
+    opacity: 0.85;
+    text-align: justify;
+  }
+
+  p.lead-paragraph {
+    font-size: 1rem;
+    font-weight: 600;
+    color: ${props => props.theme.brandText || props.theme.text};
+    line-height: 1.6;
+    opacity: 1;
+  }
+`;
+
+const AboutSidePanel = styled.div`
+  background: ${props => props.theme.background}; /* Uses page background to contrast nicely against cardBg */
+  padding: 2rem;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(0, 0, 0, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+`;
+
+const SidePanelTitle = styled.h4`
+  color: ${props => props.theme.text};
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  margin: 0;
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid ${props => props.theme.accent}20; /* Subtle transparent accent line */
+`;
+
+const MetaGridItem = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+
+  label {
+    color: ${props => props.theme.mutedText};
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  span {
+    color: ${props => props.theme.brandText || props.theme.text};
+    font-size: 1rem;
+    font-weight: 600;
   }
   
-  p + p {
-    margin-top: 1.5rem; 
+  a {
+    color: ${props => props.theme.accent};
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 1rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    transition: opacity 0.2s;
+    
+    &:hover {
+      opacity: 0.8;
+    }
   }
 `;
 
@@ -158,7 +246,6 @@ const SectionTitle = styled.h3`
   letter-spacing: 0.15em;
   font-weight: 800;
   margin-bottom: 1.5rem;
-  text-align: center;
 `;
 
 const PageHeader = styled.header`
@@ -183,19 +270,21 @@ const PageHeader = styled.header`
 `;
 
 const PageFooter = styled.footer`
-  border-top: 1px solid ${props => props.theme.background};
+  border-top: 1px solid ${props => props.theme.mutedText}80;
   padding: 1.5rem 0;
   text-align: center;
-  color: ${props => props.theme.mutedText};
-  font-size: 0.8rem;
-  font-weight: 500;
+  color: ${props => props.theme.accent};
+  font-size: 1rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
   width: 100%;
   box-sizing: border-box;
 `;
 
 const PipelineSection = styled.section`
   background: ${props => props.theme.cardBg};
-  padding: 1.5rem 2rem;
+  padding: 2.5rem;
   border-radius: 1.5rem;
   border: 1px solid ${props => props.theme.background};
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
@@ -223,48 +312,31 @@ const PipelineTitle = styled.h2`
 const PipelineSubtitle = styled.p`
   color: ${props => props.theme.mutedText};
   font-size: 1rem;
-  margin: 0 0 1.5rem 0;
+  margin: 0 0 2.5rem 0;
 `;
 
 const PipelineGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 1.5rem;
+  gap: 2rem;
 `;
 
 const PipelineCard = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  transition: transform 0.2s;
-
-  &:hover {
-    transform: translateY(-4px);
-  }
+  gap: 0.75rem;
 `;
 
 const PipelineIconCircle = styled.div`
-  width: 52px;
-  height: 52px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
   background: ${props => props.theme.accent};
   display: flex;
   align-items: center;
   justify-content: center;
   color: white;
-`;
-
-const PipelineTryLink = styled.span`
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: ${props => props.theme.accent};
-  font-size: 0.8rem;
-  font-weight: 700;
-  margin-top: 0.25rem;
-  opacity: 0.8;
 `;
 
 const PipelineStepTitle = styled.h4`
@@ -347,23 +419,20 @@ export default function Home() {
           <PipelineTitle>How It Works</PipelineTitle>
           <PipelineSubtitle>Intelligent automation in three powerful steps.</PipelineSubtitle>
           <PipelineGrid>
-            <PipelineCard onClick={() => router.get('/digitalisation')}>
-              <PipelineIconCircle><ScanText size={22} /></PipelineIconCircle>
+            <PipelineCard>
+              <PipelineIconCircle><ScanText size={32} /></PipelineIconCircle>
               <PipelineStepTitle>OCR</PipelineStepTitle>
               <PipelineStepDesc>Extracts text from plant images or labels.</PipelineStepDesc>
-              <PipelineTryLink>Try it <ArrowRight size={13} /></PipelineTryLink>
             </PipelineCard>
-            <PipelineCard onClick={() => router.get('/identification')}>
-              <PipelineIconCircle><Microscope size={22} /></PipelineIconCircle>
+            <PipelineCard>
+              <PipelineIconCircle><Microscope size={32} /></PipelineIconCircle>
               <PipelineStepTitle>Cross Domain Identification</PipelineStepTitle>
               <PipelineStepDesc>Plant species identification across domains.</PipelineStepDesc>
-              <PipelineTryLink>Try it <ArrowRight size={13} /></PipelineTryLink>
             </PipelineCard>
-            <PipelineCard onClick={() => router.get('/job')}>
-              <PipelineIconCircle><Ruler size={22} /></PipelineIconCircle>
+            <PipelineCard>
+              <PipelineIconCircle><Ruler size={32} /></PipelineIconCircle>
               <PipelineStepTitle>LeafMachine2</PipelineStepTitle>
               <PipelineStepDesc>Leaf measurement and masking analysis.</PipelineStepDesc>
-              <PipelineTryLink>Try it <ArrowRight size={13} /></PipelineTryLink>
             </PipelineCard>
           </PipelineGrid>
         </PipelineSection>
@@ -435,20 +504,56 @@ export default function Home() {
         </div>
 
         <AboutSection>
-          <h2>About</h2>
-          <p>
-            Automated Digitisation and Information Extraction from Herbarium Specimens is a project being developed in conjunction with the Sarawak Forest Department (FDS). By automatically extracting important information from specimen images such as species names, collection dates, and locations, the technology seeks to digitise herbarium specimens and convert physical plant records into easily accessible digital data.
-          </p>
-          <p>
-            The software detects and extracts text from herbarium specimen labels using technologies like optical character recognition (OCR), and natural language processing (NLP). Additionally, it has a plant identification tool that allows users to submit field or herbarium photos to accurately predict the species name, helping in the conversion of physical plant records into digital data that can be used for conservation and research.
-          </p>
-          <p>
-            Our goal is to increase access to herbarium data in order to help biodiversity study and conservation. The method makes it easier and more effective for researchers, conservationists, and educators to study Sarawak's botanical record by digitizing specimen data.
-          </p>
+          <AboutMainContent>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <span className="meta-tag">Project Overview</span>
+              <p>
+                Automated Digitisation and Information Extraction from Herbarium Specimens is a project developed in collaboration with the Neuon Ai. The project aims to digitise herbarium specimens by converting physical plant records into accessible digital data. By automatically extracting important information such as species names, collection dates, and collection locations from specimen images, the system helps preserve and manage botanical records more efficiently.
+                The project supports biodiversity research, conservation efforts, and educational purposes by improving access to herbarium data in Sarawak.
+              </p>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <h2>About the Initiative</h2>
+              <p>
+                The platform integrates custom-trained Optical Character Recognition (OCR) systems and automated parsing workflows to handle dense labels smoothly. Backed by cutting-edge cross-domain computer vision modeling, it links contemporary field research directly with cataloged herbarium sheets to streamline biodiversity workflows.
+              </p>
+              <p>
+                By rendering legacy collections fully open and searchable, the system accelerates scientific output for global taxonomists, regional conservation groups, and ecological educators dedicated to mapping and tracking critical forest distributions.
+              </p>
+            </div>
+          </AboutMainContent>
+
+          <AboutSidePanel>
+            <SidePanelTitle>Project Metadata</SidePanelTitle>
+            
+            <MetaGridItem>
+              <label>Collaboration Partner</label>
+              <span>Neuon AI</span>
+            </MetaGridItem>
+
+            <MetaGridItem>
+              <label>Core Pipeline Focus</label>
+              <span>Machine Vision & Text Extraction</span>
+            </MetaGridItem>
+
+            <MetaGridItem>
+              <label>Target Region</label>
+              <span>Sarawak, Malaysian Borneo</span>
+            </MetaGridItem>
+
+            <MetaGridItem>
+              <label>System Modules</label>
+              <span style={{ fontSize: '0.9rem', fontWeight: 500, opacity: 0.9 }}>
+                • Label Parsing Engine (OCR)<br />
+                • Cross-Domain Identification<br />
+                • LeafMachine2 Analysis
+              </span>
+            </MetaGridItem>
+          </AboutSidePanel>
         </AboutSection>
 
         <PageFooter>
-          Acknowledgement — 
+          Acknowledgement —
         </PageFooter>
       </MainContent>
     </PageContainer>
