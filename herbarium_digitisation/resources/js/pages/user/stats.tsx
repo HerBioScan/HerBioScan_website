@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import styled from 'styled-components';
+import styled, { useTheme } from 'styled-components';
+import { router } from '@inertiajs/react';
 import { AppSidebar } from '@/components/app-sidebar';
 import axios from 'axios';
 import {
     BarChart,
     Bar,
+    LabelList,
     XAxis,
     YAxis,
     CartesianGrid,
     Tooltip,
     ResponsiveContainer,
-    AreaChart,
-    Area,
+    LineChart,
+    Line,
     PieChart,
     Pie,
     Cell,
@@ -19,7 +21,6 @@ import {
 } from 'recharts';
 import { Database, MapPin, MapPinOff, Image } from 'lucide-react';
 import {
-    CardTitle as ChartTitle,
     ChartCard,
     FilterLabel,
     FilterPanel as FilterBar,
@@ -27,6 +28,7 @@ import {
     PageContainer,
     PageHeader,
 } from '@/styles/shared';
+import { formatScientificName } from '@/lib/formatScientificName';
 
 const StatGrid = styled.div`
     display: grid;
@@ -80,8 +82,40 @@ const StatLabel = styled.span`
 
 const ChartsGrid = styled.div`
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+    gap: 2rem;
+`;
+
+const FullWidthChartCard = styled.div`
+    background: ${(p) => p.theme.sidebar};
+    border-radius: 1.25rem;
+    padding: 2.25rem;
+    border: 1px solid ${(p) => p.theme.background};
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+    display: flex;
+    flex-direction: column;
     gap: 1.5rem;
+`;
+
+const ChartTitle = styled.h3`
+    font-size: 1rem;
+    font-weight: 800;
+    color: ${(p) => p.theme.text};
+    margin: 0;
+    padding-bottom: 0.75rem;
+    border-bottom: 2px solid ${(p) => p.theme.accent}40;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    &::before {
+        content: '';
+        display: inline-block;
+        width: 4px;
+        height: 1.1em;
+        border-radius: 2px;
+        background: ${(p) => p.theme.accent};
+        flex-shrink: 0;
+    }
 `;
 
 const Skeleton = styled.div`
@@ -98,6 +132,111 @@ const Skeleton = styled.div`
             opacity: 0.4;
         }
     }
+`;
+
+const TableWrapper = styled.div`
+    overflow-x: auto;
+`;
+
+const Table = styled.table`
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+`;
+
+const Th = styled.th`
+    text-align: left;
+    padding: 0.6rem 0.75rem;
+    font-weight: 700;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: ${(p) => p.theme.mutedText};
+    border-bottom: 2px solid ${(p) => p.theme.background};
+    white-space: nowrap;
+`;
+
+const SortableTh = styled(Th)`
+    cursor: pointer;
+    user-select: none;
+    &:hover {
+        color: ${(p) => p.theme.accent};
+    }
+`;
+
+const Td = styled.td`
+    padding: 0.55rem 0.75rem;
+    color: ${(p) => p.theme.text};
+    border-bottom: 1px solid ${(p) => p.theme.background};
+    vertical-align: middle;
+`;
+
+const TrHover = styled.tr`
+    cursor: pointer;
+    &:nth-child(odd) td {
+        background: ${(p) => p.theme.accent}0a;
+    }
+    &:nth-child(even) td {
+        background: ${(p) => p.theme.accent}1a;
+    }
+    &:hover td {
+        background: ${(p) => p.theme.accent}30 !important;
+    }
+`;
+
+const PaginationBar = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 1.25rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: ${(p) => p.theme.text};
+`;
+
+const PageBtn = styled.button<{ $active?: boolean }>`
+    background: ${(p) => (p.$active ? p.theme.accent : p.theme.background)};
+    color: ${(p) => (p.$active ? '#fff' : p.theme.text)};
+    border: 1.5px solid
+        ${(p) => (p.$active ? p.theme.accent : p.theme.mutedText + '60')};
+    border-radius: 8px;
+    padding: 0.5rem 1rem;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 700;
+    transition:
+        background 0.15s,
+        color 0.15s;
+    &:hover:not(:disabled) {
+        background: ${(p) => p.theme.accent};
+        color: #fff;
+        border-color: ${(p) => p.theme.accent};
+    }
+    &:disabled {
+        opacity: 0.3;
+        cursor: default;
+    }
+`;
+
+const SectionHeading = styled.h2`
+    font-size: 1.1rem;
+    font-weight: 800;
+    color: ${(p) => p.theme.mutedText};
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    margin: 0;
+    padding-left: 0.25rem;
+    border-left: 3px solid ${(p) => p.theme.accent};
+    padding-left: 0.75rem;
+`;
+
+const CoordBadge = styled.span<{ $has: boolean }>`
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 0.15rem 0.45rem;
+    border-radius: 99px;
+    background: ${(p) => (p.$has ? '#5d735620' : '#e0525220')};
+    color: ${(p) => (p.$has ? '#5d7356' : '#e05252')};
 `;
 
 const FilterGroup = styled.div`
@@ -147,15 +286,20 @@ const ToggleBtn = styled.button<{ $active: boolean }>`
 const ClearBtn = styled.button`
     font-size: 0.75rem;
     font-weight: 700;
-    color: ${(p) => p.theme.accent};
+    color: #c0392b;
     background: none;
-    border: none;
+    border: 1.5px solid #c0392b;
+    border-radius: 4px;
     cursor: pointer;
     margin-left: auto;
-    padding: 0.35rem 0;
-    text-decoration: underline;
+    padding: 0.3rem 0.75rem;
+    text-decoration: none;
+    transition:
+        background 0.15s,
+        color 0.15s;
     &:hover {
-        opacity: 0.7;
+        background: #c0392b;
+        color: #fff;
     }
 `;
 
@@ -195,7 +339,148 @@ function toNameCountArray(obj: Record<string, number>) {
     return Object.entries(obj).map(([name, count]) => ({ name, count }));
 }
 
+const formatDate = (dateStr: string) => {
+    if (!dateStr) return '—';
+    const [datePart] = dateStr.split(' ');
+    const [year, month, day] = datePart.split('-');
+    const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+    ];
+    return `${day} ${months[parseInt(month, 10) - 1]} ${year}`;
+};
+
 export default function StatsPage() {
+    const theme = useTheme() as any;
+    const gridColor = `${theme.mutedText}40`;
+
+    // Two-line SVG tick: line 1 = genus species (italic), line 2 = author citation (muted).
+    const ScientificNameTick = React.useCallback(
+        ({ x, y, payload }: any) => {
+            const name: string = payload?.value ?? '';
+            const parts = name.trim().split(/\s+/);
+            const infraRanks = new Set([
+                'subsp.',
+                'var.',
+                'f.',
+                'ssp.',
+                'cv.',
+                'subvar.',
+                'fo.',
+                'nothosubsp.',
+                'nothossp.',
+            ]);
+
+            if (parts.length === 0) {
+                return (
+                    <g transform={`translate(${x},${y})`}>
+                        <text
+                            x={0}
+                            y={0}
+                            dy="0.35em"
+                            textAnchor="end"
+                            fontSize={11}
+                            fill={theme.mutedText}
+                        >
+                            —
+                        </text>
+                    </g>
+                );
+            }
+
+            const line1Segs: { text: string; italic: boolean }[] = [];
+            let author = '';
+
+            if (parts.length === 1) {
+                line1Segs.push({ text: parts[0], italic: true });
+            } else {
+                line1Segs.push({
+                    text: `${parts[0]} ${parts[1]}`,
+                    italic: true,
+                });
+                let cursor = 2;
+                if (
+                    cursor < parts.length &&
+                    infraRanks.has(parts[cursor].toLowerCase())
+                ) {
+                    line1Segs.push({
+                        text: ` ${parts[cursor]}`,
+                        italic: false,
+                    });
+                    cursor++;
+                    if (cursor < parts.length && /^[a-z]/.test(parts[cursor])) {
+                        line1Segs.push({
+                            text: ` ${parts[cursor]}`,
+                            italic: true,
+                        });
+                        cursor++;
+                    }
+                }
+                if (cursor < parts.length) {
+                    const raw = parts.slice(cursor).join(' ');
+                    author = raw.length > 32 ? raw.slice(0, 30) + '…' : raw;
+                }
+            }
+
+            const hasAuthor = author.length > 0;
+            return (
+                <g transform={`translate(${x},${y})`}>
+                    <text
+                        x={0}
+                        y={hasAuthor ? -7 : 0}
+                        dy="0.35em"
+                        textAnchor="end"
+                        fontSize={11}
+                        fill={theme.text}
+                    >
+                        {line1Segs.map((seg, i) => (
+                            <tspan
+                                key={i}
+                                fontStyle={seg.italic ? 'italic' : 'normal'}
+                            >
+                                {seg.text}
+                            </tspan>
+                        ))}
+                    </text>
+                    {hasAuthor && (
+                        <text
+                            x={0}
+                            y={8}
+                            dy="0.35em"
+                            textAnchor="end"
+                            fontSize={10}
+                            fill={theme.text}
+                        >
+                            {author}
+                        </text>
+                    )}
+                </g>
+            );
+        },
+        [theme.text],
+    );
+    const tooltipStyle = {
+        contentStyle: {
+            background: theme.sidebar,
+            border: `1px solid ${theme.mutedText}40`,
+            borderRadius: '8px',
+            color: theme.text,
+            fontSize: '0.8rem',
+        },
+        labelStyle: { color: theme.text, fontWeight: 700, marginBottom: '4px' },
+        itemStyle: { color: theme.text },
+    };
+
     const [data, setData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     // allCountries is populated once from the first response and never replaced,
@@ -205,6 +490,37 @@ export default function StatsPage() {
     const [coordsFilter, setCoordsFilter] = useState<
         'all' | 'with' | 'without'
     >('all');
+
+    const [tableData, setTableData] = useState<any[]>([]);
+    const [tableTotal, setTableTotal] = useState(0);
+    const [tablePage, setTablePage] = useState(1);
+    const [tablePages, setTablePages] = useState(1);
+    const [tableLoading, setTableLoading] = useState(true);
+
+    const [sortCol, setSortCol] = useState<string | null>(null);
+    const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+    const handleSort = (col: string) => {
+        if (sortCol === col) {
+            setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+        } else {
+            setSortCol(col);
+            setSortDir('asc');
+        }
+    };
+
+    const sortedData = React.useMemo(() => {
+        if (!sortCol) return tableData;
+        return [...tableData].sort((a, b) => {
+            const av = a[sortCol] ?? '';
+            const bv = b[sortCol] ?? '';
+            const cmp = String(av).localeCompare(String(bv), undefined, {
+                sensitivity: 'base',
+                numeric: true,
+            });
+            return sortDir === 'asc' ? cmp : -cmp;
+        });
+    }, [tableData, sortCol, sortDir]);
 
     useEffect(() => {
         setLoading(true);
@@ -223,6 +539,25 @@ export default function StatsPage() {
             setLoading(false);
         });
         // Re-fetch whenever either filter changes
+        // Re-fetch whenever either filter changes
+    }, [selectedCountry, coordsFilter]);
+
+    useEffect(() => {
+        setTableLoading(true);
+        const params: Record<string, string> = { page: String(tablePage) };
+        if (selectedCountry) params.country = selectedCountry;
+        if (coordsFilter !== 'all') params.has_coords = coordsFilter;
+        axios.get('/stats-records', { params }).then((res) => {
+            setTableData(res.data.records);
+            setTableTotal(res.data.total);
+            setTablePages(res.data.total_pages);
+            setTableLoading(false);
+        });
+    }, [selectedCountry, coordsFilter, tablePage]);
+
+    // Reset to page 1 when filters change
+    useEffect(() => {
+        setTablePage(1);
     }, [selectedCountry, coordsFilter]);
 
     const isFiltered = selectedCountry !== '' || coordsFilter !== 'all';
@@ -238,6 +573,7 @@ export default function StatsPage() {
         return ticks;
     }, [collectionYearData]);
     const familyData = data ? toNameCountArray(data.by_family) : [];
+    const speciesData = data ? toNameCountArray(data.by_species) : [];
     const collectorData = data ? toNameCountArray(data.by_collector) : [];
     const countryData = data ? toNameCountArray(data.by_country) : [];
 
@@ -311,6 +647,8 @@ export default function StatsPage() {
                     )}
                 </FilterBar>
 
+                <SectionHeading>Herbarium Collection Statistics</SectionHeading>
+
                 <StatGrid>
                     <StatCard>
                         <StatIcon $color={ACCENT}>
@@ -350,7 +688,6 @@ export default function StatsPage() {
                             </StatValue>
                             <StatLabel>Missing Coordinates</StatLabel>
                         </StatInfo>
-                        .
                     </StatCard>
 
                     <StatCard>
@@ -374,35 +711,15 @@ export default function StatsPage() {
                     {loading ? (
                         <Skeleton />
                     ) : (
-                        <AreaChart
+                        <LineChart
                             responsive
                             style={{ width: '100%', aspectRatio: 3 }}
                             data={collectionYearData}
                             margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
                         >
-                            <defs>
-                                <linearGradient
-                                    id="collectionGradient"
-                                    x1="0"
-                                    y1="0"
-                                    x2="0"
-                                    y2="1"
-                                >
-                                    <stop
-                                        offset="5%"
-                                        stopColor={ACCENT}
-                                        stopOpacity={0.3}
-                                    />
-                                    <stop
-                                        offset="95%"
-                                        stopColor={ACCENT}
-                                        stopOpacity={0}
-                                    />
-                                </linearGradient>
-                            </defs>
                             <CartesianGrid
                                 strokeDasharray="3 3"
-                                stroke="#00000010"
+                                stroke={gridColor}
                                 vertical={true}
                             />
                             <XAxis
@@ -419,94 +736,108 @@ export default function StatsPage() {
                                 tick={{ fontSize: 11 }}
                             />
                             <Tooltip
+                                {...tooltipStyle}
                                 labelFormatter={(label) => `Year: ${label}`}
                                 formatter={(value) => [
-                                    value ?? 0,
+                                    value,
                                     'Specimens collected',
                                 ]}
                             />
-                            <Area
+                            <Line
                                 type="monotone"
                                 dataKey="count"
                                 stroke={ACCENT}
                                 strokeWidth={2.5}
-                                fill="url(#collectionGradient)"
                                 dot={false}
                                 activeDot={{ r: 5 }}
                             />
-                        </AreaChart>
+                        </LineChart>
+                    )}
+                </ChartCard>
+
+                {/* Full-width species chart */}
+                <ChartCard>
+                    <ChartTitle>Top 10 Species Collected</ChartTitle>
+                    {loading ? (
+                        <Skeleton />
+                    ) : (
+                        <ResponsiveContainer
+                            width="100%"
+                            height={Math.max(300, speciesData.length * 50)}
+                        >
+                            <BarChart
+                                layout="vertical"
+                                data={speciesData}
+                                margin={{
+                                    top: 4,
+                                    right: 40,
+                                    left: 8,
+                                    bottom: 0,
+                                }}
+                            >
+                                <CartesianGrid
+                                    strokeDasharray="3 3"
+                                    stroke={gridColor}
+                                    horizontal={false}
+                                />
+                                <XAxis type="number" tick={{ fontSize: 11 }} />
+                                <YAxis
+                                    type="category"
+                                    dataKey="name"
+                                    tick={ScientificNameTick}
+                                    width={220}
+                                />
+                                <Tooltip
+                                    {...tooltipStyle}
+                                    cursor={false}
+                                    labelFormatter={() => ''}
+                                    formatter={(value) => [value, 'Count']}
+                                />
+                                <Bar
+                                    dataKey="count"
+                                    fill={ACCENT}
+                                    radius={[0, 4, 4, 0]}
+                                >
+                                    <LabelList
+                                        dataKey="count"
+                                        position="right"
+                                        style={{
+                                            fontSize: 11,
+                                            fill: theme.text,
+                                        }}
+                                    />
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
                     )}
                 </ChartCard>
 
                 <ChartsGrid>
                     <ChartCard>
-                        <ChartTitle>Top 10 Families</ChartTitle>
-                        {loading ? (
-                            <Skeleton />
-                        ) : (
-                            <ResponsiveContainer width="100%" height={220}>
-                                <BarChart
-                                    layout="vertical"
-                                    data={familyData}
-                                    margin={{
-                                        top: 4,
-                                        right: 16,
-                                        left: 8,
-                                        bottom: 0,
-                                    }}
-                                >
-                                    <CartesianGrid
-                                        strokeDasharray="3 3"
-                                        stroke="#00000010"
-                                        horizontal={false}
-                                    />
-                                    <XAxis
-                                        type="number"
-                                        tick={{ fontSize: 11 }}
-                                    />
-                                    <YAxis
-                                        type="category"
-                                        dataKey="name"
-                                        tick={{ fontSize: 11 }}
-                                        width={110}
-                                    />
-                                    <Tooltip />
-                                    <Bar dataKey="count" radius={[0, 4, 4, 0]}>
-                                        {familyData.map((_, i) => (
-                                            <Cell
-                                                key={i}
-                                                fill={
-                                                    FAMILY_COLORS[
-                                                        i % FAMILY_COLORS.length
-                                                    ]
-                                                }
-                                            />
-                                        ))}
-                                    </Bar>
-                                </BarChart>
-                            </ResponsiveContainer>
-                        )}
-                    </ChartCard>
-
-                    <ChartCard>
                         <ChartTitle>Top 10 Collectors</ChartTitle>
                         {loading ? (
                             <Skeleton />
                         ) : (
-                            <ResponsiveContainer width="100%" height={220}>
+                            <ResponsiveContainer
+                                width="100%"
+                                height={Math.max(
+                                    300,
+                                    collectorData.length * 36,
+                                )}
+                            >
                                 <BarChart
                                     layout="vertical"
                                     data={collectorData}
                                     margin={{
                                         top: 4,
-                                        right: 16,
+                                        right: 40,
                                         left: 8,
                                         bottom: 0,
                                     }}
                                 >
                                     <CartesianGrid
                                         strokeDasharray="3 3"
-                                        stroke="#00000010"
+                                        stroke={gridColor}
                                         horizontal={false}
                                     />
                                     <XAxis
@@ -519,12 +850,26 @@ export default function StatsPage() {
                                         tick={{ fontSize: 11 }}
                                         width={120}
                                     />
-                                    <Tooltip />
+                                    <Tooltip
+                                        {...tooltipStyle}
+                                        cursor={false}
+                                        labelFormatter={() => ''}
+                                        formatter={(value) => [value, 'Count']}
+                                    />
                                     <Bar
                                         dataKey="count"
                                         fill={ACCENT}
                                         radius={[0, 4, 4, 0]}
-                                    />
+                                    >
+                                        <LabelList
+                                            dataKey="count"
+                                            position="right"
+                                            style={{
+                                                fontSize: 11,
+                                                fill: theme.text,
+                                            }}
+                                        />
+                                    </Bar>
                                 </BarChart>
                             </ResponsiveContainer>
                         )}
@@ -535,20 +880,23 @@ export default function StatsPage() {
                         {loading ? (
                             <Skeleton />
                         ) : (
-                            <ResponsiveContainer width="100%" height={220}>
+                            <ResponsiveContainer
+                                width="100%"
+                                height={Math.max(300, countryData.length * 36)}
+                            >
                                 <BarChart
                                     layout="vertical"
                                     data={countryData}
                                     margin={{
                                         top: 4,
-                                        right: 16,
+                                        right: 40,
                                         left: 8,
                                         bottom: 0,
                                     }}
                                 >
                                     <CartesianGrid
                                         strokeDasharray="3 3"
-                                        stroke="#00000010"
+                                        stroke={gridColor}
                                         horizontal={false}
                                     />
                                     <XAxis
@@ -561,23 +909,39 @@ export default function StatsPage() {
                                         tick={{ fontSize: 11 }}
                                         width={100}
                                     />
-                                    <Tooltip />
-                                    <Bar
-                                        dataKey="count"
-                                        fill={GOLD}
-                                        radius={[0, 4, 4, 0]}
+                                    <Tooltip
+                                        {...tooltipStyle}
+                                        cursor={false}
+                                        labelFormatter={() => ''}
+                                        formatter={(value) => [value, 'Count']}
                                     />
+                                    <Bar dataKey="count" radius={[0, 4, 4, 0]}>
+                                        {countryData.map((_, i) => (
+                                            <Cell
+                                                key={i}
+                                                fill={i === 0 ? GOLD : ACCENT}
+                                            />
+                                        ))}
+                                        <LabelList
+                                            dataKey="count"
+                                            position="right"
+                                            style={{
+                                                fontSize: 11,
+                                                fill: theme.text,
+                                            }}
+                                        />
+                                    </Bar>
                                 </BarChart>
                             </ResponsiveContainer>
                         )}
                     </ChartCard>
 
-                    <ChartCard>
+                    {/* <ChartCard>
                         <ChartTitle>Coordinate Coverage</ChartTitle>
                         {loading ? (
                             <Skeleton />
                         ) : (
-                            <ResponsiveContainer width="100%" height={220}>
+                            <ResponsiveContainer width="100%" height={280}>
                                 <PieChart>
                                     <Pie
                                         data={coordPieData}
@@ -592,26 +956,279 @@ export default function StatsPage() {
                                         <Cell fill="#e05252" />
                                     </Pie>
                                     <Tooltip
-                                        formatter={(value) =>
-                                            Number(value ?? 0).toLocaleString()
-                                        }
+                                        {...tooltipStyle}
+                                        formatter={(v: number) => v.toLocaleString()}
                                     />
                                     <Legend
                                         iconType="circle"
                                         iconSize={10}
                                         formatter={(value) => (
-                                            <span
-                                                style={{ fontSize: '0.8rem' }}
-                                            >
-                                                {value}
-                                            </span>
+                                            <span style={{ fontSize: "0.8rem", color: theme.text }}>{value}</span>
                                         )}
                                     />
                                 </PieChart>
                             </ResponsiveContainer>
                         )}
-                    </ChartCard>
+                    </ChartCard> */}
                 </ChartsGrid>
+
+                {/* Herbarium records table */}
+                <FullWidthChartCard>
+                    <ChartTitle>
+                        Herbarium Records
+                        {!tableLoading && (
+                            <span
+                                style={{
+                                    fontWeight: 400,
+                                    textTransform: 'none',
+                                    letterSpacing: 0,
+                                    marginLeft: '0.5rem',
+                                    color: theme.mutedText,
+                                }}
+                            >
+                                — {tableTotal.toLocaleString()} entries
+                            </span>
+                        )}
+                    </ChartTitle>
+                    <TableWrapper>
+                        <Table>
+                            <thead>
+                                <tr>
+                                    <Th>ID</Th>
+                                    <SortableTh
+                                        onClick={() =>
+                                            handleSort('scientific_name')
+                                        }
+                                    >
+                                        Scientific Name{' '}
+                                        {sortCol === 'scientific_name' ? (
+                                            sortDir === 'asc' ? (
+                                                '↑'
+                                            ) : (
+                                                '↓'
+                                            )
+                                        ) : (
+                                            <span style={{ opacity: 0.35 }}>
+                                                ↕
+                                            </span>
+                                        )}
+                                    </SortableTh>
+                                    <SortableTh
+                                        onClick={() =>
+                                            handleSort('institution_name')
+                                        }
+                                    >
+                                        Institution{' '}
+                                        {sortCol === 'institution_name' ? (
+                                            sortDir === 'asc' ? (
+                                                '↑'
+                                            ) : (
+                                                '↓'
+                                            )
+                                        ) : (
+                                            <span style={{ opacity: 0.35 }}>
+                                                ↕
+                                            </span>
+                                        )}
+                                    </SortableTh>
+                                    <SortableTh
+                                        onClick={() =>
+                                            handleSort('collector_name')
+                                        }
+                                    >
+                                        Collector{' '}
+                                        {sortCol === 'collector_name' ? (
+                                            sortDir === 'asc' ? (
+                                                '↑'
+                                            ) : (
+                                                '↓'
+                                            )
+                                        ) : (
+                                            <span style={{ opacity: 0.35 }}>
+                                                ↕
+                                            </span>
+                                        )}
+                                    </SortableTh>
+                                    <SortableTh
+                                        onClick={() => handleSort('country')}
+                                    >
+                                        Country{' '}
+                                        {sortCol === 'country' ? (
+                                            sortDir === 'asc' ? (
+                                                '↑'
+                                            ) : (
+                                                '↓'
+                                            )
+                                        ) : (
+                                            <span style={{ opacity: 0.35 }}>
+                                                ↕
+                                            </span>
+                                        )}
+                                    </SortableTh>
+                                    <SortableTh
+                                        onClick={() =>
+                                            handleSort('collection_date')
+                                        }
+                                    >
+                                        Collection Date{' '}
+                                        {sortCol === 'collection_date' ? (
+                                            sortDir === 'asc' ? (
+                                                '↑'
+                                            ) : (
+                                                '↓'
+                                            )
+                                        ) : (
+                                            <span style={{ opacity: 0.35 }}>
+                                                ↕
+                                            </span>
+                                        )}
+                                    </SortableTh>
+                                    <Th>GPS</Th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {tableLoading ? (
+                                    <tr>
+                                        <Td
+                                            colSpan={7}
+                                            style={{
+                                                textAlign: 'center',
+                                                color: theme.mutedText,
+                                                padding: '2rem',
+                                            }}
+                                        >
+                                            Loading…
+                                        </Td>
+                                    </tr>
+                                ) : tableData.length === 0 ? (
+                                    <tr>
+                                        <Td
+                                            colSpan={7}
+                                            style={{
+                                                textAlign: 'center',
+                                                color: theme.mutedText,
+                                                padding: '2rem',
+                                            }}
+                                        >
+                                            No records found.
+                                        </Td>
+                                    </tr>
+                                ) : (
+                                    sortedData.map((row) => (
+                                        <TrHover
+                                            key={row.sheet_id}
+                                            onClick={() =>
+                                                router.get('/plant-details', {
+                                                    sheet_id: row.sheet_id,
+                                                })
+                                            }
+                                        >
+                                            <Td
+                                                style={{
+                                                    color: theme.mutedText,
+                                                }}
+                                            >
+                                                {row.sheet_id}
+                                            </Td>
+                                            <Td>
+                                                {row.scientific_name
+                                                    ? formatScientificName(
+                                                          row.scientific_name,
+                                                      )
+                                                    : '—'}
+                                            </Td>
+                                            <Td>
+                                                {row.institution_name ?? '—'}
+                                            </Td>
+                                            <Td>{row.collector_name ?? '—'}</Td>
+                                            <Td>{row.country ?? '—'}</Td>
+                                            <Td>
+                                                {row.collection_date
+                                                    ? formatDate(
+                                                          row.collection_date,
+                                                      )
+                                                    : '—'}
+                                            </Td>
+                                            <Td>
+                                                <CoordBadge
+                                                    $has={
+                                                        !!(
+                                                            row.latitude &&
+                                                            row.longitude
+                                                        )
+                                                    }
+                                                >
+                                                    {row.latitude &&
+                                                    row.longitude
+                                                        ? 'Yes'
+                                                        : 'No'}
+                                                </CoordBadge>
+                                            </Td>
+                                        </TrHover>
+                                    ))
+                                )}
+                            </tbody>
+                        </Table>
+                    </TableWrapper>
+                    <PaginationBar>
+                        <span>
+                            Page{' '}
+                            <span
+                                style={{
+                                    color: theme.accent,
+                                    fontSize: '1.1rem',
+                                }}
+                            >
+                                {tablePage}
+                            </span>{' '}
+                            of{' '}
+                            <span
+                                style={{
+                                    color: theme.accent,
+                                    fontSize: '1.1rem',
+                                }}
+                            >
+                                {tablePages}
+                            </span>
+                            <span
+                                style={{
+                                    color: theme.mutedText,
+                                    fontWeight: 400,
+                                    marginLeft: '0.5rem',
+                                    fontSize: '0.8rem',
+                                }}
+                            >
+                                ({tableTotal.toLocaleString()} records)
+                            </span>
+                        </span>
+                        <div style={{ display: 'flex', gap: '0.5rem' }}>
+                            <PageBtn
+                                onClick={() => setTablePage(1)}
+                                disabled={tablePage === 1}
+                            >
+                                First
+                            </PageBtn>
+                            <PageBtn
+                                onClick={() => setTablePage((p) => p - 1)}
+                                disabled={tablePage === 1}
+                            >
+                                ← Prev
+                            </PageBtn>
+                            <PageBtn
+                                onClick={() => setTablePage((p) => p + 1)}
+                                disabled={tablePage === tablePages}
+                            >
+                                Next →
+                            </PageBtn>
+                            <PageBtn
+                                onClick={() => setTablePage(tablePages)}
+                                disabled={tablePage === tablePages}
+                            >
+                                Last
+                            </PageBtn>
+                        </div>
+                    </PaginationBar>
+                </FullWidthChartCard>
             </MainContent>
         </PageContainer>
     );
