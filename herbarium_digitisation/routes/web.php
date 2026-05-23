@@ -57,6 +57,7 @@ Route::get('/plant-details', [DetailsController::class, 'show']);
 Route::get('/home-data', [StatsController::class, 'getDashboardData']);
 // stats
 Route::get('/stats-data', [StatsController::class, 'getStats']);
+Route::get('/stats-records', [StatsController::class, 'getRecords']);
 
 // ─── Digitisation ────────────────────────────────────────────────────────────
 Route::get('/digitalisation', [DigitisationController::class, 'index'])
