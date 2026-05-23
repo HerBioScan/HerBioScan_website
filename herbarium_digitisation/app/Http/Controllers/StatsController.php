@@ -48,11 +48,20 @@ class StatsController extends Controller
             ->limit(10)
             ->pluck('count', 'family_name');
 
+        $bySpecies = $base()
+            ->selectRaw('TRIM(scientific_name) as scientific_name, COUNT(*) as count')
+            ->whereNotNull('scientific_name')
+            ->whereRaw("TRIM(scientific_name) != ''")
+            ->groupByRaw('TRIM(scientific_name)')
+            ->orderByDesc('count')
+            ->limit(10)
+            ->pluck('count', 'scientific_name');
+
         $byCollector = $base()
-            ->selectRaw('collector_name, COUNT(*) as count')
+            ->selectRaw('TRIM(collector_name) as collector_name, COUNT(*) as count')
             ->whereNotNull('collector_name')
-            ->where('collector_name', '!=', '')
-            ->groupBy('collector_name')
+            ->whereRaw("TRIM(collector_name) != ''")
+            ->groupByRaw('TRIM(collector_name)')
             ->orderByDesc('count')
             ->limit(10)
             ->pluck('count', 'collector_name');
@@ -80,9 +89,44 @@ class StatsController extends Controller
             'with_images'         => $base()->whereNotNull('sheet_thumbnail_path')->count(),
             'by_collection_year'  => $byCollectionYear,
             'by_family'           => $byFamily,
+            'by_species'          => $bySpecies,
             'by_collector'        => $byCollector,
             'by_country'          => $byCountry,
             'all_countries'       => $allCountries,
+        ]);
+    }
+
+    public function getRecords(\Illuminate\Http\Request $request)
+    {
+        $country   = $request->query('country');
+        $hasCoords = $request->query('has_coords');
+        $page      = max(1, (int) $request->query('page', 1));
+        $perPage   = 25;
+
+        $q = HerbariumSheets::query()
+            ->select(['herbarium_sheets.sheet_id', 'scientific_name', 'collector_name', 'country', 'collection_date', 'latitude', 'longitude', 'institutions.institution_name'])
+            ->leftJoin('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id');
+
+        if ($country) {
+            $q->where('country', $country);
+        }
+        if ($hasCoords === 'with') {
+            $q->whereNotNull('latitude')->whereNotNull('longitude');
+        } elseif ($hasCoords === 'without') {
+            $q->where(function ($q2) {
+                $q2->whereNull('latitude')->orWhereNull('longitude');
+            });
+        }
+
+        $total   = $q->count();
+        $records = $q->orderBy('sheet_id')->skip(($page - 1) * $perPage)->limit($perPage)->get();
+
+        return response()->json([
+            'records'     => $records,
+            'total'       => $total,
+            'page'        => $page,
+            'per_page'    => $perPage,
+            'total_pages' => (int) ceil($total / $perPage),
         ]);
     }
 
