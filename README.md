@@ -8,6 +8,7 @@
 
 ## AI Identification Microservice Setup and Execution Instructions
 Open two separate terminal windows to run both services and job queue simultaneously.
+> **Note:**  get the "class_statistics_without_test.csv" from teammate, place it under "herbarium_digitisation/storage/app/public/identification_pipeline". Otherwise identification.tsx won't render.
 
 ### Terminal 1: AI Identification Microservice
 
