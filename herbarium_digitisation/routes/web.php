@@ -1,17 +1,20 @@
 <?php
 
 use App\Http\Controllers\DigitisationController;
+use App\Http\Controllers\PredictController;
 use App\Http\Controllers\DigitisationResultController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
-use App\Http\Controllers\PredictController;
+
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\DetailsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\UserProfileController;
+use Inertia\Inertia;
 
 Route::middleware('auth')->group(function () {
+    Route::post('/api/confirm-identification', [PredictController::class, 'confirmIdentification']);
     Route::inertia('/', 'user/dashboard')->name('dashboard');
     Route::inertia('/identification', 'user/identification')->name('identification');
     Route::inertia('/digitalisation1', 'user/digitalisation1')->name('digitalisation1');
@@ -40,7 +43,11 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,
 // Route::post('/api/inference/save', [PredictController::class, 'store']);
 // // database endpoint to fetch all result
 // Route::get('/api/history', [PredictController::class, 'history']);
-
+Route::get('/identification/{id}', function ($id) {
+    return Inertia::render('user/identification', [
+        'id' => $id
+    ]);
+});
 
 // map
 Route::get('/herbarium-sheets', [MapController::class, 'getSpecimens']);

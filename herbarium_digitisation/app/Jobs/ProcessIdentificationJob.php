@@ -60,7 +60,18 @@ class ProcessIdentificationJob implements ShouldQueue
                 throw new \Exception("Prediction failed: " . $predictionResponse->body());
             }
 
-            $predictions = $predictionResponse->json();
+            $predictionData = $predictionResponse->json();
+
+            // Stage A rejected the image as invalid — no predictions available
+            if (!isset($predictionData['predictions'])) {
+                $request->update([
+                    'status' => 'failed',
+                    'error_message' => $predictionData['message'] ?? 'Image classified as invalid by Stage A.',
+                ]);
+                return;
+            }
+
+            $predictions = $predictionData['predictions'];
 
             /*
             ----------------------------------------------------

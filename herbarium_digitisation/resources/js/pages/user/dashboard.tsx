@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect } from "react";
 import styled, { useTheme } from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ScanText, Microscope, Ruler, ArrowRight } from 'lucide-react';
 import axios from "axios";
 import { Link, router, usePage } from '@inertiajs/react';
 
@@ -28,28 +28,117 @@ const MainContent = styled.main`
 
 const AboutSection = styled.section`
   background: ${props => props.theme.cardBg};
-  padding: 2.5rem;
+  padding: 3.5rem;
   border-radius: 1.5rem;
   border: 1px solid ${props => props.theme.background};
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.02);
   width: 100%;
   box-sizing: border-box;
   
-  h2 {
-    color: ${props => props.theme.accent};
-    font-size: 1.875rem;
-    font-weight: 800;
-    margin: 0 0 1rem 0;
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr; /* Asymmetric split layout */
+  gap: 4rem;
+  align-items: start;
+
+  @media (max-width: 1024px) {
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+    padding: 2.5rem;
   }
+`;
+
+const AboutMainContent = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+
+  span.meta-tag {
+    color: ${props => props.theme.accent};
+    font-size: 1rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+  }
+
+  h2 {
+    color: ${props => props.theme.brandText || props.theme.text};
+    font-size: 1.25rem;
+    font-weight: 800;
+    margin: 0 0 0.5rem 0;
+    line-height: 1.2;
+  }
+
   p {
     color: ${props => props.theme.text};
-    font-size: 1.10rem;
-    line-height: 1.6;
+    font-size: 0.9rem;
+    line-height: 1.75;
     margin: 0;
+    opacity: 0.85;
+    text-align: justify;
+  }
+
+  p.lead-paragraph {
+    font-size: 1rem;
+    font-weight: 600;
+    color: ${props => props.theme.brandText || props.theme.text};
+    line-height: 1.6;
+    opacity: 1;
+  }
+`;
+
+const AboutSidePanel = styled.div`
+  background: ${props => props.theme.background}; /* Uses page background to contrast nicely against cardBg */
+  padding: 2rem;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(0, 0, 0, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+`;
+
+const SidePanelTitle = styled.h4`
+  color: ${props => props.theme.text};
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  margin: 0;
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid ${props => props.theme.accent}20; /* Subtle transparent accent line */
+`;
+
+const MetaGridItem = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+
+  label {
+    color: ${props => props.theme.mutedText};
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  span {
+    color: ${props => props.theme.brandText || props.theme.text};
+    font-size: 1rem;
+    font-weight: 600;
   }
   
-  p + p {
-    margin-top: 1.5rem; 
+  a {
+    color: ${props => props.theme.accent};
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 1rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    transition: opacity 0.2s;
+    
+    &:hover {
+      opacity: 0.8;
+    }
   }
 `;
 
@@ -79,28 +168,27 @@ const CarouselContainer = styled.div`
   scrollbar-width: none;
 `;
 
-interface GalleryImageProps {
-  src: string;
-}
-
-const GalleryImage = styled.div<GalleryImageProps>`
-  min-width: 320px;
+const GalleryImage = styled.div`
+  width: calc((100% - 3rem) / 3);
   height: 450px;
-  background: #e5e7eb;
   border-radius: 1.25rem;
-  background-image: url(${props => props.src});
-  background-size: contain;
-  background-position: center;
-  background-repeat: no-repeat;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
   flex-shrink: 0;
   cursor: pointer;
   position: relative;
   overflow: hidden;
+  background: ${props => props.theme.background};
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
 `;
 
 const GalleryNameOverlay = styled.div`
   position: absolute;
+  z-index: 2;
   bottom: 0;
   left: 0;
   right: 0;
@@ -150,67 +238,6 @@ const IconButton = styled.button`
   }
 `;
 
-const SpeciesGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 2rem;
-  width: 100%;
-`;
-
-const SpeciesCard = styled.div`
-  background: ${props => props.theme.cardBg};
-  border-radius: 1.25rem;
-  overflow: hidden;
-  border: 1px solid ${props => props.theme.background};
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-  transition: transform 0.2s, box-shadow 0.2s;
-
-  &:hover {
-    box-shadow: 0 12px 20px -5px rgba(0, 0, 0, 0.1);
-  }
-
-  .img-container {
-    height: 400px;
-    width: 100%;
-    background: #fdfcf9;
-    overflow: hidden;
-    position: relative;
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-  }
-
-`;
-
-const SpeciesNameOverlay = styled.div`
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 20%;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.65), transparent);
-  display: flex;
-  align-items: flex-end;
-  padding: 0.75rem 1rem;
-  opacity: 0;
-  transform: translateY(100%);
-  transition: opacity 0.3s ease, transform 0.3s ease;
-
-  ${SpeciesCard}:hover & {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  span {
-    color: white;
-    font-size: 1rem;
-    font-weight: 600;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-  }
-`;
 
 const SectionTitle = styled.h3`
   color: ${props => props.theme.text};
@@ -224,7 +251,7 @@ const SectionTitle = styled.h3`
 const PageHeader = styled.header`
   padding: 0.5rem 0 0.5rem 0;
   h1 {
-    font-size: 1.875rem;
+    font-size: 1.80rem;
     font-weight: 800;
     color: ${props => props.theme.brandText};
     margin: 0;
@@ -234,7 +261,7 @@ const PageHeader = styled.header`
   }
   p {
     color: ${props => props.theme.mutedText};
-    font-size: 0.90rem;
+    font-size: 0.70rem;
     letter-spacing: 0.15em;
     text-transform: uppercase;
     font-weight: 800;
@@ -242,24 +269,93 @@ const PageHeader = styled.header`
   }
 `;
 
-const FooterLogoContainer = styled.div`
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 5rem; 
-  padding: 4rem 0;
-  margin-top: auto; 
+const PageFooter = styled.footer`
+  border-top: 1px solid ${props => props.theme.mutedText}80;
+  padding: 1.5rem 0;
+  text-align: center;
+  color: ${props => props.theme.accent};
+  font-size: 1rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
   width: 100%;
+  box-sizing: border-box;
+`;
 
-  img {
-    height: 100px; 
-    width: auto;
-    object-fit: contain;
-  }
+const PipelineSection = styled.section`
+  background: ${props => props.theme.cardBg};
+  padding: 2.5rem;
+  border-radius: 1.5rem;
+  border: 1px solid ${props => props.theme.background};
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+`;
+
+const PipelineLabel = styled.p`
+  color: ${props => props.theme.accent};
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  margin: 0 0 0.5rem 0;
+`;
+
+const PipelineTitle = styled.h2`
+  color: ${props => props.theme.accent};
+  font-size: 1.875rem;
+  font-weight: 800;
+  margin: 0 0 0.5rem 0;
+`;
+
+const PipelineSubtitle = styled.p`
+  color: ${props => props.theme.mutedText};
+  font-size: 1rem;
+  margin: 0 0 2.5rem 0;
+`;
+
+const PipelineGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2rem;
+`;
+
+const PipelineCard = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+`;
+
+const PipelineIconCircle = styled.div`
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: ${props => props.theme.accent};
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+`;
+
+const PipelineStepTitle = styled.h4`
+  color: ${props => props.theme.text};
+  font-size: 1rem;
+  font-weight: 700;
+  margin: 0;
+`;
+
+const PipelineStepDesc = styled.p`
+  color: ${props => props.theme.mutedText};
+  font-size: 0.9rem;
+  line-height: 1.5;
+  margin: 0;
 `;
 
 export default function Home() {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const recentScrollRef = useRef<HTMLDivElement>(null);
   const theme = useTheme() as any;
   const { auth } = usePage().props as any;
   const userName = auth?.user?.name ?? 'there';
@@ -289,8 +385,18 @@ export default function Home() {
   
   const handleScroll = (direction: 'left' | 'right') => {
     if (scrollRef.current) {
-      const scrollAmount = 350;
+      const scrollAmount = scrollRef.current.clientWidth;
       scrollRef.current.scrollBy({
+        left: direction === 'left' ? -scrollAmount : scrollAmount,
+        behavior: 'smooth'
+      });
+    }
+  };
+
+  const handleRecentScroll = (direction: 'left' | 'right') => {
+    if (recentScrollRef.current) {
+      const scrollAmount = recentScrollRef.current.clientWidth;
+      recentScrollRef.current.scrollBy({
         left: direction === 'left' ? -scrollAmount : scrollAmount,
         behavior: 'smooth'
       });
@@ -308,21 +414,31 @@ export default function Home() {
           <p>Sarawak Herbarium Digitisation Platform</p>
         </PageHeader>
 
-        <AboutSection>
-          <h2>About</h2>
-          <p>
-            Automated Digitisation and Information Extraction from Herbarium Specimens is a project being developed in conjunction with the Sarawak Forest Department (FDS). By automatically extracting important information from specimen images such as species names, collection dates, and locations, the technology seeks to digitise herbarium specimens and convert physical plant records into easily accessible digital data.
-          </p>
-          <p>
-            The software detects and extracts text from herbarium specimen labels using technologies like optical character recognition (OCR), and natural language processing (NLP). Additionally, it has a plant identification tool that allows users to submit field or herbarium photos to accurately predict the species name, helping in the conversion of physical plant records into digital data that can be used for conservation and research.
-          </p>
-          <p>
-            Our goal is to increase access to herbarium data in order to help biodiversity study and conservation. The method makes it easier and more effective for researchers, conservationists, and educators to study Sarawak's botanical record by digitizing specimen data.
-          </p>
-        </AboutSection>
+        <PipelineSection>
+          <PipelineLabel>Our Pipeline</PipelineLabel>
+          <PipelineTitle>How It Works</PipelineTitle>
+          <PipelineSubtitle>Intelligent automation in three powerful steps.</PipelineSubtitle>
+          <PipelineGrid>
+            <PipelineCard>
+              <PipelineIconCircle><ScanText size={32} /></PipelineIconCircle>
+              <PipelineStepTitle>OCR</PipelineStepTitle>
+              <PipelineStepDesc>Extracts text from plant images or labels.</PipelineStepDesc>
+            </PipelineCard>
+            <PipelineCard>
+              <PipelineIconCircle><Microscope size={32} /></PipelineIconCircle>
+              <PipelineStepTitle>Cross Domain Identification</PipelineStepTitle>
+              <PipelineStepDesc>Plant species identification across domains.</PipelineStepDesc>
+            </PipelineCard>
+            <PipelineCard>
+              <PipelineIconCircle><Ruler size={32} /></PipelineIconCircle>
+              <PipelineStepTitle>LeafMachine2</PipelineStepTitle>
+              <PipelineStepDesc>Leaf measurement and masking analysis.</PipelineStepDesc>
+            </PipelineCard>
+          </PipelineGrid>
+        </PipelineSection>
 
         <div>
-          <SectionTitle>Specimen Gallery</SectionTitle>
+          <SectionTitle>Herbarium Gallery</SectionTitle>
           <GalleryWrapper>
             <IconButton onClick={() => handleScroll('left')}>
               <ChevronLeft size={24} />
@@ -335,12 +451,12 @@ export default function Home() {
                 galleryImages.map((item: any, index) => (
                   <GalleryImage
                     key={index}
-                    src={item.image_path}
                     onClick={() => {
                       router.get('/plant-details', { sheet_id: item.id });
                     }}
                     style={{ cursor: 'pointer' }}
                   >
+                    <img src={item.image_path} alt={item.name} />
                     <GalleryNameOverlay>
                       <span>{formatScientificName(item.name)}</span>
                     </GalleryNameOverlay>
@@ -356,38 +472,89 @@ export default function Home() {
         </div>
 
         <div>
-          <SectionTitle>Recent Species Added</SectionTitle>
-          <SpeciesGrid>
-            {recentSpecies.map((plant, i) => (
-              <SpeciesCard 
-                key={i}
-                style={{ cursor: 'pointer' }} // Makes the card look clickable
-                onClick={() => {
-                  // Redirects to plant details using scientific_name just like the gallery and map
-                  router.get('/plant-details', { sheet_id: plant.id });
-                }}
-              >
-                <div className="img-container">
-                  <img src={plant.image} alt={plant.name} />
-                  <SpeciesNameOverlay>
-                    <span>{formatScientificName(plant.name)}</span>
-                  </SpeciesNameOverlay>
-                </div>
-              </SpeciesCard>
-            ))}
-          </SpeciesGrid>
+          <SectionTitle>Recent Herbarium Added</SectionTitle>
+          <GalleryWrapper>
+            <IconButton onClick={() => handleRecentScroll('left')}>
+              <ChevronLeft size={24} />
+            </IconButton>
+
+            <CarouselContainer ref={recentScrollRef}>
+              {loading ? (
+                <div style={{ padding: "20px", color: theme.mutedText }}>Loading recent items...</div>
+              ) : (
+                recentSpecies.map((plant, i) => (
+                  <GalleryImage
+                    key={i}
+                    onClick={() => router.get('/plant-details', { sheet_id: plant.id })}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <img src={plant.image} alt={plant.name} />
+                    <GalleryNameOverlay>
+                      <span>{formatScientificName(plant.name)}</span>
+                    </GalleryNameOverlay>
+                  </GalleryImage>
+                ))
+              )}
+            </CarouselContainer>
+
+            <IconButton onClick={() => handleRecentScroll('right')}>
+              <ChevronRight size={24} />
+            </IconButton>
+          </GalleryWrapper>
         </div>
 
-        <FooterLogoContainer>
-        <img 
-          src={theme.background === '#f3f4f6' ? "/NeuonAi.png" : "/NeuonAi1.png"} 
-          alt="NeuonAi Logo" 
-        />
-        <img 
-          src={theme.background === '#f3f4f6' ? "/Swinburne.png" : "/Swinburne1.png"} 
-          alt="Swinburne Logo" 
-        />
-      </FooterLogoContainer>
+        <AboutSection>
+          <AboutMainContent>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <span className="meta-tag">Project Overview</span>
+              <p>
+                Automated Digitisation and Information Extraction from Herbarium Specimens is a project developed in collaboration with the Neuon Ai. The project aims to digitise herbarium specimens by converting physical plant records into accessible digital data. By automatically extracting important information such as species names, collection dates, and collection locations from specimen images, the system helps preserve and manage botanical records more efficiently.
+                The project supports biodiversity research, conservation efforts, and educational purposes by improving access to herbarium data in Sarawak.
+              </p>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <h2>About the Initiative</h2>
+              <p>
+                The platform integrates custom-trained Optical Character Recognition (OCR) systems and automated parsing workflows to handle dense labels smoothly. Backed by cutting-edge cross-domain computer vision modeling, it links contemporary field research directly with cataloged herbarium sheets to streamline biodiversity workflows.
+              </p>
+              <p>
+                By rendering legacy collections fully open and searchable, the system accelerates scientific output for global taxonomists, regional conservation groups, and ecological educators dedicated to mapping and tracking critical forest distributions.
+              </p>
+            </div>
+          </AboutMainContent>
+
+          <AboutSidePanel>
+            <SidePanelTitle>Project Metadata</SidePanelTitle>
+            
+            <MetaGridItem>
+              <label>Collaboration Partner</label>
+              <span>Neuon AI</span>
+            </MetaGridItem>
+
+            <MetaGridItem>
+              <label>Core Pipeline Focus</label>
+              <span>Machine Vision & Text Extraction</span>
+            </MetaGridItem>
+
+            <MetaGridItem>
+              <label>Target Region</label>
+              <span>Sarawak, Malaysian Borneo</span>
+            </MetaGridItem>
+
+            <MetaGridItem>
+              <label>System Modules</label>
+              <span style={{ fontSize: '0.9rem', fontWeight: 500, opacity: 0.9 }}>
+                • Label Parsing Engine (OCR)<br />
+                • Cross-Domain Identification<br />
+                • LeafMachine2 Analysis
+              </span>
+            </MetaGridItem>
+          </AboutSidePanel>
+        </AboutSection>
+
+        <PageFooter>
+          Acknowledgement —
+        </PageFooter>
       </MainContent>
     </PageContainer>
   );

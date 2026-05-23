@@ -154,7 +154,7 @@ class StatsController extends Controller
         $recentSpecies = HerbariumSheets::select(['sheet_id', 'scientific_name', 'sheet_thumbnail_path', 'updated_at'])
             ->whereNotNull('sheet_thumbnail_path')
             ->latest('updated_at')
-            ->limit(4)
+            ->limit(5)
             ->get()
             ->map(function ($sheet) {
                 return [

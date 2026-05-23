@@ -254,6 +254,23 @@ const MultiRangeInput = styled.input<{ isLeft?: boolean }>`
     }
 `;
 
+const GlobalTooltipStyle = createGlobalStyle`
+  .leaflet-tooltip.custom-tooltip {
+    max-width: 200px;
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: break-word;
+    padding: 0;
+    background: white;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  }
+  .leaflet-tooltip.custom-tooltip::before {
+    display: none;
+  }
+`;
+
 const TooltipGlobalStyle = createGlobalStyle`
   .leaflet-tooltip.custom-tooltip {
     white-space: normal !important;
@@ -334,9 +351,9 @@ const createLeafIcon = (count: number) => L.divIcon({
       ${count > 1 ? `<div style="position: absolute; top: 0; right: 0; background: #c0392b; color: white; border-radius: 50%; width: 17px; height: 17px; font-size: 9px; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1.5px solid white; box-sizing: border-box;">${count}</div>` : ''}
     </div>
   `,
-    className: 'custom-leaf-pin',
-    iconSize: [40, 40],
-    iconAnchor: [20, 40],
+  className: 'custom-leaf-pin',
+  iconSize: [40, 40],
+  iconAnchor: [20, 40],
 });
 
 const SEA_BOUNDS: L.LatLngBoundsExpression = [
@@ -345,14 +362,14 @@ const SEA_BOUNDS: L.LatLngBoundsExpression = [
 ];
 
 const MALAYSIA_BOUNDS: L.LatLngBoundsExpression = [
-    [1.3, 100.0],
-    [7.2, 119.0],
+  [1.3, 100.0],
+  [7.2, 119.0],
 ];
 
 
 const WORLD_BOUNDS: L.LatLngBoundsExpression = [
-    [-85, -180],
-    [85, 180],
+  [-85, -180],
+  [85, 180],
 ];
 
 function HeatmapLayer({ markers }: { markers: any[] }) {
@@ -377,23 +394,23 @@ function MapRecenter({ markers, reset }: { markers: any[]; reset?: boolean }) {
     const map = useMap();
     const prevResetRef = useRef(false);
 
-    useEffect(() => {
-        const handleZoom = () => {
-            const currentZoom = map.getZoom();
-            if (currentZoom <= 3) {
-                map.dragging.disable();
-            } else {
-                map.dragging.enable();
-            }
-        };
+  useEffect(() => {
+    const handleZoom = () => {
+      const currentZoom = map.getZoom();
+      if (currentZoom <= 3) {
+        map.dragging.disable();
+      } else {
+        map.dragging.enable();
+      }
+    };
 
-        handleZoom();
-        map.on('zoomend', handleZoom);
+    handleZoom();
+    map.on('zoomend', handleZoom);
 
-        return () => {
-            map.off('zoomend', handleZoom);
-        };
-    }, [map]);
+    return () => {
+      map.off('zoomend', handleZoom);
+    };
+  }, [map]);
 
     useEffect(() => {
         const wasReset = prevResetRef.current;
@@ -413,30 +430,45 @@ function MapRecenter({ markers, reset }: { markers: any[]; reset?: boolean }) {
         }
     }, [markers, map, reset]);
 
-    return null;
+  return null;
 }
 
 export default function PlantDetails() {
-    const [allSpecies, setAllSpecies] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+  // const theme = useTheme() as any;
+  const [allSpecies, setAllSpecies] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        const fetchData = async () => {
-            try {
-                const response = await axios.get('/herbarium-sheets');
-                setAllSpecies(response.data);
-                setLoading(false);
-            } catch (error) {
-                console.error('Database connection failed:', error);
-                setLoading(false);
-            }
-        };
-        fetchData();
-    }, []);
+  const [yearBounds, setYearBounds] = useState({ min: 1950, max: new Date().getFullYear() });
 
-    const [filterMode, setFilterMode] = useState<'single' | 'range'>('single');
-    const [year, setYear] = useState<number | 'all'>('all');
-    const [range, setRange] = useState({ min: 1950, max: 2026 });
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const response = await axios.get('/herbarium-sheets');
+        const data = response.data;
+        setAllSpecies(data);
+
+        const years = data
+          .map((s: any) => s.year)
+          .filter((y: any) => typeof y === 'number' && !isNaN(y)) as number[];
+        if (years.length > 0) {
+          const minY = years.reduce((a: number, b: number) => Math.min(a, b));
+          const maxY = years.reduce((a: number, b: number) => Math.max(a, b));
+          setYearBounds({ min: minY, max: maxY });
+          setRange({ min: minY, max: maxY });
+        }
+
+        setLoading(false);
+      } catch (error) {
+        console.error('Database connection failed:', error);
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, []);
+
+  const [filterMode, setFilterMode] = useState<'single' | 'range'>('single');
+  const [year, setYear] = useState<number | 'all'>('all');
+  const [range, setRange] = useState({ min: 1950, max: new Date().getFullYear() });
 
   const [showHeatmap, setShowHeatmap] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -448,19 +480,19 @@ export default function PlantDetails() {
   const [isResetting, setIsResetting] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
-        function handleClickOutside(event: MouseEvent) {
-            if (
-                dropdownRef.current &&
-                !dropdownRef.current.contains(event.target as Node)
-            ) {
-                setIsDropdownOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return () =>
-            document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsDropdownOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () =>
+      document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const visibleMarkers = allSpecies.filter(s => {
     if (selectedId !== null) return s.id === selectedId;
@@ -497,7 +529,7 @@ export default function PlantDetails() {
     setSelectedId(null);
     setSelectedSpecimen(null);
     setSelectedGroup(null);
-    setRange({ min: 1950, max: 2026 });
+    setRange(yearBounds);
     setIsResetting(true);
     setTimeout(() => setIsResetting(false), 1500);
   };
@@ -784,87 +816,87 @@ export default function PlantDetails() {
                         )}
                     </SpecimenCard>
 
-                    <SliderWrapper>
-                        <label>
-                            <span>Timeline Range</span>
-                            <span className="year-badge">
-                                {range.min} — {range.max}
-                            </span>
-                        </label>
+        <SliderWrapper>
+          <label>
+            <span>Timeline Range</span>
+            <span className="year-badge">
+              {range.min} — {range.max}
+            </span>
+          </label>
 
-                        <div
-                            style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '4px',
-                                marginTop: '8px',
-                            }}
-                        >
-                            <DualSliderContainer>
-                                <SliderTrack />
-                                {/* START YEAR SLIDER (Sage Green) */}
-                                <MultiRangeInput
-                                    isLeft={true}
-                                    type="range"
-                                    min="1950"
-                                    max="2026"
-                                    value={range.min}
-                                    onChange={(e) => {
-                                        const val = Math.min(
-                                            parseInt(e.target.value),
-                                            range.max - 1,
-                                        );
-                                        setRange({ ...range, min: val });
-                                    }}
-                                />
-                                {/* END YEAR SLIDER (Deep Gold) */}
-                                <MultiRangeInput
-                                    type="range"
-                                    min="1950"
-                                    max="2026"
-                                    value={range.max}
-                                    onChange={(e) => {
-                                        const val = Math.max(
-                                            parseInt(e.target.value),
-                                            range.min + 1,
-                                        );
-                                        setRange({ ...range, max: val });
-                                    }}
-                                />
-                            </DualSliderContainer>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px',
+              marginTop: '8px',
+            }}
+          >
+            <DualSliderContainer>
+              <SliderTrack />
+              {/* START YEAR SLIDER (Sage Green) */}
+              <MultiRangeInput
+                isLeft={true}
+                type="range"
+                min={yearBounds.min}
+                max={yearBounds.max}
+                value={range.min}
+                onChange={(e) => {
+                  const val = Math.min(
+                    parseInt(e.target.value),
+                    range.max - 1,
+                  );
+                  setRange({ ...range, min: val });
+                }}
+              />
+              {/* END YEAR SLIDER (Deep Gold) */}
+              <MultiRangeInput
+                type="range"
+                min={yearBounds.min}
+                max={yearBounds.max}
+                value={range.max}
+                onChange={(e) => {
+                  const val = Math.max(
+                    parseInt(e.target.value),
+                    range.min + 1,
+                  );
+                  setRange({ ...range, max: val });
+                }}
+              />
+            </DualSliderContainer>
 
-                            <div
-                                style={{
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    marginTop: '4px',
-                                }}
-                            >
-                                <div
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '4px',
-                                    }}
-                                >
-                                    <div
-                                        style={{
-                                            width: '8px',
-                                            height: '8px',
-                                            borderRadius: '50%',
-                                            background: '#5d7356',
-                                        }}
-                                    />
-                                    <span
-                                        style={{
-                                            fontSize: '0.65rem',
-                                            color: '#5d7356',
-                                            fontWeight: 800,
-                                        }}
-                                    >
-                                        FROM: {range.min}
-                                    </span>
-                                </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                marginTop: '4px',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                }}
+              >
+                <div
+                  style={{
+                    width: '8px',
+                    height: '8px',
+                    borderRadius: '50%',
+                    background: '#5d7356',
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: '0.65rem',
+                    color: '#5d7356',
+                    fontWeight: 800,
+                  }}
+                >
+                  FROM: {range.min}
+                </span>
+              </div>
 
                                 <div
                                     style={{

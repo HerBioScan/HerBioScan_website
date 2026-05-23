@@ -2,10 +2,9 @@ import React, { useState, useRef, useEffect } from "react";
 import styled from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
-import { ChevronRight, Image as ImageIcon, X, Maximize2 } from "lucide-react";
+import { ChevronRight, X, Maximize2, Lock } from "lucide-react";
 // OR use Inertia's usePage
 import { usePage } from '@inertiajs/react';
-import { Eye, Lock } from "lucide-react";
 
 const PageContainer = styled.div`
   display: flex;
@@ -15,6 +14,7 @@ const PageContainer = styled.div`
 
 const MainContent = styled.main`
   flex: 1;
+  font-family: 'Segoe UI', Tahoma, sans-serif;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -35,24 +35,24 @@ const Header = styled.header`
   }
 
   p {
-    color:${props => props.theme.mutedText};
-    font-size: 0.75rem;
+    color: ${props => props.theme.mutedText};
+    font-size: 0.90rem;
     letter-spacing: 0.15em;
     text-transform: uppercase;
-    font-weight: 700;
+    font-weight: 800;
     margin-top: 0.25rem;
   }
 `;
 
 const ContentGrid = styled.div`
   display: flex;
-  flex: 1;
+  align-items: stretch;
   gap: 2rem;
   max-width: 80rem;
   width: 100%;
   margin: 0;
   padding: 0 0 2.5rem 0;
-  overflow: visible; 
+  height: 1030px
 `;
 
 const LeftColumn = styled.div`
@@ -63,6 +63,14 @@ const LeftColumn = styled.div`
   min-height: 0;
 `;
 
+const RightColumn = styled.div`
+  display: flex;
+  flex-direction: column;
+  width: 450px;
+  flex-shrink: 0;
+  gap: 1.5rem;
+`;
+
 const Card = styled.div<{ $height?: string; $isColumn?: boolean; $center?: boolean }>`
   background: ${props => props.theme.cardBg};
   border-radius: 1.5rem;
@@ -71,12 +79,14 @@ const Card = styled.div<{ $height?: string; $isColumn?: boolean; $center?: boole
   padding: 1.5rem;
   display: flex;
   position: relative;
-  height: ${props => props.$height || 'auto'};
   flex-direction: ${props => props.$isColumn ? 'column' : 'row'};
   align-items: ${props => props.$center ? 'center' : 'stretch'};
   gap: ${props => props.$center ? '2.5rem' : '0'};
   min-height: 0;
-  overflow: visible; 
+  overflow: visible;
+  height: ${props => props.$height || 'auto'};
+  flex-shrink: ${props => props.$height ? '0' : '1'};
+  box-sizing: border-box;
 `;
 
 const TabContainer = styled.div`
@@ -116,10 +126,12 @@ const EmptyStateText = styled.p`
 
 const Dropzone = styled.div<{ $canClick: boolean; $isHistoryView?: boolean }>`
   flex: 1;
+  min-height: 0;
   background: ${props => props.theme.background};
   border: 1px solid ${props => props.$isHistoryView ? props.theme.mutedText + '80' : props.theme.mutedText + '40'};
   border-radius: 1.25rem;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   cursor: ${props => props.$canClick ? 'pointer' : 'default'};
@@ -160,30 +172,75 @@ const ReadOnlyBadge = styled.div`
 
 const ImageWrapper = styled.div`
   position: relative;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
   width: 100%;
+  align-self: stretch;
   display: flex;
   justify-content: center;
+  padding: 1rem;
   align-items: center;
+  box-sizing: border-box;
 `;
 
-const PreviewImage = styled.img`
+const ZoomControls = styled.div`
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  z-index: 15;
+`;
+
+const ZoomButton = styled.button`
+  width: 2.2rem;
+  height: 2.2rem;
+  background: ${props => props.theme.cardBg};
+  color: ${props => props.theme.text};
+  border: 1px solid ${props => props.theme.mutedText}40;
+  border-radius: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+
+  &:hover {
+    background: ${props => props.theme.background};
+    border-color: ${props => props.theme.accent};
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+`;
+
+const PreviewImage = styled.img<{ $scale: number; $x: number; $y: number; $isDragging: boolean }>`
+  width: 100%;
   max-height: 100%;
-  max-width: 100%;
   object-fit: contain;
   border-radius: 0.5rem;
-  transition: filter 0.3s ease;
-  
+  transition: ${props => props.$isDragging ? 'none' : 'filter 0.3s ease, transform 0.2s ease-out'};
+  transform: translate(${props => props.$x}px, ${props => props.$y}px) scale(${props => props.$scale});
+  cursor: ${props => props.$scale > 1 ? 'grab' : 'default'};
+
+  &:active {
+    cursor: ${props => props.$scale > 1 ? 'grabbing' : 'default'};
+  }
 `;
 
 const ResultsList = styled.div`
-  width: 450px;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  overflow-y: auto;
-  padding: 15px 10px 15px 5px; 
-  overflow-x: visible; 
+  overflow-y: visible;
+  padding: 15px 10px 15px 5px;
+  overflow-x: visible;
 
   &::-webkit-scrollbar { width: 5px; }
   &::-webkit-scrollbar-thumb { background: ${props => props.theme.mutedText}40; border-radius: 20px; }
@@ -194,7 +251,7 @@ const ResultCardContainer = styled.div`
   border-radius: 1.25rem;
   border: 1px solid ${props => props.theme.mutedText}20;
   transition: all 0.3s ease;
-  overflow: hidden;
+   overflow: visible;
 
   &:hover {
     border-color: ${props => props.theme.accent};
@@ -467,7 +524,31 @@ const CustomSelectButton = styled.button`
     border-color: ${props => props.theme.accent};
   }
 `;
+const SpeciesInput = styled.input`
+  width: 100%;
+  padding: 1rem;
 
+  border-radius: 1rem;
+  border: 1px solid ${props => props.theme.mutedText}30;
+
+  background: ${props => props.theme.cardBg};
+  color: ${props => props.theme.text};
+
+  font-size: 0.95rem;
+  font-weight: 600;
+
+  outline: none;
+  transition: all 0.2s ease;
+
+  &:focus {
+    border-color: ${props => props.theme.accent};
+    box-shadow: 0 0 0 3px ${props => props.theme.accent}20;
+  }
+
+  &::placeholder {
+    color: ${props => props.theme.mutedText};
+  }
+`;
 const DropdownMenu = styled.div`
   position: absolute;
   top: calc(100% + 0.5rem);
@@ -544,6 +625,32 @@ const RefImage = styled.img`
   object-fit: cover;
 `;
 
+const InvalidImageCard = styled.div`
+  background: #fff5f5;
+  border: 1px solid #fca5a5;
+  border-radius: 1.25rem;
+  padding: 2rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: center;
+
+  h4 {
+    font-size: 1rem;
+    font-weight: 800;
+    color: #b91c1c;
+    margin: 0;
+  }
+
+  p {
+    font-size: 0.85rem;
+    color: #ef4444;
+    margin: 0;
+    line-height: 1.5;
+  }
+`;
+
 const CorrectedSpeciesBanner = styled.div`
   width: 100%;
   padding: 0.8rem 1rem;
@@ -566,7 +673,7 @@ export default function Identification() {
   //Prediction type
   type Prediction = {
     name: string;
-    score: number;
+    score: number; // stored as percentage (0–100)
     refs: string[];
   };
 
@@ -580,6 +687,11 @@ export default function Identification() {
   // Loading Effect
   const [predictionloading, setPredictionLoading] = useState(false);
   const [imageloading, setImageLoading] = useState(false);
+
+  // Zoom state
+  const [zoomScale, setZoomScale] = useState(1);
+  const [zoomPosition, setZoomPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
 
   // Prediction 
   const [predictions, setPredictions] = useState<Prediction[]>([]);
@@ -619,22 +731,29 @@ export default function Identification() {
   // job tracking
   const [requestId, setRequestId] = useState<number | null>(null);
   //view history request ID from URL (if present)
-  const { props } = usePage();
   const { id } = usePage().props as { id?: number };
   const isHistoryView = !!id;
 
 
 
+  // Job failure state
+  const [jobFailed, setJobFailed] = useState(false);
+  const [jobErrorMessage, setJobErrorMessage] = useState<string | null>(null);
+
   //Human in the loop:
   const [speciesOptions, setSpeciesOptions] = useState<any[]>([]);
   const [selectedSpecies, setSelectedSpecies] = useState("");
+  const [speciesQuery, setSpeciesQuery] = useState("");
   const [savingCorrection, setSavingCorrection] = useState(false);
   const [jobMeta, setJobMeta] = useState<any>(null);
 
   //Custom selection list
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   //Fucntion
+
+
   // Helper to split scientific name into italicized genus/species and normal author
   function splitScientificName(fullName: string) {
     const parts = fullName.trim().split(" ");
@@ -651,6 +770,24 @@ export default function Identification() {
       author: parts.slice(2).join(" ")
     };
   }
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setDropdownOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
 
   // On component mount, check if we're in history view and load existing request status
   useEffect(() => {
@@ -674,7 +811,7 @@ export default function Identification() {
           setPredictions(
             (data.predictions || []).map((p: any) => ({
               name: p.species,
-              score: Number(p.confidence).toFixed(2),
+              score: Number(p.confidence),
               refs: getRefs(p.class_index)
             }))
           );
@@ -685,544 +822,576 @@ export default function Identification() {
           setPredictionLoading(true);
           setRequestId(data.request_id);
         } else if (data.status === 'failed') {
-          console.error('Job failed:', data.error_message);
+          setImageUrl(`/storage/${data.image_path}`);
+          setJobFailed(true);
+          setJobErrorMessage(data.error_message || null);
         }
-      
+
       } catch (err) {
-      console.error('Failed to load existing identification:', err);
-    } finally {
-      setPredictionLoading(false);
+        console.error('Failed to load existing identification:', err);
+      } finally {
+        setPredictionLoading(false);
+      }
+    };
+
+    loadExistingRequest();
+  }, [id]);
+
+  // Polling effect to check job status every 2 seconds
+  useEffect(() => {
+    if (!requestId || !predictionloading) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/identification-status/${requestId}`);
+        const data = await res.json();
+
+        if (data.status === "completed") {
+          clearInterval(interval);
+
+          setPredictions(
+            data.predictions.map((p: any) => ({
+              name: p.species,
+              score: Number(p.confidence),
+              refs: getRefs(p.class_index)
+            }))
+          );
+
+          //setHeatmapUrl(`/storage/${data.heatmap_path}`);
+          setHeatmapUrl(data.heatmap_url);
+          setPredictionLoading(false);
+          setJobMeta(data);
+        }
+
+        if (data.status === "failed") {
+          clearInterval(interval);
+          setPredictionLoading(false);
+          setJobFailed(true);
+          setJobErrorMessage(data.error_message || null);
+        }
+
+      } catch (err) {
+        console.error(err);
+      }
+    }, 2000);
+
+    return () => clearInterval(interval);
+  }, [requestId, predictionloading]);
+
+  // Reset zoom when image changes
+  useEffect(() => {
+    setZoomScale(1);
+    setZoomPosition({ x: 0, y: 0 });
+  }, [imageUrl]);
+
+  // Load species options for human-in-the-loop dropdown
+  useEffect(() => {
+    async function loadSpecies() {
+      try {
+        const res = await fetch('/api/species-labels');
+        const data = await res.json();
+
+        setSpeciesOptions(data);
+
+        // default selected value
+        if (data.length > 0) {
+          setSelectedSpecies(data[0].species_name);
+        }
+
+      } catch (err) {
+        console.error('Failed loading species labels:', err);
+      }
     }
+
+    loadSpecies();
+  }, []);
+
+  // Handle file upload
+  const resolveCsrfToken = (): string => {
+    const metaToken = document
+      .querySelector('meta[name="csrf-token"]')
+      ?.getAttribute('content')
+      ?.trim();
+
+    if (metaToken) {
+      return metaToken;
+    }
+
+    const xsrfCookie = document.cookie
+      .split('; ')
+      .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
+      ?.split('=')
+      .slice(1)
+      .join('=');
+
+    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
   };
 
-  loadExistingRequest();
-}, [id]);
 
-// Polling effect to check job status every 2 seconds
-useEffect(() => {
-  if (!requestId || !predictionloading) return;
+  async function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
+    if (isHistoryView) return;
+    const file = event.target.files?.[0];
+    if (!file) return;
 
-  const interval = setInterval(async () => {
+    setImageUrl(URL.createObjectURL(file));
+    setCurrentFile(file);
+    setHeatmapUrl(null);
+    setJobFailed(false);
+    setJobErrorMessage(null);
+    setPredictionLoading(true);
+    setPredictions([]);
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const token = resolveCsrfToken();
+
     try {
-      const res = await fetch(`/api/identification-status/${requestId}`);
-      const data = await res.json();
+      const response = await fetch("/api/identify", {
+        method: "POST",
+        headers: {// Only attach if a token was successfully found
+          ...(token ? { "X-CSRF-TOKEN": token } : {})
+        },
+        body: formData,
+        credentials: "include",
+      });
 
-      if (data.status === "completed") {
-        clearInterval(interval);
 
-        setPredictions(
-          data.predictions.map((p: any) => ({
-            name: p.species,
-            score: Number(p.confidence).toFixed(2),
-            refs: getRefs(p.class_index)
-          }))
-        );
-
-        //setHeatmapUrl(`/storage/${data.heatmap_path}`);
-        setHeatmapUrl(data.heatmap_url);
-        setPredictionLoading(false);
-        setJobMeta(data);
+      if (!response.ok) {
+        // This prevents the "Unexpected token <" crash
+        const errorText = await response.text();
+        console.error(`Server shifted gears and errored out: ${response.status}`, errorText);
+        return;
       }
 
-      if (data.status === "failed") {
-        clearInterval(interval);
-        setPredictionLoading(false);
+      // start polling instead of expecting results immediately
+      const data = await response.json();
+      console.log("IDENTIFICATION RESPONSE:", data);
+      setRequestId(data.request_id);
+      console.log("POLLING REQUEST ID:", data.request_id);
+      setPredictionLoading(true);
+
+    } catch (err) {
+      console.error("Identify API error:", err);
+      setPredictionLoading(false);
+      setImageUrl(null);
+    }
+  }
+
+  async function handleConfirmSpecies() {
+
+    if (!requestId && !id) {
+      alert("No identification request found.");
+      return;
+    }
+
+    const finalRequestId = requestId || id; // Use the URL ID if we're in history view
+
+    try {
+      setSavingCorrection(true);
+
+      const response = await fetch('/api/confirm-identification', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-TOKEN': resolveCsrfToken(),
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          request_id: finalRequestId,
+          corrected_species: selectedSpecies
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        console.error(data);
+        alert("Failed to save correction.");
+        return;
       }
+
+      alert("Species confirmation saved successfully.");
 
     } catch (err) {
       console.error(err);
-    }
-  }, 2000);
-
-  return () => clearInterval(interval);
-}, [requestId, predictionloading]);
-
-// Load species options for human-in-the-loop dropdown
-useEffect(() => {
-  async function loadSpecies() {
-    try {
-      const res = await fetch('/api/species-labels');
-      const data = await res.json();
-
-      setSpeciesOptions(data);
-
-      // default selected value
-      if (data.length > 0) {
-        setSelectedSpecies(data[0].species_name);
-      }
-
-    } catch (err) {
-      console.error('Failed loading species labels:', err);
+      alert("Error saving confirmation.");
+    } finally {
+      setSavingCorrection(false);
     }
   }
 
-  loadSpecies();
-}, []);
-
-// Handle file upload
-const resolveCsrfToken = (): string => {
-  const metaToken = document
-    .querySelector('meta[name="csrf-token"]')
-    ?.getAttribute('content')
-    ?.trim();
-
-  if (metaToken) {
-    return metaToken;
+  function getRefs(classId: number) {
+    return [
+      `/sample/${classId}/1.jpg`,
+      `/sample/${classId}/2.jpg`,
+      `/sample/${classId}/3.jpg`
+    ];
   }
 
-  const xsrfCookie = document.cookie
-    .split('; ')
-    .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-    ?.split('=')
-    .slice(1)
-    .join('=');
+  const handleZoomIn = () => setZoomScale(prev => Math.min(prev + 0.25, 3));
+  const handleZoomOut = () => setZoomScale(prev => Math.max(prev - 0.25, 1));
 
-  return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
-};
-
-
-async function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
-  if (isHistoryView) return;
-  const file = event.target.files?.[0];
-  if (!file) return;
-
-  setImageUrl(URL.createObjectURL(file));
-  setCurrentFile(file);
-  setHeatmapUrl(null); //reset previous heatmap 
-  setPredictionLoading(true);
-  setPredictions([]);
-
-  const formData = new FormData();
-  formData.append("file", file);
-
-  const token = resolveCsrfToken();
-
-  try {
-    const response = await fetch("/api/identify", {
-      method: "POST",
-      headers: {// Only attach if a token was successfully found
-        ...(token ? { "X-CSRF-TOKEN": token } : {})
-      },
-      body: formData,
-      credentials: "include",
-    });
-
-
-    if (!response.ok) {
-      // This prevents the "Unexpected token <" crash
-      const errorText = await response.text();
-      console.error(`Server shifted gears and errored out: ${response.status}`, errorText);
-      return;
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (zoomScale > 1) setIsDragging(true);
+  };
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (isDragging && zoomScale > 1) {
+      setZoomPosition(prev => ({ x: prev.x + e.movementX, y: prev.y + e.movementY }));
     }
+  };
+  const handleMouseUp = () => setIsDragging(false);
+  const filteredSpecies = speciesOptions.filter((species) =>
+    species.species_name
+      .toLowerCase()
+      .includes(speciesQuery.toLowerCase())
+  );
+  return (
+    <PageContainer>
+      <AppSidebar />
+      <MainContent>
+        <Header>
+          <h1>Species Identification</h1>
+          <p>Analyze and Save Specimen Data</p>
+        </Header>
 
-    // start polling instead of expecting results immediately
-    const data = await response.json();
-    console.log("IDENTIFICATION RESPONSE:", data);
-    setRequestId(data.request_id);
-    console.log("POLLING REQUEST ID:", data.request_id);
-    setPredictionLoading(true);
+        <ContentGrid>
+          <LeftColumn>
+            <Card $isColumn style={{ flex: 1, minHeight: 0 }}>
+              <TabContainer>
+                <TabButton $active={activeTab === 'gradcam'} onClick={() => setActiveTab('gradcam')}>
+                  GradCAM
+                </TabButton>
+                <TabButton $active={activeTab === 'raw'} onClick={() => setActiveTab('raw')}>
+                  Raw Image
+                </TabButton>
+              </TabContainer>
 
-  } catch (err) {
-    console.error("Identify API error:", err);
-    setPredictionLoading(false);
-    setImageUrl(null);
-  }
-}
-
-async function handleConfirmSpecies() {
-
-  if (!requestId && !id) {
-    alert("No identification request found.");
-    return;
-  }
-
-  const finalRequestId = requestId || id; // Use the URL ID if we're in history view
-
-  try {
-    setSavingCorrection(true);
-
-    const response = await fetch('/api/confirm-identification', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-TOKEN': resolveCsrfToken(),
-      },
-      credentials: 'include',
-      body: JSON.stringify({
-        request_id: finalRequestId,
-        corrected_species: selectedSpecies
-      })
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      console.error(data);
-      alert("Failed to save correction.");
-      return;
-    }
-
-    alert("Species confirmation saved successfully.");
-
-  } catch (err) {
-    console.error(err);
-    alert("Error saving confirmation.");
-  } finally {
-    setSavingCorrection(false);
-  }
-}
-
-function getRefs(classId: number) {
-  return [
-    `/sample/${classId}/1.jpg`,
-    `/sample/${classId}/2.jpg`,
-    `/sample/${classId}/3.jpg`
-  ];
-}
-
-
-return (
-  <PageContainer>
-    <AppSidebar />
-    <MainContent>
-      <Header>
-        <h1>Species Identification</h1>
-        <p>Analyze and Save Specimen Data</p>
-      </Header>
-
-      <ContentGrid>
-        <LeftColumn>
-          <Card $height="60%" $isColumn>
-            <TabContainer>
-              <TabButton $active={activeTab === 'gradcam'} onClick={() => setActiveTab('gradcam')}>
-                GradCAM
-              </TabButton>
-              <TabButton $active={activeTab === 'raw'} onClick={() => setActiveTab('raw')}>
-                Raw Image
-              </TabButton>
-            </TabContainer>
-
-            <Dropzone
-              $canClick={!isHistoryView && activeTab === 'raw'}
-              $isHistoryView={isHistoryView}
-              onClick={() =>
-                !isHistoryView &&
-                activeTab === 'raw' &&
-                fileInputRef.current?.click()
-              }
-            >
-              {/* Always show the file input if not history view */}
-              {!isHistoryView && (
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  hidden
-                  onChange={handleFileSelect}
-                />
-              )}
-
-              {!imageUrl ? (
-                // No image case: show empty state
-                <EmptyStateText>
-                  {isHistoryView
-                    ? "No image available for this record"
-                    : (activeTab === 'raw' ? "📸 Click to upload field photo" : "No Image Selected")
-                  }
-                </EmptyStateText>
-              ) : (
-                // Image exists: show it with optional badge
-                <>
-                  <ImageWrapper>
-                    <PreviewImage
-                      src={activeTab === "gradcam" ? heatmapUrl ?? imageUrl : imageUrl}
-                      onLoad={() => setImageLoading(false)}
-                      style={{ display: imageloading ? "none" : "block" }}
-                    />
-                  </ImageWrapper>
-
-                  {isHistoryView && (
-                    <ReadOnlyBadge>
-                      <Lock size={12} /> View Only
-                    </ReadOnlyBadge>
-                  )}
-                </>
-              )}
-            </Dropzone>
-          </Card>
-          {imageUrl && !predictionloading && (
-            <VerificationCard $isColumn>
-              {Boolean(jobMeta?.is_corrected) && (
-                <CorrectedSpeciesBanner>
-                  Human corrected to:{' '}
-                  {(() => {
-                    if (!jobMeta?.corrected_species) return null;
-
-                    const { scientific, author } = splitScientificName(jobMeta.corrected_species);
-
-                    return (
-                      <>
-                        <span style={{ fontStyle: 'italic' }}>{scientific}</span>
-                        {author && (
-                          <>
-                            {' '}
-                            <span>{author}</span>
-                          </>
-                        )}
-                      </>
-                    );
-                  })()}
-                </CorrectedSpeciesBanner>
-
-              )}
-              <div>
-                <CardHeading>Human Verification</CardHeading>
-                <CardSubtext>
-                  Verify or correct the predicted species before saving.
-                </CardSubtext>
-              </div>
-
-              <CustomSelectWrapper>
-
-                <CustomSelectButton
-                  type="button"
-                  onClick={() => setDropdownOpen(prev => !prev)}
-                >
-                  <div>
-                    <span style={{ fontStyle: "italic" }}>
-                      {splitScientificName(selectedSpecies).scientific}
-                    </span>
-
-                    {splitScientificName(selectedSpecies).author && (
-                      <span style={{ marginLeft: "0.35rem" }}>
-                        {splitScientificName(selectedSpecies).author}
-                      </span>
-                    )}
-                  </div>
-
-                  <ChevronRight
-                    size={18}
-                    style={{
-                      transform: dropdownOpen ? "rotate(90deg)" : "rotate(0deg)",
-                      transition: "0.2s ease"
-                    }}
+              <Dropzone
+                $canClick={!isHistoryView && activeTab === 'raw'}
+                $isHistoryView={isHistoryView}
+                onClick={() =>
+                  !isHistoryView &&
+                  activeTab === 'raw' &&
+                  fileInputRef.current?.click()
+                }
+              >
+                {/* Always show the file input if not history view */}
+                {!isHistoryView && (
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    hidden
+                    onChange={handleFileSelect}
                   />
-                </CustomSelectButton>
-
-                {dropdownOpen && (
-                  <DropdownMenu>
-                    {speciesOptions.map((species, idx) => {
-                      const formatted = splitScientificName(species.species_name);
-
-                      return (
-                        <DropdownItem
-                          key={idx}
-                          onClick={() => {
-                            setSelectedSpecies(species.species_name);
-                            setDropdownOpen(false);
-                          }}
-                        >
-                          <span style={{ fontStyle: "italic" }}>
-                            {formatted.scientific}
-                          </span>
-
-                          {formatted.author && (
-                            <span style={{ marginLeft: "0.35rem" }}>
-                              {formatted.author}
-                            </span>
-                          )}
-                        </DropdownItem>
-                      );
-                    })}
-                  </DropdownMenu>
                 )}
 
-              </CustomSelectWrapper>
+                {!imageUrl ? (
+                  // No image case: show empty state
+                  <EmptyStateText>
+                    {isHistoryView
+                      ? "No image available for this record"
+                      : (activeTab === 'raw' ? "📸 Click to upload field photo" : "No Image Selected")
+                    }
+                  </EmptyStateText>
+                ) : (
+                  // Image exists: show it with optional badge
+                  <>
+                    <ZoomControls>
+                      <ZoomButton
+                        onClick={(e) => { e.stopPropagation(); handleZoomIn(); }}
+                        title="Zoom In"
+                        disabled={zoomScale >= 3}
+                      >+</ZoomButton>
+                      <ZoomButton
+                        onClick={(e) => { e.stopPropagation(); handleZoomOut(); }}
+                        title="Zoom Out"
+                        disabled={zoomScale <= 1}
+                      >−</ZoomButton>
+                      <ZoomButton
+                        onClick={(e) => { e.stopPropagation(); setZoomScale(1); setZoomPosition({ x: 0, y: 0 }); }}
+                        title="Reset Zoom"
+                        style={{ fontSize: '8px', fontWeight: 800 }}
+                        disabled={zoomScale === 1 && zoomPosition.x === 0 && zoomPosition.y === 0}
+                      >RESET</ZoomButton>
+                    </ZoomControls>
 
-              <ConfirmButton onClick={handleConfirmSpecies} disabled={savingCorrection}>
-                {savingCorrection ? 'Saving...' : 'Confirm Final Species'}
-              </ConfirmButton>
+                    <ImageWrapper>
+                      <PreviewImage
+                        src={activeTab === "gradcam" ? heatmapUrl ?? imageUrl : imageUrl}
+                        onLoad={() => setImageLoading(false)}
+                        style={{ display: imageloading ? "none" : "block" }}
+                        $scale={zoomScale}
+                        $x={zoomPosition.x}
+                        $y={zoomPosition.y}
+                        $isDragging={isDragging}
+                        onMouseDown={handleMouseDown}
+                        onMouseMove={handleMouseMove}
+                        onMouseUp={handleMouseUp}
+                        onMouseLeave={handleMouseUp}
+                        draggable={false}
+                      />
+                    </ImageWrapper>
 
-            </VerificationCard>
-          )}
-          {imageUrl && (
-            <Card $height="33%" $center style={{ padding: '1.5rem' }}>
+                    {isHistoryView && (
+                      <ReadOnlyBadge>
+                        <Lock size={12} /> View Only
+                      </ReadOnlyBadge>
+                    )}
+                  </>
+                )}
+              </Dropzone>
+            </Card>
+          </LeftColumn>
 
-              {/* STATE 1: Loading */}
-              {predictionloading && <ImageSkeleton />}
 
-              {/* STATE 2: Results */}
-              {!predictionloading && predictions.length > 0 && (
-                <>
-                  <div style={{ position: 'relative', width: '11rem', height: '11rem', flexShrink: 0 }}>
-                    <svg viewBox="0 0 176 176" style={{ transform: 'rotate(-90deg)' }}>
-                      <circle cx="88" cy="88" r={radius} stroke="#f0f0e8" strokeWidth="18" fill="transparent" />
+          <RightColumn>
+            {imageUrl && !predictionloading && !jobFailed && (
+              <VerificationCard $isColumn>
+                {Boolean(jobMeta?.is_corrected) && (
+                  <CorrectedSpeciesBanner>
+                    Human corrected to:{' '}
+                    {(() => {
+                      if (!jobMeta?.corrected_species) return null;
 
-                      {chartConfig.map((segment, index) => {
-                        const strokeDasharray = (segment.percent / 100) * circumference;
-                        const dashOffset = currentOffset;
-                        currentOffset -= strokeDasharray;
+                      const { scientific, author } = splitScientificName(jobMeta.corrected_species);
 
-                        return (
-                          <DonutSegment
-                            key={index}
-                            cx="88"
-                            cy="88"
-                            r={radius}
-                            stroke={segment.color}
-                            strokeWidth="18"
-                            fill="transparent"
-                            strokeDasharray={`${strokeDasharray} ${circumference}`}
-                            strokeDashoffset={dashOffset}
-                            strokeLinecap="butt"
-                            onMouseMove={() => setHoveredData({ name: predictions[index].name, percent: segment.percent })}
-                            onMouseLeave={() => setHoveredData(null)}
-                          />
-                        );
-                      })}
-                    </svg>
-                    <div style={{
-                      position: 'absolute',
-                      inset: 0,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      textAlign: 'center',
-                      padding: '2rem',
-                      pointerEvents: 'none'
-                    }}>
-                      {hoveredData ? (
+                      return (
                         <>
-                          <span style={{ fontSize: '1.25rem', fontWeight: 800, color: '#4a6741' }}>
-                            {hoveredData.percent}%
-                          </span>
-                          <span style={{ fontSize: '0.6rem', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', marginTop: '2px' }}>
-                            {formatScientificName(hoveredData.name)}
-                          </span>
+                          <span style={{ fontStyle: 'italic' }}>{scientific}</span>
+                          {author && (
+                            <>
+                              {' '}
+                              <span>{author}</span>
+                            </>
+                          )}
                         </>
-                      ) : (
-                        <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase' }}>
-                          Distribution
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                      );
+                    })()}
+                  </CorrectedSpeciesBanner>
+                )}
+                <div>
+                  <CardHeading>Human Verification</CardHeading>
+                  <CardSubtext>
+                    Verify or correct the predicted species before saving.
+                  </CardSubtext>
+                </div>
+                <div ref={dropdownRef}>
+                  <CustomSelectWrapper >
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1, height: 'auto' }}>
-                    <h3 style={{ fontSize: '0.75rem', fontWeight: 800, color: '#9ca3af', textTransform: 'uppercase', marginBottom: '0.25rem' }}>
-                      Top 5 Species Distribution
-                    </h3>
-                    <LegendContainer>
-                      {predictions.slice(0, 5).map((res, idx) => (
-                        <LegendItem key={idx}>
-                          <Dot color={chartConfig[idx].color} />
-                          <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {formatScientificName(res.name)}
+                    {/* Typing Input */}
+                    <SpeciesInput
+                      type="text"
+                      placeholder="Type or search species name..."
+                      value={speciesQuery}
+                      onChange={(e) => {
+                        setSpeciesQuery(e.target.value);
+                        setSelectedSpecies(e.target.value);
+                      }}
+                      onFocus={() => setDropdownOpen(true)}
+                    />
+
+                    {/* Dropdown Toggle */}
+                    <CustomSelectButton
+                      type="button"
+                      onClick={() => setDropdownOpen(prev => !prev)}
+                      style={{ marginTop: '0.75rem' }}
+                    >
+                      <div style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {selectedSpecies ? (
+                          <>
+                            <span style={{ fontStyle: "italic" }}>
+                              {splitScientificName(selectedSpecies).scientific}
+                            </span>
+
+                            {splitScientificName(selectedSpecies).author && (
+                              <span style={{ marginLeft: "0.35rem" }}>
+                                {splitScientificName(selectedSpecies).author}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span style={{ color: '#9ca3af' }}>
+                            Select species
                           </span>
-                        </LegendItem>
-                      ))}
-                    </LegendContainer>
-                  </div>
+                        )}
+                      </div>
 
-                </>
+                      <ChevronRight
+                        size={18}
+                        style={{
+                          transform: dropdownOpen ? "rotate(90deg)" : "rotate(0deg)",
+                          transition: "0.2s ease"
+                        }}
+                      />
+                    </CustomSelectButton>
+
+                    {/* Dropdown */}
+                    {dropdownOpen && (
+                      <DropdownMenu>
+
+                        {/* No Results */}
+                        {filteredSpecies.length === 0 && (
+                          <DropdownItem
+                            style={{
+                              cursor: 'default',
+                              opacity: 0.7
+                            }}
+                          >
+                            No matching species found
+                          </DropdownItem>
+                        )}
+
+                        {/* Results */}
+                        {filteredSpecies.map((species, idx) => {
+                          const formatted = splitScientificName(species.species_name);
+
+                          return (
+                            <DropdownItem
+                              key={idx}
+                              onClick={() => {
+                                setSelectedSpecies(species.species_name);
+                                setSpeciesQuery(species.species_name);
+                                setDropdownOpen(false);
+                              }}
+                            >
+                              <span style={{ fontStyle: "italic" }}>
+                                {formatted.scientific}
+                              </span>
+
+                              {formatted.author && (
+                                <span style={{ marginLeft: "0.35rem" }}>
+                                  {formatted.author}
+                                </span>
+                              )}
+                            </DropdownItem>
+                          );
+                        })}
+                      </DropdownMenu>
+                    )}
+
+                  </CustomSelectWrapper>
+                </div>
+                <ConfirmButton onClick={handleConfirmSpecies} disabled={savingCorrection}>
+                  {savingCorrection ? 'Saving...' : 'Confirm Final Species'}
+                </ConfirmButton>
+              </VerificationCard>
+            )}
+
+            <ResultsList>
+              {!predictionloading && !jobFailed && predictions.length > 0 && (
+                <CardHeading style={{ padding: '0 5px', marginBottom: 0 }}>
+                  Top 5 Predicted Species
+                </CardHeading>
+              )}
+              
+              {/* STATE 1: No image */}
+              {!imageUrl && (
+                <div style={{ textAlign: 'center', padding: '40px', color: '#9ca3af' }}>
+                  Upload an image to start identification
+                </div>
               )}
 
-            </Card>
-          )}
-        </LeftColumn>
+              {/* STATE 2: Loading */}
+              {imageUrl && predictionloading && (
+                <LoadingSkeleton>
+                  <SkeletonCard />
+                  <SkeletonCard />
+                  <SkeletonCard />
+                  <SkeletonCard />
+                  <SkeletonCard />
+                </LoadingSkeleton>
+              )}
 
-
-        <ResultsList>
-
-          {/* STATE 1: No image */}
-          {!imageUrl && (
-            <div style={{ textAlign: 'center', padding: '40px', color: '#9ca3af' }}>
-              Upload an image to start identification
-            </div>
-          )}
-
-          {/* STATE 2: Loading */}
-          {imageUrl && predictionloading && (
-            <LoadingSkeleton>
-              <SkeletonCard />
-              <SkeletonCard />
-              <SkeletonCard />
-              <SkeletonCard />
-              <SkeletonCard />
-            </LoadingSkeleton>
-          )}
-
-          {/* STATE 3: Results */}
-          {!predictionloading && predictions.map((res, i) => (
-            <ResultCardContainer key={i}>
-              <ResultMainRow onClick={() => setExpandedIndex(expandedIndex === i ? null : i)}>
-                <ToggleIcon $isExpanded={expandedIndex === i}>
-                  <ChevronRight size={20} />
-                </ToggleIcon>
-
-                <SpeciesInfo>
-                  <h4>Species Name & Similarity</h4>
+              {/* STATE 2.5: Job failed (Stage A rejected) */}
+              {!predictionloading && jobFailed && (
+                <InvalidImageCard>
+                  <span style={{ fontSize: '2.5rem' }}>🌿</span>
+                  <h4>Not a Plant Image</h4>
                   <p>
-                    {formatScientificName(res.name)}
+                    This image was not recognised as a herbarium specimen or plant photo.
+                    Please upload a clear image of a plant or herbarium sheet.
                   </p>
-                  <ProgressBar $width={res.score}><div /></ProgressBar>
-                </SpeciesInfo>
+                  {jobErrorMessage && (
+                    <p style={{ fontSize: '0.75rem', opacity: 0.7, marginTop: '0.25rem' }}>
+                      {jobErrorMessage}
+                    </p>
+                  )}
+                </InvalidImageCard>
+              )}
 
-                <ScoreText>{res.score}%</ScoreText>
-              </ResultMainRow>
+              {/* STATE 3: Results */}
+              {!predictionloading && !jobFailed && predictions.map((res, i) => (
+                <ResultCardContainer key={i}>
+                  <ResultMainRow onClick={() => setExpandedIndex(expandedIndex === i ? null : i)}>
+                    <ToggleIcon $isExpanded={expandedIndex === i}>
+                      <ChevronRight size={20} />
+                    </ToggleIcon>
 
-              <ExpandedDetails $isExpanded={expandedIndex === i}>
-                <h5 style={{
-                  fontSize: '9px',
-                  textTransform: 'uppercase',
-                  color: '#9ca3af',
-                  margin: '0 0 5px 0'
-                }}>
-                  Similar References
-                </h5>
+                    <SpeciesInfo>
+                      <h4>Species Name & Similarity</h4>
+                      <p>
+                        {formatScientificName(res.name)}
+                      </p>
+                      <ProgressBar $width={res.score}><div /></ProgressBar>
+                    </SpeciesInfo>
 
-                <ReferenceGrid>
-                  {res.refs.map((url, refIdx) => (
-                    <RefSquare key={refIdx} onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedRef({ species: res.name, id: refIdx + 1, url: url });
+                    <ScoreText>{res.score.toFixed(2)}%</ScoreText>
+                  </ResultMainRow>
+
+                  <ExpandedDetails $isExpanded={expandedIndex === i}>
+                    <h5 style={{
+                      fontSize: '9px',
+                      textTransform: 'uppercase',
+                      color: '#9ca3af',
+                      margin: '0 0 5px 0'
                     }}>
-                      <RefImage src={url} alt={`Reference ${refIdx}`} />
-                      <Maximize2 size={16} className="hover-icon" />
-                    </RefSquare>
-                  ))}
-                </ReferenceGrid>
+                      Similar References
+                    </h5>
 
-              </ExpandedDetails>
-            </ResultCardContainer>
-          ))}
+                    <ReferenceGrid>
+                      {res.refs.map((url, refIdx) => (
+                        <RefSquare key={refIdx} onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedRef({ species: res.name, id: refIdx + 1, url: url });
+                        }}>
+                          <RefImage src={url} alt={`Reference ${refIdx}`} />
+                          <Maximize2 size={16} className="hover-icon" />
+                        </RefSquare>
+                      ))}
+                    </ReferenceGrid>
 
-        </ResultsList>
-      </ContentGrid>
+                  </ExpandedDetails>
+                </ResultCardContainer>
+              ))}
 
-      {selectedRef && (
-        <ModalOverlay onClick={() => setSelectedRef(null)}>
-          <ModalContent onClick={(e) => e.stopPropagation()}>
-            <ModalClose onClick={() => setSelectedRef(null)}><X size={20} /></ModalClose>
-            <div style={{ width: '100%', height: '280px', background: '#f9f9f7', borderRadius: '1.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.5rem', border: '1px solid #f3f4f6' }}>
-              <img
-                src={selectedRef.url}
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "contain",
-                  borderRadius: "1rem"
-                }}
-              />
-            </div>
-            <h2 style={{ color: '#4a6741', fontStyle: 'italic', margin: '0 0 0.5rem 0', fontSize: '1.5rem' }}>{selectedRef.species}</h2>
-            <p style={{ color: '#9ca3af', fontSize: '0.75rem', textTransform: 'uppercase', fontWeight: 800, letterSpacing: '0.05em' }}>
-              Specimen View #{selectedRef.id}
-            </p>
-          </ModalContent>
-        </ModalOverlay>
-      )}
-    </MainContent>
-  </PageContainer>
-);
+            </ResultsList>
+          </RightColumn>
+        </ContentGrid>
+
+        {selectedRef && (
+          <ModalOverlay onClick={() => setSelectedRef(null)}>
+            <ModalContent onClick={(e) => e.stopPropagation()}>
+              <ModalClose onClick={() => setSelectedRef(null)}><X size={20} /></ModalClose>
+              <div style={{ width: '100%', height: '280px', background: '#f9f9f7', borderRadius: '1.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.5rem', border: '1px solid #f3f4f6' }}>
+                <img
+                  src={selectedRef.url}
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "contain",
+                    borderRadius: "1rem"
+                  }}
+                />
+              </div>
+              <h2 style={{ color: '#4a6741', fontStyle: 'italic', margin: '0 0 0.5rem 0', fontSize: '1.5rem' }}>{selectedRef.species}</h2>
+              <p style={{ color: '#9ca3af', fontSize: '0.75rem', textTransform: 'uppercase', fontWeight: 800, letterSpacing: '0.05em' }}>
+                Specimen View #{selectedRef.id}
+              </p>
+            </ModalContent>
+          </ModalOverlay>
+        )}
+      </MainContent>
+    </PageContainer>
+  );
 }
