@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import styled from 'styled-components';
+import styled, { createGlobalStyle } from 'styled-components';
 import {
     MapContainer,
     TileLayer,
@@ -254,6 +254,23 @@ const MultiRangeInput = styled.input<{ isLeft?: boolean }>`
     }
 `;
 
+const GlobalTooltipStyle = createGlobalStyle`
+  .leaflet-tooltip.custom-tooltip {
+    max-width: 200px;
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: break-word;
+    padding: 0;
+    background: white;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  }
+  .leaflet-tooltip.custom-tooltip::before {
+    display: none;
+  }
+`;
+
 const ViewDetailsButton = styled.button`
     align-self: flex-end; /* Moves button to the right */
     margin-top: 20px;
@@ -379,11 +396,25 @@ export default function PlantDetails() {
   const [allSpecies, setAllSpecies] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [yearBounds, setYearBounds] = useState({ min: 1950, max: new Date().getFullYear() });
+
   useEffect(() => {
     const fetchData = async () => {
       try {
         const response = await axios.get('/herbarium-sheets');
-        setAllSpecies(response.data);
+        const data = response.data;
+        setAllSpecies(data);
+
+        const years = data
+          .map((s: any) => s.year)
+          .filter((y: any) => typeof y === 'number' && !isNaN(y)) as number[];
+        if (years.length > 0) {
+          const minY = years.reduce((a: number, b: number) => Math.min(a, b));
+          const maxY = years.reduce((a: number, b: number) => Math.max(a, b));
+          setYearBounds({ min: minY, max: maxY });
+          setRange({ min: minY, max: maxY });
+        }
+
         setLoading(false);
       } catch (error) {
         console.error('Database connection failed:', error);
@@ -395,7 +426,7 @@ export default function PlantDetails() {
 
   const [filterMode, setFilterMode] = useState<'single' | 'range'>('single');
   const [year, setYear] = useState<number | 'all'>('all');
-  const [range, setRange] = useState({ min: 1950, max: 2026 });
+  const [range, setRange] = useState({ min: 1950, max: new Date().getFullYear() });
 
   const [showHeatmap, setShowHeatmap] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -456,12 +487,14 @@ export default function PlantDetails() {
     setSelectedId(null);
     setSelectedSpecimen(null);
     setSelectedGroup(null);
-    setRange({ min: 1950, max: 2026 });
+    setRange(yearBounds);
     setIsResetting(true);
     setTimeout(() => setIsResetting(false), 1500);
   };
 
   return (
+    <>
+    <GlobalTooltipStyle />
     <MainLayout>
       <AppSidebar />
       <ContentArea>
@@ -792,8 +825,8 @@ export default function PlantDetails() {
               <MultiRangeInput
                 isLeft={true}
                 type="range"
-                min="1950"
-                max="2026"
+                min={yearBounds.min}
+                max={yearBounds.max}
                 value={range.min}
                 onChange={(e) => {
                   const val = Math.min(
@@ -806,8 +839,8 @@ export default function PlantDetails() {
               {/* END YEAR SLIDER (Deep Gold) */}
               <MultiRangeInput
                 type="range"
-                min="1950"
-                max="2026"
+                min={yearBounds.min}
+                max={yearBounds.max}
                 value={range.max}
                 onChange={(e) => {
                   const val = Math.max(
@@ -883,5 +916,6 @@ export default function PlantDetails() {
       </ControlPanel>
     </ContentArea>
         </MainLayout >
+    </>
     );
 }
