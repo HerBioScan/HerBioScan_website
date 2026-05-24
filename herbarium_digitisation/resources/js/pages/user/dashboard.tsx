@@ -66,6 +66,7 @@ const AboutMainContent = styled.div`
         font-weight: 800;
         margin: 0 0 0.5rem 0;
         line-height: 1.2;
+        text-align: center;
     }
 
     p {
@@ -75,14 +76,6 @@ const AboutMainContent = styled.div`
         margin: 0;
         opacity: 0.85;
         text-align: justify;
-    }
-
-    p.lead-paragraph {
-        font-size: 1rem;
-        font-weight: 600;
-        color: ${(props) => props.theme.brandText || props.theme.text};
-        line-height: 1.6;
-        opacity: 1;
     }
 `;
 
@@ -227,28 +220,6 @@ const SectionTitle = styled.h3`
     font-weight: 800;
     margin-bottom: 1rem;
     text-align: center;
-`;
-
-const PageHeader = styled.header`
-    padding: 0.5rem 0 0.5rem 0;
-    scroll-snap-align: start;
-    h1 {
-        font-size: 1.8rem;
-        font-weight: 800;
-        color: ${(props) => props.theme.brandText};
-        margin: 0;
-        span {
-            color: ${(props) => props.theme.accent};
-        }
-    }
-    p {
-        color: ${(props) => props.theme.mutedText};
-        font-size: 0.7rem;
-        letter-spacing: 0.15em;
-        text-transform: uppercase;
-        font-weight: 800;
-        margin-top: 0.25rem;
-    }
 `;
 
 const PageFooter = styled.footer`
