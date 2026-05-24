@@ -636,6 +636,10 @@ export default function Identification() {
     const { id } = usePage().props as { id?: number };
     const isHistoryView = !!id;
 
+    // Job failure state
+    const [jobFailed, setJobFailed] = useState(false);
+    const [jobErrorMessage, setJobErrorMessage] = useState<string | null>(null);
+
     //Human in the loop:
     const [speciesOptions, setSpeciesOptions] = useState<any[]>([]);
     const [selectedSpecies, setSelectedSpecies] = useState('');
@@ -944,12 +948,12 @@ export default function Identification() {
         <PageContainer>
             <AppSidebar />
             <MainContent>
-                <Header $maxWidth="80rem">
+                <Header>
                     <h1>Species Identification</h1>
                     <p>Analyze and Save Specimen Data</p>
                 </Header>
 
-                <ContentGrid>
+                <ContentGrid style={!imageUrl ? { flex: 1 } : undefined}>
                     <LeftColumn>
                         <Card $isColumn style={{ flex: 1, minHeight: 0 }}>
                             <TabContainer>
@@ -1032,7 +1036,7 @@ export default function Identification() {
                                                 }}
                                                 title="Reset Zoom"
                                                 style={{
-                                                    fontSize: '0.6rem',
+                                                    fontSize: '8px',
                                                     fontWeight: 800,
                                                 }}
                                                 disabled={
@@ -1084,85 +1088,23 @@ export default function Identification() {
                         </Card>
                     </LeftColumn>
 
-                    <RightColumn>
-                        {imageUrl && !predictionloading && (
-                            <VerificationCard $isColumn>
-                                {Boolean(jobMeta?.is_corrected) && (
-                                    <CorrectedSpeciesBanner>
-                                        Human corrected to:{' '}
-                                        {(() => {
-                                            if (!jobMeta?.corrected_species)
-                                                return null;
+                    {!!imageUrl && (
+                        <RightColumn>
+                            {imageUrl && !predictionloading && !jobFailed && (
+                                <VerificationCard $isColumn>
+                                    {Boolean(jobMeta?.is_corrected) && (
+                                        <CorrectedSpeciesBanner>
+                                            Human corrected to:{' '}
+                                            {(() => {
+                                                if (!jobMeta?.corrected_species)
+                                                    return null;
 
-                                            const { scientific, author } =
-                                                splitScientificName(
-                                                    jobMeta.corrected_species,
-                                                );
+                                                const { scientific, author } =
+                                                    splitScientificName(
+                                                        jobMeta.corrected_species,
+                                                    );
 
-                                            return (
-                                                <>
-                                                    <span
-                                                        style={{
-                                                            fontStyle: 'italic',
-                                                        }}
-                                                    >
-                                                        {scientific}
-                                                    </span>
-                                                    {author && (
-                                                        <>
-                                                            {' '}
-                                                            <span>
-                                                                {author}
-                                                            </span>
-                                                        </>
-                                                    )}
-                                                </>
-                                            );
-                                        })()}
-                                    </CorrectedSpeciesBanner>
-                                )}
-                                <div>
-                                    <CardHeading>
-                                        Human Verification
-                                    </CardHeading>
-                                    <CardSubtext>
-                                        Verify or correct the predicted species
-                                        before saving.
-                                    </CardSubtext>
-                                </div>
-                                <div ref={dropdownRef}>
-                                    <CustomSelectWrapper>
-                                        {/* Typing Input */}
-                                        <SpeciesInput
-                                            type="text"
-                                            placeholder="Type or search species name..."
-                                            value={speciesQuery}
-                                            onChange={(e) => {
-                                                setSpeciesQuery(e.target.value);
-                                                setSelectedSpecies(
-                                                    e.target.value,
-                                                );
-                                            }}
-                                            onFocus={() =>
-                                                setDropdownOpen(true)
-                                            }
-                                        />
-
-                                        {/* Dropdown Toggle */}
-                                        <CustomSelectButton
-                                            type="button"
-                                            onClick={() =>
-                                                setDropdownOpen((prev) => !prev)
-                                            }
-                                            style={{ marginTop: '0.75rem' }}
-                                        >
-                                            <div
-                                                style={{
-                                                    overflow: 'hidden',
-                                                    textOverflow: 'ellipsis',
-                                                }}
-                                            >
-                                                {selectedSpecies ? (
+                                                return (
                                                     <>
                                                         <span
                                                             style={{
@@ -1170,253 +1112,368 @@ export default function Identification() {
                                                                     'italic',
                                                             }}
                                                         >
-                                                            {
-                                                                splitScientificName(
-                                                                    selectedSpecies,
-                                                                ).scientific
-                                                            }
+                                                            {scientific}
                                                         </span>
+                                                        {author && (
+                                                            <>
+                                                                {' '}
+                                                                <span>
+                                                                    {author}
+                                                                </span>
+                                                            </>
+                                                        )}
+                                                    </>
+                                                );
+                                            })()}
+                                        </CorrectedSpeciesBanner>
+                                    )}
+                                    <div>
+                                        <CardHeading>
+                                            Human Verification
+                                        </CardHeading>
+                                        <CardSubtext>
+                                            Verify or correct the predicted
+                                            species before saving.
+                                        </CardSubtext>
+                                    </div>
+                                    <div ref={dropdownRef}>
+                                        <CustomSelectWrapper>
+                                            {/* Typing Input */}
+                                            <SpeciesInput
+                                                type="text"
+                                                placeholder="Type or search species name..."
+                                                value={speciesQuery}
+                                                onChange={(e) => {
+                                                    setSpeciesQuery(
+                                                        e.target.value,
+                                                    );
+                                                    setSelectedSpecies(
+                                                        e.target.value,
+                                                    );
+                                                }}
+                                                onFocus={() =>
+                                                    setDropdownOpen(true)
+                                                }
+                                            />
 
-                                                        {splitScientificName(
-                                                            selectedSpecies,
-                                                        ).author && (
+                                            {/* Dropdown Toggle */}
+                                            <CustomSelectButton
+                                                type="button"
+                                                onClick={() =>
+                                                    setDropdownOpen(
+                                                        (prev) => !prev,
+                                                    )
+                                                }
+                                                style={{ marginTop: '0.75rem' }}
+                                            >
+                                                <div
+                                                    style={{
+                                                        overflow: 'hidden',
+                                                        textOverflow:
+                                                            'ellipsis',
+                                                    }}
+                                                >
+                                                    {selectedSpecies ? (
+                                                        <>
                                                             <span
                                                                 style={{
-                                                                    marginLeft:
-                                                                        '0.35rem',
+                                                                    fontStyle:
+                                                                        'italic',
                                                                 }}
                                                             >
                                                                 {
                                                                     splitScientificName(
                                                                         selectedSpecies,
-                                                                    ).author
+                                                                    ).scientific
                                                                 }
                                                             </span>
-                                                        )}
-                                                    </>
-                                                ) : (
-                                                    <span
-                                                        style={{
-                                                            color: '#64748b',
-                                                        }}
-                                                    >
-                                                        Select species
-                                                    </span>
-                                                )}
-                                            </div>
 
-                                            <ChevronRight
-                                                size={18}
-                                                style={{
-                                                    transform: dropdownOpen
-                                                        ? 'rotate(90deg)'
-                                                        : 'rotate(0deg)',
-                                                    transition: '0.2s ease',
-                                                }}
-                                            />
-                                        </CustomSelectButton>
-
-                                        {/* Dropdown */}
-                                        {dropdownOpen && (
-                                            <DropdownMenu>
-                                                {/* No Results */}
-                                                {filteredSpecies.length ===
-                                                    0 && (
-                                                    <DropdownItem
-                                                        style={{
-                                                            cursor: 'default',
-                                                            opacity: 0.7,
-                                                        }}
-                                                    >
-                                                        No matching species
-                                                        found
-                                                    </DropdownItem>
-                                                )}
-
-                                                {/* Results */}
-                                                {filteredSpecies.map(
-                                                    (species, idx) => {
-                                                        const formatted =
-                                                            splitScientificName(
-                                                                species.species_name,
-                                                            );
-
-                                                        return (
-                                                            <DropdownItem
-                                                                key={idx}
-                                                                onClick={() => {
-                                                                    setSelectedSpecies(
-                                                                        species.species_name,
-                                                                    );
-                                                                    setSpeciesQuery(
-                                                                        species.species_name,
-                                                                    );
-                                                                    setDropdownOpen(
-                                                                        false,
-                                                                    );
-                                                                }}
-                                                            >
+                                                            {splitScientificName(
+                                                                selectedSpecies,
+                                                            ).author && (
                                                                 <span
                                                                     style={{
-                                                                        fontStyle:
-                                                                            'italic',
+                                                                        marginLeft:
+                                                                            '0.35rem',
                                                                     }}
                                                                 >
                                                                     {
-                                                                        formatted.scientific
+                                                                        splitScientificName(
+                                                                            selectedSpecies,
+                                                                        ).author
                                                                     }
                                                                 </span>
+                                                            )}
+                                                        </>
+                                                    ) : (
+                                                        <span
+                                                            style={{
+                                                                color: '#9ca3af',
+                                                            }}
+                                                        >
+                                                            Select species
+                                                        </span>
+                                                    )}
+                                                </div>
 
-                                                                {formatted.author && (
+                                                <ChevronRight
+                                                    size={18}
+                                                    style={{
+                                                        transform: dropdownOpen
+                                                            ? 'rotate(90deg)'
+                                                            : 'rotate(0deg)',
+                                                        transition: '0.2s ease',
+                                                    }}
+                                                />
+                                            </CustomSelectButton>
+
+                                            {/* Dropdown */}
+                                            {dropdownOpen && (
+                                                <DropdownMenu>
+                                                    {/* No Results */}
+                                                    {filteredSpecies.length ===
+                                                        0 && (
+                                                        <DropdownItem
+                                                            style={{
+                                                                cursor: 'default',
+                                                                opacity: 0.7,
+                                                            }}
+                                                        >
+                                                            No matching species
+                                                            found
+                                                        </DropdownItem>
+                                                    )}
+
+                                                    {/* Results */}
+                                                    {filteredSpecies.map(
+                                                        (species, idx) => {
+                                                            const formatted =
+                                                                splitScientificName(
+                                                                    species.species_name,
+                                                                );
+
+                                                            return (
+                                                                <DropdownItem
+                                                                    key={idx}
+                                                                    onClick={() => {
+                                                                        setSelectedSpecies(
+                                                                            species.species_name,
+                                                                        );
+                                                                        setSpeciesQuery(
+                                                                            species.species_name,
+                                                                        );
+                                                                        setDropdownOpen(
+                                                                            false,
+                                                                        );
+                                                                    }}
+                                                                >
                                                                     <span
                                                                         style={{
-                                                                            marginLeft:
-                                                                                '0.35rem',
+                                                                            fontStyle:
+                                                                                'italic',
                                                                         }}
                                                                     >
                                                                         {
-                                                                            formatted.author
+                                                                            formatted.scientific
                                                                         }
                                                                     </span>
-                                                                )}
-                                                            </DropdownItem>
-                                                        );
-                                                    },
-                                                )}
-                                            </DropdownMenu>
-                                        )}
-                                    </CustomSelectWrapper>
-                                </div>
-                                <ConfirmButton
-                                    onClick={handleConfirmSpecies}
-                                    disabled={savingCorrection}
-                                    style={{ width: '100%', flexShrink: 0 }}
-                                >
-                                    {savingCorrection
-                                        ? 'Saving...'
-                                        : 'Confirm Final Species'}
-                                </ConfirmButton>
-                            </VerificationCard>
-                        )}
 
-                        <ResultsList>
-                            {!predictionloading && predictions.length > 0 && (
-                                <CardHeading
-                                    style={{
-                                        padding: '0 5px',
-                                        marginBottom: 0,
-                                    }}
-                                >
-                                    Top 5 Predicted Species
-                                </CardHeading>
+                                                                    {formatted.author && (
+                                                                        <span
+                                                                            style={{
+                                                                                marginLeft:
+                                                                                    '0.35rem',
+                                                                            }}
+                                                                        >
+                                                                            {
+                                                                                formatted.author
+                                                                            }
+                                                                        </span>
+                                                                    )}
+                                                                </DropdownItem>
+                                                            );
+                                                        },
+                                                    )}
+                                                </DropdownMenu>
+                                            )}
+                                        </CustomSelectWrapper>
+                                    </div>
+                                    <ConfirmButton
+                                        onClick={handleConfirmSpecies}
+                                        disabled={savingCorrection}
+                                    >
+                                        {savingCorrection
+                                            ? 'Saving...'
+                                            : 'Confirm Final Species'}
+                                    </ConfirmButton>
+                                </VerificationCard>
                             )}
 
-                            {/* STATE 1: No image */}
-                            {!imageUrl && (
-                                <div
-                                    style={{
-                                        textAlign: 'center',
-                                        padding: '40px',
-                                        color: '#64748b',
-                                    }}
-                                >
-                                    Upload an image to start identification
-                                </div>
-                            )}
-
-                            {/* STATE 2: Loading */}
-                            {imageUrl && predictionloading && (
-                                <LoadingSkeleton>
-                                    <SkeletonCard />
-                                    <SkeletonCard />
-                                    <SkeletonCard />
-                                    <SkeletonCard />
-                                    <SkeletonCard />
-                                </LoadingSkeleton>
-                            )}
-
-                            {/* STATE 3: Results */}
-                            {!predictionloading &&
-                                predictions.map((res, i) => (
-                                    <ResultCardContainer key={i}>
-                                        <ResultMainRow
-                                            onClick={() =>
-                                                setExpandedIndex(
-                                                    expandedIndex === i
-                                                        ? null
-                                                        : i,
-                                                )
-                                            }
+                            <ResultsList>
+                                {!predictionloading &&
+                                    !jobFailed &&
+                                    predictions.length > 0 && (
+                                        <CardHeading
+                                            style={{
+                                                padding: '0 5px',
+                                                marginBottom: 0,
+                                            }}
                                         >
-                                            <ToggleIcon
+                                            Top 5 Predicted Species
+                                        </CardHeading>
+                                    )}
+
+                                {/* STATE 1: No image */}
+                                {!imageUrl && (
+                                    <div
+                                        style={{
+                                            textAlign: 'center',
+                                            padding: '40px',
+                                            color: '#9ca3af',
+                                        }}
+                                    >
+                                        Upload an image to start identification
+                                    </div>
+                                )}
+
+                                {/* STATE 2: Loading */}
+                                {imageUrl && predictionloading && (
+                                    <LoadingSkeleton>
+                                        <SkeletonCard />
+                                        <SkeletonCard />
+                                        <SkeletonCard />
+                                        <SkeletonCard />
+                                        <SkeletonCard />
+                                    </LoadingSkeleton>
+                                )}
+
+                                {/* STATE 2.5: Job failed (Stage A rejected) */}
+                                {!predictionloading && jobFailed && (
+                                    <InvalidImageCard>
+                                        <span style={{ fontSize: '2.5rem' }}>
+                                            🌿
+                                        </span>
+                                        <h4>Not a Plant Image</h4>
+                                        <p>
+                                            This image was not recognised as a
+                                            herbarium specimen or plant photo.
+                                            Please upload a clear image of a
+                                            plant or herbarium sheet.
+                                        </p>
+                                        {jobErrorMessage && (
+                                            <p
+                                                style={{
+                                                    fontSize: '0.75rem',
+                                                    opacity: 0.7,
+                                                    marginTop: '0.25rem',
+                                                }}
+                                            >
+                                                {jobErrorMessage}
+                                            </p>
+                                        )}
+                                    </InvalidImageCard>
+                                )}
+
+                                {/* STATE 3: Results */}
+                                {!predictionloading &&
+                                    !jobFailed &&
+                                    predictions.map((res, i) => (
+                                        <ResultCardContainer key={i}>
+                                            <ResultMainRow
+                                                onClick={() =>
+                                                    setExpandedIndex(
+                                                        expandedIndex === i
+                                                            ? null
+                                                            : i,
+                                                    )
+                                                }
+                                            >
+                                                <ToggleIcon
+                                                    $isExpanded={
+                                                        expandedIndex === i
+                                                    }
+                                                >
+                                                    <ChevronRight size={20} />
+                                                </ToggleIcon>
+
+                                                <SpeciesInfo>
+                                                    <h4>
+                                                        Species Name &
+                                                        Similarity
+                                                    </h4>
+                                                    <p>
+                                                        {formatScientificName(
+                                                            res.name,
+                                                        )}
+                                                    </p>
+                                                    <ProgressBar
+                                                        $width={res.score}
+                                                    >
+                                                        <div />
+                                                    </ProgressBar>
+                                                </SpeciesInfo>
+
+                                                <ScoreText>
+                                                    {res.score.toFixed(2)}%
+                                                </ScoreText>
+                                            </ResultMainRow>
+
+                                            <ExpandedDetails
                                                 $isExpanded={
                                                     expandedIndex === i
                                                 }
                                             >
-                                                <ChevronRight size={20} />
-                                            </ToggleIcon>
+                                                <h5
+                                                    style={{
+                                                        fontSize: '9px',
+                                                        textTransform:
+                                                            'uppercase',
+                                                        color: '#9ca3af',
+                                                        margin: '0 0 5px 0',
+                                                    }}
+                                                >
+                                                    Similar References
+                                                </h5>
 
-                                            <SpeciesInfo>
-                                                <h4>
-                                                    Species Name & Similarity
-                                                </h4>
-                                                <p>
-                                                    {formatScientificName(
-                                                        res.name,
+                                                <ReferenceGrid>
+                                                    {res.refs.map(
+                                                        (url, refIdx) => (
+                                                            <RefSquare
+                                                                key={refIdx}
+                                                                onClick={(
+                                                                    e,
+                                                                ) => {
+                                                                    e.stopPropagation();
+                                                                    setSelectedRef(
+                                                                        {
+                                                                            species:
+                                                                                res.name,
+                                                                            id:
+                                                                                refIdx +
+                                                                                1,
+                                                                            url: url,
+                                                                        },
+                                                                    );
+                                                                }}
+                                                            >
+                                                                <RefImage
+                                                                    src={url}
+                                                                    alt={`Reference ${refIdx}`}
+                                                                />
+                                                                <Maximize2
+                                                                    size={16}
+                                                                    className="hover-icon"
+                                                                />
+                                                            </RefSquare>
+                                                        ),
                                                     )}
-                                                </p>
-                                                <ProgressBar $width={res.score}>
-                                                    <div />
-                                                </ProgressBar>
-                                            </SpeciesInfo>
-
-                                            <ScoreText>{res.score}%</ScoreText>
-                                        </ResultMainRow>
-
-                                        <ExpandedDetails
-                                            $isExpanded={expandedIndex === i}
-                                        >
-                                            <h5
-                                                style={{
-                                                    fontSize: '0.75rem',
-                                                    textTransform: 'uppercase',
-                                                    color: '#64748b',
-                                                    margin: '0 0 5px 0',
-                                                }}
-                                            >
-                                                Similar References
-                                            </h5>
-
-                                            <ReferenceGrid>
-                                                {res.refs.map((url, refIdx) => (
-                                                    <RefSquare
-                                                        key={refIdx}
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            setSelectedRef({
-                                                                species:
-                                                                    res.name,
-                                                                id: refIdx + 1,
-                                                                url: url,
-                                                            });
-                                                        }}
-                                                    >
-                                                        <RefImage
-                                                            src={url}
-                                                            alt={`Reference ${refIdx}`}
-                                                        />
-                                                        <Maximize2
-                                                            size={16}
-                                                            className="hover-icon"
-                                                        />
-                                                    </RefSquare>
-                                                ))}
-                                            </ReferenceGrid>
-                                        </ExpandedDetails>
-                                    </ResultCardContainer>
-                                ))}
-                        </ResultsList>
-                    </RightColumn>
+                                                </ReferenceGrid>
+                                            </ExpandedDetails>
+                                        </ResultCardContainer>
+                                    ))}
+                            </ResultsList>
+                        </RightColumn>
+                    )}
                 </ContentGrid>
 
                 {selectedRef && (
@@ -1460,7 +1517,7 @@ export default function Identification() {
                             </h2>
                             <p
                                 style={{
-                                    color: '#64748b',
+                                    color: '#9ca3af',
                                     fontSize: '0.75rem',
                                     textTransform: 'uppercase',
                                     fontWeight: 800,

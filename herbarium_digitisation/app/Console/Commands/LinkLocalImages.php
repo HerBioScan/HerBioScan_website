@@ -39,8 +39,8 @@ class LinkLocalImages extends Command
             $originalPath  = 'herbarium-sheets/originals/' . $filename;
             $thumbnailPath = 'herbarium-sheets/thumbnails/' . $filename;
 
-            $hasOriginal  = Storage::disk('public')->exists($originalPath);
-            $hasThumbnail = Storage::disk('public')->exists($thumbnailPath);
+            $hasOriginal  = file_exists(public_path('storage/' . $originalPath));
+            $hasThumbnail = file_exists(public_path('storage/' . $thumbnailPath));
 
             if (!$hasOriginal && !$hasThumbnail) {
                 $missing++;
