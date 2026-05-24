@@ -32,3 +32,4 @@ yarn-error.log
 
 #Ignore user-uploaded identification image
 /storage/app/public/identification_uploads
+/database/seeders/geonames-asia
