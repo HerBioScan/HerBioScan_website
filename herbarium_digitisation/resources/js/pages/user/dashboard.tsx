@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect } from "react";
 import styled, { useTheme } from "styled-components";
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
-import { ChevronLeft, ChevronRight, ScanText, Microscope, BarChart2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ScanText, Microscope, BarChart2, Mail, BookOpen } from 'lucide-react';
 import axios from "axios";
 import { router, usePage } from '@inertiajs/react';
 
@@ -278,14 +278,65 @@ const PageHeader = styled.header`
 const PageFooter = styled.footer`
   border-top: 1px solid ${props => props.theme.mutedText}80;
   padding: 1.5rem 0;
-  text-align: center;
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 2rem;
+  width: 100%;
+  box-sizing: border-box;
+`;
+
+const FooterLeft = styled.div`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+`;
+
+const FooterRight = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  flex-shrink: 0;
+`;
+
+const FooterHeading = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   color: ${props => props.theme.accent};
-  font-size: 1rem;
+  font-size: 0.9rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.2em;
-  width: 100%;
-  box-sizing: border-box;
+  margin: 0 0 0.5rem 0;
+
+  img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+  }
+`;
+
+const FooterText = styled.p`
+  color: ${props => props.theme.mutedText};
+  font-size: 0.875rem;
+  line-height: 1.7;
+  margin: 0;
+`;
+
+const FooterEmail = styled.a`
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: ${props => props.theme.mutedText};
+  font-size: 0.875rem;
+  text-decoration: none;
+  &:hover {
+    color: ${props => props.theme.accent};
+    text-decoration: underline;
+  }
 `;
 
 const PipelineSection = styled.section`
@@ -452,7 +503,7 @@ export default function Home() {
             <PipelineCard>
               <PipelineIconCircle><Microscope size={32} /></PipelineIconCircle>
               <PipelineStepTitle>Cross-Domain Identification</PipelineStepTitle>
-              <PipelineStepDesc>Plant species identification across domains.</PipelineStepDesc>
+              <PipelineStepDesc>Plant species identification across domains leverages herbarium sheets to identify fresh field samples.</PipelineStepDesc>
               <PipelineTryButton onClick={() => router.get('/identification')}>Try it out</PipelineTryButton>
             </PipelineCard>
             <PipelineCard>
@@ -581,7 +632,30 @@ export default function Home() {
         </AboutSection>
 
         <PageFooter>
-          Acknowledgement —
+          <FooterLeft>
+            <FooterHeading>
+              <BookOpen size={16} />
+              Acknowledgement &amp; Disclaimer
+            </FooterHeading>
+            <FooterText>
+              This project was developed in conjunction with COS40005 Computing Technology Project A
+              at Swinburne University of Technology Sarawak Campus, under the guidance of
+              Ts. Dr. Lee Sue Han. All specimen data, images, and AI-generated predictions are
+              provided for reference only and require expert verification before use in scientific
+              publications or conservation assessments.
+            </FooterText>
+          </FooterLeft>
+
+          <FooterRight>
+            <FooterHeading>
+              Students Involved
+            </FooterHeading>
+            <FooterEmail href="mailto:102787350@swinburne.edu.my"><Mail size={13} />Natalie Robert</FooterEmail>
+            <FooterEmail href="mailto:102789314@swinburne.edu.my"><Mail size={13} />Li Ying Yeo</FooterEmail>
+            <FooterEmail href="mailto:102787389@swinburne.edu.my"><Mail size={13} />Phyllis Kai Qi Yong</FooterEmail>
+            <FooterEmail href="mailto:102788997@swinburne.edu.my"><Mail size={13} />Damian Wei-Quan Choy</FooterEmail>
+            <FooterEmail href="mailto:104381424@swinburne.edu.my"><Mail size={13} />Michael Joo Jia Wong</FooterEmail>
+          </FooterRight>
         </PageFooter>
       </MainContent>
     </PageContainer>
