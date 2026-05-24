@@ -56,6 +56,38 @@ class ExtractJobSeeder extends Seeder
             [
                 'job' => [
                     'external_job_id'        => Str::uuid()->toString(),
+                    'job_name'               => 'Shorea leprosula Miq.',
+                    'status'                 => 'failed',
+                    'iqc_status'             => 'completed',
+                    'ocr_status'             => 'failed',
+                    'ocr_engine'             => 'tesseract',
+                    'ocr_progress_step'      => 'ocr_failed',
+                    'progress_step'          => 'failed',
+                    'success'                => 'FAILED',
+                    'accepted_images_count'  => 1,
+                    'rejected_images_count'  => 0,
+                    'accepted_at'            => Carbon::now()->subHours(10),
+                    'started_at'             => Carbon::now()->subHours(9)->subMinutes(50),
+                    'completed_at'           => null,
+                    'iqc_completed_at'       => Carbon::now()->subHours(9)->subMinutes(30),
+                    'ocr_completed_at'       => null,
+                    'ocr_error_message'      => 'OCR pipeline connection timed out after 30 seconds. The service may be unavailable.',
+                    'error_message'          => 'Job failed during OCR processing: connection timed out.',
+                ],
+                'images' => [
+                    [
+                        'filename'         => '02566010.jpg',
+                        'thumbnail_path'   => 'herbarium-sheets/originals/02566010.jpg',
+                        'accepted'         => true,
+                        'rotation'         => 0,
+                        'ocr_text'         => null,
+                        'ocr_llm_verified' => null,
+                    ],
+                ],
+            ],
+            [
+                'job' => [
+                    'external_job_id'        => Str::uuid()->toString(),
                     'job_name'               => 'Dipterocarpus lamellatus Hook.fil.',
                     'status'                 => 'completed',
                     'iqc_status'             => 'completed',
