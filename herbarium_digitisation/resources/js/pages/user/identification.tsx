@@ -1033,7 +1033,7 @@ export default function Identification() {
                                                 }}
                                                 title="Reset Zoom"
                                                 style={{
-                                                    fontSize: '0.75rem',
+                                                    fontSize: '0.6rem',
                                                     fontWeight: 800,
                                                 }}
                                                 disabled={

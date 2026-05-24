@@ -165,10 +165,6 @@ const CarouselContainer = styled.div`
     scrollbar-width: none;
 `;
 
-interface GalleryImageProps {
-    src: string;
-}
-
 const GalleryImage = styled.div`
     width: calc((100% - 3rem) / 3);
     height: 450px;
@@ -214,17 +210,7 @@ const GalleryNameOverlay = styled.div`
         font-size: 1rem;
         font-weight: 600;
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-  ${GalleryImage}:hover & {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  span {
-    color: white;
-    font-size: 1rem;
-    font-weight: 600;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
-  }
+    }
 `;
 
 const PageFooter = styled.footer`
@@ -253,7 +239,7 @@ const PipelineSection = styled.section`
 
 const PipelineLabel = styled.p`
     color: ${(props) => props.theme.accent};
-    font-size: 0.75rem;
+    font-size: 0.95rem;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.2em;
@@ -269,7 +255,7 @@ const PipelineTitle = styled.h2`
 
 const PipelineSubtitle = styled.p`
     color: ${(props) => props.theme.mutedText};
-    font-size: 1rem;
+    font-size: 1.15rem;
     margin: 0 0 2.5rem 0;
 `;
 
@@ -299,14 +285,14 @@ const PipelineIconCircle = styled.div`
 
 const PipelineStepTitle = styled.h4`
     color: ${(props) => props.theme.text};
-    font-size: 1rem;
+    font-size: 1.15rem;
     font-weight: 700;
     margin: 0;
 `;
 
 const PipelineStepDesc = styled.p`
     color: ${(props) => props.theme.mutedText};
-    font-size: 0.9rem;
+    font-size: 1rem;
     line-height: 1.5;
     margin: 0;
 `;

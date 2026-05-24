@@ -1,7 +1,7 @@
-// history.tsx
 import React from 'react';
 import styled from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
+import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useEffect, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
@@ -213,8 +213,8 @@ function JobCard({
             <StatusBadge $tone={tone}>{statusLabel}</StatusBadge>
 
             <CardTitleArea>
-                {/* <div className="species-label">Job ID</div> */}
-                <h3>Job ID #{job.id}</h3>
+                <div className="species-label">Job ID</div>
+                <h3>#{job.id}</h3>
             </CardTitleArea>
 
             <CardImageStage>
@@ -313,7 +313,7 @@ function JobCard({
                 )}
 
                 <InlineMeta>
-                    Created: {new Date(job.created_at).toLocaleString()}
+                    Created: {formatDisplayDateTime(job.created_at)}
                 </InlineMeta>
             </ProgressFooter>
         </HistoryCard>

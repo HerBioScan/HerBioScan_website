@@ -16,6 +16,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { RotateCcw, Search, X, Flame, MapPin } from 'lucide-react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
+import { PageContainer } from '@/styles/shared';
 
 declare module 'leaflet' {
     function heatLayer(
@@ -27,12 +28,11 @@ declare module 'leaflet' {
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 
-const MainLayout = styled.div`
-    display: flex;
-    width: 100%;
+const MainLayout = styled(PageContainer)`
     height: 100vh;
-    background: ${(props) => props.theme.background};
+    min-height: 100vh;
     min-width: 0;
+    overflow: hidden;
 `;
 
 const ContentArea = styled.div`
@@ -50,10 +50,10 @@ const MapSection = styled.div`
     flex-direction: column;
 `;
 
-const MapToolbar = styled.div`
+const MapToolbar = styled.div<{ $align: 'left' | 'right' }>`
     position: absolute;
     bottom: 2rem;
-    left: 2rem;
+    ${(props) => (props.$align === 'left' ? 'left: 2rem;' : 'right: 2rem;')}
     z-index: 1000;
     display: flex;
     align-items: stretch;
@@ -62,12 +62,6 @@ const MapToolbar = styled.div`
     border-radius: 10px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
     overflow: hidden;
-`;
-
-const ToolbarDivider = styled.div`
-    width: 1px;
-    background: ${(props) => props.theme.background}80;
-    flex-shrink: 0;
 `;
 
 const ToolbarBtn = styled.button<{ $active?: boolean }>`
@@ -197,8 +191,8 @@ const SliderWrapper = styled.div`
     flex-direction: column;
     gap: 1rem;
     label {
-        font-size: 0.75rem;
-        font-weight: 800;
+        font-size: 0.85rem;
+        font-weight: 700;
         text-transform: uppercase;
         color: ${(props) => props.theme.text};
         display: flex;
@@ -781,11 +775,13 @@ export default function PlantDetails() {
                                 })
                             )}
                         </MapContainer>
-                        <MapToolbar>
+                        <MapToolbar $align="left">
                             <ToolbarBtn onClick={handleReset}>
                                 <RotateCcw size={14} /> RESET VIEW
                             </ToolbarBtn>
-                            <ToolbarDivider />
+                        </MapToolbar>
+
+                        <MapToolbar $align="right">
                             <ToolbarBtn
                                 $active={showHeatmap}
                                 onClick={() => setShowHeatmap((v) => !v)}
@@ -1213,9 +1209,9 @@ export default function PlantDetails() {
                                         />
                                         <span
                                             style={{
-                                                fontSize: '0.65rem',
+                                                fontSize: '0.8rem',
                                                 color: '#5d7356',
-                                                fontWeight: 800,
+                                                fontWeight: 700,
                                             }}
                                         >
                                             FROM: {range.min}
@@ -1231,9 +1227,9 @@ export default function PlantDetails() {
                                     >
                                         <span
                                             style={{
-                                                fontSize: '0.65rem',
+                                                fontSize: '0.8rem',
                                                 color: '#c48b32',
-                                                fontWeight: 800,
+                                                fontWeight: 700,
                                             }}
                                         >
                                             TO: {range.max}

@@ -67,7 +67,7 @@ const StatInfo = styled.div`
 
 const StatValue = styled.span`
     font-size: 1.6rem;
-    font-weight: 800;
+    font-weight: 700;
     color: ${(p) => p.theme.text};
     line-height: 1;
 `;
@@ -602,7 +602,7 @@ export default function StatsPage() {
                             value={selectedCountry}
                             onChange={(e) => setSelectedCountry(e.target.value)}
                         >
-                            <option value="">All countries</option>
+                            <option value="">All Countries</option>
                             {allCountries.map((c) => (
                                 <option key={c} value={c}>
                                     {c}

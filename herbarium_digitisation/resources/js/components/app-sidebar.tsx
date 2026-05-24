@@ -11,7 +11,6 @@ import {
     BarChart2,
     ChevronLeft,
     ChevronRight,
-    LogOut,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 
@@ -58,8 +57,8 @@ const BrandIcon = styled.div`
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    width: 2.45rem;
-    height: 2.45rem;
+    width: 2.5rem;
+    height: 2.5rem;
     box-sizing: border-box;
 
     svg {
@@ -117,14 +116,14 @@ const BrandText = styled.div<CollapsibleProps>`
     span:first-child {
         color: ${(props) => props.theme.accent};
         font-weight: 800;
-        font-size: 1.1rem;
+        font-size: 1.25rem;
         letter-spacing: 0.02em;
     }
     span:last-child {
-        font-size: 0.75rem;
+        font-size: 0.85rem;
         color: ${(props) => props.theme.text};
         opacity: 0.6;
-        font-weight: 600;
+        font-weight: 650;
         letter-spacing: 0.1em;
         text-transform: uppercase;
     }
@@ -164,7 +163,7 @@ const Nav = styled.nav`
 `;
 
 const NavSection = styled.p<CollapsibleProps>`
-    font-size: 0.75rem;
+    font-size: 0.95rem;
     font-weight: 800;
     color: ${(props) => props.theme.text};
     opacity: ${(props) => (props.$isCollapsed ? 0 : 0.5)};
@@ -182,8 +181,8 @@ const NavLink = styled(Link)<CollapsibleProps>`
     gap: 1rem;
     padding: ${(props) => (props.$isCollapsed ? '0.8rem' : '0.8rem 1.2rem')};
     border-radius: 12px;
-    font-weight: 600;
-    font-size: 0.9rem;
+    font-weight: 700;
+    font-size: 0.95rem;
     text-decoration: none;
     color: ${(props) => props.theme.text};
     opacity: 0.8;
@@ -284,8 +283,8 @@ const Info = styled.div<CollapsibleProps>`
     flex-direction: column;
     line-height: 1.3;
     p:first-child {
-        font-size: 0.85rem;
-        font-weight: 800;
+        font-size: 1rem;
+        font-weight: 700;
         color: ${(props) => props.theme.text};
         margin: 0;
     }
@@ -294,47 +293,8 @@ const Info = styled.div<CollapsibleProps>`
         font-weight: 600;
         color: ${(props) => props.theme.text};
         margin: 0;
-        text-transform: uppercase;
+        text-transform: lowercase;
         opacity: 0.6;
-    }
-`;
-
-const LogoutAction = styled.div<CollapsibleProps>`
-    display: flex;
-    /* 1. Forces the layout items (Icon and Text) to always center in the row */
-    justify-content: center;
-    align-items: center;
-    gap: 0.75rem;
-    background: none;
-    border: none;
-    padding: ${(props) => (props.$isCollapsed ? '0.8rem' : '0.5rem 1rem')};
-    margin-bottom: 1rem;
-    cursor: pointer;
-
-    /* 2. Changed base text color to red (#ef4444) */
-    color: #ef4444;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    /* 3. Changed default opacity to 0.8 so it looks crisp, but still reacts on hover */
-    opacity: 0.8;
-    white-space: nowrap;
-
-    /* Smooth Transition */
-    transition: all 0.2s ease-in-out;
-
-    &:hover {
-        opacity: 1;
-        /* 4. Deepens the red slightly on hover */
-        color: #dc2626;
-        /* Removed the left-padding shifting to keep it perfectly centered */
-    }
-
-    svg {
-        width: 1.1rem;
-        height: 1.1rem;
-        flex-shrink: 0;
     }
 `;
 
@@ -526,24 +486,6 @@ export function AppSidebar() {
                     <p>{email}</p>
                 </Info>
             </AccountBox>
-
-            {fullName !== 'Guest' && (
-                <Link
-                    href="/logout"
-                    method="post"
-                    style={{
-                        width: '100%',
-                        border: 'none',
-                        background: 'none',
-                        padding: 0,
-                    }}
-                >
-                    <LogoutAction $isCollapsed={isCollapsed}>
-                        <LogOut />
-                        <LinkText $isCollapsed={isCollapsed}> Logout</LinkText>
-                    </LogoutAction>
-                </Link>
-            )}
         </SidebarContainer>
     );
 }
