@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
             InferencesSeeder::class,
             ExtractJobSeeder::class,
             IdentificationRequestSeeder::class,
+            GeonamesSeeder::class,
         ]);
 
         $this->command->call('herbarium:link-local-images');

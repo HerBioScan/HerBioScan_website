@@ -29,6 +29,7 @@ yarn-error.log
 .venv
 /uploads
 /package-lock.json
+/database/seeders/geonames-asia
 
 #Ignore user-uploaded identification image
 /storage/app/public/identification_uploads

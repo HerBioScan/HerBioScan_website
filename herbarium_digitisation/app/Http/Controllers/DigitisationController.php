@@ -6,6 +6,7 @@ use App\Http\Requests\SubmitDigitisationJobRequest;
 use App\Jobs\DispatchImageQualityCheckJob;
 use App\Models\ExtractJob;
 use App\Models\ExtractJobArtifact;
+use App\Services\GeocodingService;
 use App\Services\LeafMachine2Service;
 use App\Services\OcrPipelineService;
 use App\Services\UploadStorageService;
@@ -27,6 +28,7 @@ class DigitisationController extends Controller
         private readonly UploadStorageService $uploadStorage,
         private readonly LeafMachine2Service $lm2,
         private readonly OcrPipelineService $ocr,
+        private readonly GeocodingService $geocoding,
     ) {
     }
 
@@ -685,6 +687,20 @@ class DigitisationController extends Controller
         );
         $current = is_array($image->ocr_llm_verified) ? $image->ocr_llm_verified : [];
         $current['edited_details'] = $editable;
+
+        // Auto-geocode: if coordinates blank but locality present, fill in coords.
+        $coordsKey = $this->geocoding->findCoordsKey($editable);
+        if ($coordsKey !== null && $this->geocoding->isCoordsEmpty($editable[$coordsKey] ?? null)) {
+            $locality = $this->geocoding->extractLocality($editable);
+            if ($locality !== null) {
+                $country = $editable['country'] ?? null;
+                $coords  = $this->geocoding->geocode($locality, is_string($country) ? $country : null);
+                if ($coords !== null) {
+                    $editable[$coordsKey]        = $this->geocoding->formatCoords($coords['lat'], $coords['lon']);
+                    $current['edited_details']   = $editable;
+                }
+            }
+        }
 
         $image->update([
             'ocr_llm_verified' => $current,

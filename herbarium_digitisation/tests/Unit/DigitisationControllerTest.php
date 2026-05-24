@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DigitisationController;
+use App\Services\GeocodingService;
 use App\Services\LeafMachine2Service;
 use App\Services\OcrPipelineService;
 use App\Services\UploadStorageService;
@@ -16,6 +17,7 @@ function makeDigitisationController(): DigitisationController
         Mockery::mock(UploadStorageService::class),
         Mockery::mock(LeafMachine2Service::class),
         Mockery::mock(OcrPipelineService::class),
+        Mockery::mock(GeocodingService::class),
     );
 }
 
