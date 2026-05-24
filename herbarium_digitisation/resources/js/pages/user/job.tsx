@@ -128,6 +128,31 @@ const InlineMeta = styled.div`
     color: ${(props) => props.theme.mutedText};
 `;
 
+const ErrorBlock = styled.div`
+    margin-top: 4px;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.75rem;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+`;
+
+const ErrorLabel = styled.div`
+    font-size: 8px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #991b1b;
+    margin-bottom: 3px;
+`;
+
+const ErrorText = styled.div`
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #b91c1c;
+    word-break: break-word;
+    line-height: 1.4;
+`;
+
 const Banner = styled.div<{ $tone: 'error' | 'info' }>`
     border-radius: 0.8rem;
     border: 1px solid
@@ -273,6 +298,18 @@ function JobCard({ item }: { item: JobSummaryItem }) {
                         />
                     </BarBg>
                 </ClickableModule>
+
+                {workflow.isFailed && (item.ocr_error_message || item.error_message) ? (
+                    <ErrorBlock>
+                        <ErrorLabel>Failure Reason</ErrorLabel>
+                        {item.ocr_error_message ? (
+                            <ErrorText>OCR: {item.ocr_error_message}</ErrorText>
+                        ) : null}
+                        {item.error_message ? (
+                            <ErrorText>{item.error_message}</ErrorText>
+                        ) : null}
+                    </ErrorBlock>
+                ) : null}
             </ProgressFooter>
         </HistoryCard>
     );

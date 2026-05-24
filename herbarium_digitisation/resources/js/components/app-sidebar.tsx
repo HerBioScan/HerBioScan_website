@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import {
     Home,
-    Search,
+    Microscope,
     Leaf,
     FileText,
     MapPinned,
@@ -70,29 +70,28 @@ const BrandIcon = styled.div`
 
 const MiniToggle = styled.button<CollapsibleProps>`
     position: absolute;
-    /* When collapsed, it centers on the bottom right corner of the logo box */
-    bottom: -4px;
-    right: -4px;
+    right: -1.1rem;
+    top: 2.75rem;
 
-    width: 1.25rem;
-    height: 1.25rem;
-    border-radius: 50%;
-    background: ${(props) => props.theme.background};
+    width: 1.1rem;
+    height: 2.5rem;
+    border-radius: 0 0.75rem 0.75rem 0;
+    background: ${(props) => props.theme.sidebar};
     border: 1px solid rgba(0, 0, 0, 0.1);
+    border-left: none;
     color: ${(props) => props.theme.text};
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+    box-shadow: 3px 0 6px rgba(0, 0, 0, 0.1);
     transition: all 0.2s ease-in-out;
-    z-index: 2;
+    z-index: 10;
     padding: 0;
 
     &:hover {
         background: ${(props) => props.theme.accent};
         color: white;
-        transform: scale(1.15);
     }
 
     svg {
@@ -355,23 +354,19 @@ export function AppSidebar() {
 
     return (
         <SidebarContainer $isCollapsed={isCollapsed}>
+            <MiniToggle
+                $isCollapsed={isCollapsed}
+                onClick={toggleCollapse}
+                title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+            >
+                {isCollapsed ? <ChevronRight /> : <ChevronLeft />}
+            </MiniToggle>
+
             <Brand $isCollapsed={isCollapsed}>
-                {/* Both the logo and mini-button live here now */}
                 <BrandIconWrapper>
                     <BrandIcon>
                         <Leaf strokeWidth={2.5} />
                     </BrandIcon>
-
-                    {/* Small, obvious interactive button */}
-                    <MiniToggle
-                        $isCollapsed={isCollapsed}
-                        onClick={toggleCollapse}
-                        title={
-                            isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'
-                        }
-                    >
-                        {isCollapsed ? <ChevronRight /> : <ChevronLeft />}
-                    </MiniToggle>
                 </BrandIconWrapper>
 
                 <BrandText $isCollapsed={isCollapsed}>
@@ -417,7 +412,7 @@ export function AppSidebar() {
                     className={url === '/identification' ? 'active' : ''}
                     $isCollapsed={isCollapsed}
                 >
-                    <Search size={18} />
+                    <Microscope size={18} />
                     <LinkText $isCollapsed={isCollapsed}>
                         Identification
                     </LinkText>

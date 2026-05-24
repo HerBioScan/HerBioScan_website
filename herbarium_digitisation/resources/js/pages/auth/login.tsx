@@ -113,6 +113,31 @@ const Logo = styled.div`
     margin-bottom: 2rem;
 `;
 
+const LeftPanelLogos = styled.div`
+    position: absolute;
+    top: 2rem;
+    right: 2.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+
+    img {
+        height: 55px;
+        object-fit: contain;
+    }
+`;
+
+const FormTitle = styled.h2`
+    font-size: 2.5rem;
+    margin-bottom: 0.5rem;
+    color: ${(props) => props.theme.text};
+`;
+
+const FormSubtitle = styled.p`
+    color: ${(props) => props.theme.mutedText};
+    margin-bottom: 2rem;
+`;
+
 const Form = styled.form`
     display: flex;
     flex-direction: column;
@@ -249,6 +274,10 @@ export default function Login() {
             <PageWrapper>
                 {/* LEFT SIDE PANEL */}
                 <InfoPanelContainer>
+                    <LeftPanelLogos>
+                        <img src="/Swinburne1.png" alt="HerbaScan logo" />
+                        <img src="/NeuonAi1.png" alt="Neuon AI logo" />
+                    </LeftPanelLogos>
                     <DotPattern>
                         {Array.from({ length: 24 }).map((_, i) => (
                             <span key={i}></span>

@@ -77,7 +77,7 @@ class DigitisationController extends Controller
 
         $jobs = ExtractJob::with([
             'images' => fn($query) => $query
-                ->select(['image_id', 'job_id', 'accepted_for_submission', 'normalized_rotation'])
+                ->select(['image_id', 'job_id', 'accepted_for_submission', 'normalized_rotation', 'thumbnail_path'])
                 ->orderBy('image_id'),
         ])
             ->where(function ($query) {
@@ -443,7 +443,13 @@ class DigitisationController extends Controller
                 'image_id' => $image->image_id,
                 'original_filename' => $image->original_filename,
                 'stored_path' => $image->stored_path,
-                'preview_url' => route('digitisation.jobs.images.preview', [
+                'preview_url' => $image->thumbnail_path
+                    ? Storage::disk('public')->url($image->thumbnail_path)
+                    : route('digitisation.jobs.images.preview', [
+                        'externalJobId' => $job->external_job_id,
+                        'imageId' => $image->image_id,
+                    ]),
+                'full_url' => route('digitisation.jobs.images.preview', [
                     'externalJobId' => $job->external_job_id,
                     'imageId' => $image->image_id,
                 ]),
@@ -629,6 +635,12 @@ class DigitisationController extends Controller
 
         $absolutePath = $this->uploadStorage->absolutePath($image->stored_path);
         if (!file_exists($absolutePath)) {
+            if (Storage::disk('public')->exists($image->stored_path)) {
+                return response()->file(Storage::disk('public')->path($image->stored_path), [
+                    'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+                ]);
+            }
+
             return response()->json([
                 'message' => 'Image file is missing on disk.',
             ], 404);
@@ -711,7 +723,9 @@ class DigitisationController extends Controller
         $kind = strtolower((string) ($artifact->kind ?? ''));
         $path = strtolower((string) ($artifact->source_path ?? ''));
 
-        $isSegmentation = str_starts_with($kind, 'segmentation') || str_contains($path, 'segmentation');
+        $isSegmentation = str_starts_with($kind, 'segmentation')
+            || str_contains($path, 'segmentation')
+            || str_contains($path, 'individual_leaves_white_background');
         if (!$isSegmentation) {
             return false;
         }

@@ -189,7 +189,8 @@ class DigitisationJobCallbackController extends Controller
                 continue;
             }
 
-            if (!str_contains(strtolower(str_replace('\\', '/', $file)), 'segmentation')) {
+            $normalizedFile = strtolower(str_replace('\\', '/', $file));
+            if (!str_contains($normalizedFile, 'segmentation') && !str_contains($normalizedFile, 'individual_leaves_white_background')) {
                 continue;
             }
 

@@ -135,7 +135,9 @@ class DigitisationOutputArtifactService
         $kind = strtolower(trim((string) ($artifact['kind'] ?? '')));
         $path = strtolower(trim((string) ($artifact['path'] ?? '')));
 
-        $isSegmentation = str_starts_with($kind, 'segmentation') || str_contains($path, 'segmentation');
+        $isSegmentation = str_starts_with($kind, 'segmentation')
+            || str_contains($path, 'segmentation')
+            || str_contains($path, 'individual_leaves_white_background');
         if (!$isSegmentation) {
             return false;
         }

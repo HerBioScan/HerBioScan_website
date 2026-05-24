@@ -10,7 +10,7 @@ type WorkflowStepperProps = {
 
 const StepperContainer = styled.div<{ $compact?: boolean }>`
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   margin: ${({ $compact }) => ($compact ? "0.85rem 0 0.2rem 0" : "2.5rem 0 1rem 0")};
   width: 100%;
@@ -25,6 +25,7 @@ const StepWrapper = styled.div`
   z-index: 2;
   flex: 1; 
   min-width: 0;
+  margin-bottom: 1.5rem;
 `;
 
 const StepCircle = styled.div<{ $state: WorkflowStep["state"] }>`
@@ -67,8 +68,7 @@ const StepCircle = styled.div<{ $state: WorkflowStep["state"] }>`
 const StepLine = styled.div<{ $state: WorkflowStep["state"] }>`
   height: 2px;
   flex: 1;
-  margin: 0 12px;
-  transform: translateY(-12px);
+  margin: calc(1.2rem - 1px) 12px 0;
   z-index: 1;
   background-color: ${({ $state }) => {
     if ($state === "failed") {

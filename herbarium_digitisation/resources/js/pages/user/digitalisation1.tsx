@@ -12,13 +12,21 @@ import {
     buildMainWorkflowProgress,
     normalizeWorkflowStatus,
 } from '@/lib/workflow-progress';
-import { PageContainer, MainContent, ContentWrapper, PageHeader as Header, StatusBadge, ZoomButton } from '@/styles/shared';
+import {
+    PageContainer,
+    MainContent,
+    ContentWrapper,
+    PageHeader as Header,
+    StatusBadge,
+    ZoomButton,
+} from '@/styles/shared';
 
 type OcrImageResult = {
     image_id: number;
     original_filename: string;
     stored_path: string;
     preview_url?: string;
+    full_url?: string;
     ocr_status: string;
     // Raw OCR string saved by OcrJobStateService from the pipeline callback.
     // Present for both Tesseract and Qwen; null when the image hasn't been processed yet.
@@ -110,6 +118,8 @@ const NUMBER_FORMATTER = new Intl.NumberFormat('en-US', {
     maximumFractionDigits: 2,
 });
 
+const STALL_TIMEOUT_MS = 10 * 60 * 1000;
+
 const OCR_DETAIL_ALIASES: Record<CanonicalOcrDetailKey, string[]> = {
     species: ['species', 'scientific_name', 'taxon', 'taxon_name'],
     genus: ['genus'],
@@ -191,16 +201,69 @@ const SkeletonBar = styled.div<{ $width?: string }>`
 `;
 
 const StatusPanel = styled.section`
-    // background: white;
-    // border-radius: 1rem;
-    // border: 1px solid #e5e7eb;
-    // padding: 0.85rem 1rem;
-    // display: flex;
-    // justify-content: space-between;
-    // align-items: center;
-    // gap: 0.75rem;
-    // flex-wrap: wrap;
-    // margin-bottom: 1.5rem;
+    background: ${(props) => props.theme.cardBg};
+    border-radius: 1rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    padding: 1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+`;
+
+const StatusPanelBody = styled.div`
+    display: flex;
+    gap: 2rem;
+    align-items: flex-start;
+`;
+
+const StatusPanelLeft = styled.div`
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+`;
+
+const StatusPanelRight = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    align-items: flex-end;
+    min-width: 220px;
+`;
+
+const StatusBadgeRow = styled.div`
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+`;
+
+const InfoRow = styled.div`
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    color: ${(props) => props.theme.text};
+
+    label {
+        font-size: 0.68rem;
+        font-weight: 800;
+        color: ${(props) => props.theme.mutedText};
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        white-space: nowrap;
+    }
+`;
+
+const StepperCard = styled.section`
+    background: ${(props) => props.theme.cardBg};
+    border-radius: 1rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    padding: 0.85rem 1.25rem;
+    margin-bottom: 1.5rem;
 `;
 
 const LayoutGrid = styled.div`
@@ -278,7 +341,6 @@ const ZoomControls = styled.div`
     gap: 0.5rem;
     z-index: 20;
 `;
-
 
 const ValidationOverlay = styled.div`
     position: absolute;
@@ -367,8 +429,13 @@ const DetailsSidebar = styled.div`
     align-self: flex-start;
     box-sizing: border-box;
 
-    &::-webkit-scrollbar {width: 5px;}
-    &::-webkit-scrollbar-thumb {background: ${(props) => props.theme.mutedText}40; border-radius: 10px;}
+    &::-webkit-scrollbar {
+        width: 5px;
+    }
+    &::-webkit-scrollbar-thumb {
+        background: ${(props) => props.theme.mutedText}40;
+        border-radius: 10px;
+    }
 `;
 
 const DetailsTitle = styled.h2`
@@ -474,10 +541,39 @@ const SaveButton = styled.button`
     }
 `;
 
-const ErrorText = styled.p`
-    margin: 0;
-    color: #b91c1c;
+const ErrorText = styled.div`
+    background: #fee2e2;
+    border: 1px solid #fca5a5;
+    border-radius: 0.75rem;
+    padding: 0.6rem 0.85rem;
     font-size: 0.8rem;
+    font-weight: 600;
+    color: #991b1b;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+
+    &::before {
+        content: '✕';
+        font-size: 0.75rem;
+        font-weight: 800;
+        flex-shrink: 0;
+        margin-top: 0.05rem;
+    }
+`;
+
+const StallWarning = styled.div`
+    background: #fef3c7;
+    border: 1px solid #f59e0b;
+    border-radius: 0.75rem;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #92400e;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
 `;
 
 const SaveMessage = styled.p<{ $tone: 'success' | 'error' }>`
@@ -650,14 +746,17 @@ const LeafDetailTitle = styled.span`
 
 const LeafDetailViewBtn = styled.button`
     font-size: 0.75rem;
-    padding: 0.25rem 0.6rem;
-    border: 1px solid ${(props) => props.theme.mutedText}50;
+    font-weight: 700;
+    padding: 0.35rem 0.85rem;
+    border: none;
     border-radius: 0.4rem;
-    background: transparent;
-    color: ${(props) => props.theme.mutedText};
+    background: ${(props) => props.theme.secondaryGreen};
+    color: #fff;
     cursor: pointer;
+    letter-spacing: 0.03em;
+    transition: background 0.15s;
     &:hover {
-        opacity: 0.75;
+        background: ${(props) => props.theme.accent};
     }
 `;
 
@@ -1720,6 +1819,10 @@ export default function Digitalisation1() {
         useState<SegmentationArtifact | null>(null);
     const [selectedLeafComponent, setSelectedLeafComponent] =
         useState<LinkedLeafComponent | null>(null);
+    const [stalledServices, setStalledServices] = useState<string[]>([]);
+    const ocrStartedAtRef = useRef<number>(0);
+    const leafStartedAtRef = useRef<number>(0);
+    const stallDetectedRef = useRef(false);
     const csrfToken = useMemo(
         () =>
             document
@@ -1774,6 +1877,11 @@ export default function Digitalisation1() {
             return;
         }
 
+        ocrStartedAtRef.current = 0;
+        leafStartedAtRef.current = 0;
+        stallDetectedRef.current = false;
+        setStalledServices([]);
+
         let cancelled = false;
         let timerId: number | null = null;
 
@@ -1806,7 +1914,7 @@ export default function Digitalisation1() {
                 setData(typedPayload);
                 setError(null);
                 await fetchOutputs();
-                return `${typedPayload.ocr_status}|${typedPayload.leafmachine_status}`;
+                return `${typedPayload.ocr_status}|${typedPayload.leafmachine_status}|${typedPayload.leafmachine_started_at ?? ''}`;
             } catch (err) {
                 if (!cancelled) {
                     setError(
@@ -1830,12 +1938,79 @@ export default function Digitalisation1() {
                 return;
             }
 
-            const [ocrState, leafState] = (status || '|').split('|');
+            const parts = (status ?? '||').split('|');
+            const ocrState = parts[0] ?? '';
+            const leafState = parts[1] ?? '';
+            const leafStartedAt = parts[2] ?? '';
+
             const ocrTerminal =
                 ocrState === 'completed' || ocrState === 'failed';
             const leafTerminal =
                 leafState === 'completed' || leafState === 'failed';
-            const shouldContinue = !status || !ocrTerminal || !leafTerminal;
+
+            const now = Date.now();
+
+            if (!stallDetectedRef.current) {
+                const newStalled: string[] = [];
+
+                const ocrActive =
+                    ocrState !== '' &&
+                    ocrState !== 'pending' &&
+                    ocrState !== 'not_started';
+
+                if (
+                    ocrActive &&
+                    !ocrTerminal &&
+                    ocrStartedAtRef.current === 0
+                ) {
+                    ocrStartedAtRef.current = Date.now();
+                }
+
+                if (
+                    !ocrTerminal &&
+                    ocrActive &&
+                    ocrStartedAtRef.current > 0 &&
+                    now - ocrStartedAtRef.current > STALL_TIMEOUT_MS
+                ) {
+                    newStalled.push('OCR Pipeline');
+                }
+
+                const leafActive =
+                    leafState !== '' &&
+                    leafState !== 'pending' &&
+                    leafState !== 'not_started';
+
+                if (
+                    leafActive &&
+                    !leafTerminal &&
+                    leafStartedAtRef.current === 0
+                ) {
+                    const serverStartMs = leafStartedAt
+                        ? new Date(leafStartedAt).getTime()
+                        : NaN;
+                    leafStartedAtRef.current = !isNaN(serverStartMs)
+                        ? serverStartMs
+                        : Date.now();
+                }
+
+                if (
+                    !leafTerminal &&
+                    leafActive &&
+                    leafStartedAtRef.current > 0 &&
+                    now - leafStartedAtRef.current > STALL_TIMEOUT_MS
+                ) {
+                    newStalled.push('LeafMachine2');
+                }
+
+                if (newStalled.length > 0) {
+                    stallDetectedRef.current = true;
+                    setStalledServices(newStalled);
+                }
+            }
+
+            const ocrResolved = ocrTerminal || stallDetectedRef.current;
+            const leafResolved = leafTerminal || stallDetectedRef.current;
+            const shouldContinue = !status || !ocrResolved || !leafResolved;
 
             if (shouldContinue) {
                 timerId = window.setTimeout(() => {
@@ -1871,9 +2046,14 @@ export default function Digitalisation1() {
 
     const measurements = outputs?.measurements ?? [];
     const segmentationArtifacts = outputs?.segmentation_artifacts ?? [];
-    const storedSegmentations = segmentationArtifacts.filter((artifact) =>
-        Boolean(artifact.preview_url),
-    );
+    const storedSegmentations = segmentationArtifacts.filter((artifact) => {
+        if (!artifact.preview_url) return false;
+        const normalizedPath = artifact.source_path.replace(/\\/g, '/');
+        return (
+            /individual_leaves_white_background/i.test(normalizedPath) ||
+            /segmentation_plant_components[\\/]masked_rgb/i.test(normalizedPath)
+        );
+    });
 
     useEffect(() => {
         if (cards.length === 0) {
@@ -2223,40 +2403,97 @@ export default function Digitalisation1() {
                         <p>Analyze and Save Specimen Data</p>
                     </Header>
 
+                    <WorkflowStepper steps={workflowProgress.steps} compact />
+
                     <StatusPanel>
-                        <div>
-                            <strong>Job:</strong> {jobId ?? '-'}
-                        </div>
-                        <StatusBadge $inline $tone="info">
-                            Engine:{' '}
-                            {data?.ocr_engine === 'qwen'
-                                ? 'Qwen OCR'
-                                : data?.ocr_engine === 'tesseract'
-                                  ? 'Tesseract OCR'
-                                  : (data?.ocr_engine ?? 'Default')}
-                        </StatusBadge>
-                        <StatusBadge $inline $tone={toneForStatus(statusText)}>
-                            OCR: {statusText}
-                        </StatusBadge>
-                        <StatusBadge $inline $tone={leafmachineTone}>
-                            LeafMachine: {leafmachineStatus}
-                        </StatusBadge>
-                        <div>
-                            {data?.ocr_progress_step
-                                ? `Step: ${data.ocr_progress_step}`
-                                : 'Waiting for OCR callback...'}
-                        </div>
+                        <StatusPanelBody>
+                            <StatusPanelLeft>
+                                <InfoRow>
+                                    <label>Job</label>
+                                    <span>{jobId ?? '-'}</span>
+                                </InfoRow>
+                                <InfoRow>
+                                    <label>Images</label>
+                                    <span>
+                                        {data?.uploaded_images_count ?? 0}{' '}
+                                        uploaded &middot;{' '}
+                                        {data?.accepted_images_count ?? 0}{' '}
+                                        accepted &middot;{' '}
+                                        {data?.rejected_images_count ?? 0}{' '}
+                                        rejected
+                                    </span>
+                                </InfoRow>
+                                {(statusText !== '' &&
+                                    statusText !== 'pending' &&
+                                    statusText !== 'not_started') ||
+                                data?.leafmachine_started_at ? (
+                                    <InfoRow>
+                                        <label>Started</label>
+                                        <span>
+                                            {data?.leafmachine_started_at
+                                                ? new Date(
+                                                      data.leafmachine_started_at,
+                                                  ).toLocaleString()
+                                                : '—'}
+                                        </span>
+                                    </InfoRow>
+                                ) : null}
+                                {data?.leafmachine_completed_at ? (
+                                    <InfoRow>
+                                        <label>Completed</label>
+                                        <span>
+                                            {new Date(
+                                                data.leafmachine_completed_at,
+                                            ).toLocaleString()}
+                                        </span>
+                                    </InfoRow>
+                                ) : null}
+                            </StatusPanelLeft>
 
-                        <WorkflowStepper
-                            steps={workflowProgress.steps}
-                            compact
-                        />
+                            <StatusPanelRight>
+                                <StatusBadgeRow>
+                                    <StatusBadge $tone="info">
+                                        Engine:{' '}
+                                        {data?.ocr_engine === 'qwen'
+                                            ? 'Qwen OCR'
+                                            : data?.ocr_engine === 'tesseract'
+                                              ? 'Tesseract OCR'
+                                              : (data?.ocr_engine ?? 'Default')}
+                                    </StatusBadge>
+                                    <StatusBadge
+                                        $tone={toneForStatus(statusText)}
+                                    >
+                                        OCR: {statusText}
+                                    </StatusBadge>
+                                    <StatusBadge $tone={leafmachineTone}>
+                                        LeafMachine: {leafmachineStatus}
+                                    </StatusBadge>
+                                </StatusBadgeRow>
+
+                                {stalledServices.length > 0 ? (
+                                    <StallWarning>
+                                        <span>&#9888;</span>
+                                        <span>
+                                            <strong>
+                                                {stalledServices.join(' and ')}{' '}
+                                                may be down or crashed.
+                                            </strong>{' '}
+                                            Processing has not progressed for
+                                            over 10 minutes. Restart the service
+                                            to resume — existing results are
+                                            preserved.
+                                        </span>
+                                    </StallWarning>
+                                ) : null}
+                                {error ? <ErrorText>{error}</ErrorText> : null}
+                                {!error && data?.ocr_error_message ? (
+                                    <ErrorText>
+                                        {data.ocr_error_message}
+                                    </ErrorText>
+                                ) : null}
+                            </StatusPanelRight>
+                        </StatusPanelBody>
                     </StatusPanel>
-
-                    {error ? <ErrorText>{error}</ErrorText> : null}
-                    {!error && data?.ocr_error_message ? (
-                        <ErrorText>{data.ocr_error_message}</ErrorText>
-                    ) : null}
 
                     <LayoutGrid>
                         <PreviewCard>
@@ -2275,9 +2512,7 @@ export default function Digitalisation1() {
                                                 onClick={handleZoomOut}
                                                 title="Zoom Out"
                                                 disabled={zoomScale <= 1}
-                                            >
-                                                −
-                                            </ZoomButton>
+                                            ></ZoomButton>
                                             <ZoomButton
                                                 onClick={() => {
                                                     setZoomScale(1);
@@ -2298,7 +2533,10 @@ export default function Digitalisation1() {
                                             </ZoomButton>
                                         </ZoomControls>
                                         <StageImage
-                                            src={selectedCard.preview_url}
+                                            src={
+                                                selectedCard.full_url ??
+                                                selectedCard.preview_url
+                                            }
                                             alt={selectedCard.original_filename}
                                             $rotation={
                                                 selectedRotationCorrection
