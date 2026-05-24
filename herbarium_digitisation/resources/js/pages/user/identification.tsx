@@ -384,6 +384,31 @@ const DonutSegment = styled.circle`
     }
 `;
 
+const InvalidImageCard = styled.div`
+    background: #fff5f5;
+    border: 1px solid #fca5a5;
+    border-radius: 1.25rem;
+    padding: 2rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.75rem;
+
+    h4 {
+        font-size: 1rem;
+        font-weight: 700;
+        color: #991b1b;
+        margin: 0;
+    }
+
+    p {
+        font-size: 0.875rem;
+        color: #7f1d1d;
+        margin: 0;
+    }
+`;
+
 const LoadingSkeleton = styled.div`
     display: flex;
     flex-direction: column;
@@ -713,7 +738,7 @@ export default function Identification() {
                     setPredictions(
                         (data.predictions || []).map((p: any) => ({
                             name: p.species,
-                            score: Number(p.confidence).toFixed(2),
+                            score: Number(p.confidence),
                             refs: getRefs(p.class_index),
                         })),
                     );
@@ -724,7 +749,8 @@ export default function Identification() {
                     setPredictionLoading(true);
                     setRequestId(data.request_id);
                 } else if (data.status === 'failed') {
-                    console.error('Job failed:', data.error_message);
+                    setJobFailed(true);
+                    setJobErrorMessage(data.error_message || null);
                 }
             } catch (err) {
                 console.error('Failed to load existing identification:', err);
@@ -753,7 +779,7 @@ export default function Identification() {
                     setPredictions(
                         data.predictions.map((p: any) => ({
                             name: p.species,
-                            score: Number(p.confidence).toFixed(2),
+                            score: Number(p.confidence),
                             refs: getRefs(p.class_index),
                         })),
                     );
@@ -767,6 +793,8 @@ export default function Identification() {
                 if (data.status === 'failed') {
                     clearInterval(interval);
                     setPredictionLoading(false);
+                    setJobFailed(true);
+                    setJobErrorMessage(data.error_message || null);
                 }
             } catch (err) {
                 console.error(err);
