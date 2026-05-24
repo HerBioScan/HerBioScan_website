@@ -11,7 +11,12 @@ import {
 } from 'lucide-react';
 import axios from 'axios';
 import { router, usePage } from '@inertiajs/react';
-import { IconButton, MainContent, PageContainer } from '@/styles/shared';
+import {
+    IconButton,
+    MainContent,
+    PageContainer,
+    PageHeader,
+} from '@/styles/shared';
 
 const AboutSection = styled.section`
     background: ${(props) => props.theme.cardBg};
@@ -222,28 +227,6 @@ const SectionTitle = styled.h3`
     text-align: center;
 `;
 
-const PageHeader = styled.header`
-    padding: 0.5rem 0 0.5rem 0;
-    scroll-snap-align: start;
-    h1 {
-        font-size: 1.8rem;
-        font-weight: 800;
-        color: ${(props) => props.theme.brandText};
-        margin: 0;
-        span {
-            color: ${(props) => props.theme.accent};
-        }
-    }
-    p {
-        color: ${(props) => props.theme.mutedText};
-        font-size: 0.7rem;
-        letter-spacing: 0.15em;
-        text-transform: uppercase;
-        font-weight: 800;
-        margin-top: 0.25rem;
-    }
-`;
-
 const PageFooter = styled.footer`
     border-top: 1px solid ${(props) => props.theme.mutedText}80;
     padding: 1.5rem 0;
@@ -268,7 +251,6 @@ const PipelineSection = styled.section`
     text-align: center;
     scroll-snap-align: start;
     margin-bottom: 2rem;
-    margin-top: 2rem;
 `;
 
 const PipelineLabel = styled.p`
@@ -473,7 +455,9 @@ export default function Home() {
                 </PipelineSection>
 
                 <div style={{ scrollSnapAlign: 'start', marginBottom: '4rem' }}>
-                    <SectionTitle>Herbarium Gallery</SectionTitle>
+                    <SectionTitle style={{ marginTop: '3rem' }}>
+                        Herbarium Gallery
+                    </SectionTitle>
                     <GalleryWrapper>
                         <IconButton onClick={() => handleScroll('left')}>
                             <ChevronLeft size={24} />
@@ -523,7 +507,9 @@ export default function Home() {
                 </div>
 
                 <div style={{ scrollSnapAlign: 'start', marginBottom: '4rem' }}>
-                    <SectionTitle>Recent Herbarium Added</SectionTitle>
+                    <SectionTitle style={{ marginTop: '3rem' }}>
+                        Recent Herbarium Added
+                    </SectionTitle>
                     <GalleryWrapper>
                         <IconButton onClick={() => handleRecentScroll('left')}>
                             <ChevronLeft size={24} />

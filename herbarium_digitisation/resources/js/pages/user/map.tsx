@@ -317,6 +317,11 @@ const GroupItemButton = styled.button`
     text-align: left;
     width: 100%;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+    .group-item-meta {
+        color: #888;
+    }
+
     &:hover {
         background: #5d7356;
         border-color: #5d7356;
@@ -324,7 +329,7 @@ const GroupItemButton = styled.button`
         box-shadow: 0 4px 10px rgba(93, 115, 86, 0.2);
     }
     &:hover .group-item-meta {
-        color: rgba(255, 255, 255, 0.7);
+        color: white;
     }
 `;
 
@@ -415,22 +420,35 @@ function MapRecenter({ markers, reset }: { markers: any[]; reset?: boolean }) {
     }, [map]);
 
     useEffect(() => {
-        const wasReset = prevResetRef.current;
-        prevResetRef.current = !!reset;
+        const fitMarkerBounds = () => {
+            if (markers.length === 0) {
+                map.fitBounds(SEA_BOUNDS, {
+                    padding: [50, 50],
+                    duration: 1.5,
+                });
+                return;
+            }
 
-        if (reset) {
-            map.fitBounds(SEA_BOUNDS, { padding: [50, 50], duration: 1.5 });
-        } else if (wasReset) {
-            // transitioning out of reset — Malaysia view is already set, don't override it
-        } else if (markers.length === 0) {
-            map.fitBounds(SEA_BOUNDS, { padding: [50, 50], duration: 1.5 });
-        } else if (markers.length === 1) {
-            map.flyTo(markers[0].coords, 10, { duration: 1.5 });
-        } else {
+            if (markers.length === 1) {
+                map.flyTo(markers[0].coords, 10, { duration: 1.5 });
+                return;
+            }
+
             const bounds = L.latLngBounds(
                 markers.map((m) => m.coords as [number, number]),
             );
             map.fitBounds(bounds, { padding: [70, 70], duration: 1.5 });
+        };
+
+        const wasReset = prevResetRef.current;
+        prevResetRef.current = !!reset;
+
+        if (reset) {
+            fitMarkerBounds();
+        } else if (wasReset) {
+            // transitioning out of reset - marker view is already set, don't override it
+        } else {
+            fitMarkerBounds();
         }
     }, [markers, map, reset]);
 
@@ -970,7 +988,6 @@ export default function PlantDetails() {
                                                         className="group-item-meta"
                                                         style={{
                                                             fontSize: '0.7rem',
-                                                            color: '#888',
                                                             marginTop: '2px',
                                                         }}
                                                     >

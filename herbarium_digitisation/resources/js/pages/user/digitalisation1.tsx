@@ -2399,7 +2399,7 @@ export default function Digitalisation1() {
             <MainContent>
                 <ContentWrapper $maxWidth="88rem">
                     <Header>
-                        <h1>Plant Details</h1>
+                        <h1>Plant Digitisation</h1>
                         <p>Analyze and Save Specimen Data</p>
                     </Header>
 
@@ -2520,7 +2520,7 @@ export default function Digitalisation1() {
                                                 }}
                                                 title="Reset"
                                                 style={{
-                                                    fontSize: '0.75rem',
+                                                    fontSize: '0.65rem',
                                                     fontWeight: 800,
                                                 }}
                                                 disabled={

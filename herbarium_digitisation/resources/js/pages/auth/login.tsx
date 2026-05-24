@@ -127,17 +127,6 @@ const LeftPanelLogos = styled.div`
     }
 `;
 
-const FormTitle = styled.h2`
-    font-size: 2.5rem;
-    margin-bottom: 0.5rem;
-    color: ${(props) => props.theme.text};
-`;
-
-const FormSubtitle = styled.p`
-    color: ${(props) => props.theme.mutedText};
-    margin-bottom: 2rem;
-`;
-
 const Form = styled.form`
     display: flex;
     flex-direction: column;

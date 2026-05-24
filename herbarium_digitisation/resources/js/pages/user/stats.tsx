@@ -86,6 +86,15 @@ const ChartsGrid = styled.div`
     gap: 2rem;
 `;
 
+const StatsMainContent = styled(MainContent)`
+    padding: 1.5rem 2rem;
+`;
+
+const CompactChartCard = styled(ChartCard)`
+    padding: 1.25rem 1.5rem;
+    gap: 0.75rem;
+`;
+
 const FullWidthChartCard = styled.div`
     background: ${(p) => p.theme.sidebar};
     border-radius: 1.25rem;
@@ -102,7 +111,7 @@ const ChartTitle = styled.h3`
     font-weight: 800;
     color: ${(p) => p.theme.text};
     margin: 0;
-    padding-bottom: 0.75rem;
+    padding-bottom: 0.5rem;
     border-bottom: 2px solid ${(p) => p.theme.accent}40;
     display: flex;
     align-items: center;
@@ -587,7 +596,7 @@ export default function StatsPage() {
     return (
         <PageContainer>
             <AppSidebar />
-            <MainContent $gap="2rem" $overflowY="auto">
+            <StatsMainContent $gap="1.1rem" $overflowY="auto">
                 <PageHeader $compact>
                     <h1>
                         Herbarium <span>Statistics</span>
@@ -706,7 +715,7 @@ export default function StatsPage() {
                 </StatGrid>
 
                 {/* Full-width area chart for collection timeline */}
-                <ChartCard>
+                <CompactChartCard>
                     <ChartTitle>Collection Activity Over Time</ChartTitle>
                     {loading ? (
                         <Skeleton />
@@ -753,7 +762,7 @@ export default function StatsPage() {
                             />
                         </LineChart>
                     )}
-                </ChartCard>
+                </CompactChartCard>
 
                 {/* Full-width species chart */}
                 <ChartCard>
@@ -1229,7 +1238,7 @@ export default function StatsPage() {
                         </div>
                     </PaginationBar>
                 </FullWidthChartCard>
-            </MainContent>
+            </StatsMainContent>
         </PageContainer>
     );
 }
