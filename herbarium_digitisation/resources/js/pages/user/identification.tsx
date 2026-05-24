@@ -1054,7 +1054,7 @@ export default function Identification() {
           <p>Analyze and Save Specimen Data</p>
         </Header>
 
-        <ContentGrid>
+        <ContentGrid style={!imageUrl ? { flex: 1 } : undefined}>
           <LeftColumn>
             <Card $isColumn style={{ flex: 1, minHeight: 0 }}>
               <TabContainer>
@@ -1144,7 +1144,7 @@ export default function Identification() {
           </LeftColumn>
 
 
-          <RightColumn>
+          {!!imageUrl && <RightColumn>
             {imageUrl && !predictionloading && !jobFailed && (
               <VerificationCard $isColumn>
                 {Boolean(jobMeta?.is_corrected) && (
@@ -1365,7 +1365,7 @@ export default function Identification() {
               ))}
 
             </ResultsList>
-          </RightColumn>
+          </RightColumn>}
         </ContentGrid>
 
         {selectedRef && (
