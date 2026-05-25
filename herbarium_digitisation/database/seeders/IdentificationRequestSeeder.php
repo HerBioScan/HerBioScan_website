@@ -50,7 +50,7 @@ class IdentificationRequestSeeder extends Seeder
             ],
             [
                 'data' => [
-                    'image_path'        => 'identification_pipeline/seedars/failed.png',
+                    'image_path'        => 'identification_pipeline/seedars/failed.jpeg',
                     'status'            => 'failed',
                     'error_message'     => 'Image classified as invalid. Species prediction skipped.',
                     'created_at'        => Carbon::now()->subDay(),
