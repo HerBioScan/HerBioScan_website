@@ -68,6 +68,7 @@ const Header = styled.header`
 const HistoryGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-auto-rows: 1fr;
   gap: 2rem;
   padding-bottom: 3rem;
 `;
@@ -79,6 +80,8 @@ const HistoryCard = styled.div`
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   display: flex;
   flex-direction: column;
+  min-height: 100%;
+  height: 100%;
  
   overflow: hidden;
   position: relative;
@@ -214,9 +217,8 @@ const PredictionRow = styled.div`
     font-size: 0.8rem;
     font-weight: 600;
     color: ${props => props.theme.text};
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 `;
 
