@@ -467,9 +467,8 @@ export default function Home() {
                                 Cross-Domain Identification
                             </PipelineStepTitle>
                             <PipelineStepDesc>
-                                Plant species identification across domains
-                                leverages herbarium sheets to identify fresh
-                                field samples.
+                                Species identification across domains leverages
+                                herbarium sheets to identify field samples.
                             </PipelineStepDesc>
                             <PipelineTryButton
                                 onClick={() => router.get('/identification')}
@@ -485,7 +484,7 @@ export default function Home() {
                                 Data Analytics
                             </PipelineStepTitle>
                             <PipelineStepDesc>
-                                Explore specimen statistics, species
+                                Explores specimen statistics, species
                                 distribution, coordinate coverage, and
                                 collection trends.
                             </PipelineStepDesc>

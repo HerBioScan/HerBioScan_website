@@ -8,6 +8,7 @@ import React, {
 import styled, { keyframes } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
 import { WorkflowStepper } from '@/components/workflow-stepper';
+import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import {
     buildMainWorkflowProgress,
     normalizeWorkflowStatus,
@@ -2431,9 +2432,9 @@ export default function Digitalisation1() {
                                         <label>Started</label>
                                         <span>
                                             {data?.leafmachine_started_at
-                                                ? new Date(
+                                                ? formatDisplayDateTime(
                                                       data.leafmachine_started_at,
-                                                  ).toLocaleString()
+                                                  )
                                                 : '—'}
                                         </span>
                                     </InfoRow>
@@ -2442,9 +2443,9 @@ export default function Digitalisation1() {
                                     <InfoRow>
                                         <label>Completed</label>
                                         <span>
-                                            {new Date(
+                                            {formatDisplayDateTime(
                                                 data.leafmachine_completed_at,
-                                            ).toLocaleString()}
+                                            )}
                                         </span>
                                     </InfoRow>
                                 ) : null}
@@ -2466,7 +2467,10 @@ export default function Digitalisation1() {
                                     >
                                         OCR: {statusText}
                                     </StatusBadge>
-                                    <StatusBadge $tone={leafmachineTone} $inline>
+                                    <StatusBadge
+                                        $tone={leafmachineTone}
+                                        $inline
+                                    >
                                         LeafMachine: {leafmachineStatus}
                                     </StatusBadge>
                                 </StatusBadgeRow>

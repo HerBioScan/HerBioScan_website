@@ -8,7 +8,6 @@ import { buildMainWorkflowProgress } from '@/lib/workflow-progress';
 import {
     PageContainer,
     MainContent,
-    ContentWrapper,
     GlassCard as SharedGlassCard,
     PageHeader as Header,
     ZoomButton,
@@ -1325,7 +1324,6 @@ export default function Digitalisation() {
         <PageContainer>
             <AppSidebar />
             <MainContent>
-                <ContentWrapper>
                     <Header>
                         <h1>Plant Digitisation</h1>
                         <p>Upload a specimen image</p>
@@ -1611,7 +1609,6 @@ export default function Digitalisation() {
                             )}
                         </RightColumn>
                     </LayoutGrid>
-                </ContentWrapper>
             </MainContent>
         </PageContainer>
     );

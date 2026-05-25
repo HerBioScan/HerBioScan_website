@@ -10,7 +10,6 @@ import {
 import {
     PageContainer,
     MainContent,
-    ContentWrapper,
     PageHeader as Header,
     SectionHeading,
     StatusBadge,
@@ -281,7 +280,7 @@ function JobCard({ item }: { item: JobSummaryItem }) {
 
                 <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
                     <label>
-                        <span>OCR Module {isOcrDone && '→'}</span>
+                        <span>OCR Module {(isOcrDone || workflow.isFailed) && '→'}</span>
                         <span className="action-text">
                             {canOpenDetails
                                 ? 'VIEW DETAILS'
@@ -298,7 +297,7 @@ function JobCard({ item }: { item: JobSummaryItem }) {
 
                 <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
                     <label>
-                        <span>LeafMachine Module {isLm2Done && '→'}</span>
+                        <span>LeafMachine Module {(isLm2Done || workflow.isFailed) && '→'}</span>
                         <span className="action-text">
                             {canOpenDetails
                                 ? 'VIEW DETAILS'
@@ -459,7 +458,6 @@ export default function HistoryPage() {
         <PageContainer>
             <AppSidebar />
             <MainContent>
-                <ContentWrapper>
                     <Header>
                         <h1>Digitisation Job</h1>
                         <p>Review and access specific module details</p>
@@ -556,7 +554,6 @@ export default function HistoryPage() {
                             ) : null}
                         </>
                     ) : null}
-                </ContentWrapper>
             </MainContent>
         </PageContainer>
     );
