@@ -426,7 +426,7 @@ export default function Home() {
         <PageContainer>
             <AppSidebar />
 
-            <MainContent>
+            <MainContent style={{ gap: '3rem' }}>
                 <PageHeader>
                     <h1>
                         Welcome, <span>{userName}</span>

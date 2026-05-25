@@ -121,7 +121,7 @@ export const MainContent = styled.main<{
     max-width: 100%;
     box-sizing: border-box;
     padding: 2.5rem;
-    gap: ${(p) => p.$gap ?? '3rem'};
+    gap: ${(p) => p.$gap ?? '0rem'};
     overflow-y: ${(p) => p.$overflowY ?? 'visible'};
 
     ${(p) =>
