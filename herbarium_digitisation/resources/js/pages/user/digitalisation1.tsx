@@ -425,7 +425,7 @@ const DetailsSidebar = styled.div`
     padding: 2rem;
     display: flex;
     flex-direction: column;
-    height: 620px;
+    height: 630px;
     overflow-y: auto;
     align-self: flex-start;
     box-sizing: border-box;
@@ -2517,7 +2517,9 @@ export default function Digitalisation1() {
                                                 onClick={handleZoomOut}
                                                 title="Zoom Out"
                                                 disabled={zoomScale <= 1}
-                                            ></ZoomButton>
+                                            >
+                                                −
+                                            </ZoomButton>
                                             <ZoomButton
                                                 onClick={() => {
                                                     setZoomScale(1);
