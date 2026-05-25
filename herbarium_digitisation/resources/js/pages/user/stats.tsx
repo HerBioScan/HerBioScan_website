@@ -516,20 +516,8 @@ export default function StatsPage() {
             setSortCol(col);
             setSortDir('asc');
         }
+        setTablePage(1);
     };
-
-    const sortedData = React.useMemo(() => {
-        if (!sortCol) return tableData;
-        return [...tableData].sort((a, b) => {
-            const av = a[sortCol] ?? '';
-            const bv = b[sortCol] ?? '';
-            const cmp = String(av).localeCompare(String(bv), undefined, {
-                sensitivity: 'base',
-                numeric: true,
-            });
-            return sortDir === 'asc' ? cmp : -cmp;
-        });
-    }, [tableData, sortCol, sortDir]);
 
     useEffect(() => {
         setLoading(true);
@@ -556,13 +544,14 @@ export default function StatsPage() {
         const params: Record<string, string> = { page: String(tablePage) };
         if (selectedCountry) params.country = selectedCountry;
         if (coordsFilter !== 'all') params.has_coords = coordsFilter;
+        if (sortCol) { params.sort_by = sortCol; params.sort_dir = sortDir; }
         axios.get('/stats-records', { params }).then((res) => {
             setTableData(res.data.records);
             setTableTotal(res.data.total);
             setTablePages(res.data.total_pages);
             setTableLoading(false);
         });
-    }, [selectedCountry, coordsFilter, tablePage]);
+    }, [selectedCountry, coordsFilter, tablePage, sortCol, sortDir]);
 
     // Reset to page 1 when filters change
     useEffect(() => {
@@ -1123,7 +1112,7 @@ export default function StatsPage() {
                                         </Td>
                                     </tr>
                                 ) : (
-                                    sortedData.map((row) => (
+                                    tableData.map((row) => (
                                         <TrHover
                                             key={row.sheet_id}
                                             onClick={() =>

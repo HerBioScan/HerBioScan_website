@@ -118,8 +118,19 @@ class StatsController extends Controller
             });
         }
 
+        $allowedSortCols = [
+            'scientific_name'  => 'herbarium_sheets.scientific_name',
+            'institution_name' => 'institutions.institution_name',
+            'collector_name'   => 'herbarium_sheets.collector_name',
+            'country'          => 'herbarium_sheets.country',
+            'collection_date'  => 'herbarium_sheets.collection_date',
+        ];
+        $sortBy  = $request->query('sort_by');
+        $sortDir = $request->query('sort_dir') === 'desc' ? 'desc' : 'asc';
+        $sortCol = isset($allowedSortCols[$sortBy]) ? $allowedSortCols[$sortBy] : 'herbarium_sheets.sheet_id';
+
         $total   = $q->count();
-        $records = $q->orderBy('sheet_id')->skip(($page - 1) * $perPage)->limit($perPage)->get();
+        $records = $q->orderBy($sortCol, $sortDir)->skip(($page - 1) * $perPage)->limit($perPage)->get();
 
         return response()->json([
             'records'     => $records,
