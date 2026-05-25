@@ -29,14 +29,10 @@ const AboutSection = styled.section`
     width: 100%;
     box-sizing: border-box;
     scroll-snap-align: start;
+    margin-top: 4rem;
 
     display: grid;
     grid-template-columns: 1.2fr 0.8fr;
-    gap: 4rem;
-    align-items: start;
-
-    display: grid;
-    grid-template-columns: 1.2fr 0.8fr; /* Asymmetric split layout */
     gap: 4rem;
     align-items: start;
 
@@ -503,7 +499,7 @@ export default function Home() {
                 </PipelineSection>
 
                 <div style={{ scrollSnapAlign: 'start', marginBottom: '4rem' }}>
-                    <SectionTitle style={{ marginTop: '3rem' }}>
+                    <SectionTitle style={{ marginTop: '4rem' }}>
                         Herbarium Gallery
                     </SectionTitle>
                     <GalleryWrapper>
@@ -555,7 +551,7 @@ export default function Home() {
                 </div>
 
                 <div style={{ scrollSnapAlign: 'start', marginBottom: '4rem' }}>
-                    <SectionTitle style={{ marginTop: '3rem' }}>
+                    <SectionTitle style={{ marginTop: '4rem' }}>
                         Recent Herbarium Added
                     </SectionTitle>
                     <GalleryWrapper>

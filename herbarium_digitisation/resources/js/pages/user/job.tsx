@@ -7,7 +7,23 @@ import {
     normalizeWorkflowStatus,
     serviceProgressPercent,
 } from '@/lib/workflow-progress';
-import { PageContainer, MainContent, ContentWrapper, PageHeader as Header, SectionHeading, StatusBadge, HistoryCard, FilterBar, FilterPill, PillCount, CardTitleArea, CardImageStage, BarBg, BarFill, ProgressFooter } from '@/styles/shared';
+import {
+    PageContainer,
+    MainContent,
+    ContentWrapper,
+    PageHeader as Header,
+    SectionHeading,
+    StatusBadge,
+    HistoryCard,
+    FilterBar,
+    FilterPill,
+    PillCount,
+    CardTitleArea,
+    CardImageStage,
+    BarBg,
+    BarFill,
+    ProgressFooter,
+} from '@/styles/shared';
 
 type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
 
@@ -63,11 +79,10 @@ const SectionBlock = styled.div`
 
 const HistoryGrid = styled.div`
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
     gap: 2rem;
     padding-bottom: 3rem;
 `;
-
 
 const CardImagePreview = styled.img<{ $rotation: number }>`
     width: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84%')};
@@ -84,7 +99,6 @@ const EmptyImageText = styled.span`
     letter-spacing: 0.08em;
     color: ${(props) => props.theme.mutedText};
 `;
-
 
 const ClickableModule = styled(Link)<{ $enabled: boolean }>`
     text-decoration: none;
@@ -120,7 +134,6 @@ const ClickableModule = styled(Link)<{ $enabled: boolean }>`
         }
     }
 `;
-
 
 const InlineMeta = styled.div`
     font-size: 0.75rem;
@@ -212,8 +225,7 @@ function JobCard({ item }: { item: JobSummaryItem }) {
         leafmachineProgressStep: item.leafmachine_progress_step,
     });
 
-    const isOcrDone =
-        normalizeWorkflowStatus(item.ocr_status) === 'completed';
+    const isOcrDone = normalizeWorkflowStatus(item.ocr_status) === 'completed';
     const isLm2Done =
         normalizeWorkflowStatus(item.leafmachine_status) === 'completed';
     const canOpenDetails =
@@ -271,7 +283,9 @@ function JobCard({ item }: { item: JobSummaryItem }) {
                     <label>
                         <span>OCR Module {isOcrDone && '→'}</span>
                         <span className="action-text">
-                            {canOpenDetails ? 'VIEW DETAILS' : `${ocrProgress}%`}
+                            {canOpenDetails
+                                ? 'VIEW DETAILS'
+                                : `${ocrProgress}%`}
                         </span>
                     </label>
                     <BarBg>
@@ -299,7 +313,8 @@ function JobCard({ item }: { item: JobSummaryItem }) {
                     </BarBg>
                 </ClickableModule>
 
-                {workflow.isFailed && (item.ocr_error_message || item.error_message) ? (
+                {workflow.isFailed &&
+                (item.ocr_error_message || item.error_message) ? (
                     <ErrorBlock>
                         <ErrorLabel>Failure Reason</ErrorLabel>
                         {item.ocr_error_message ? (
@@ -475,9 +490,7 @@ export default function HistoryPage() {
                                         <FilterPill
                                             key={key}
                                             $active={activeFilter === key}
-                                            onClick={() =>
-                                                setActiveFilter(key)
-                                            }
+                                            onClick={() => setActiveFilter(key)}
                                         >
                                             {label}
                                             <PillCount
@@ -507,16 +520,12 @@ export default function HistoryPage() {
                                                     </span>
                                                 </SectionHeading>
                                                 <HistoryGrid>
-                                                    {sectionJobs.map(
-                                                        (item) => (
-                                                            <JobCard
-                                                                key={
-                                                                    item.job_id
-                                                                }
-                                                                item={item}
-                                                            />
-                                                        ),
-                                                    )}
+                                                    {sectionJobs.map((item) => (
+                                                        <JobCard
+                                                            key={item.job_id}
+                                                            item={item}
+                                                        />
+                                                    ))}
                                                 </HistoryGrid>
                                             </SectionBlock>
                                         );

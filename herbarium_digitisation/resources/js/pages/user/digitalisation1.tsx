@@ -2452,7 +2452,7 @@ export default function Digitalisation1() {
 
                             <StatusPanelRight>
                                 <StatusBadgeRow>
-                                    <StatusBadge $tone="info">
+                                    <StatusBadge $tone="info" $inline>
                                         Engine:{' '}
                                         {data?.ocr_engine === 'qwen'
                                             ? 'Qwen OCR'
@@ -2462,10 +2462,11 @@ export default function Digitalisation1() {
                                     </StatusBadge>
                                     <StatusBadge
                                         $tone={toneForStatus(statusText)}
+                                        $inline
                                     >
                                         OCR: {statusText}
                                     </StatusBadge>
-                                    <StatusBadge $tone={leafmachineTone}>
+                                    <StatusBadge $tone={leafmachineTone} $inline>
                                         LeafMachine: {leafmachineStatus}
                                     </StatusBadge>
                                 </StatusBadgeRow>
