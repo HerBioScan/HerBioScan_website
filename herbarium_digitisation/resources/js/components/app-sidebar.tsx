@@ -449,7 +449,7 @@ export function AppSidebar() {
       </ThemeToggleBtn> */}
 
             <AccountBox
-                href={fullName === 'Guest' ? '/register' : 'profile'}
+                href={fullName === 'Guest' ? '/register' : '/profile'}
                 $isCollapsed={isCollapsed}
             >
                 <Avatar>
