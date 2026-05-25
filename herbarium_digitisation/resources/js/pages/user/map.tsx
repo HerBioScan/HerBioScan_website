@@ -265,6 +265,9 @@ const TooltipGlobalStyle = createGlobalStyle`
     white-space: normal !important;
     max-width: 200px;
   }
+  .leaflet-top.leaflet-left {
+    margin-left: 1rem;
+  }
 `;
 
 const ActionRow = styled.div`

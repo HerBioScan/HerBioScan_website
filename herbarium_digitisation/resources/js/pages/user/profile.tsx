@@ -774,7 +774,7 @@ export default function ProfilePage() {
                                     <FieldWrapper>
                                         <ShieldCheck size={18} />
                                         <Input
-                                            defaultValue="FDS Researcher"
+                                            defaultValue="FDS Staff"
                                             readOnly
                                             $readOnly
                                         />

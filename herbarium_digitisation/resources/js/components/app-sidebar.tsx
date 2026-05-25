@@ -32,6 +32,7 @@ const SidebarContainer = styled.aside<CollapsibleProps>`
     box-sizing: border-box;
     transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     border-right: 1px solid ${(props) => props.theme.background};
+    z-index: 1000;
 `;
 
 const Brand = styled.div<CollapsibleProps>`
@@ -117,14 +118,6 @@ const BrandText = styled.div<CollapsibleProps>`
         font-weight: 800;
         font-size: 1.25rem;
         letter-spacing: 0.02em;
-    }
-    span:last-child {
-        font-size: 0.85rem;
-        color: ${(props) => props.theme.text};
-        opacity: 0.6;
-        font-weight: 650;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
     }
 `;
 
@@ -371,7 +364,6 @@ export function AppSidebar() {
 
                 <BrandText $isCollapsed={isCollapsed}>
                     <span>HERBASCAN</span>
-                    <span>HERBARIUM PLANT</span>
                 </BrandText>
             </Brand>
 

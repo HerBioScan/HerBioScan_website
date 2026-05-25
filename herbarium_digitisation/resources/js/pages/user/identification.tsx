@@ -21,7 +21,6 @@ const ContentGrid = styled.div`
     display: flex;
     align-items: stretch;
     gap: 2rem;
-    max-width: 80rem;
     width: 100%;
     margin: 0;
     padding: 0 0 2.5rem 0;

@@ -24,5 +24,5 @@ export function formatDisplayDateTime(value: string | number | Date) {
     const seconds = String(date.getSeconds()).padStart(2, '0');
     const meridiem = hours24 >= 12 ? 'pm' : 'am';
 
-    return `${day} ${month} ${year}, ${hours12}:${minutes}:${seconds} ${meridiem}`;
+    return `${day} ${month} ${year}, ${hours12}:${minutes}:${seconds} ${meridiem}`.toUpperCase();
 }

@@ -698,6 +698,54 @@ class DigitisationController extends Controller
         ]);
     }
 
+    public function saveImageCorrection(string $externalJobId, int $imageId, Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'rotation'          => ['sometimes', 'integer', 'in:0,90,180,270'],
+            'override_decision' => ['sometimes', 'string', 'in:accept'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Invalid correction payload.',
+                'errors'  => $validator->errors(),
+            ], 422);
+        }
+
+        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+
+        if (!$job) {
+            return response()->json(['message' => 'Digitisation job not found.'], 404);
+        }
+
+        $image = $job->images()->where('image_id', $imageId)->first();
+        if (!$image) {
+            return response()->json(['message' => 'Image not found for this job.'], 404);
+        }
+
+        $updates = [];
+
+        if ($request->has('rotation')) {
+            $updates['manual_rotation'] = (int) $request->input('rotation');
+        }
+
+        if ($request->input('override_decision') === 'accept') {
+            $updates['user_override_decision'] = 'accept';
+        }
+
+        if (!empty($updates)) {
+            $image->update($updates);
+        }
+
+        return response()->json([
+            'message'             => 'Image correction saved.',
+            'image_id'            => $image->image_id,
+            'manual_rotation'     => $image->manual_rotation,
+            'override_decision'   => $image->user_override_decision,
+            'effective_rotation'  => $image->effectiveRotation(),
+        ]);
+    }
+
     private function normalizeEditableDetails(array $input): array
     {
         $normalized = [];

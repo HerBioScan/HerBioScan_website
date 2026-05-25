@@ -39,7 +39,7 @@ const StatGrid = styled.div`
 const StatCard = styled.div`
     background: ${(p) => p.theme.sidebar};
     border-radius: 1rem;
-    padding: 1.5rem;
+    padding: 1rem;
     display: flex;
     align-items: center;
     gap: 1rem;
@@ -62,7 +62,7 @@ const StatIcon = styled.div<{ $color: string }>`
 const StatInfo = styled.div`
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
 `;
 
 const StatValue = styled.span`
@@ -586,7 +586,7 @@ export default function StatsPage() {
         <PageContainer>
             <AppSidebar />
             <StatsMainContent $gap="1.1rem" $overflowY="auto">
-                <PageHeader $compact>
+                <PageHeader>
                     <h1>
                         Herbarium <span>Statistics</span>
                     </h1>

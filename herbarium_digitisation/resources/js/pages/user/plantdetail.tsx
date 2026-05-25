@@ -15,22 +15,7 @@ import {
     FileText,
 } from 'lucide-react';
 import { usePage } from '@inertiajs/react';
-
-const MainLayout = styled.div`
-    display: flex;
-    width: 100%;
-    min-height: 100vh;
-    background: ${(props) => props.theme.background};
-`;
-
-const ContentArea = styled.div`
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
-    padding: 2.5rem;
-    gap: 1.5rem;
-`;
+import { PageContainer, MainContent } from '@/styles/shared';
 
 const SpecimenLayout = styled.div`
     display: flex;
@@ -263,12 +248,12 @@ export default function PlantDetails() {
 
     if (!plant) {
         return (
-            <MainLayout>
+            <PageContainer>
                 <AppSidebar />
-                <ContentArea>
+                <MainContent $gap="1.5rem">
                     <p>Loading specimen data...</p>
-                </ContentArea>
-            </MainLayout>
+                </MainContent>
+            </PageContainer>
         );
     }
 
@@ -295,10 +280,10 @@ export default function PlantDetails() {
 
     if (!plant) {
         return (
-            <MainLayout>
+            <PageContainer>
                 <AppSidebar />
 
-                <ContentArea>
+                <MainContent $gap="1.5rem">
                     <BackButton onClick={() => window.history.back()}>
                         <svg
                             width="18"
@@ -519,16 +504,16 @@ export default function PlantDetails() {
                             </InfoGrid>
                         </DetailsContainer>
                     </SpecimenLayout>
-                </ContentArea>
-            </MainLayout>
+                </MainContent>
+            </PageContainer>
         );
     }
 
     return (
-        <MainLayout>
+        <PageContainer>
             <AppSidebar />
 
-            <ContentArea>
+            <MainContent $gap="1.5rem">
                 <BackButton onClick={() => window.history.back()}>
                     <svg
                         width="18"
@@ -795,7 +780,7 @@ export default function PlantDetails() {
                         </InfoGrid>
                     </DetailsContainer>
                 </SpecimenLayout>
-            </ContentArea>
-        </MainLayout>
+            </MainContent>
+        </PageContainer>
     );
 }

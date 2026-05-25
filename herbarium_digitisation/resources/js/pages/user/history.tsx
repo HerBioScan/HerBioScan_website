@@ -9,7 +9,6 @@ import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
 import {
     PageContainer,
     MainContent,
-    ContentWrapper,
     PageHeader as Header,
     SectionHeading,
     StatusBadge,
@@ -41,7 +40,7 @@ const SECTIONS: { key: Exclude<FilterKey, 'all'>; label: string }[] = [
 
 const HistoryGrid = styled.div`
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
     gap: 2rem;
     padding-bottom: 3rem;
 `;
@@ -217,7 +216,7 @@ function JobCard({
                 <h3>#{job.id}</h3>
             </CardTitleArea>
 
-            <CardImageStage>
+            <CardImageStage $height="400px">
                 {job.status === 'corrected' && (
                     <HumanBadge>Human Corrected</HumanBadge>
                 )}
@@ -384,7 +383,6 @@ export default function HistoryPage() {
         <PageContainer>
             <AppSidebar />
             <MainContent>
-                <ContentWrapper>
                     <Header>
                         <h1>Identification Jobs</h1>
                         <p>All uploaded specimens and processing status</p>
@@ -492,7 +490,6 @@ export default function HistoryPage() {
                             )}
                         </>
                     )}
-                </ContentWrapper>
             </MainContent>
         </PageContainer>
     );

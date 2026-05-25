@@ -80,6 +80,8 @@ Route::get('/api/digitisation/jobs/{externalJobId}/artifacts/{artifactId}/previe
     ->name('digitisation.jobs.artifacts.preview');
 Route::post('/api/digitisation/jobs/{externalJobId}/images/{imageId}/details', [DigitisationController::class, 'saveImageDetails'])
     ->name('digitisation.jobs.images.details.save');
+Route::patch('/api/digitisation/jobs/{externalJobId}/images/{imageId}/correction', [DigitisationController::class, 'saveImageCorrection'])
+    ->name('digitisation.jobs.images.correction.save');
 
 // Result file proxy-download
 Route::get('/digitalisation/{job}/results/{filename}', [DigitisationResultController::class, 'download'])
