@@ -8,10 +8,19 @@ import React, {
 import styled, { keyframes } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
 import { WorkflowStepper } from '@/components/workflow-stepper';
+import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import {
     buildMainWorkflowProgress,
     normalizeWorkflowStatus,
 } from '@/lib/workflow-progress';
+import {
+    PageContainer,
+    MainContent,
+    ContentWrapper,
+    PageHeader as Header,
+    StatusBadge,
+    ZoomButton,
+} from '@/styles/shared';
 
 type OcrImageResult = {
     image_id: number;
@@ -192,51 +201,6 @@ const SkeletonBar = styled.div<{ $width?: string }>`
     animation: ${shimmer} 1.4s ease-in-out infinite;
 `;
 
-const PageContainer = styled.div`
-    display: flex;
-    background: ${(props) => props.theme.background};
-    min-height: 100vh;
-    width: 100%;
-`;
-
-const MainContent = styled.main`
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    padding: 2.5rem;
-`;
-
-const ContentWrapper = styled.div`
-    max-width: 88rem;
-    width: 100%;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-`;
-
-const Header = styled.header`
-    padding: 1.5rem 0 2.5rem 0;
-
-    h1 {
-        font-size: 1.875rem;
-        font-weight: 800;
-        color: ${(props) => props.theme.brandText};
-        margin: 0;
-    }
-
-    p {
-        color: ${(props) => props.theme.mutedText};
-        font-size: 0.75rem;
-        letter-spacing: 0.15em;
-        text-transform: uppercase;
-        font-weight: 700;
-        margin-top: 0.25rem;
-    }
-`;
-
 const StatusPanel = styled.section`
     background: ${(props) => props.theme.cardBg};
     border-radius: 1rem;
@@ -301,34 +265,6 @@ const StepperCard = styled.section`
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
     padding: 0.85rem 1.25rem;
     margin-bottom: 1.5rem;
-`;
-
-const StatusBadge = styled.span<{ $tone: 'ok' | 'warn' | 'error' | 'info' }>`
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    border-radius: 999px;
-    padding: 0.4rem 0.8rem;
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    background: ${({ $tone }) =>
-        $tone === 'ok'
-            ? '#dcfce7'
-            : $tone === 'error'
-              ? '#fee2e2'
-              : $tone === 'info'
-                ? '#e0f2fe'
-                : '#fef3c7'};
-    color: ${({ $tone }) =>
-        $tone === 'ok'
-            ? '#166534'
-            : $tone === 'error'
-              ? '#991b1b'
-              : $tone === 'info'
-                ? '#1d4ed8'
-                : '#92400e'};
 `;
 
 const LayoutGrid = styled.div`
@@ -407,32 +343,6 @@ const ZoomControls = styled.div`
     z-index: 20;
 `;
 
-const ZoomButton = styled.button`
-    width: 2.2rem;
-    height: 2.2rem;
-    background: ${(props) => props.theme.cardBg};
-    color: ${(props) => props.theme.text};
-    border: 1px solid ${(props) => props.theme.mutedText}40;
-    border-radius: 0.5rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.2rem;
-    cursor: pointer;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-
-    &:hover {
-        background: ${(props) => props.theme.background};
-        border-color: ${(props) => props.theme.accent};
-    }
-
-    &:disabled {
-        opacity: 0.35;
-        cursor: not-allowed;
-        pointer-events: none;
-    }
-`;
-
 const ValidationOverlay = styled.div`
     position: absolute;
     bottom: 1.5rem;
@@ -449,7 +359,7 @@ const ValidationOverlay = styled.div`
 `;
 
 const StatusText = styled.div<{ $tone: 'ok' | 'warn' | 'error' }>`
-    font-size: 10px;
+    font-size: 0.75rem;
     font-weight: 800;
     text-transform: uppercase;
     display: flex;
@@ -491,10 +401,10 @@ const StatusText = styled.div<{ $tone: 'ok' | 'warn' | 'error' }>`
 
 const ValidationMetaText = styled.div`
     margin-top: 0.45rem;
-    font-size: 10px;
+    font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
-    color: #6b7280;
+    color: #64748b;
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -515,18 +425,23 @@ const DetailsSidebar = styled.div`
     padding: 2rem;
     display: flex;
     flex-direction: column;
-    height: 620px;
+    height: 630px;
     overflow-y: auto;
     align-self: flex-start;
     box-sizing: border-box;
 
-    &::-webkit-scrollbar {width: 5px;}
-    &::-webkit-scrollbar-thumb {background: ${(props) => props.theme.mutedText}40; border-radius: 10px;}
+    &::-webkit-scrollbar {
+        width: 5px;
+    }
+    &::-webkit-scrollbar-thumb {
+        background: ${(props) => props.theme.mutedText}40;
+        border-radius: 10px;
+    }
 `;
 
 const DetailsTitle = styled.h2`
     text-align: center;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 800;
     color: ${(props) => props.theme.mutedText};
     text-transform: uppercase;
@@ -539,7 +454,7 @@ const SelectWrap = styled.div`
 
     label {
         display: block;
-        font-size: 10px;
+        font-size: 0.75rem;
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -571,7 +486,7 @@ const InputGroup = styled.div`
 
     label {
         display: block;
-        font-size: 10px;
+        font-size: 0.75rem;
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -703,7 +618,7 @@ const OutputCard = styled.div`
 
 const OutputCardTitle = styled.h4`
     margin: 0 0 0.55rem 0;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -740,7 +655,7 @@ const SegmentationGroupTitle = styled.h5`
 `;
 
 const SegmentationGroupCount = styled.span`
-    font-size: 0.67rem;
+    font-size: 0.75rem;
     color: ${(props) => props.theme.mutedText};
     font-weight: 700;
 `;
@@ -860,7 +775,7 @@ const LeafMeasurementItem = styled.div`
 `;
 
 const LeafMeasurementLabel = styled.dt`
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     color: ${(props) => props.theme.mutedText};
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -978,7 +893,7 @@ const MeasurementTable = styled.table`
 
     th {
         background: ${(props) => props.theme.background};
-        font-size: 0.7rem;
+        font-size: 0.75rem;
         letter-spacing: 0.05em;
         text-transform: uppercase;
         color: ${(props) => props.theme.mutedText};
@@ -997,7 +912,7 @@ const RawOcrGroup = styled.div`
 
     label {
         display: block;
-        font-size: 10px;
+        font-size: 0.75rem;
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -1026,7 +941,7 @@ const RawOcrGroup = styled.div`
 
 const FilterCaption = styled.p`
     margin: 0.35rem 0 0 0;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 700;
     color: ${(props) => props.theme.mutedText};
 `;
@@ -2044,7 +1959,11 @@ export default function Digitalisation1() {
                     ocrState !== 'pending' &&
                     ocrState !== 'not_started';
 
-                if (ocrActive && !ocrTerminal && ocrStartedAtRef.current === 0) {
+                if (
+                    ocrActive &&
+                    !ocrTerminal &&
+                    ocrStartedAtRef.current === 0
+                ) {
                     ocrStartedAtRef.current = Date.now();
                 }
 
@@ -2062,7 +1981,11 @@ export default function Digitalisation1() {
                     leafState !== 'pending' &&
                     leafState !== 'not_started';
 
-                if (leafActive && !leafTerminal && leafStartedAtRef.current === 0) {
+                if (
+                    leafActive &&
+                    !leafTerminal &&
+                    leafStartedAtRef.current === 0
+                ) {
                     const serverStartMs = leafStartedAt
                         ? new Date(leafStartedAt).getTime()
                         : NaN;
@@ -2086,10 +2009,8 @@ export default function Digitalisation1() {
                 }
             }
 
-            const ocrResolved =
-                ocrTerminal || stallDetectedRef.current;
-            const leafResolved =
-                leafTerminal || stallDetectedRef.current;
+            const ocrResolved = ocrTerminal || stallDetectedRef.current;
+            const leafResolved = leafTerminal || stallDetectedRef.current;
             const shouldContinue = !status || !ocrResolved || !leafResolved;
 
             if (shouldContinue) {
@@ -2477,16 +2398,13 @@ export default function Digitalisation1() {
             <AppSidebar />
 
             <MainContent>
-                <ContentWrapper>
+                <ContentWrapper $maxWidth="88rem">
                     <Header>
-                        <h1>Plant Details</h1>
+                        <h1>Plant Digitisation</h1>
                         <p>Analyze and Save Specimen Data</p>
                     </Header>
 
-                    <WorkflowStepper
-                        steps={workflowProgress.steps}
-                        compact
-                    />
+                    <WorkflowStepper steps={workflowProgress.steps} compact />
 
                     <StatusPanel>
                         <StatusPanelBody>
@@ -2514,9 +2432,9 @@ export default function Digitalisation1() {
                                         <label>Started</label>
                                         <span>
                                             {data?.leafmachine_started_at
-                                                ? new Date(
+                                                ? formatDisplayDateTime(
                                                       data.leafmachine_started_at,
-                                                  ).toLocaleString()
+                                                  )
                                                 : '—'}
                                         </span>
                                     </InfoRow>
@@ -2525,9 +2443,9 @@ export default function Digitalisation1() {
                                     <InfoRow>
                                         <label>Completed</label>
                                         <span>
-                                            {new Date(
+                                            {formatDisplayDateTime(
                                                 data.leafmachine_completed_at,
-                                            ).toLocaleString()}
+                                            )}
                                         </span>
                                     </InfoRow>
                                 ) : null}
@@ -2535,21 +2453,24 @@ export default function Digitalisation1() {
 
                             <StatusPanelRight>
                                 <StatusBadgeRow>
-                                    <StatusBadge $tone="info">
+                                    <StatusBadge $tone="info" $inline>
                                         Engine:{' '}
                                         {data?.ocr_engine === 'qwen'
                                             ? 'Qwen OCR'
                                             : data?.ocr_engine === 'tesseract'
                                               ? 'Tesseract OCR'
-                                              : (data?.ocr_engine ??
-                                                'Default')}
+                                              : (data?.ocr_engine ?? 'Default')}
                                     </StatusBadge>
                                     <StatusBadge
                                         $tone={toneForStatus(statusText)}
+                                        $inline
                                     >
                                         OCR: {statusText}
                                     </StatusBadge>
-                                    <StatusBadge $tone={leafmachineTone}>
+                                    <StatusBadge
+                                        $tone={leafmachineTone}
+                                        $inline
+                                    >
                                         LeafMachine: {leafmachineStatus}
                                     </StatusBadge>
                                 </StatusBadgeRow>
@@ -2563,15 +2484,13 @@ export default function Digitalisation1() {
                                                 may be down or crashed.
                                             </strong>{' '}
                                             Processing has not progressed for
-                                            over 10 minutes. Restart the
-                                            service to resume — existing results
-                                            are preserved.
+                                            over 10 minutes. Restart the service
+                                            to resume — existing results are
+                                            preserved.
                                         </span>
                                     </StallWarning>
                                 ) : null}
-                                {error ? (
-                                    <ErrorText>{error}</ErrorText>
-                                ) : null}
+                                {error ? <ErrorText>{error}</ErrorText> : null}
                                 {!error && data?.ocr_error_message ? (
                                     <ErrorText>
                                         {data.ocr_error_message}
@@ -2579,7 +2498,6 @@ export default function Digitalisation1() {
                                 ) : null}
                             </StatusPanelRight>
                         </StatusPanelBody>
-
                     </StatusPanel>
 
                     <LayoutGrid>
@@ -2600,7 +2518,7 @@ export default function Digitalisation1() {
                                                 title="Zoom Out"
                                                 disabled={zoomScale <= 1}
                                             >
-                                                
+                                                −
                                             </ZoomButton>
                                             <ZoomButton
                                                 onClick={() => {
@@ -2609,7 +2527,7 @@ export default function Digitalisation1() {
                                                 }}
                                                 title="Reset"
                                                 style={{
-                                                    fontSize: '8px',
+                                                    fontSize: '0.65rem',
                                                     fontWeight: 800,
                                                 }}
                                                 disabled={
@@ -2622,7 +2540,10 @@ export default function Digitalisation1() {
                                             </ZoomButton>
                                         </ZoomControls>
                                         <StageImage
-                                            src={selectedCard.full_url ?? selectedCard.preview_url}
+                                            src={
+                                                selectedCard.full_url ??
+                                                selectedCard.preview_url
+                                            }
                                             alt={selectedCard.original_filename}
                                             $rotation={
                                                 selectedRotationCorrection
@@ -2656,8 +2577,8 @@ export default function Digitalisation1() {
                             <ValidationOverlay>
                                 <p
                                     style={{
-                                        fontSize: '9px',
-                                        color: '#9ca3af',
+                                        fontSize: '0.75rem',
+                                        color: '#64748b',
                                         fontWeight: 800,
                                         textTransform: 'uppercase',
                                         letterSpacing: '0.1em',
@@ -2829,7 +2750,7 @@ export default function Digitalisation1() {
                                     </RawOcrGroup>
 
                                     {/* DEBUG PANEL — remove before production */}
-                                    {/* <details style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#6b7280" }}>
+                                    {/* <details style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#64748b" }}>
                     <summary style={{ cursor: "pointer", fontWeight: 700, marginBottom: "0.5rem" }}>
                       🐛 Debug: selected card payload
                     </summary>

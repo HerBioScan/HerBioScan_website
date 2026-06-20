@@ -3,17 +3,17 @@
 use App\Http\Middleware\VerifyCallbackToken;
 use App\Http\Middleware\VerifyIqcCallbackToken;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 uses(Tests\TestCase::class);
 
 describe('VerifyCallbackToken middleware', function () {
     it('passes request through to next handler', function () {
-        Log::shouldReceive('debug')->once();
+        config(['services.leafmachine2.callback_token' => 'lm2-test-secret']);
 
         $middleware = new VerifyCallbackToken();
         $request    = Request::create('/api/callback', 'POST');
+        $request->headers->set('Authorization', 'Bearer lm2-test-secret');
 
         $called = false;
         $next = function ($req) use (&$called): Response {
@@ -26,11 +26,48 @@ describe('VerifyCallbackToken middleware', function () {
         expect($called)->toBeTrue();
         expect($response->getContent())->toBe('OK');
     });
+
+    it('returns 401 when no token provided', function () {
+        config(['services.leafmachine2.callback_token' => 'lm2-test-secret']);
+
+        $middleware = new VerifyCallbackToken();
+        $request    = Request::create('/api/callback', 'POST');
+
+        $called = false;
+        $next = function ($req) use (&$called): Response {
+            $called = true;
+            return new Response('OK');
+        };
+
+        $response = $middleware->handle($request, $next);
+
+        expect($called)->toBeFalse();
+        expect($response->getStatusCode())->toBe(401);
+    });
 });
 
 describe('VerifyIqcCallbackToken middleware', function () {
     it('passes request through to next handler', function () {
-        Log::shouldReceive('debug')->once();
+        config(['services.image_quality_check.callback_token' => 'iqc-test-secret']);
+
+        $middleware = new VerifyIqcCallbackToken();
+        $request    = Request::create('/api/iqc/callback', 'POST');
+        $request->headers->set('Authorization', 'Bearer iqc-test-secret');
+
+        $called = false;
+        $next = function ($req) use (&$called): Response {
+            $called = true;
+            return new Response('OK');
+        };
+
+        $response = $middleware->handle($request, $next);
+
+        expect($called)->toBeTrue();
+        expect($response->getContent())->toBe('OK');
+    });
+
+    it('returns 401 when no token provided', function () {
+        config(['services.image_quality_check.callback_token' => 'iqc-test-secret']);
 
         $middleware = new VerifyIqcCallbackToken();
         $request    = Request::create('/api/iqc/callback', 'POST');
@@ -43,7 +80,7 @@ describe('VerifyIqcCallbackToken middleware', function () {
 
         $response = $middleware->handle($request, $next);
 
-        expect($called)->toBeTrue();
-        expect($response->getContent())->toBe('OK');
+        expect($called)->toBeFalse();
+        expect($response->getStatusCode())->toBe(401);
     });
 });

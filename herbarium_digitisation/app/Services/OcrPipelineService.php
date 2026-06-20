@@ -28,7 +28,7 @@ class OcrPipelineService
         ?string $callbackBaseUrl = null,
     ): array
     {
-        $request = Http::timeout(60)
+        $request = Http::timeout(120)
             ->asMultipart();
 
         $manifest = [];

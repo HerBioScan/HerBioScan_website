@@ -7,15 +7,22 @@ import {
     normalizeWorkflowStatus,
     serviceProgressPercent,
 } from '@/lib/workflow-progress';
-
-interface BarFillProps {
-    $width: number;
-    $color?: string;
-}
-
-interface StatusProps {
-    $tone: 'ready' | 'processing' | 'failed';
-}
+import {
+    PageContainer,
+    MainContent,
+    PageHeader as Header,
+    SectionHeading,
+    StatusBadge,
+    HistoryCard,
+    FilterBar,
+    FilterPill,
+    PillCount,
+    CardTitleArea,
+    CardImageStage,
+    BarBg,
+    BarFill,
+    ProgressFooter,
+} from '@/styles/shared';
 
 type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
 
@@ -65,200 +72,15 @@ const SECTIONS: { key: Exclude<FilterKey, 'all'>; label: string }[] = [
     { key: 'failed', label: 'Failed' },
 ];
 
-const PageContainer = styled.div`
-    display: flex;
-    background: ${(props) => props.theme.background};
-    min-height: 100vh;
-`;
-
-const MainContent = styled.main`
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    padding: 2.5rem;
-`;
-
-const ContentWrapper = styled.div`
-    max-width: 80rem;
-    width: 100%;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    padding: 0;
-`;
-
-const Header = styled.header`
-    padding: 1.5rem 0 2.5rem 0;
-    h1 {
-        font-size: 1.875rem;
-        font-weight: 800;
-        color: ${(props) => props.theme.brandText};
-        margin: 0;
-    }
-    p {
-        color: ${(props) => props.theme.mutedText};
-        font-size: 0.75rem;
-        letter-spacing: 0.15em;
-        text-transform: uppercase;
-        font-weight: 700;
-        margin-top: 0.25rem;
-    }
-`;
-
-const FilterBar = styled.div`
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 2rem;
-`;
-
-const FilterPill = styled.button<{ $active: boolean }>`
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.35rem 0.85rem;
-    border-radius: 2rem;
-    border: 1px solid
-        ${(props) =>
-            props.$active ? props.theme.accent : props.theme.background};
-    background: ${(props) =>
-        props.$active ? props.theme.accent : props.theme.cardBg};
-    color: ${(props) =>
-        props.$active ? '#fff' : props.theme.mutedText};
-    font-size: 0.72rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    cursor: pointer;
-    transition: all 0.18s ease;
-
-    &:hover {
-        border-color: ${(props) => props.theme.accent};
-        color: ${(props) => (props.$active ? '#fff' : props.theme.accent)};
-    }
-`;
-
-const PillCount = styled.span<{ $active: boolean }>`
-    background: ${(props) =>
-        props.$active ? 'rgba(255,255,255,0.25)' : props.theme.background};
-    color: inherit;
-    border-radius: 1rem;
-    padding: 0.05rem 0.4rem;
-    font-size: 0.65rem;
-    font-weight: 900;
-`;
-
 const SectionBlock = styled.div`
     margin-bottom: 2.5rem;
 `;
 
-const SectionHeading = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 1.25rem;
-
-    span {
-        font-size: 0.7rem;
-        font-weight: 900;
-        text-transform: uppercase;
-        letter-spacing: 0.12em;
-        color: ${(props) => props.theme.mutedText};
-    }
-
-    &::after {
-        content: '';
-        flex: 1;
-        height: 1px;
-        background: ${(props) => props.theme.background};
-    }
-`;
-
 const HistoryGrid = styled.div`
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
     gap: 2rem;
     padding-bottom: 3rem;
-`;
-
-const HistoryCard = styled.div`
-    background: ${(props) => props.theme.cardBg};
-    border-radius: 1.5rem;
-    border: 1px solid ${(props) => props.theme.background};
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    position: relative;
-
-    &:hover {
-        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
-        border-color: ${(props) => props.theme.accent};
-    }
-`;
-
-const StatusBadge = styled.div<StatusProps>`
-    position: absolute;
-    top: 1rem;
-    right: 1rem;
-    background: ${(props) => {
-        if (props.$tone === 'ready') return '#dcfce7';
-        if (props.$tone === 'failed') return '#fee2e2';
-        return '#fff7ed';
-    }};
-    color: ${(props) => {
-        if (props.$tone === 'ready') return '#166534';
-        if (props.$tone === 'failed') return '#991b1b';
-        return '#9a3412';
-    }};
-    padding: 0.25rem 0.6rem;
-    border-radius: 1rem;
-    font-size: 9px;
-    font-weight: 800;
-    text-transform: uppercase;
-    z-index: 5;
-    border: 1px solid
-        ${(props) => {
-            if (props.$tone === 'ready') return '#bbf7d0';
-            if (props.$tone === 'failed') return '#fecaca';
-            return '#ffedd5';
-        }};
-`;
-
-const CardTitleArea = styled.div`
-    padding: 1.25rem;
-    border-bottom: 1px solid ${(props) => props.theme.background};
-    text-align: center;
-
-    .species-label {
-        font-size: 9px;
-        font-weight: 800;
-        color: ${(props) => props.theme.mutedText};
-        text-transform: uppercase;
-        letter-spacing: 0.1em;
-        margin-bottom: 4px;
-    }
-
-    h3 {
-        font-size: 1rem;
-        font-weight: 700;
-        color: ${(props) => props.theme.text};
-        margin: 0;
-        line-height: 1.3;
-    }
-`;
-
-const CardImageStage = styled.div`
-    height: 400px;
-    background: ${(props) => props.theme.background};
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    position: relative;
 `;
 
 const CardImagePreview = styled.img<{ $rotation: number }>`
@@ -270,19 +92,11 @@ const CardImagePreview = styled.img<{ $rotation: number }>`
 `;
 
 const EmptyImageText = styled.span`
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     text-transform: uppercase;
     font-weight: 800;
     letter-spacing: 0.08em;
     color: ${(props) => props.theme.mutedText};
-`;
-
-const ProgressFooter = styled.div`
-    padding: 1.25rem;
-    background: ${(props) => props.theme.cardBg};
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
 `;
 
 const ClickableModule = styled(Link)<{ $enabled: boolean }>`
@@ -306,7 +120,7 @@ const ClickableModule = styled(Link)<{ $enabled: boolean }>`
     label {
         display: flex;
         justify-content: space-between;
-        font-size: 9px;
+        font-size: 0.75rem;
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -320,22 +134,8 @@ const ClickableModule = styled(Link)<{ $enabled: boolean }>`
     }
 `;
 
-const BarBg = styled.div`
-    height: 6px;
-    background: ${(props) => props.theme.background};
-    border-radius: 10px;
-    overflow: hidden;
-`;
-
-const BarFill = styled.div<BarFillProps>`
-    height: 100%;
-    width: ${(props) => props.$width}%;
-    background: ${(props) => props.$color || '#5d7356'};
-    transition: width 0.8s ease-in-out;
-`;
-
 const InlineMeta = styled.div`
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 700;
     color: ${(props) => props.theme.mutedText};
 `;
@@ -424,8 +224,7 @@ function JobCard({ item }: { item: JobSummaryItem }) {
         leafmachineProgressStep: item.leafmachine_progress_step,
     });
 
-    const isOcrDone =
-        normalizeWorkflowStatus(item.ocr_status) === 'completed';
+    const isOcrDone = normalizeWorkflowStatus(item.ocr_status) === 'completed';
     const isLm2Done =
         normalizeWorkflowStatus(item.leafmachine_status) === 'completed';
     const canOpenDetails =
@@ -436,7 +235,7 @@ function JobCard({ item }: { item: JobSummaryItem }) {
         ? `/digitalisation1?job_id=${encodeURIComponent(item.job_id)}`
         : '#';
 
-    let badgeTone: StatusProps['$tone'] = 'processing';
+    let badgeTone: 'ready' | 'processing' | 'failed' = 'processing';
     if (workflow.isCompleted) {
         badgeTone = 'ready';
     } else if (workflow.isFailed) {
@@ -458,7 +257,7 @@ function JobCard({ item }: { item: JobSummaryItem }) {
                 <h3>{item.run_name || `Job ${item.job_id.slice(0, 8)}`}</h3>
             </CardTitleArea>
 
-            <CardImageStage>
+            <CardImageStage $height="400px">
                 {item.preview_url ? (
                     <CardImagePreview
                         src={item.preview_url}
@@ -472,7 +271,7 @@ function JobCard({ item }: { item: JobSummaryItem }) {
                 )}
             </CardImageStage>
 
-            <ProgressFooter>
+            <ProgressFooter $gap="8px">
                 <InlineMeta>
                     Accepted: {item.accepted_images_count} | Rejected:{' '}
                     {item.rejected_images_count}
@@ -481,9 +280,11 @@ function JobCard({ item }: { item: JobSummaryItem }) {
 
                 <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
                     <label>
-                        <span>OCR Module {isOcrDone && '→'}</span>
+                        <span>OCR Module {(isOcrDone || workflow.isFailed) && '→'}</span>
                         <span className="action-text">
-                            {canOpenDetails ? 'VIEW DETAILS' : `${ocrProgress}%`}
+                            {canOpenDetails
+                                ? 'VIEW DETAILS'
+                                : `${ocrProgress}%`}
                         </span>
                     </label>
                     <BarBg>
@@ -496,7 +297,7 @@ function JobCard({ item }: { item: JobSummaryItem }) {
 
                 <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
                     <label>
-                        <span>LeafMachine Module {isLm2Done && '→'}</span>
+                        <span>LeafMachine Module {(isLm2Done || workflow.isFailed) && '→'}</span>
                         <span className="action-text">
                             {canOpenDetails
                                 ? 'VIEW DETAILS'
@@ -511,7 +312,8 @@ function JobCard({ item }: { item: JobSummaryItem }) {
                     </BarBg>
                 </ClickableModule>
 
-                {workflow.isFailed && (item.ocr_error_message || item.error_message) ? (
+                {workflow.isFailed &&
+                (item.ocr_error_message || item.error_message) ? (
                     <ErrorBlock>
                         <ErrorLabel>Failure Reason</ErrorLabel>
                         {item.ocr_error_message ? (
@@ -656,7 +458,6 @@ export default function HistoryPage() {
         <PageContainer>
             <AppSidebar />
             <MainContent>
-                <ContentWrapper>
                     <Header>
                         <h1>Digitisation Job</h1>
                         <p>Review and access specific module details</p>
@@ -687,9 +488,7 @@ export default function HistoryPage() {
                                         <FilterPill
                                             key={key}
                                             $active={activeFilter === key}
-                                            onClick={() =>
-                                                setActiveFilter(key)
-                                            }
+                                            onClick={() => setActiveFilter(key)}
                                         >
                                             {label}
                                             <PillCount
@@ -719,16 +518,12 @@ export default function HistoryPage() {
                                                     </span>
                                                 </SectionHeading>
                                                 <HistoryGrid>
-                                                    {sectionJobs.map(
-                                                        (item) => (
-                                                            <JobCard
-                                                                key={
-                                                                    item.job_id
-                                                                }
-                                                                item={item}
-                                                            />
-                                                        ),
-                                                    )}
+                                                    {sectionJobs.map((item) => (
+                                                        <JobCard
+                                                            key={item.job_id}
+                                                            item={item}
+                                                        />
+                                                    ))}
                                                 </HistoryGrid>
                                             </SectionBlock>
                                         );
@@ -759,7 +554,6 @@ export default function HistoryPage() {
                             ) : null}
                         </>
                     ) : null}
-                </ContentWrapper>
             </MainContent>
         </PageContainer>
     );

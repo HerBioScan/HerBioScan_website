@@ -2,28 +2,18 @@
 
 use App\Http\Controllers\PredictController;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 
-uses(Tests\TestCase::class);
-
-afterEach(fn() => Mockery::close());
+uses(Tests\TestCase::class, RefreshDatabase::class);
 
 describe('PredictController::identify', function () {
-    it('returns 400 when no file uploaded', function () {
-        $ctrl     = new PredictController();
-        $request  = Request::create('/predict', 'POST');
+    it('returns 422 when no file uploaded', function () {
+        $response = $this->postJson('/api/identify', []);
 
-        $response = $ctrl->identify($request);
-
-        expect($response->getStatusCode())->toBe(400);
-        expect($response->getData(true)['error'])->toBe('No file uploaded');
+        $response->assertStatus(422);
     });
 
-    it('returns 500 when AI service fails', function () {
-        Config::set('services.identification_pipeline.url', 'http://ai-service');
-        Http::fake(['http://ai-service/*' => Http::response([], 500)]);
-
+    it('creates identification request and returns request_id when file uploaded', function () {
         $tmpFile = tempnam(sys_get_temp_dir(), 'predict_test_');
         file_put_contents($tmpFile, 'fake-image');
 
@@ -31,56 +21,11 @@ describe('PredictController::identify', function () {
             $tmpFile, 'test.jpg', 'image/jpeg', null, true
         );
 
-        $request = Request::create('/predict', 'POST');
-        $request->files->set('file', $uploadedFile);
-
-        $ctrl     = new PredictController();
-        $response = $ctrl->identify($request);
-
-        expect($response->getStatusCode())->toBe(500);
-        expect($response->getData(true)['error'])->toBe('AI service failed');
+        $response = $this->postJson('/api/identify', ['file' => $uploadedFile]);
 
         unlink($tmpFile);
-    });
 
-    it('returns predictions on successful AI response', function () {
-        Config::set('services.identification_pipeline.url', 'http://ai-service');
-        Http::fake([
-            'http://ai-service/*' => Http::response([
-                ['species' => 'Rosa canina', 'confidence' => 0.95, 'class_index' => 1],
-            ], 200),
-        ]);
-
-        $tmpFile = tempnam(sys_get_temp_dir(), 'predict_test_');
-        file_put_contents($tmpFile, 'fake-image');
-
-        $uploadedFile = new \Illuminate\Http\UploadedFile(
-            $tmpFile, 'test.jpg', 'image/jpeg', null, true
-        );
-
-        $request = Request::create('/predict', 'POST');
-        $request->files->set('file', $uploadedFile);
-
-        $ctrl     = new PredictController();
-        $response = $ctrl->identify($request);
-
-        expect($response->getStatusCode())->toBe(200);
-        $data = $response->getData(true);
-        expect($data)->toHaveKey('predictions');
-        expect($data['predictions'][0]['name'])->toBe('Rosa canina');
-
-        unlink($tmpFile);
-    });
-});
-
-describe('PredictController::heatmap', function () {
-    it('returns 400 when no file uploaded', function () {
-        $ctrl    = new PredictController();
-        $request = Request::create('/heatmap', 'POST');
-
-        $response = $ctrl->heatmap($request);
-
-        expect($response->getStatusCode())->toBe(400);
-        expect($response->getData(true)['error'])->toBe('No file uploaded');
+        $response->assertStatus(200);
+        $response->assertJsonStructure(['request_id']);
     });
 });

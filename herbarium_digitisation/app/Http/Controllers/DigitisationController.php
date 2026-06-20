@@ -288,6 +288,8 @@ class DigitisationController extends Controller
      */
     public function submitAcceptedBatch(string $externalJobId, Request $request): JsonResponse
     {
+        set_time_limit(300);
+
         $job = ExtractJob::with('images')
             ->where('external_job_id', $externalJobId)
             ->first();

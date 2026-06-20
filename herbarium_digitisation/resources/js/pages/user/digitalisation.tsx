@@ -1,9 +1,17 @@
-import React, { useEffect, useRef, useState } from "react";
-import { router, usePage } from "@inertiajs/react";
-import styled, { keyframes } from "styled-components";
-import {AppSidebar} from '@/components/app-sidebar'; 
-import { WorkflowStepper } from "@/components/workflow-stepper";
-import { buildMainWorkflowProgress } from "@/lib/workflow-progress";
+import React, { useEffect, useRef, useState } from 'react';
+import { router, usePage } from '@inertiajs/react';
+import styled, { keyframes } from 'styled-components';
+import { AppSidebar } from '@/components/app-sidebar';
+import { WorkflowStepper } from '@/components/workflow-stepper';
+import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
+import { buildMainWorkflowProgress } from '@/lib/workflow-progress';
+import {
+    PageContainer,
+    MainContent,
+    GlassCard as SharedGlassCard,
+    PageHeader as Header,
+    ZoomButton,
+} from '@/styles/shared';
 
 const pulse = keyframes`
   0% { opacity: 1; }
@@ -11,1358 +19,1597 @@ const pulse = keyframes`
   100% { opacity: 1; }
 `;
 
-const PageContainer = styled.div`
-  display: flex;
-  background: ${props => props.theme.background};
-  min-height: 100vh;
-  width: 100%;
-`;
-
-const MainContent = styled.main`
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  padding: 2.5rem;
-  min-width: 0;
-`;
-
-const ContentWrapper = styled.div`
-  max-width: 80rem;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-`;
-
-const Header = styled.header`
-  padding: 1.5rem 0 2rem 0;
-
-  h1 {
-    font-size: 1.875rem;
-    font-weight: 800;
-    color: ${props => props.theme.brandText};
-    margin: 0;
-  }
-
-  p {
-    color: ${props => props.theme.mutedText};
-    font-size: 0.75rem;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
-    font-weight: 700;
-    margin-top: 0.25rem;
-  }
-`;
-
 const LayoutGrid = styled.div`
-  display: flex;
-  gap: 3rem;
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  padding-bottom: 2rem;
+    display: flex;
+    gap: 3rem;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    padding-bottom: 2rem;
 `;
 
-const GlassCard = styled.div`
-  background: ${props => props.theme.cardBg};
-  border-radius: 1.5rem;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-  border: 1px solid ${props => props.theme.background === '#f3f4f6' ? '#f3f4f6' : '#374151'};
-  display: flex;
-  flex-direction: column;
+const GlassCard = styled(SharedGlassCard)`
+    display: flex;
+    flex-direction: column;
 `;
 
 const LeftColumn = styled(GlassCard)`
-  flex: 1;
-  padding: 1rem;
+    flex: 1;
+    padding: 1rem;
 `;
 
 const RightColumn = styled(GlassCard)`
-  flex: 1.2;
-  padding: 1.5rem;
+    flex: 1.2;
+    padding: 1.5rem;
 `;
 
 const SectionTitle = styled.h2`
-  font-size: 0.7rem;
-  font-weight: 800;
-  color: ${props => props.theme.mutedText};
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: ${(props) => props.theme.mutedText};
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
 `;
 
 const DropzoneLabel = styled.label`
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  border: 2px dashed ${props => props.theme.mutedText};
-  border-radius: 1.5rem;
-  background: ${props => props.theme.cardBg};
-  cursor: pointer;
-  transition: all 0.2s ease;
-  margin-bottom: 1.5rem;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed ${(props) => props.theme.mutedText};
+    border-radius: 1.5rem;
+    background: ${(props) => props.theme.cardBg};
+    cursor: pointer;
+    transition: all 0.2s ease;
+    margin-bottom: 1.5rem;
 
-  &:hover {
-    background: ${props => props.theme.background};
-    border-color: ${props => props.theme.accent};
-  }
+    &:hover {
+        background: ${(props) => props.theme.background};
+        border-color: ${(props) => props.theme.accent};
+    }
 
-  span.icon {
-    font-size: 3rem;
-    margin-bottom: 1rem;
-  }
+    span.icon {
+        font-size: 3rem;
+        margin-bottom: 1rem;
+    }
 
-  span.text {
-    color: ${props => props.theme.mutedText};
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
+    span.text {
+        color: ${(props) => props.theme.mutedText};
+        font-size: 0.875rem;
+        font-weight: 600;
+    }
 `;
 
 const ThumbnailRow = styled.div`
-  display: flex;
-  gap: 1rem;
-  margin: 1rem 0 1.5rem 0;
-  flex-wrap: wrap;
+    display: flex;
+    gap: 1rem;
+    margin: 1rem 0 1.5rem 0;
+    flex-wrap: wrap;
 `;
 
-const ThumbBox = styled.div<{ $isActive:boolean }>`
-  width: 3.5rem;
-  height: 3.5rem;
-  background: ${props => props.theme.background};
-  border-radius: 0.75rem;
-  border: 2px solid ${props => props.$isActive ? props.theme.accent : "transparent"};
-  cursor: pointer;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
+const ThumbBox = styled.div<{ $isActive: boolean }>`
+    width: 3.5rem;
+    height: 3.5rem;
+    background: ${(props) => props.theme.background};
+    border-radius: 0.75rem;
+    border: 2px solid
+        ${(props) => (props.$isActive ? props.theme.accent : 'transparent')};
+    cursor: pointer;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
 
-  &:hover {
-    border-color: ${props => props.$isActive ? props.theme.accent : props.theme.mutedText};
-  }
+    &:hover {
+        border-color: ${(props) =>
+            props.$isActive ? props.theme.accent : props.theme.mutedText};
+    }
 
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
 `;
 
 const ThumbImage = styled.img<{ $rotation: number }>`
-  width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "82%")};
-  height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "82%")};
-  object-fit: cover;
-  transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
-  transform-origin: center;
+    width: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '82%')};
+    height: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '82%')};
+    object-fit: cover;
+    transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
+    transform-origin: center;
 `;
 
 const ThumbNumber = styled.span`
-  font-size: 10px;
-  font-weight: 800;
-  color: ${props => props.theme.mutedText};
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: ${(props) => props.theme.mutedText};
 `;
 
 const PreviewContainer = styled.div`
-  flex: 1;
-  height: 580px;
-  position: relative;
-  background: ${props => props.theme.background};
-  border-radius: 1rem;
-  border: 1px solid ${props => props.theme.background === '#f3f4f6' ? '#f3f4f6' : '#374151'};
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  margin-bottom: 1.5rem;
+    flex: 1;
+    height: 580px;
+    position: relative;
+    background: ${(props) => props.theme.background};
+    border-radius: 1rem;
+    border: 1px solid
+        ${(props) =>
+            props.theme.background === '#f3f4f6' ? '#f3f4f6' : '#374151'};
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    margin-bottom: 1.5rem;
 `;
 
-const PreviewImage = styled.img<{ $rotation: number; $scale: number; $x: number; $y: number; $isDragging: boolean }>`
-  height: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
-  width: ${({ $rotation }) => ($rotation % 180 === 0 ? "100%" : "84%")};
-  object-fit: contain;
-  transform: ${({ $rotation, $scale, $x, $y }) => 
-    `translate(${$x}px, ${$y}px) rotate(${$rotation}deg) scale(${$scale})`};
-  transform-origin: center;
-  transition: ${({ $isDragging }) => ($isDragging ? 'none' : 'transform 0.2s ease-out')};
-  cursor: ${({ $scale }) => ($scale > 1 ? 'grab' : 'default')};
+const PreviewImage = styled.img<{
+    $rotation: number;
+    $scale: number;
+    $x: number;
+    $y: number;
+    $isDragging: boolean;
+}>`
+    height: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84%')};
+    width: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84%')};
+    object-fit: contain;
+    transform: ${({ $rotation, $scale, $x, $y }) =>
+        `translate(${$x}px, ${$y}px) rotate(${$rotation}deg) scale(${$scale})`};
+    transform-origin: center;
+    transition: ${({ $isDragging }) =>
+        $isDragging ? 'none' : 'transform 0.2s ease-out'};
+    cursor: ${({ $scale }) => ($scale > 1 ? 'grab' : 'default')};
 
-  &:active {
-    cursor: ${({ $scale }) => ($scale > 1 ? 'grabbing' : 'default')};
-  }
+    &:active {
+        cursor: ${({ $scale }) => ($scale > 1 ? 'grabbing' : 'default')};
+    }
 `;
 
 const EmptyPreviewText = styled.span`
-  font-size: 1.5rem;
-  font-weight: 900;
-  color: ${props => props.theme.mutedText}30;
-  text-transform: uppercase;
+    font-size: 1.5rem;
+    font-weight: 900;
+    color: ${(props) => props.theme.mutedText}30;
+    text-transform: uppercase;
 `;
 
 const ImageLabel = styled.div`
-  position: absolute;
-  bottom: 1rem;
-  left: 1rem;
-  background: ${props => props.theme.cardBg};
-  padding: 0.4rem 0.8rem;
-  border-radius: 4px;
-  border: 1px solid ${props => props.theme.mutedText}40;
-  font-size: 9px;
-  font-weight: 800;
-  color: ${props => props.theme.text};
-  text-transform: uppercase;
+    position: absolute;
+    bottom: 1rem;
+    left: 1rem;
+    background: ${(props) => props.theme.cardBg};
+    padding: 0.4rem 0.8rem;
+    border-radius: 4px;
+    border: 1px solid ${(props) => props.theme.mutedText}40;
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: ${(props) => props.theme.text};
+    text-transform: uppercase;
 `;
 
 const ValidationBadge = styled.div`
-  position: absolute;
-  bottom: 1rem;
-  right: 1rem;
-  background: ${props => props.theme.cardBg};
-  padding: 1rem;
-  border-radius: 0.75rem;
-  border: 1px solid ${props => props.theme.mutedText}40;
-  box-shadow: 0 10px 15px rgba(0,0,0,0.1);
-  min-width: 150px;
+    position: absolute;
+    bottom: 1rem;
+    right: 1rem;
+    background: ${(props) => props.theme.cardBg};
+    padding: 1rem;
+    border-radius: 0.75rem;
+    border: 1px solid ${(props) => props.theme.mutedText}40;
+    box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+    min-width: 150px;
 `;
 
 const ValidationTitle = styled.div`
-  font-size: 9px;
-  font-weight: 800;
-  color: ${props => props.theme.mutedText};
-  text-transform: uppercase;
-  margin-bottom: 0.5rem;
-  border-bottom: 1px solid ${props => props.theme.mutedText}20;
-  padding-bottom: 0.2rem;
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: ${(props) => props.theme.mutedText};
+    text-transform: uppercase;
+    margin-bottom: 0.5rem;
+    border-bottom: 1px solid ${(props) => props.theme.mutedText}20;
+    padding-bottom: 0.2rem;
 `;
 
 const StatusText = styled.div<{ $tone: 'neutral' | 'success' | 'danger' }>`
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: ${props => props.theme.text};
+    font-size: 0.8125rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: ${(props) => props.theme.text};
 
-  .dot {
-    width: 8px;
-    height: 8px;
-    background: ${props => props.$tone === 'success' ? '#10b981' : props.$tone === 'danger' ? '#ef4444' : props.theme.mutedText};
-    border-radius: 50%;
-    animation: ${pulse} 2s infinite;
-  }
+    .dot {
+        width: 8px;
+        height: 8px;
+        background: ${(props) =>
+            props.$tone === 'success'
+                ? '#10b981'
+                : props.$tone === 'danger'
+                  ? '#ef4444'
+                  : props.theme.mutedText};
+        border-radius: 50%;
+        animation: ${pulse} 2s infinite;
+    }
 
-  .highlight {
-    color: ${props => props.$tone === 'success' ? '#059669' : props.$tone === 'danger' ? '#dc2626' : props.theme.mutedText};
-    margin-left: auto;
-  }
+    .highlight {
+        color: ${(props) =>
+            props.$tone === 'success'
+                ? '#059669'
+                : props.$tone === 'danger'
+                  ? '#dc2626'
+                  : props.theme.mutedText};
+        margin-left: auto;
+    }
 `;
 
 const OrientationText = styled.div`
-  margin-top: 0.45rem;
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: ${props => props.theme.mutedText};
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+    margin-top: 0.45rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: ${(props) => props.theme.mutedText};
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
 
-  .value {
-    color: #065f46;
-    font-weight: 800;
-  }
+    .value {
+        color: #065f46;
+        font-weight: 800;
+    }
 `;
 
 const NextButton = styled.button`
-  width: 100%;
-  background: ${props => props.theme.secondaryGreen};
-  color: white;
-  padding: 1.1rem;
-  border-radius: 0.75rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.15em;
-  font-size: 0.75rem;
-  border: none;
-  cursor: pointer;
+    width: 100%;
+    background: ${(props) => props.theme.secondaryGreen};
+    color: white;
+    padding: 1.1rem;
+    border-radius: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    font-size: 0.75rem;
+    border: none;
+    cursor: pointer;
 
-  &:hover:not(:disabled) {
-    background: ${props => props.theme.accent};
-  }
+    &:hover:not(:disabled) {
+        background: ${(props) => props.theme.accent};
+    }
 
-  &:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
+    &:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
 `;
 
 const RunNameInput = styled.input`
-  width: 100%;
-  padding: 0.65rem 0.9rem;
-  border-radius: 0.6rem;
-  border: 1.5px solid ${props => props.theme.mutedText}40;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: ${props => props.theme.text};
-  outline: none;
-  margin-bottom: 0.75rem;
-  box-sizing: border-box;
+    width: 100%;
+    padding: 0.65rem 0.9rem;
+    border-radius: 0.6rem;
+    border: 1.5px solid ${(props) => props.theme.mutedText}40;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: ${(props) => props.theme.text};
+    outline: none;
+    margin-bottom: 0.75rem;
+    box-sizing: border-box;
 
-  &::placeholder { color: ${props => props.theme.mutedText}; }
-  &:focus { border-color: ${props => props.theme.accent}; }
+    &::placeholder {
+        color: ${(props) => props.theme.mutedText};
+    }
+    &:focus {
+        border-color: ${(props) => props.theme.accent};
+    }
 `;
 
 const SelectLabel = styled.label`
-  display: block;
-  font-size: 0.65rem;
-  font-weight: 800;
-  color: ${props => props.theme.mutedText};
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  margin-bottom: 0.35rem;
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: ${(props) => props.theme.mutedText};
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.35rem;
 `;
 
 const OcrEngineSelect = styled.select`
-  width: 100%;
-  padding: 0.65rem 0.9rem;
-  border-radius: 0.6rem;
-  border: 1.5px solid ${props => props.theme.mutedText}40;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: ${props => props.theme.text};
-  outline: none;
-  margin-bottom: 0.75rem;
-  box-sizing: border-box;
-  background: ${props => props.theme.cardBg};
+    width: 100%;
+    padding: 0.65rem 0.9rem;
+    border-radius: 0.6rem;
+    border: 1.5px solid ${(props) => props.theme.mutedText}40;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: ${(props) => props.theme.text};
+    outline: none;
+    margin-bottom: 0.75rem;
+    box-sizing: border-box;
+    background: ${(props) => props.theme.cardBg};
 
-  &:focus {
-    border-color: ${props => props.theme.accent};
-  }
+    &:focus {
+        border-color: ${(props) => props.theme.accent};
+    }
 `;
 
 const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
-  margin-top: 0.75rem;
-  padding: 0.65rem 0.9rem;
-  border-radius: 0.6rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: ${p => p.$type === 'success' ? '#065f46' : '#991b1b'};
-  background: ${p => p.$type === 'success' ? '#d1fae5' : '#fee2e2'};
+    margin-top: 0.75rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: ${(p) => (p.$type === 'success' ? '#065f46' : '#991b1b')};
+    background: ${(p) => (p.$type === 'success' ? '#d1fae5' : '#fee2e2')};
 `;
 
 const AddThumbButton = styled(ThumbBox)`
-  border: 2px dashed ${props => props.theme.mutedText};
-  color: ${props => props.theme.mutedText};
-  font-size: 1.5rem;
-  font-weight: 400;
-  &:hover { 
-    border-color: ${props => props.theme.accent};
-    color: ${props => props.theme.accent};
-  }
+    border: 2px dashed ${(props) => props.theme.mutedText};
+    color: ${(props) => props.theme.mutedText};
+    font-size: 1.5rem;
+    font-weight: 400;
+    &:hover {
+        border-color: ${(props) => props.theme.accent};
+        color: ${(props) => props.theme.accent};
+    }
 `;
 
 const DeleteButton = styled.button`
-  position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
-  width: 2rem;
-  height: 2rem;
-  background: ${props => props.theme.cardBg};
-  color: ${props => props.theme.text};
-  border: 1px solid ${props => props.theme.mutedText}40;
-  border-radius: 50%; 
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-  line-height: 1;
-  cursor: pointer;
-  z-index: 10;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-  transition: all 0.2s;
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    width: 2rem;
+    height: 2rem;
+    background: ${(props) => props.theme.cardBg};
+    color: ${(props) => props.theme.text};
+    border: 1px solid ${(props) => props.theme.mutedText}40;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 10;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+    transition: all 0.2s;
 
-  &:hover {
-    background: #fee2e2; 
-    color: #991b1b;       
-    border-color: #fecaca;
-  }
+    &:hover {
+        background: #fee2e2;
+        color: #991b1b;
+        border-color: #fecaca;
+    }
 `;
 
 const ZoomControls = styled.div`
-  position: absolute;
-  top: 0.75rem;
-  left: 0.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  z-index: 15;
-`;
-
-const ZoomButton = styled.button`
-  width: 2.2rem;
-  height: 2.2rem;
-  background: ${props => props.theme.cardBg};
-  color: ${props => props.theme.text};
-  border: 1px solid ${props => props.theme.mutedText}40;
-  border-radius: 0.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-  cursor: pointer;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-
-  &:hover {
-    background: ${props => props.theme.background};
-    border-color: ${props => props.theme.accent};
-  }
-
-  &:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
-    pointer-events: none;
-  }
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    z-index: 15;
 `;
 
 const ForceAcceptButton = styled.button`
-  margin-top: 0.5rem;
-  width: 100%;
-  padding: 0.4rem 0.5rem;
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fcd34d;
-  border-radius: 0.4rem;
-  font-size: 9px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  cursor: pointer;
+    margin-top: 0.5rem;
+    width: 100%;
+    padding: 0.4rem 0.5rem;
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fcd34d;
+    border-radius: 0.4rem;
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    cursor: pointer;
 
-  &:hover {
-    background: #fde68a;
-    border-color: #f59e0b;
-  }
+    &:hover {
+        background: #fde68a;
+        border-color: #f59e0b;
+    }
 `;
 
 const OverrideBadge = styled.div`
-  margin-top: 0.35rem;
-  padding: 0.3rem 0.5rem;
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fcd34d;
-  border-radius: 0.4rem;
-  font-size: 9px;
-  font-weight: 800;
-  text-transform: uppercase;
-  text-align: center;
+    margin-top: 0.35rem;
+    padding: 0.3rem 0.5rem;
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fcd34d;
+    border-radius: 0.4rem;
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    text-align: center;
 `;
 
 export default function Digitalisation() {
-
-  type OcrConfigProps = {
-    default_engine?: string | null;
-    engines?: string[] | null;
-    fallback_policy?: string | null;
-  };
-
-  type PageProps = {
-    ocrConfig?: OcrConfigProps;
-  };
-
-  type SlotIqcState = 'idle' | 'queued' | 'running' | 'accepted' | 'rejected';
-
-  type JobImageResult = {
-    image_id?: number | null;
-    original_filename?: string | null;
-    iqc_status?: string | null;
-    iqc_decision?: string | null;
-    iqc_reasons?: Array<{ code?: string | null; message?: string | null }> | null;
-    exif_orientation?: number | null;
-    normalized_rotation?: number | null;
-    manual_rotation?: number | null;
-    user_override_decision?: string | null;
-    effective_rotation?: number | null;
-  };
-
-  type JobStatusPayload = {
-    status?: string | null;
-    leafmachine_status?: string | null;
-    iqc_status?: string | null;
-    ocr_status?: string | null;
-    ocr_progress_step?: string | null;
-    progress_step?: string | null;
-    leafmachine_progress_step?: string | null;
-    error_message?: string | null;
-    images?: JobImageResult[];
-  };
-
-  const page = usePage<PageProps>();
-  const configuredEngines = Array.isArray(page.props.ocrConfig?.engines)
-    ? page.props.ocrConfig?.engines.filter((engine): engine is string => typeof engine === 'string' && engine.trim() !== '')
-      .map((engine) => engine.trim().toLowerCase())
-    : [];
-  const allowedOcrEngines = configuredEngines.length > 0
-    ? Array.from(new Set(configuredEngines))
-    : ['tesseract', 'qwen'];
-  const configuredDefaultEngine = typeof page.props.ocrConfig?.default_engine === 'string'
-    ? page.props.ocrConfig.default_engine.trim().toLowerCase()
-    : '';
-  const defaultOcrEngine = allowedOcrEngines.includes(configuredDefaultEngine)
-    ? configuredDefaultEngine
-    : allowedOcrEngines[0];
-
-  const [images, setImages] = useState<(string | null)[]>([null]);
-  const [files,  setFiles]  = useState<(File | null)[]>([null]);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [runName, setRunName] = useState('');
-  const [selectedOcrEngine, setSelectedOcrEngine] = useState(defaultOcrEngine);
-  const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [slotStates, setSlotStates] = useState<Record<number, SlotIqcState>>({});
-  const [slotFailureStages, setSlotFailureStages] = useState<Record<number, string>>({});
-  const [slotRotationCorrections, setSlotRotationCorrections] = useState<Record<number, number>>({});
-  const [slotImageIds, setSlotImageIds] = useState<Record<number, number>>({});
-  const [slotManualRotations, setSlotManualRotations] = useState<Record<number, number | null>>({});
-  const [slotUserOverrides, setSlotUserOverrides] = useState<Record<number, 'accept' | null>>({});
-  const [currentJobId, setCurrentJobId] = useState<string | null>(null);
-  const [isValidating, setIsValidating] = useState(false);
-  const [isSubmittingBatch, setIsSubmittingBatch] = useState(false);
-  const [workflowSnapshot, setWorkflowSnapshot] = useState({
-    iqcStatus: "pending",
-    ocrStatus: "pending",
-    leafmachineStatus: "pending",
-    ocrProgressStep: null as string | null,
-    leafmachineProgressStep: null as string | null,
-  });
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const pollIntervalRef = useRef<number | null>(null);
-
-  const resolveCsrfToken = (): string => {
-    const metaToken = document
-      .querySelector('meta[name="csrf-token"]')
-      ?.getAttribute('content')
-      ?.trim();
-
-    if (metaToken) {
-      return metaToken;
-    }
-
-    const xsrfCookie = document.cookie
-      .split('; ')
-      .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-      ?.split('=')
-      .slice(1)
-      .join('=');
-
-    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
-  };
-
-  const stopPolling = () => {
-    if (pollIntervalRef.current !== null) {
-      const intervalId = pollIntervalRef.current;
-      window.clearInterval(intervalId);
-      pollIntervalRef.current = null;
-    }
-  };
-
-  useEffect(() => {
-    return () => stopPolling();
-  }, []);
-
-  useEffect(() => {
-    setSelectedOcrEngine((current) => {
-      if (allowedOcrEngines.includes(current)) {
-        return current;
-      }
-
-      return defaultOcrEngine;
-    });
-  }, [defaultOcrEngine, allowedOcrEngines.join('|')]);
-
-  const resetIqcState = () => {
-    stopPolling();
-    setSlotStates({});
-    setSlotFailureStages({});
-    setSlotRotationCorrections({});
-    setSlotImageIds({});
-    setSlotManualRotations({});
-    setSlotUserOverrides({});
-    setCurrentJobId(null);
-    setIsValidating(false);
-    setIsSubmittingBatch(false);
-    setWorkflowSnapshot({
-      iqcStatus: "pending",
-      ocrStatus: "pending",
-      leafmachineStatus: "pending",
-      ocrProgressStep: null,
-      leafmachineProgressStep: null,
-    });
-  };
-
-  const patchImageCorrection = async (
-    slotIndex: number,
-    body: { rotation?: number; override_decision?: string },
-  ) => {
-    const imageId = slotImageIds[slotIndex];
-    if (!imageId || !currentJobId) return;
-
-    const csrfToken = resolveCsrfToken();
-    try {
-      const response = await fetch(
-        `/api/digitisation/jobs/${encodeURIComponent(currentJobId)}/images/${imageId}/correction`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Accept': 'application/json',
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            ...(csrfToken !== '' ? { 'X-CSRF-TOKEN': csrfToken, 'X-XSRF-TOKEN': csrfToken } : {}),
-          },
-          credentials: 'include',
-          body: JSON.stringify(body),
-        },
-      );
-
-      if (!response.ok) return;
-
-      if ('rotation' in body && typeof body.rotation === 'number') {
-        setSlotManualRotations(prev => ({ ...prev, [slotIndex]: body.rotation! }));
-      }
-
-      if ('override_decision' in body && body.override_decision === 'accept') {
-        setSlotUserOverrides(prev => ({ ...prev, [slotIndex]: 'accept' }));
-        setSlotStates(prev => ({ ...prev, [slotIndex]: 'accepted' as SlotIqcState }));
-      }
-    } catch {
-      // silently ignore — user can retry
-    }
-  };
-
-  const handleRotateCW = () => {
-    const base = slotManualRotations[activeIndex] ?? slotRotationCorrections[activeIndex] ?? 0;
-    const next = (base + 90) % 360;
-    void patchImageCorrection(activeIndex, { rotation: next });
-  };
-
-  const handleRotateCCW = () => {
-    const base = slotManualRotations[activeIndex] ?? slotRotationCorrections[activeIndex] ?? 0;
-    const next = (base + 270) % 360;
-    void patchImageCorrection(activeIndex, { rotation: next });
-  };
-
-  const handleForceAccept = () => {
-    void patchImageCorrection(activeIndex, { override_decision: 'accept' });
-  };
-
-  const failureStageFromReasons = (reasons?: JobImageResult['iqc_reasons']) => {
-    const codes = (Array.isArray(reasons) ? reasons : [])
-      .map((reason) => (reason?.code ?? '').toLowerCase());
-
-    if (codes.includes('decode_failed')) return 'decode check';
-    if (codes.includes('resolution_hard_fail')) return 'resolution check';
-    if (codes.includes('blur_detected')) return 'blur check';
-    if (codes.includes('brisque_threshold_fail')) return 'BRISQUE check';
-    if (codes.includes('brisque_failed') || codes.includes('brisque_unavailable')) return 'BRISQUE scoring';
-
-    return 'quality checks';
-  };
-
-  const badgeLabelForFailureStage = (stage?: string) => {
-    if (!stage) return 'Rejected';
-    if (stage === 'resolution check') return 'Resolution Fail';
-    if (stage === 'blur check') return 'Blur Fail';
-    if (stage === 'BRISQUE check') return 'BRISQUE Fail';
-    if (stage === 'BRISQUE scoring') return 'BRISQUE Error';
-    if (stage === 'decode check') return 'Decode Fail';
-
-    return 'Rejected';
-  };
-
-  const labelForState = (state: SlotIqcState) => {
-    if (state === 'accepted') return { text: 'Clear', tone: 'success' as const };
-    if (state === 'rejected') return { text: badgeLabelForFailureStage(slotFailureStages[activeIndex]), tone: 'danger' as const };
-    if (state === 'running' || state === 'queued') return { text: 'Checking', tone: 'neutral' as const };
-    return { text: files[activeIndex] ? 'Waiting' : 'No Image', tone: 'neutral' as const };
-  };
-
-  const normalizeRotationDegrees = (value: number | null | undefined): number => {
-    if (typeof value !== 'number' || !Number.isFinite(value)) {
-      return 0;
-    }
-
-    return ((Math.round(value) % 360) + 360) % 360;
-  };
-
-  const formatRotationCorrection = (value: number): string => {
-    if (value === 90) return '90 deg clockwise';
-    if (value === 180) return '180 deg';
-    if (value === 270) return '90 deg counterclockwise';
-    return `${value} deg`;
-  };
-
-  const pollIqcStatus = (jobId: string, activeSlots: number[]) => {
-    const poll = async () => {
-      try {
-        const response = await fetch(`/api/digitisation/jobs/${encodeURIComponent(jobId)}/status`, {
-          method: 'GET',
-          headers: {
-            'Accept': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-          },
-          credentials: 'same-origin',
-        });
-
-        const payload = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-          throw new Error(payload.message || 'Failed to retrieve quality-check status.');
-        }
-
-        const typedPayload = payload as JobStatusPayload;
-        const latestIqcStatus = ((typedPayload.iqc_status as string | null) ?? '').toLowerCase();
-        const imageResults = Array.isArray(typedPayload.images) ? typedPayload.images as JobImageResult[] : [];
-
-        setWorkflowSnapshot({
-          iqcStatus: (typedPayload.iqc_status ?? 'pending').toLowerCase(),
-          ocrStatus: (typedPayload.ocr_status ?? 'pending').toLowerCase(),
-          leafmachineStatus: (typedPayload.leafmachine_status ?? typedPayload.status ?? 'pending').toLowerCase(),
-          ocrProgressStep: typedPayload.ocr_progress_step ?? null,
-          leafmachineProgressStep: typedPayload.leafmachine_progress_step ?? typedPayload.progress_step ?? null,
-        });
-
-        const nextStates: Record<number, SlotIqcState> = {};
-        const nextFailureStages: Record<number, string> = {};
-        const nextRotationCorrections: Record<number, number> = {};
-        const nextImageIds: Record<number, number> = {};
-        const nextManualRotations: Record<number, number | null> = {};
-        const nextUserOverrides: Record<number, 'accept' | null> = {};
-
-        activeSlots.forEach((slotIndex, imageIndex) => {
-          const imageResult = imageResults[imageIndex];
-          const decision = (imageResult?.iqc_decision ?? '').toLowerCase();
-          const override = (imageResult?.user_override_decision ?? '').toLowerCase();
-
-          if (typeof imageResult?.image_id === 'number') {
-            nextImageIds[slotIndex] = imageResult.image_id;
-          }
-
-          if (typeof imageResult?.manual_rotation === 'number') {
-            nextManualRotations[slotIndex] = imageResult.manual_rotation;
-          }
-
-          if (override === 'accept') {
-            nextUserOverrides[slotIndex] = 'accept';
-          }
-
-          const effectivelyAccepted = decision === 'accept' || override === 'accept';
-
-          if (effectivelyAccepted) {
-            nextStates[slotIndex] = 'accepted';
-
-            const iqcCorrection = normalizeRotationDegrees(imageResult?.normalized_rotation);
-            if (iqcCorrection > 0) {
-              nextRotationCorrections[slotIndex] = iqcCorrection;
-            }
-          } else if (decision === 'reject') {
-            nextStates[slotIndex] = 'rejected';
-            nextFailureStages[slotIndex] = failureStageFromReasons(imageResult?.iqc_reasons);
-          } else if (latestIqcStatus === 'running' || latestIqcStatus === 'dispatching' || latestIqcStatus === 'queued' || latestIqcStatus === 'pending') {
-            nextStates[slotIndex] = 'running';
-          } else {
-            nextStates[slotIndex] = 'queued';
-          }
-        });
-
-        setSlotStates(nextStates);
-        setSlotFailureStages(nextFailureStages);
-        setSlotRotationCorrections(nextRotationCorrections);
-        setSlotImageIds(nextImageIds);
-        setSlotManualRotations(nextManualRotations);
-        setSlotUserOverrides(nextUserOverrides);
-
-        if (latestIqcStatus === 'completed' || latestIqcStatus === 'failed') {
-          stopPolling();
-          setIsValidating(false);
-
-          const rejectedDetails = imageResults
-            .map((img, index) => {
-              if ((img.iqc_decision ?? '').toLowerCase() !== 'reject') return null;
-
-              const name = (typeof img.original_filename === 'string' && img.original_filename !== '')
-                ? img.original_filename
-                : `Image ${index + 1}`;
-              const stage = failureStageFromReasons(img.iqc_reasons);
-
-              return `${name} (failed at ${stage})`;
-            })
-            .filter((value): value is string => value !== null);
-
-          const accepted = imageResults.filter((img) => (img.iqc_decision ?? '').toLowerCase() === 'accept').length;
-
-          if (accepted > 0) {
-            if (rejectedDetails.length > 0) {
-              setStatusMsg({
-                type: 'error',
-                text: `Rejected images: ${rejectedDetails.join(', ')}. Accepted images are ready for batch submission.`,
-              });
-            } else {
-              setStatusMsg({
-                type: 'success',
-                text: 'All images passed quality validation. Press Next Step to submit the batch.',
-              });
-            }
-          } else {
-            setStatusMsg({
-              type: 'error',
-              text: rejectedDetails.length > 0
-                ? `Rejected images: ${rejectedDetails.join(', ')}.`
-                : (payload.error_message || 'All uploaded images were rejected. Please reupload clearer images.'),
-            });
-          }
-        }
-      } catch (error) {
-        stopPolling();
-        setIsValidating(false);
-        setStatusMsg({
-          type: 'error',
-          text: error instanceof Error ? error.message : 'Unable to track quality check status.',
-        });
-      }
+    type OcrConfigProps = {
+        default_engine?: string | null;
+        engines?: string[] | null;
+        fallback_policy?: string | null;
     };
 
-    void poll();
-    stopPolling();
-    pollIntervalRef.current = window.setInterval(() => {
-      void poll();
-    }, 2000);
-  };
+    type PageProps = {
+        ocrConfig?: OcrConfigProps;
+    };
 
-  const submitForIqc = async (nextFiles: (File | null)[]) => {
-    const uploadEntries = nextFiles
-      .map((file, index) => ({ file, index }))
-      .filter((entry): entry is { file: File; index: number } => entry.file !== null);
+    type SlotIqcState = 'idle' | 'queued' | 'running' | 'accepted' | 'rejected';
 
-    if (uploadEntries.length === 0) {
-      resetIqcState();
-      setStatusMsg({ type: 'error', text: 'Please upload at least one image.' });
-      return;
-    }
+    type JobImageResult = {
+        image_id?: number | null;
+        original_filename?: string | null;
+        iqc_status?: string | null;
+        iqc_decision?: string | null;
+        iqc_reasons?: Array<{
+            code?: string | null;
+            message?: string | null;
+        }> | null;
+        exif_orientation?: number | null;
+        normalized_rotation?: number | null;
+        manual_rotation?: number | null;
+        user_override_decision?: string | null;
+        effective_rotation?: number | null;
+    };
 
-    const activeSlots = uploadEntries.map(entry => entry.index);
-    const name = runName.trim() || `Run ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`;
-    const csrfToken = resolveCsrfToken();
-    const data = new FormData();
+    type JobStatusPayload = {
+        status?: string | null;
+        leafmachine_status?: string | null;
+        iqc_status?: string | null;
+        ocr_status?: string | null;
+        ocr_progress_step?: string | null;
+        progress_step?: string | null;
+        leafmachine_progress_step?: string | null;
+        error_message?: string | null;
+        images?: JobImageResult[];
+    };
 
-    if (csrfToken !== '') {
-      data.append('_token', csrfToken);
-    }
+    const page = usePage<PageProps>();
+    const configuredEngines = Array.isArray(page.props.ocrConfig?.engines)
+        ? page.props.ocrConfig?.engines
+              .filter(
+                  (engine): engine is string =>
+                      typeof engine === 'string' && engine.trim() !== '',
+              )
+              .map((engine) => engine.trim().toLowerCase())
+        : [];
+    const allowedOcrEngines =
+        configuredEngines.length > 0
+            ? Array.from(new Set(configuredEngines))
+            : ['tesseract', 'qwen'];
+    const configuredDefaultEngine =
+        typeof page.props.ocrConfig?.default_engine === 'string'
+            ? page.props.ocrConfig.default_engine.trim().toLowerCase()
+            : '';
+    const defaultOcrEngine = allowedOcrEngines.includes(configuredDefaultEngine)
+        ? configuredDefaultEngine
+        : allowedOcrEngines[0];
 
-    data.append('run_name', name);
-    uploadEntries.forEach(({ file }) => data.append('files[]', file));
-
-    stopPolling();
-    setCurrentJobId(null);
-    setIsValidating(true);
-    setStatusMsg({ type: 'success', text: `Uploaded ${uploadEntries.length} image(s). Running quality check...` });
-    setSlotStates(Object.fromEntries(activeSlots.map(slot => [slot, 'queued' as SlotIqcState])));
-    setWorkflowSnapshot({
-      iqcStatus: 'queued',
-      ocrStatus: 'pending',
-      leafmachineStatus: 'pending',
-      ocrProgressStep: null,
-      leafmachineProgressStep: 'upload_received',
+    const [images, setImages] = useState<(string | null)[]>([null]);
+    const [files, setFiles] = useState<(File | null)[]>([null]);
+    const [activeIndex, setActiveIndex] = useState(0);
+    const [runName, setRunName] = useState('');
+    const [selectedOcrEngine, setSelectedOcrEngine] =
+        useState(defaultOcrEngine);
+    const [statusMsg, setStatusMsg] = useState<{
+        type: 'success' | 'error';
+        text: string;
+    } | null>(null);
+    const [slotStates, setSlotStates] = useState<Record<number, SlotIqcState>>(
+        {},
+    );
+    const [slotFailureStages, setSlotFailureStages] = useState<
+        Record<number, string>
+    >({});
+    const [slotRotationCorrections, setSlotRotationCorrections] = useState<
+        Record<number, number>
+    >({});
+    const [slotImageIds, setSlotImageIds] = useState<Record<number, number>>(
+        {},
+    );
+    const [slotManualRotations, setSlotManualRotations] = useState<
+        Record<number, number | null>
+    >({});
+    const [slotUserOverrides, setSlotUserOverrides] = useState<
+        Record<number, 'accept' | null>
+    >({});
+    const [currentJobId, setCurrentJobId] = useState<string | null>(null);
+    const [isValidating, setIsValidating] = useState(false);
+    const [isSubmittingBatch, setIsSubmittingBatch] = useState(false);
+    const [workflowSnapshot, setWorkflowSnapshot] = useState({
+        iqcStatus: 'pending',
+        ocrStatus: 'pending',
+        leafmachineStatus: 'pending',
+        ocrProgressStep: null as string | null,
+        leafmachineProgressStep: null as string | null,
     });
 
-    try {
-      const response = await fetch('/digitalisation', {
-        method: 'POST',
-        headers: {
-          'Accept': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-          ...(csrfToken !== '' ? {
-            'X-CSRF-TOKEN': csrfToken,
-            'X-XSRF-TOKEN': csrfToken,
-          } : {}),
-        },
-        credentials: 'include',
-        body: data,
-      });
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const pollIntervalRef = useRef<number | null>(null);
 
-      const payload = await response.json().catch(() => ({}));
+    const resolveCsrfToken = (): string => {
+        const metaToken = document
+            .querySelector('meta[name="csrf-token"]')
+            ?.getAttribute('content')
+            ?.trim();
 
-      if (!response.ok) {
-        throw new Error(payload.message || 'Upload failed. Please try again.');
-      }
-
-      const newJobId = payload.job_id as string | undefined;
-
-      if (!newJobId) {
-        throw new Error('Upload succeeded, but no job id was returned.');
-      }
-
-      setCurrentJobId(newJobId);
-      pollIqcStatus(newJobId, activeSlots);
-    } catch (error) {
-      setIsValidating(false);
-      setStatusMsg({
-        type: 'error',
-        text: error instanceof Error ? error.message : 'Upload failed. Please try again.',
-      });
-    }
-  };
-
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = event.target.files ? Array.from(event.target.files) : [];
-    if (selectedFiles.length === 0) return;
-
-    const startIndex = activeIndex;
-    const requiredLength = startIndex + selectedFiles.length;
-
-    const nextImages = [...images];
-    const nextFiles = [...files];
-
-    while (nextImages.length < requiredLength) {
-      nextImages.push(null);
-      nextFiles.push(null);
-    }
-
-    selectedFiles.forEach((file, offset) => {
-      const slotIndex = startIndex + offset;
-      nextImages[slotIndex] = URL.createObjectURL(file);
-      nextFiles[slotIndex] = file;
-    });
-
-    setImages(nextImages);
-    setFiles(nextFiles);
-    setStatusMsg(null);
-    void submitForIqc(nextFiles);
-
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
-  const handleNextStep = () => {
-    const hasAccepted = Object.entries(slotStates)
-      .some(([idx, value]) => Boolean(files[Number(idx)]) && value === 'accepted');
-
-    if (!hasAccepted) {
-      setStatusMsg({ type: 'error', text: 'Wait until quality validation is accepted before proceeding.' });
-      return;
-    }
-
-    if (!currentJobId) {
-      setStatusMsg({ type: 'error', text: 'No validated batch found. Please upload images again.' });
-      return;
-    }
-
-    setIsSubmittingBatch(true);
-    setWorkflowSnapshot((current) => ({
-      ...current,
-      ocrStatus: 'queued',
-      ocrProgressStep: 'ocr_queued',
-      leafmachineProgressStep: current.leafmachineProgressStep ?? 'quality_check_pass_dual_submitted',
-    }));
-
-    const csrfToken = resolveCsrfToken();
-    void fetch(`/api/digitisation/jobs/${encodeURIComponent(currentJobId)}/submit`, {
-      method: 'POST',
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        ...(csrfToken !== '' ? {
-          'X-CSRF-TOKEN': csrfToken,
-          'X-XSRF-TOKEN': csrfToken,
-        } : {}),
-      },
-      credentials: 'include',
-      body: JSON.stringify({
-        ocr_engine: selectedOcrEngine,
-        fallback_policy: 'none',
-      }),
-    })
-      .then(async (response) => {
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(payload.message || 'Batch submission failed.');
+        if (metaToken) {
+            return metaToken;
         }
 
-        const rejectedImages = Array.isArray(payload.rejected_images) ? payload.rejected_images as string[] : [];
-        if (rejectedImages.length > 0) {
-          setStatusMsg({
-            type: 'error',
-            text: `Rejected images: ${rejectedImages.join(', ')}. Please reupload clearer images. Accepted images were submitted as one batch.`,
-          });
-        } else {
-          setStatusMsg({
-            type: 'success',
-            text: payload.message || 'Accepted images submitted as one batch.',
-          });
-        }
+        const xsrfCookie = document.cookie
+            .split('; ')
+            .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
+            ?.split('=')
+            .slice(1)
+            .join('=');
 
-        router.visit(`/digitalisation1?job_id=${encodeURIComponent(currentJobId)}`);
-      })
-      .catch((error: unknown) => {
-        setStatusMsg({
-          type: 'error',
-          text: error instanceof Error ? error.message : 'Batch submission failed.',
+        return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
+    };
+
+    const stopPolling = () => {
+        if (pollIntervalRef.current !== null) {
+            const intervalId = pollIntervalRef.current;
+            window.clearInterval(intervalId);
+            pollIntervalRef.current = null;
+        }
+    };
+
+    useEffect(() => {
+        return () => stopPolling();
+    }, []);
+
+    useEffect(() => {
+        setSelectedOcrEngine((current) => {
+            if (allowedOcrEngines.includes(current)) {
+                return current;
+            }
+
+            return defaultOcrEngine;
         });
-      })
-      .finally(() => {
+    }, [defaultOcrEngine, allowedOcrEngines.join('|')]);
+
+    const resetIqcState = () => {
+        stopPolling();
+        setSlotStates({});
+        setSlotFailureStages({});
+        setSlotRotationCorrections({});
+        setSlotImageIds({});
+        setSlotManualRotations({});
+        setSlotUserOverrides({});
+        setCurrentJobId(null);
+        setIsValidating(false);
         setIsSubmittingBatch(false);
-      });
-  };
+        setWorkflowSnapshot({
+            iqcStatus: 'pending',
+            ocrStatus: 'pending',
+            leafmachineStatus: 'pending',
+            ocrProgressStep: null,
+            leafmachineProgressStep: null,
+        });
+    };
 
-  const addImageSlot = () => {
-    setImages(prev => [...prev, null]);
-    setFiles(prev => [...prev, null]);
-    setActiveIndex(images.length); 
-  };
+    const patchImageCorrection = async (
+        slotIndex: number,
+        body: { rotation?: number; override_decision?: string },
+    ) => {
+        const imageId = slotImageIds[slotIndex];
+        if (!imageId || !currentJobId) return;
 
-  const removeImageSlot = (index: number) => {
-    if (images.length <= 1) {
-      setImages([null]);
-      setFiles([null]);
-      resetIqcState();
-      return;
-    }
-    const newImages = images.filter((_, i) => i !== index);
-    const newFiles = files.filter((_, i) => i !== index);
-    setImages(newImages);
-    setFiles(newFiles);
-    setActiveIndex(Math.max(0, index - 1));
+        const csrfToken = resolveCsrfToken();
+        try {
+            const response = await fetch(
+                `/api/digitisation/jobs/${encodeURIComponent(currentJobId)}/images/${imageId}/correction`,
+                {
+                    method: 'PATCH',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        ...(csrfToken !== ''
+                            ? {
+                                  'X-CSRF-TOKEN': csrfToken,
+                                  'X-XSRF-TOKEN': csrfToken,
+                              }
+                            : {}),
+                    },
+                    credentials: 'include',
+                    body: JSON.stringify(body),
+                },
+            );
 
-    stopPolling();
-    setCurrentJobId(null);
-    setIsValidating(false);
+            if (!response.ok) return;
 
-    setSlotStates(prev => {
-      const next: Record<number, SlotIqcState> = {};
-      Object.entries(prev).forEach(([rawKey, value]) => {
-        const key = Number(rawKey);
-        if (key === index) {
-          return;
+            if ('rotation' in body && typeof body.rotation === 'number') {
+                setSlotManualRotations((prev) => ({
+                    ...prev,
+                    [slotIndex]: body.rotation!,
+                }));
+            }
+
+            if (
+                'override_decision' in body &&
+                body.override_decision === 'accept'
+            ) {
+                setSlotUserOverrides((prev) => ({
+                    ...prev,
+                    [slotIndex]: 'accept',
+                }));
+                setSlotStates((prev) => ({
+                    ...prev,
+                    [slotIndex]: 'accepted' as SlotIqcState,
+                }));
+            }
+        } catch {
+            // silently ignore — user can retry
+        }
+    };
+
+    const handleRotateCW = () => {
+        const base =
+            slotManualRotations[activeIndex] ??
+            slotRotationCorrections[activeIndex] ??
+            0;
+        const next = (base + 90) % 360;
+        void patchImageCorrection(activeIndex, { rotation: next });
+    };
+
+    const handleRotateCCW = () => {
+        const base =
+            slotManualRotations[activeIndex] ??
+            slotRotationCorrections[activeIndex] ??
+            0;
+        const next = (base + 270) % 360;
+        void patchImageCorrection(activeIndex, { rotation: next });
+    };
+
+    const handleForceAccept = () => {
+        void patchImageCorrection(activeIndex, { override_decision: 'accept' });
+    };
+
+    const failureStageFromReasons = (
+        reasons?: JobImageResult['iqc_reasons'],
+    ) => {
+        const codes = (Array.isArray(reasons) ? reasons : []).map((reason) =>
+            (reason?.code ?? '').toLowerCase(),
+        );
+
+        if (codes.includes('decode_failed')) return 'decode check';
+        if (codes.includes('resolution_hard_fail')) return 'resolution check';
+        if (codes.includes('blur_detected')) return 'blur check';
+        if (codes.includes('brisque_threshold_fail')) return 'BRISQUE check';
+        if (
+            codes.includes('brisque_failed') ||
+            codes.includes('brisque_unavailable')
+        )
+            return 'BRISQUE scoring';
+
+        return 'quality checks';
+    };
+
+    const badgeLabelForFailureStage = (stage?: string) => {
+        if (!stage) return 'Rejected';
+        if (stage === 'resolution check') return 'Resolution Fail';
+        if (stage === 'blur check') return 'Blur Fail';
+        if (stage === 'BRISQUE check') return 'BRISQUE Fail';
+        if (stage === 'BRISQUE scoring') return 'BRISQUE Error';
+        if (stage === 'decode check') return 'Decode Fail';
+
+        return 'Rejected';
+    };
+
+    const labelForState = (state: SlotIqcState) => {
+        if (state === 'accepted')
+            return { text: 'Clear', tone: 'success' as const };
+        if (state === 'rejected')
+            return {
+                text: badgeLabelForFailureStage(slotFailureStages[activeIndex]),
+                tone: 'danger' as const,
+            };
+        if (state === 'running' || state === 'queued')
+            return { text: 'Checking', tone: 'neutral' as const };
+        return {
+            text: files[activeIndex] ? 'Waiting' : 'No Image',
+            tone: 'neutral' as const,
+        };
+    };
+
+    const normalizeRotationDegrees = (
+        value: number | null | undefined,
+    ): number => {
+        if (typeof value !== 'number' || !Number.isFinite(value)) {
+            return 0;
         }
 
-        const shiftedKey = key > index ? key - 1 : key;
-        next[shiftedKey] = value;
-      });
+        return ((Math.round(value) % 360) + 360) % 360;
+    };
 
-      return next;
-    });
+    const formatRotationCorrection = (value: number): string => {
+        if (value === 90) return '90 deg clockwise';
+        if (value === 180) return '180 deg';
+        if (value === 270) return '90 deg counterclockwise';
+        return `${value} deg`;
+    };
 
-    setSlotRotationCorrections(prev => {
-      const next: Record<number, number> = {};
-      Object.entries(prev).forEach(([rawKey, value]) => {
-        const key = Number(rawKey);
-        if (key === index) return;
-        next[key > index ? key - 1 : key] = value;
-      });
-      return next;
-    });
+    const pollIqcStatus = (jobId: string, activeSlots: number[]) => {
+        const poll = async () => {
+            try {
+                const response = await fetch(
+                    `/api/digitisation/jobs/${encodeURIComponent(jobId)}/status`,
+                    {
+                        method: 'GET',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        credentials: 'same-origin',
+                    },
+                );
 
-    setSlotImageIds(prev => {
-      const next: Record<number, number> = {};
-      Object.entries(prev).forEach(([rawKey, value]) => {
-        const key = Number(rawKey);
-        if (key === index) return;
-        next[key > index ? key - 1 : key] = value;
-      });
-      return next;
-    });
+                const payload = await response.json().catch(() => ({}));
 
-    setSlotManualRotations(prev => {
-      const next: Record<number, number | null> = {};
-      Object.entries(prev).forEach(([rawKey, value]) => {
-        const key = Number(rawKey);
-        if (key === index) return;
-        next[key > index ? key - 1 : key] = value;
-      });
-      return next;
-    });
+                if (!response.ok) {
+                    throw new Error(
+                        payload.message ||
+                            'Failed to retrieve quality-check status.',
+                    );
+                }
 
-    setSlotUserOverrides(prev => {
-      const next: Record<number, 'accept' | null> = {};
-      Object.entries(prev).forEach(([rawKey, value]) => {
-        const key = Number(rawKey);
-        if (key === index) return;
-        next[key > index ? key - 1 : key] = value;
-      });
-      return next;
-    });
+                const typedPayload = payload as JobStatusPayload;
+                const latestIqcStatus = (
+                    (typedPayload.iqc_status as string | null) ?? ''
+                ).toLowerCase();
+                const imageResults = Array.isArray(typedPayload.images)
+                    ? (typedPayload.images as JobImageResult[])
+                    : [];
 
-    if (!newFiles.some(Boolean)) {
-      resetIqcState();
-      setStatusMsg(null);
-      return;
-    }
+                setWorkflowSnapshot({
+                    iqcStatus: (
+                        typedPayload.iqc_status ?? 'pending'
+                    ).toLowerCase(),
+                    ocrStatus: (
+                        typedPayload.ocr_status ?? 'pending'
+                    ).toLowerCase(),
+                    leafmachineStatus: (
+                        typedPayload.leafmachine_status ??
+                        typedPayload.status ??
+                        'pending'
+                    ).toLowerCase(),
+                    ocrProgressStep: typedPayload.ocr_progress_step ?? null,
+                    leafmachineProgressStep:
+                        typedPayload.leafmachine_progress_step ??
+                        typedPayload.progress_step ??
+                        null,
+                });
 
-    setStatusMsg({ type: 'error', text: 'Image set changed. Quality check will rerun for the updated batch.' });
-    void submitForIqc(newFiles);
-  };
+                const nextStates: Record<number, SlotIqcState> = {};
+                const nextFailureStages: Record<number, string> = {};
+                const nextRotationCorrections: Record<number, number> = {};
+                const nextImageIds: Record<number, number> = {};
+                const nextManualRotations: Record<number, number | null> = {};
+                const nextUserOverrides: Record<number, 'accept' | null> = {};
 
-  const activeState = slotStates[activeIndex] ?? 'idle';
-  const badge = labelForState(activeState);
-  const activeIqcRotation = slotRotationCorrections[activeIndex] ?? 0;
-  const activeManualRotation = slotManualRotations[activeIndex] ?? null;
-  const activeRotationCorrection = activeManualRotation ?? activeIqcRotation;
-  const activeUserOverride = slotUserOverrides[activeIndex] ?? null;
-  const iqcCompleted = workflowSnapshot.iqcStatus === 'completed' || workflowSnapshot.iqcStatus === 'failed';
-  const showRotationControls = images[activeIndex] !== null && iqcCompleted && slotImageIds[activeIndex] !== undefined;
-  const showForceAccept = showRotationControls && activeState === 'rejected' && activeUserOverride !== 'accept';
-  const filledIndices = files
-    .map((file, index) => ({ file, index }))
-    .filter(item => item.file !== null)
-    .map(item => item.index);
-  const acceptedSlots = filledIndices.filter(index => slotStates[index] === 'accepted').length;
-  const rejectedSlots = filledIndices.filter(index => slotStates[index] === 'rejected').length;
-  const pendingSlots = filledIndices.filter(index => {
-    const state = slotStates[index];
-    return !state || state === 'queued' || state === 'running' || state === 'idle';
-  }).length;
-  const isValidatingAny = isValidating;
-  const canProceed = acceptedSlots > 0;
-  const workflowProgress = buildMainWorkflowProgress({
-    hasUploadedImages: files.some((file) => file !== null),
-    iqcStatus: workflowSnapshot.iqcStatus,
-    ocrStatus: workflowSnapshot.ocrStatus,
-    leafmachineStatus: workflowSnapshot.leafmachineStatus,
-    ocrProgressStep: workflowSnapshot.ocrProgressStep,
-    leafmachineProgressStep: workflowSnapshot.leafmachineProgressStep,
-  });
+                activeSlots.forEach((slotIndex, imageIndex) => {
+                    const imageResult = imageResults[imageIndex];
+                    const decision = (
+                        imageResult?.iqc_decision ?? ''
+                    ).toLowerCase();
+                    const override = (
+                        imageResult?.user_override_decision ?? ''
+                    ).toLowerCase();
 
-  // Reset image 
-  const [zoomScale, setZoomScale] = useState(1);
-  const [position, setPosition] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-  
-  useEffect(() => {
-    setZoomScale(1);
-    setPosition({ x: 0, y: 0 });
-  }, [activeIndex]);
-
-  const handleZoomIn = () => setZoomScale(prev => Math.min(prev + 0.25, 3));
-  const handleZoomOut = () => setZoomScale(prev => Math.max(prev - 0.25, 1));
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (zoomScale > 1) {
-      setIsDragging(true);
-    }
-  };
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (isDragging && zoomScale > 1) {
-      setPosition(prev => ({
-        x: prev.x + e.movementX,
-        y: prev.y + e.movementY
-      }));
-    }
-  };
-
-  const handleMouseUp = () => {
-    setIsDragging(false);
-  };
-
-  return (
-    <PageContainer>
-      <AppSidebar/>
-      <MainContent>
-        <ContentWrapper>
-
-          <Header>
-            <h1>Plant Digitisation</h1>
-            <p>Upload a specimen image</p>
-
-            <WorkflowStepper steps={workflowProgress.steps} />
-
-          </Header>
-
-          <LayoutGrid>
-            <LeftColumn>
-              <PreviewContainer>
-                {images[activeIndex] ? (
-                  <>
-                    <DeleteButton onClick={() => removeImageSlot(activeIndex)}>
-                      &times;
-                    </DeleteButton>
-                    
-                    <ZoomControls>
-                      <ZoomButton onClick={handleZoomIn} title="Zoom In" disabled={zoomScale >= 3}>+</ZoomButton>
-                      <ZoomButton onClick={handleZoomOut} title="Zoom Out" disabled={zoomScale <= 1}>−</ZoomButton>
-                      <ZoomButton
-                        onClick={() => {
-                          setZoomScale(1);
-                          setPosition({ x: 0, y: 0 });
-                        }}
-                        title="Reset Zoom"
-                        style={{fontSize: '8px', fontWeight: 800}}
-                        disabled={zoomScale === 1 && position.x === 0 && position.y === 0}
-                      >
-                        RESET
-                      </ZoomButton>
-                      {showRotationControls && (
-                        <>
-                          <ZoomButton onClick={handleRotateCCW} title="Rotate 90° counter-clockwise" style={{fontSize: '14px'}}>↺</ZoomButton>
-                          <ZoomButton onClick={handleRotateCW} title="Rotate 90° clockwise" style={{fontSize: '14px'}}>↻</ZoomButton>
-                        </>
-                      )}
-                    </ZoomControls>
-
-                    <PreviewImage
-                      src={images[activeIndex]!}
-                      alt={`Uploaded image ${activeIndex + 1}`}
-                      $rotation={activeRotationCorrection}
-                      $scale={zoomScale}
-                      $x={position.x}
-                      $y={position.y}
-                      $isDragging={isDragging}
-                      onMouseDown={handleMouseDown}
-                      onMouseMove={handleMouseMove}
-                      onMouseUp={handleMouseUp}
-                      onMouseLeave={handleMouseUp}
-                      draggable={false}
-                    />
-                    <ImageLabel>IMAGE {activeIndex + 1}</ImageLabel>
-                  </>
-                ) : (
-                  <EmptyPreviewText>Image {activeIndex + 1}</EmptyPreviewText>
-                )}
-
-                <ValidationBadge>
-                  <ValidationTitle>
-                    Validation
-                  </ValidationTitle>
-
-                  <StatusText $tone={badge.tone}>
-                    <span className="dot"/>
-                    Quality:
-                    <span className="highlight">{badge.text}</span>
-                  </StatusText>
-
-                  {activeRotationCorrection > 0 ? (
-                    <OrientationText>
-                      Orientation:
-                      <span className="value">
-                        {activeManualRotation !== null
-                          ? `Manual (${formatRotationCorrection(activeManualRotation)})`
-                          : `Corrected (${formatRotationCorrection(activeRotationCorrection)})`}
-                      </span>
-                    </OrientationText>
-                  ) : null}
-
-                  {activeManualRotation !== null && activeIqcRotation !== activeManualRotation && (
-                    <OrientationText style={{ opacity: 0.6, fontSize: '9px' }}>
-                      IQC:
-                      <span>{activeIqcRotation > 0 ? formatRotationCorrection(activeIqcRotation) : '0°'}</span>
-                    </OrientationText>
-                  )}
-
-                  {showForceAccept && (
-                    <ForceAcceptButton onClick={handleForceAccept} title="Override IQC rejection and proceed with this image">
-                      Override — proceed anyway
-                    </ForceAcceptButton>
-                  )}
-
-                  {activeUserOverride === 'accept' && activeState === 'accepted' && (
-                    <OverrideBadge>Quality override active</OverrideBadge>
-                  )}
-
-                </ValidationBadge>
-              </PreviewContainer>
-            </LeftColumn>
-
-            <RightColumn>
-              <SectionTitle>
-                Single or Multiple Image
-              </SectionTitle>
-
-              <ThumbnailRow>
-                {images.map((img,i)=>(
-                  <ThumbBox
-                    key={i}
-                    $isActive={activeIndex===i}
-                    onClick={()=>setActiveIndex(i)}
-                  >
-
-                    {img
-                      ? (
-                        <ThumbImage
-                          src={img}
-                          alt={`Specimen ${i + 1}`}
-                          $rotation={slotRotationCorrections[i] ?? 0}
-                        />
-                      )
-                      : <ThumbNumber>{i+1}</ThumbNumber>
+                    if (typeof imageResult?.image_id === 'number') {
+                        nextImageIds[slotIndex] = imageResult.image_id;
                     }
 
-                  </ThumbBox>
-                ))}
+                    if (typeof imageResult?.manual_rotation === 'number') {
+                        nextManualRotations[slotIndex] =
+                            imageResult.manual_rotation;
+                    }
 
-                <AddThumbButton $isActive={false} onClick={addImageSlot}>
-                  +
-                </AddThumbButton>
-              </ThumbnailRow>
-              
-              <DropzoneLabel>
-                <input
-                  type="file"
-                  hidden
-                  accept="image/*"
-                  multiple
-                  onChange={handleFileChange}
-                  ref={fileInputRef}
-                />
+                    if (override === 'accept') {
+                        nextUserOverrides[slotIndex] = 'accept';
+                    }
 
-                <span className="icon">📸</span>
-                <span className="text">Click to upload field photo</span>
-              </DropzoneLabel>
+                    const effectivelyAccepted =
+                        decision === 'accept' || override === 'accept';
 
-              <RunNameInput
-                type="text"
-                placeholder="Run name (optional)"
-                value={runName}
-                onChange={e => setRunName(e.target.value)}
-              />
+                    if (effectivelyAccepted) {
+                        nextStates[slotIndex] = 'accepted';
 
-              <SelectLabel htmlFor="ocr-engine-select">OCR Engine</SelectLabel>
-              <OcrEngineSelect
-                id="ocr-engine-select"
-                value={selectedOcrEngine}
-                onChange={(event) => setSelectedOcrEngine(event.target.value)}
-                disabled={isSubmittingBatch}
-              >
-                {allowedOcrEngines.map((engine) => (
-                  <option key={engine} value={engine}>
-                    {engine === 'qwen' ? 'Qwen OCR' : engine === 'tesseract' ? 'Tesseract OCR' : engine}
-                  </option>
-                ))}
-              </OcrEngineSelect>
+                        const iqcCorrection = normalizeRotationDegrees(
+                            imageResult?.normalized_rotation,
+                        );
+                        if (iqcCorrection > 0) {
+                            nextRotationCorrections[slotIndex] = iqcCorrection;
+                        }
+                    } else if (decision === 'reject') {
+                        nextStates[slotIndex] = 'rejected';
+                        nextFailureStages[slotIndex] = failureStageFromReasons(
+                            imageResult?.iqc_reasons,
+                        );
+                    } else if (
+                        latestIqcStatus === 'running' ||
+                        latestIqcStatus === 'dispatching' ||
+                        latestIqcStatus === 'queued' ||
+                        latestIqcStatus === 'pending'
+                    ) {
+                        nextStates[slotIndex] = 'running';
+                    } else {
+                        nextStates[slotIndex] = 'queued';
+                    }
+                });
 
-              <NextButton onClick={handleNextStep} disabled={!canProceed || isSubmittingBatch || isValidatingAny}>
-                {isSubmittingBatch ? 'Submitting Batch…' : canProceed ? 'Next Step' : isValidatingAny ? 'Validating…' : 'Waiting For Validation'}
-              </NextButton>
+                setSlotStates(nextStates);
+                setSlotFailureStages(nextFailureStages);
+                setSlotRotationCorrections(nextRotationCorrections);
+                setSlotImageIds(nextImageIds);
+                setSlotManualRotations(nextManualRotations);
+                setSlotUserOverrides(nextUserOverrides);
 
-              {statusMsg && (
-                <StatusBanner $type={statusMsg.type}>{statusMsg.text}</StatusBanner>
-              )}
+                if (
+                    latestIqcStatus === 'completed' ||
+                    latestIqcStatus === 'failed'
+                ) {
+                    stopPolling();
+                    setIsValidating(false);
 
-              {filledIndices.length > 0 && (
-                <div style={{ marginTop: '0.65rem', fontSize: '0.72rem', color: '#6b7280', fontWeight: 700 }}>
-                  Accepted: {acceptedSlots} | Rejected: {rejectedSlots} | Checking: {pendingSlots}
-                </div>
-              )}
+                    const rejectedDetails = imageResults
+                        .map((img, index) => {
+                            if (
+                                (img.iqc_decision ?? '').toLowerCase() !==
+                                'reject'
+                            )
+                                return null;
 
-            </RightColumn>
-          </LayoutGrid>
-        </ContentWrapper>
-      </MainContent>
-    </PageContainer>
-  );
+                            const name =
+                                typeof img.original_filename === 'string' &&
+                                img.original_filename !== ''
+                                    ? img.original_filename
+                                    : `Image ${index + 1}`;
+                            const stage = failureStageFromReasons(
+                                img.iqc_reasons,
+                            );
+
+                            return `${name} (failed at ${stage})`;
+                        })
+                        .filter((value): value is string => value !== null);
+
+                    const accepted = imageResults.filter(
+                        (img) =>
+                            (img.iqc_decision ?? '').toLowerCase() === 'accept',
+                    ).length;
+
+                    if (accepted > 0) {
+                        if (rejectedDetails.length > 0) {
+                            setStatusMsg({
+                                type: 'error',
+                                text: `Rejected images: ${rejectedDetails.join(', ')}. Accepted images are ready for batch submission.`,
+                            });
+                        } else {
+                            setStatusMsg({
+                                type: 'success',
+                                text: 'All images passed quality validation. Press Next Step to submit the batch.',
+                            });
+                        }
+                    } else {
+                        setStatusMsg({
+                            type: 'error',
+                            text:
+                                rejectedDetails.length > 0
+                                    ? `Rejected images: ${rejectedDetails.join(', ')}.`
+                                    : payload.error_message ||
+                                      'All uploaded images were rejected. Please reupload clearer images.',
+                        });
+                    }
+                }
+            } catch (error) {
+                stopPolling();
+                setIsValidating(false);
+                setStatusMsg({
+                    type: 'error',
+                    text:
+                        error instanceof Error
+                            ? error.message
+                            : 'Unable to track quality check status.',
+                });
+            }
+        };
+
+        void poll();
+        stopPolling();
+        pollIntervalRef.current = window.setInterval(() => {
+            void poll();
+        }, 2000);
+    };
+
+    const submitForIqc = async (nextFiles: (File | null)[]) => {
+        const uploadEntries = nextFiles
+            .map((file, index) => ({ file, index }))
+            .filter(
+                (entry): entry is { file: File; index: number } =>
+                    entry.file !== null,
+            );
+
+        if (uploadEntries.length === 0) {
+            resetIqcState();
+            setStatusMsg({
+                type: 'error',
+                text: 'Please upload at least one image.',
+            });
+            return;
+        }
+
+        const activeSlots = uploadEntries.map((entry) => entry.index);
+        const name =
+            runName.trim() || `Run ${formatDisplayDateTime(new Date())}`;
+        const csrfToken = resolveCsrfToken();
+        const data = new FormData();
+
+        if (csrfToken !== '') {
+            data.append('_token', csrfToken);
+        }
+
+        data.append('run_name', name);
+        uploadEntries.forEach(({ file }) => data.append('files[]', file));
+
+        stopPolling();
+        setCurrentJobId(null);
+        setIsValidating(true);
+        setStatusMsg({
+            type: 'success',
+            text: `Uploaded ${uploadEntries.length} image(s). Running quality check...`,
+        });
+        setSlotStates(
+            Object.fromEntries(
+                activeSlots.map((slot) => [slot, 'queued' as SlotIqcState]),
+            ),
+        );
+        setWorkflowSnapshot({
+            iqcStatus: 'queued',
+            ocrStatus: 'pending',
+            leafmachineStatus: 'pending',
+            ocrProgressStep: null,
+            leafmachineProgressStep: 'upload_received',
+        });
+
+        try {
+            const response = await fetch('/digitalisation', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(csrfToken !== ''
+                        ? {
+                              'X-CSRF-TOKEN': csrfToken,
+                              'X-XSRF-TOKEN': csrfToken,
+                          }
+                        : {}),
+                },
+                credentials: 'include',
+                body: data,
+            });
+
+            const payload = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                throw new Error(
+                    payload.message || 'Upload failed. Please try again.',
+                );
+            }
+
+            const newJobId = payload.job_id as string | undefined;
+
+            if (!newJobId) {
+                throw new Error(
+                    'Upload succeeded, but no job id was returned.',
+                );
+            }
+
+            setCurrentJobId(newJobId);
+            pollIqcStatus(newJobId, activeSlots);
+        } catch (error) {
+            setIsValidating(false);
+            setStatusMsg({
+                type: 'error',
+                text:
+                    error instanceof Error
+                        ? error.message
+                        : 'Upload failed. Please try again.',
+            });
+        }
+    };
+
+    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const selectedFiles = event.target.files
+            ? Array.from(event.target.files)
+            : [];
+        if (selectedFiles.length === 0) return;
+
+        const startIndex = activeIndex;
+        const requiredLength = startIndex + selectedFiles.length;
+
+        const nextImages = [...images];
+        const nextFiles = [...files];
+
+        while (nextImages.length < requiredLength) {
+            nextImages.push(null);
+            nextFiles.push(null);
+        }
+
+        selectedFiles.forEach((file, offset) => {
+            const slotIndex = startIndex + offset;
+            nextImages[slotIndex] = URL.createObjectURL(file);
+            nextFiles[slotIndex] = file;
+        });
+
+        setImages(nextImages);
+        setFiles(nextFiles);
+        setStatusMsg(null);
+        void submitForIqc(nextFiles);
+
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+    };
+
+    const handleNextStep = () => {
+        const hasAccepted = Object.entries(slotStates).some(
+            ([idx, value]) =>
+                Boolean(files[Number(idx)]) && value === 'accepted',
+        );
+
+        if (!hasAccepted) {
+            setStatusMsg({
+                type: 'error',
+                text: 'Wait until quality validation is accepted before proceeding.',
+            });
+            return;
+        }
+
+        if (!currentJobId) {
+            setStatusMsg({
+                type: 'error',
+                text: 'No validated batch found. Please upload images again.',
+            });
+            return;
+        }
+
+        setIsSubmittingBatch(true);
+        setWorkflowSnapshot((current) => ({
+            ...current,
+            ocrStatus: 'queued',
+            ocrProgressStep: 'ocr_queued',
+            leafmachineProgressStep:
+                current.leafmachineProgressStep ??
+                'quality_check_pass_dual_submitted',
+        }));
+
+        const csrfToken = resolveCsrfToken();
+        void fetch(
+            `/api/digitisation/jobs/${encodeURIComponent(currentJobId)}/submit`,
+            {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(csrfToken !== ''
+                        ? {
+                              'X-CSRF-TOKEN': csrfToken,
+                              'X-XSRF-TOKEN': csrfToken,
+                          }
+                        : {}),
+                },
+                credentials: 'include',
+                body: JSON.stringify({
+                    ocr_engine: selectedOcrEngine,
+                    fallback_policy: 'none',
+                }),
+            },
+        )
+            .then(async (response) => {
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(
+                        payload.message || 'Batch submission failed.',
+                    );
+                }
+
+                const rejectedImages = Array.isArray(payload.rejected_images)
+                    ? (payload.rejected_images as string[])
+                    : [];
+                if (rejectedImages.length > 0) {
+                    setStatusMsg({
+                        type: 'error',
+                        text: `Rejected images: ${rejectedImages.join(', ')}. Please reupload clearer images. Accepted images were submitted as one batch.`,
+                    });
+                } else {
+                    setStatusMsg({
+                        type: 'success',
+                        text:
+                            payload.message ||
+                            'Accepted images submitted as one batch.',
+                    });
+                }
+
+                router.visit(
+                    `/digitalisation1?job_id=${encodeURIComponent(currentJobId)}`,
+                );
+            })
+            .catch((error: unknown) => {
+                setStatusMsg({
+                    type: 'error',
+                    text:
+                        error instanceof Error
+                            ? error.message
+                            : 'Batch submission failed.',
+                });
+            })
+            .finally(() => {
+                setIsSubmittingBatch(false);
+            });
+    };
+
+    const addImageSlot = () => {
+        setImages((prev) => [...prev, null]);
+        setFiles((prev) => [...prev, null]);
+        setActiveIndex(images.length);
+    };
+
+    const removeImageSlot = (index: number) => {
+        if (images.length <= 1) {
+            setImages([null]);
+            setFiles([null]);
+            resetIqcState();
+            return;
+        }
+        const newImages = images.filter((_, i) => i !== index);
+        const newFiles = files.filter((_, i) => i !== index);
+        setImages(newImages);
+        setFiles(newFiles);
+        setActiveIndex(Math.max(0, index - 1));
+
+        stopPolling();
+        setCurrentJobId(null);
+        setIsValidating(false);
+
+        setSlotStates((prev) => {
+            const next: Record<number, SlotIqcState> = {};
+            Object.entries(prev).forEach(([rawKey, value]) => {
+                const key = Number(rawKey);
+                if (key === index) {
+                    return;
+                }
+
+                const shiftedKey = key > index ? key - 1 : key;
+                next[shiftedKey] = value;
+            });
+
+            return next;
+        });
+
+        setSlotRotationCorrections((prev) => {
+            const next: Record<number, number> = {};
+            Object.entries(prev).forEach(([rawKey, value]) => {
+                const key = Number(rawKey);
+                if (key === index) return;
+                next[key > index ? key - 1 : key] = value;
+            });
+            return next;
+        });
+
+        setSlotImageIds((prev) => {
+            const next: Record<number, number> = {};
+            Object.entries(prev).forEach(([rawKey, value]) => {
+                const key = Number(rawKey);
+                if (key === index) return;
+                next[key > index ? key - 1 : key] = value;
+            });
+            return next;
+        });
+
+        setSlotManualRotations((prev) => {
+            const next: Record<number, number | null> = {};
+            Object.entries(prev).forEach(([rawKey, value]) => {
+                const key = Number(rawKey);
+                if (key === index) return;
+                next[key > index ? key - 1 : key] = value;
+            });
+            return next;
+        });
+
+        setSlotUserOverrides((prev) => {
+            const next: Record<number, 'accept' | null> = {};
+            Object.entries(prev).forEach(([rawKey, value]) => {
+                const key = Number(rawKey);
+                if (key === index) return;
+                next[key > index ? key - 1 : key] = value;
+            });
+            return next;
+        });
+
+        if (!newFiles.some(Boolean)) {
+            resetIqcState();
+            setStatusMsg(null);
+            return;
+        }
+
+        setStatusMsg({
+            type: 'error',
+            text: 'Image set changed. Quality check will rerun for the updated batch.',
+        });
+        void submitForIqc(newFiles);
+    };
+
+    const activeState = slotStates[activeIndex] ?? 'idle';
+    const badge = labelForState(activeState);
+    const activeIqcRotation = slotRotationCorrections[activeIndex] ?? 0;
+    const activeManualRotation = slotManualRotations[activeIndex] ?? null;
+    const activeRotationCorrection = activeManualRotation ?? activeIqcRotation;
+    const activeUserOverride = slotUserOverrides[activeIndex] ?? null;
+    const iqcCompleted =
+        workflowSnapshot.iqcStatus === 'completed' ||
+        workflowSnapshot.iqcStatus === 'failed';
+    const showRotationControls =
+        images[activeIndex] !== null &&
+        iqcCompleted &&
+        slotImageIds[activeIndex] !== undefined;
+    const showForceAccept =
+        showRotationControls &&
+        activeState === 'rejected' &&
+        activeUserOverride !== 'accept';
+    const filledIndices = files
+        .map((file, index) => ({ file, index }))
+        .filter((item) => item.file !== null)
+        .map((item) => item.index);
+    const acceptedSlots = filledIndices.filter(
+        (index) => slotStates[index] === 'accepted',
+    ).length;
+    const rejectedSlots = filledIndices.filter(
+        (index) => slotStates[index] === 'rejected',
+    ).length;
+    const pendingSlots = filledIndices.filter((index) => {
+        const state = slotStates[index];
+        return (
+            !state ||
+            state === 'queued' ||
+            state === 'running' ||
+            state === 'idle'
+        );
+    }).length;
+    const isValidatingAny = isValidating;
+    const canProceed = acceptedSlots > 0;
+    const workflowProgress = buildMainWorkflowProgress({
+        hasUploadedImages: files.some((file) => file !== null),
+        iqcStatus: workflowSnapshot.iqcStatus,
+        ocrStatus: workflowSnapshot.ocrStatus,
+        leafmachineStatus: workflowSnapshot.leafmachineStatus,
+        ocrProgressStep: workflowSnapshot.ocrProgressStep,
+        leafmachineProgressStep: workflowSnapshot.leafmachineProgressStep,
+    });
+
+    // Reset image
+    const [zoomScale, setZoomScale] = useState(1);
+    const [position, setPosition] = useState({ x: 0, y: 0 });
+    const [isDragging, setIsDragging] = useState(false);
+
+    useEffect(() => {
+        setZoomScale(1);
+        setPosition({ x: 0, y: 0 });
+    }, [activeIndex]);
+
+    const handleZoomIn = () => setZoomScale((prev) => Math.min(prev + 0.25, 3));
+    const handleZoomOut = () =>
+        setZoomScale((prev) => Math.max(prev - 0.25, 1));
+
+    const handleMouseDown = (e: React.MouseEvent) => {
+        if (zoomScale > 1) {
+            setIsDragging(true);
+        }
+    };
+
+    const handleMouseMove = (e: React.MouseEvent) => {
+        if (isDragging && zoomScale > 1) {
+            setPosition((prev) => ({
+                x: prev.x + e.movementX,
+                y: prev.y + e.movementY,
+            }));
+        }
+    };
+
+    const handleMouseUp = () => {
+        setIsDragging(false);
+    };
+
+    return (
+        <PageContainer>
+            <AppSidebar />
+            <MainContent>
+                    <Header>
+                        <h1>Plant Digitisation</h1>
+                        <p>Upload a specimen image</p>
+
+                        <WorkflowStepper steps={workflowProgress.steps} />
+                    </Header>
+
+                    <LayoutGrid>
+                        <LeftColumn>
+                            <PreviewContainer>
+                                {images[activeIndex] ? (
+                                    <>
+                                        <DeleteButton
+                                            onClick={() =>
+                                                removeImageSlot(activeIndex)
+                                            }
+                                        >
+                                            &times;
+                                        </DeleteButton>
+
+                                        <ZoomControls>
+                                            <ZoomButton
+                                                onClick={handleZoomIn}
+                                                title="Zoom In"
+                                                disabled={zoomScale >= 3}
+                                            >
+                                                +
+                                            </ZoomButton>
+                                            <ZoomButton
+                                                onClick={handleZoomOut}
+                                                title="Zoom Out"
+                                                disabled={zoomScale <= 1}
+                                            >
+                                                −
+                                            </ZoomButton>
+                                            <ZoomButton
+                                                onClick={() => {
+                                                    setZoomScale(1);
+                                                    setPosition({ x: 0, y: 0 });
+                                                }}
+                                                title="Reset Zoom"
+                                                style={{
+                                                    fontSize: '0.65rem',
+                                                    fontWeight: 800,
+                                                }}
+                                                disabled={
+                                                    zoomScale === 1 &&
+                                                    position.x === 0 &&
+                                                    position.y === 0
+                                                }
+                                            >
+                                                RESET
+                                            </ZoomButton>
+                                            {showRotationControls && (
+                                                <>
+                                                    <ZoomButton
+                                                        onClick={
+                                                            handleRotateCCW
+                                                        }
+                                                        title="Rotate 90° counter-clockwise"
+                                                        style={{
+                                                            fontSize: '14px',
+                                                        }}
+                                                    >
+                                                        ↺
+                                                    </ZoomButton>
+                                                    <ZoomButton
+                                                        onClick={handleRotateCW}
+                                                        title="Rotate 90° clockwise"
+                                                        style={{
+                                                            fontSize: '14px',
+                                                        }}
+                                                    >
+                                                        ↻
+                                                    </ZoomButton>
+                                                </>
+                                            )}
+                                        </ZoomControls>
+
+                                        <PreviewImage
+                                            src={images[activeIndex]!}
+                                            alt={`Uploaded image ${activeIndex + 1}`}
+                                            $rotation={activeRotationCorrection}
+                                            $scale={zoomScale}
+                                            $x={position.x}
+                                            $y={position.y}
+                                            $isDragging={isDragging}
+                                            onMouseDown={handleMouseDown}
+                                            onMouseMove={handleMouseMove}
+                                            onMouseUp={handleMouseUp}
+                                            onMouseLeave={handleMouseUp}
+                                            draggable={false}
+                                        />
+                                        <ImageLabel>
+                                            IMAGE {activeIndex + 1}
+                                        </ImageLabel>
+                                    </>
+                                ) : (
+                                    <EmptyPreviewText>
+                                        Image {activeIndex + 1}
+                                    </EmptyPreviewText>
+                                )}
+
+                                <ValidationBadge>
+                                    <ValidationTitle>
+                                        Validation
+                                    </ValidationTitle>
+
+                                    <StatusText $tone={badge.tone}>
+                                        <span className="dot" />
+                                        Quality:
+                                        <span className="highlight">
+                                            {badge.text}
+                                        </span>
+                                    </StatusText>
+
+                                    {activeRotationCorrection > 0 ? (
+                                        <OrientationText>
+                                            Orientation:
+                                            <span className="value">
+                                                {activeManualRotation !== null
+                                                    ? `Manual (${formatRotationCorrection(activeManualRotation)})`
+                                                    : `Corrected (${formatRotationCorrection(activeRotationCorrection)})`}
+                                            </span>
+                                        </OrientationText>
+                                    ) : null}
+
+                                    {activeManualRotation !== null &&
+                                        activeIqcRotation !==
+                                            activeManualRotation && (
+                                            <OrientationText
+                                                style={{
+                                                    opacity: 0.6,
+                                                    fontSize: '0.75rem',
+                                                }}
+                                            >
+                                                IQC:
+                                                <span>
+                                                    {activeIqcRotation > 0
+                                                        ? formatRotationCorrection(
+                                                              activeIqcRotation,
+                                                          )
+                                                        : '0°'}
+                                                </span>
+                                            </OrientationText>
+                                        )}
+
+                                    {showForceAccept && (
+                                        <ForceAcceptButton
+                                            onClick={handleForceAccept}
+                                            title="Override IQC rejection and proceed with this image"
+                                        >
+                                            Override — proceed anyway
+                                        </ForceAcceptButton>
+                                    )}
+
+                                    {activeUserOverride === 'accept' &&
+                                        activeState === 'accepted' && (
+                                            <OverrideBadge>
+                                                Quality override active
+                                            </OverrideBadge>
+                                        )}
+                                </ValidationBadge>
+                            </PreviewContainer>
+                        </LeftColumn>
+
+                        <RightColumn>
+                            <SectionTitle>
+                                Single or Multiple Image
+                            </SectionTitle>
+
+                            <ThumbnailRow>
+                                {images.map((img, i) => (
+                                    <ThumbBox
+                                        key={i}
+                                        $isActive={activeIndex === i}
+                                        onClick={() => setActiveIndex(i)}
+                                    >
+                                        {img ? (
+                                            <ThumbImage
+                                                src={img}
+                                                alt={`Specimen ${i + 1}`}
+                                                $rotation={
+                                                    slotRotationCorrections[
+                                                        i
+                                                    ] ?? 0
+                                                }
+                                            />
+                                        ) : (
+                                            <ThumbNumber>{i + 1}</ThumbNumber>
+                                        )}
+                                    </ThumbBox>
+                                ))}
+
+                                <AddThumbButton
+                                    $isActive={false}
+                                    onClick={addImageSlot}
+                                >
+                                    +
+                                </AddThumbButton>
+                            </ThumbnailRow>
+
+                            <DropzoneLabel>
+                                <input
+                                    type="file"
+                                    hidden
+                                    accept="image/*"
+                                    multiple
+                                    onChange={handleFileChange}
+                                    ref={fileInputRef}
+                                />
+
+                                <span className="icon">📸</span>
+                                <span className="text">
+                                    Click to upload field photo
+                                </span>
+                            </DropzoneLabel>
+
+                            <RunNameInput
+                                type="text"
+                                placeholder="Run name (optional)"
+                                value={runName}
+                                onChange={(e) => setRunName(e.target.value)}
+                            />
+
+                            <SelectLabel htmlFor="ocr-engine-select">
+                                OCR Engine
+                            </SelectLabel>
+                            <OcrEngineSelect
+                                id="ocr-engine-select"
+                                value={selectedOcrEngine}
+                                onChange={(event) =>
+                                    setSelectedOcrEngine(event.target.value)
+                                }
+                                disabled={isSubmittingBatch}
+                            >
+                                {allowedOcrEngines.map((engine) => (
+                                    <option key={engine} value={engine}>
+                                        {engine === 'qwen'
+                                            ? 'Qwen OCR'
+                                            : engine === 'tesseract'
+                                              ? 'Tesseract OCR'
+                                              : engine}
+                                    </option>
+                                ))}
+                            </OcrEngineSelect>
+
+                            <NextButton
+                                onClick={handleNextStep}
+                                disabled={
+                                    !canProceed ||
+                                    isSubmittingBatch ||
+                                    isValidatingAny
+                                }
+                            >
+                                {isSubmittingBatch
+                                    ? 'Submitting Batch…'
+                                    : canProceed
+                                      ? 'Next Step'
+                                      : isValidatingAny
+                                        ? 'Validating…'
+                                        : 'Waiting For Validation'}
+                            </NextButton>
+
+                            {statusMsg && (
+                                <StatusBanner $type={statusMsg.type}>
+                                    {statusMsg.text}
+                                </StatusBanner>
+                            )}
+
+                            {filledIndices.length > 0 && (
+                                <div
+                                    style={{
+                                        marginTop: '0.65rem',
+                                        fontSize: '0.75rem',
+                                        color: '#64748b',
+                                        fontWeight: 700,
+                                    }}
+                                >
+                                    Accepted: {acceptedSlots} | Rejected:{' '}
+                                    {rejectedSlots} | Checking: {pendingSlots}
+                                </div>
+                            )}
+                        </RightColumn>
+                    </LayoutGrid>
+            </MainContent>
+        </PageContainer>
+    );
 }

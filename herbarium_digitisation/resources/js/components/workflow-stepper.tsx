@@ -84,7 +84,7 @@ const StepLine = styled.div<{ $state: WorkflowStep["state"] }>`
 `;
 
 const StepText = styled.span<{ $state: WorkflowStep["state"] }>`
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   margin-top: 1rem;
