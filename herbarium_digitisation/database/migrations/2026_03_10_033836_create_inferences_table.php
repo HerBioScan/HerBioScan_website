@@ -16,10 +16,10 @@ return new class extends Migration
             $table->string("inference_image_path", length:255)->nullable();
             $table->string("predicted_label", length:255)->nullable(); #remove the actual label cuz seems redudant
             $table->double("confidence_score", 10, 2)->nullable();
-            $table->foreignId('user_id')
-                  ->references("user_id")
-                  ->on("users")
-                  ->cascadeOnDelete();
+            // $table->foreignId('user_id')
+            //       ->references("user_id")
+            //       ->on("users")
+            //       ->cascadeOnDelete();
             $table->timestamps();
         });
     }

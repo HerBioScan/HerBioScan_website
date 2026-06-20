@@ -128,11 +128,19 @@ class DigitisationJobCallbackController extends Controller
                 }
             }
 
+            $artifactsToProcess = [];
+
             if (!empty($validated['result_artifacts']) && is_array($validated['result_artifacts'])) {
+                $artifactsToProcess = $validated['result_artifacts'];
+            } elseif (!empty($validated['result_files']) && is_array($validated['result_files'])) {
+                $artifactsToProcess = $this->buildSegmentationArtifactsFromResultFiles($validated['result_files']);
+            }
+
+            if (!empty($artifactsToProcess)) {
                 try {
                     $summary = $this->artifactService->persistSegmentedImagesFromCallback(
                         $job,
-                        $validated['result_artifacts']
+                        $artifactsToProcess
                     );
 
                     Log::info('DigitisationJobCallbackController: segmented artifacts persisted', [
@@ -151,5 +159,51 @@ class DigitisationJobCallbackController extends Controller
         }
 
         return response()->json(['message' => 'OK'], 200);
+    }
+
+    /**
+     * LM2 sends result_files (flat path list) instead of result_artifacts.
+     * Filter to segmentation image files and convert to the artifact format
+     * expected by DigitisationOutputArtifactService.
+     *
+     * @param  string[]  $resultFiles
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildSegmentationArtifactsFromResultFiles(array $resultFiles): array
+    {
+        $mimeByExt = [
+            'jpg'  => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png'  => 'image/png',
+        ];
+
+        $artifacts = [];
+
+        foreach ($resultFiles as $file) {
+            if (!is_string($file) || trim($file) === '') {
+                continue;
+            }
+
+            $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+            if (!isset($mimeByExt[$ext])) {
+                continue;
+            }
+
+            $normalizedFile = strtolower(str_replace('\\', '/', $file));
+            if (!str_contains($normalizedFile, 'segmentation') && !str_contains($normalizedFile, 'individual_leaves_white_background')) {
+                continue;
+            }
+
+            $artifacts[] = [
+                'path'       => $file,
+                'kind'       => null,
+                'media_type' => 'image',
+                'extension'  => $ext,
+                'mime_type'  => $mimeByExt[$ext],
+                'size_bytes' => null,
+            ];
+        }
+
+        return $artifacts;
     }
 }

@@ -22,6 +22,8 @@ return new class extends Migration
             $table->text("habitat")->nullable();
             $table->longText("plant_description")->nullable();
             $table->string("sheet_image_path", length:255)->nullable();
+            $table->string("sheet_thumbnail_path", length:255)->nullable();
+            $table->string("sheet_original_path", length:255)->nullable();
 
             $table->decimal('latitude', 10, 7)->nullable();
             $table->decimal('longitude', 10, 7)->nullable();

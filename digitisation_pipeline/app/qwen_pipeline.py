@@ -13,9 +13,24 @@ import os
 
 CONF_THRESH=0.7
 PROMPT="""
-You are given an image of a document.
+STEP 1:
+Extract ALL visible text from the document in correct reading order.
 
-First, extract the following fields from the document if they exist:
+Return it as a JSON array of strings.
+
+Example:
+["Dipterocarpus alatus", "Malaysia", "Collected by Dr. X"]
+
+IMPORTANT:
+- Each element must be a SINGLE line of text
+- Do NOT merge lines
+- Do NOT split words incorrectly
+- Do NOT correct OCR errors
+- Preserve original text exactly as seen
+- Keep order top-to-bottom
+
+STEP 2:
+From the extracted text, identify and validate the following fields:
 - species
 - genus
 - family
@@ -28,24 +43,25 @@ First, extract the following fields from the document if they exist:
 - collector
 - collection_date
 
-Then, for EACH field:
-
-1. Check if the extracted value appears clearly in the document.
-2. Determine if the label type is correct (species, location, coordinates, etc).
-3. Detect OCR mistakes.
-4. Suggest corrections ONLY if necessary.
+For EACH field:
+1. Extract the value from the document
+2. Check if it appears clearly
+3. Determine if the label type is correct
+4. Detect OCR mistakes
+5. Suggest corrections ONLY if necessary
 
 IMPORTANT RULES:
-- Do NOT invent information.
-- If a field is missing, mark it as incorrect with empty value.
-- Do NOT swap fields unless clearly incorrect.
-- Coordinates must contain degrees (°).
-- Elevation must contain "m" or "meters".
-- Species must follow botanical binomial format.
+- Do NOT invent information
+- If missing, set empty string and correct=false
+- Do NOT swap fields unless clearly incorrect
+- Coordinates must contain degrees (°)
+- Elevation must contain "m" or "meters"
+- Species must follow botanical binomial format
 
 Return JSON ONLY in this format:
 
 {
+  "raw_text": ["line1", "line2", "line3"],
   "field_validation": {
     "species": {"correct": true/false, "original": "", "suggestion": ""},
     "genus": {"correct": true/false, "original": "", "suggestion": ""},
@@ -219,7 +235,7 @@ def ocr_qwen(qwen_processor, qwen_model, device, image):
     with torch.no_grad():
         generated_ids = qwen_model.generate(
             **inputs,
-            max_new_tokens=256,
+            max_new_tokens=1024,
             do_sample=False,
             use_cache=True
         )
@@ -237,6 +253,8 @@ def ocr_qwen(qwen_processor, qwen_model, device, image):
     torch.cuda.empty_cache()
 
     return output.strip()
+
+
 
 # ===== CREATE RUN FOLDER ONCE =====
 def create_run_dir(base_dir="runs"):

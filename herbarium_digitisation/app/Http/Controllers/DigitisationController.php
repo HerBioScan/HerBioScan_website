@@ -55,7 +55,7 @@ class DigitisationController extends Controller
                 'has_imported_results' => $job->hasImportedResults(),
             ]);
 
-        return Inertia::render('digitalisation', [
+        return Inertia::render('user/digitalisation', [
             'jobs'    => $jobs,
             'ocrConfig' => [
                 'default_engine' => $this->defaultOcrEngine(),
@@ -77,7 +77,7 @@ class DigitisationController extends Controller
 
         $jobs = ExtractJob::with([
             'images' => fn($query) => $query
-                ->select(['image_id', 'job_id', 'accepted_for_submission', 'normalized_rotation'])
+                ->select(['image_id', 'job_id', 'accepted_for_submission', 'normalized_rotation', 'thumbnail_path'])
                 ->orderBy('image_id'),
         ])
             ->where(function ($query) {
@@ -88,6 +88,13 @@ class DigitisationController extends Controller
                     })
                     ->orWhere('progress_step', 'like', '%submitted%');
             })
+            ->orderByRaw("
+                CASE
+                    WHEN status = 'completed' AND ocr_status = 'completed' THEN 1
+                    WHEN status = 'failed'    OR  ocr_status = 'failed'    THEN 3
+                    ELSE 2
+                END ASC
+            ")
             ->orderByDesc('created_at')
             ->paginate($perPage);
 
@@ -122,10 +129,12 @@ class DigitisationController extends Controller
                 'updated_at' => $job->updated_at?->toIso8601String(),
                 'is_active' => !($leafmachineTerminal && $ocrTerminal),
                 'preview_url' => $previewImage
-                    ? route('digitisation.jobs.images.preview', [
-                        'externalJobId' => $job->external_job_id,
-                        'imageId' => $previewImage->image_id,
-                    ])
+                    ? ($previewImage->thumbnail_path
+                        ? Storage::disk('public')->url($previewImage->thumbnail_path)
+                        : route('digitisation.jobs.images.preview', [
+                            'externalJobId' => $job->external_job_id,
+                            'imageId' => $previewImage->image_id,
+                        ]))
                     : null,
                 'preview_rotation' => $previewRotation,
             ];
@@ -164,7 +173,7 @@ class DigitisationController extends Controller
 
         try {
             foreach ($request->file('files') as $file) {
-                $originalFilename = $file->getClientOriginalName();
+                $originalFilename = $this->uploadStorage->sanitizeOriginalFilename($file->getClientOriginalName());
                 $mimeType = $file->getMimeType();
                 $fileSize = $file->getSize();
 
@@ -176,6 +185,7 @@ class DigitisationController extends Controller
                 $job->images()->create([
                     'original_filename'  => $originalFilename,
                     'stored_path'        => $storedPath,
+                    'thumbnail_path'     => $stored['thumbnail_path'] ?? null,
                     'mime_type'          => $mimeType,
                     'file_size'          => $fileSize,
                     'width'              => $width,
@@ -266,6 +276,9 @@ class DigitisationController extends Controller
                 'iqc_metrics' => $image->iqc_metrics,
                 'exif_orientation' => $image->exif_orientation,
                 'normalized_rotation' => $image->normalized_rotation,
+                'manual_rotation' => $image->manual_rotation,
+                'user_override_decision' => $image->user_override_decision,
+                'effective_rotation' => $image->effectiveRotation(),
             ])->values(),
         ]);
     }
@@ -275,6 +288,8 @@ class DigitisationController extends Controller
      */
     public function submitAcceptedBatch(string $externalJobId, Request $request): JsonResponse
     {
+        set_time_limit(300);
+
         $job = ExtractJob::with('images')
             ->where('external_job_id', $externalJobId)
             ->first();
@@ -298,10 +313,11 @@ class DigitisationController extends Controller
         }
 
         $acceptedImages = $job->images
-            ->filter(fn($image) => $image->accepted_for_submission === true && $image->iqc_decision === 'accept')
+            ->filter(fn($image) => $image->effectivelyAccepted())
             ->map(fn($image) => [
                 'stored_path' => $image->stored_path,
                 'original_filename' => $image->original_filename,
+                'rotation' => $image->effectiveRotation(),
             ])
             ->filter(fn(array $image) => $this->uploadStorage->exists($image['stored_path']))
             ->values()
@@ -314,7 +330,7 @@ class DigitisationController extends Controller
         }
 
         $rejectedNames = $job->images
-            ->filter(fn($image) => $image->accepted_for_submission === false)
+            ->filter(fn($image) => !$image->effectivelyAccepted())
             ->pluck('original_filename')
             ->filter(fn($name) => is_string($name) && $name !== '')
             ->values()
@@ -424,20 +440,31 @@ class DigitisationController extends Controller
         }
 
         $images = $job->images
-            ->filter(fn($image) => $image->accepted_for_submission === true && $image->iqc_decision === 'accept')
+            ->filter(fn($image) => $image->effectivelyAccepted())
             ->map(fn($image) => [
                 'image_id' => $image->image_id,
                 'original_filename' => $image->original_filename,
                 'stored_path' => $image->stored_path,
-                'preview_url' => route('digitisation.jobs.images.preview', [
+                'preview_url' => $image->thumbnail_path
+                    ? Storage::disk('public')->url($image->thumbnail_path)
+                    : route('digitisation.jobs.images.preview', [
+                        'externalJobId' => $job->external_job_id,
+                        'imageId' => $image->image_id,
+                    ]),
+                'full_url' => route('digitisation.jobs.images.preview', [
                     'externalJobId' => $job->external_job_id,
                     'imageId' => $image->image_id,
                 ]),
                 'ocr_status' => $image->ocr_status ?? 'pending',
+                // ocr_text is the raw string produced by the OCR engine (Tesseract/Qwen) before NER/LLM.
+                // It is stored separately from ocr_llm_verified so it survives partial-parse failures.
+                'ocr_text' => $image->ocr_text,
                 'llm_verified' => $image->ocr_llm_verified ?? [],
                 'editable_details' => $this->extractEditableDetails(is_array($image->ocr_llm_verified) ? $image->ocr_llm_verified : []),
                 'exif_orientation' => $image->exif_orientation,
                 'normalized_rotation' => $image->normalized_rotation,
+                'manual_rotation' => $image->manual_rotation,
+                'effective_rotation' => $image->effectiveRotation(),
             ])
             ->values();
 
@@ -610,6 +637,12 @@ class DigitisationController extends Controller
 
         $absolutePath = $this->uploadStorage->absolutePath($image->stored_path);
         if (!file_exists($absolutePath)) {
+            if (Storage::disk('public')->exists($image->stored_path)) {
+                return response()->file(Storage::disk('public')->path($image->stored_path), [
+                    'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+                ]);
+            }
+
             return response()->json([
                 'message' => 'Image file is missing on disk.',
             ], 404);
@@ -667,6 +700,54 @@ class DigitisationController extends Controller
         ]);
     }
 
+    public function saveImageCorrection(string $externalJobId, int $imageId, Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'rotation'          => ['sometimes', 'integer', 'in:0,90,180,270'],
+            'override_decision' => ['sometimes', 'string', 'in:accept'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Invalid correction payload.',
+                'errors'  => $validator->errors(),
+            ], 422);
+        }
+
+        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+
+        if (!$job) {
+            return response()->json(['message' => 'Digitisation job not found.'], 404);
+        }
+
+        $image = $job->images()->where('image_id', $imageId)->first();
+        if (!$image) {
+            return response()->json(['message' => 'Image not found for this job.'], 404);
+        }
+
+        $updates = [];
+
+        if ($request->has('rotation')) {
+            $updates['manual_rotation'] = (int) $request->input('rotation');
+        }
+
+        if ($request->input('override_decision') === 'accept') {
+            $updates['user_override_decision'] = 'accept';
+        }
+
+        if (!empty($updates)) {
+            $image->update($updates);
+        }
+
+        return response()->json([
+            'message'             => 'Image correction saved.',
+            'image_id'            => $image->image_id,
+            'manual_rotation'     => $image->manual_rotation,
+            'override_decision'   => $image->user_override_decision,
+            'effective_rotation'  => $image->effectiveRotation(),
+        ]);
+    }
+
     private function normalizeEditableDetails(array $input): array
     {
         $normalized = [];
@@ -689,17 +770,18 @@ class DigitisationController extends Controller
 
     private function isSegmentedArtifact(ExtractJobArtifact $artifact): bool
     {
-        $mediaType = strtolower((string) ($artifact->media_type ?? ''));
-        if ($mediaType !== 'image') {
+        $kind = strtolower((string) ($artifact->kind ?? ''));
+        $path = strtolower((string) ($artifact->source_path ?? ''));
+
+        $isSegmentation = str_starts_with($kind, 'segmentation')
+            || str_contains($path, 'segmentation')
+            || str_contains($path, 'individual_leaves_white_background');
+        if (!$isSegmentation) {
             return false;
         }
 
-        $kind = strtolower((string) ($artifact->kind ?? ''));
-        if (str_starts_with($kind, 'segmentation')) {
-            return true;
-        }
-
-        return str_contains(strtolower((string) ($artifact->source_path ?? '')), 'segmentation');
+        $mediaType = strtolower((string) ($artifact->media_type ?? ''));
+        return $mediaType === '' || str_starts_with($mediaType, 'image');
     }
 
     private function extractEditableDetails(array $llmVerified): array

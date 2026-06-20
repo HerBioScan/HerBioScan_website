@@ -1,34 +1,63 @@
 <?php
 
 use App\Http\Controllers\DigitisationController;
+use App\Http\Controllers\PredictController;
 use App\Http\Controllers\DigitisationResultController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
-use App\Http\Controllers\PredictController;
+
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\DetailsController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\StatsController;
+use App\Http\Controllers\UserProfileController;
+use Inertia\Inertia;
 
-Route::inertia('/', 'dashboard')->name('dashboard');
-Route::inertia('/identification', 'identification')->name('identification');
-Route::inertia('/digitalisation1', 'digitalisation1')->name('digitalisation1');
-Route::inertia('/map', 'map')->name('map');
-Route::inertia('/plantdetail', 'plantdetail')->name('plantdetail');
-Route::inertia('/job', 'job')->name('job');
-Route::inertia('/history', 'history')->name('history');
+Route::middleware('auth')->group(function () {
+    Route::post('/api/confirm-identification', [PredictController::class, 'confirmIdentification']);
+    Route::inertia('/', 'user/dashboard')->name('dashboard');
+    Route::inertia('/identification', 'user/identification')->name('identification');
+    Route::inertia('/digitalisation1', 'user/digitalisation1')->name('digitalisation1');
+    Route::inertia('/map', 'user/map')->name('map');
+    Route::inertia('/plantdetail', 'user/plantdetail')->name('plantdetail');
+    Route::inertia('/job', 'user/job')->name('job');
+    Route::inertia('/history', 'user/history')->name('history');
+    Route::inertia('/profile', 'user/profile')->name('profile');
+    Route::post('/profile', [UserProfileController::class, 'update'])->name('profile.update.user');
+    Route::inertia('/stats', 'user/stats')->name('stats');
+});
 
-// identification service route
-Route::post('/api/identify', [PredictController::class, 'identify']);
-Route::post('/api/heatmap', [PredictController::class, 'heatmap']);
-// save inferenve result
-Route::post('/api/inference/save', [PredictController::class, 'store']);
-// database endpoint to fetch all result
-Route::get('/api/history', [PredictController::class, 'history']);
+Route::inertia('/admin/admin_dashboard', 'admin/admin_dashboard')->name('admin_dashboard');
 
+// Authentication Routes
+Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
+Route::post('/register', [AuthController::class, 'register']);
+// Throttle: 5 attempts per minute per IP to limit brute-force attacks
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login.store');
+// Route::get('/login', [AuthController::class, 'loginPage'])->name('login');
+
+    // identification service route
+// Route::post('/api/identify', [PredictController::class, 'identify']);
+// Route::post('/api/heatmap', [PredictController::class, 'heatmap']);
+// // save inferenve result
+// Route::post('/api/inference/save', [PredictController::class, 'store']);
+// // database endpoint to fetch all result
+// Route::get('/api/history', [PredictController::class, 'history']);
+Route::get('/identification/{id}', function ($id) {
+    return Inertia::render('user/identification', [
+        'id' => $id
+    ]);
+});
 
 // map
 Route::get('/herbarium-sheets', [MapController::class, 'getSpecimens']);
 // plant detail
 Route::get('/plant-details', [DetailsController::class, 'show']);
+// home
+Route::get('/home-data', [StatsController::class, 'getDashboardData']);
+// stats
+Route::get('/stats-data', [StatsController::class, 'getStats']);
+Route::get('/stats-records', [StatsController::class, 'getRecords']);
 
 // ─── Digitisation ────────────────────────────────────────────────────────────
 Route::get('/digitalisation', [DigitisationController::class, 'index'])
@@ -51,6 +80,8 @@ Route::get('/api/digitisation/jobs/{externalJobId}/artifacts/{artifactId}/previe
     ->name('digitisation.jobs.artifacts.preview');
 Route::post('/api/digitisation/jobs/{externalJobId}/images/{imageId}/details', [DigitisationController::class, 'saveImageDetails'])
     ->name('digitisation.jobs.images.details.save');
+Route::patch('/api/digitisation/jobs/{externalJobId}/images/{imageId}/correction', [DigitisationController::class, 'saveImageCorrection'])
+    ->name('digitisation.jobs.images.correction.save');
 
 // Result file proxy-download
 Route::get('/digitalisation/{job}/results/{filename}', [DigitisationResultController::class, 'download'])

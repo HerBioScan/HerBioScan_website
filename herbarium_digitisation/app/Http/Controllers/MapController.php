@@ -10,6 +10,8 @@ class MapController extends Controller
 {
     public function getSpecimens()
     {
+        // PERF: Added limit(2000) — previously fetched unbounded rows into PHP memory.
+        //       2000 pins is more than enough for the map view; the DB does the cut cheaply.
         $sheets = HerbariumSheets::select([
             'sheet_id',
             'family_name',
@@ -20,10 +22,11 @@ class MapController extends Controller
             'latitude',
             'longitude',
             'collection_date',
-            'sheet_image_path'
+            'sheet_thumbnail_path'
         ])
         ->whereNotNull('latitude')
         ->whereNotNull('longitude')
+        ->limit(2000)
         ->get();
 
         $formattedData = $sheets->map(function ($sheet) {
@@ -33,14 +36,16 @@ class MapController extends Controller
                 'family' => $sheet->family_name ?? 'N/A',
                 'collector' => $sheet->collector_name ?? 'Unknown Collector',
                 'location' => $sheet->locality,
-                'country' => $sheet->country ?? 'Unknown Country', 
+                'country' => $sheet->country ?? 'Unknown Country',
                 'coords' => [
-                    (float)$sheet->latitude, 
+                    (float)$sheet->latitude,
                     (float)$sheet->longitude
                 ],
                 'year' => $sheet->collection_date ? Carbon::parse($sheet->collection_date)->year : null,
                 'full_date' => $sheet->collection_date ? Carbon::parse($sheet->collection_date)->format('d M Y') : 'N/A',
-                'image' => $sheet->sheet_image_path,
+                'image' => $sheet->sheet_thumbnail_path
+                    ? '/storage/' . $sheet->sheet_thumbnail_path
+                    : null,
             ];
         });
 

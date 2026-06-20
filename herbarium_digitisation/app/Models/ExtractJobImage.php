@@ -14,12 +14,14 @@ class ExtractJobImage extends Model
         'job_id',
         'original_filename',
         'stored_path',
+        'thumbnail_path',
         'mime_type',
         'file_size',
         'width',
         'height',
         'exif_orientation',
         'normalized_rotation',
+        'manual_rotation',
         'iqc_status',
         'iqc_decision',
         'iqc_reasons',
@@ -27,6 +29,7 @@ class ExtractJobImage extends Model
         'iqc_payload',
         'iqc_checked_at',
         'accepted_for_submission',
+        'user_override_decision',
         'ocr_status',
         'ocr_payload',
         'ocr_text',
@@ -35,6 +38,7 @@ class ExtractJobImage extends Model
     ];
 
     protected $casts = [
+        'manual_rotation' => 'integer',
         'iqc_reasons' => 'array',
         'iqc_metrics' => 'array',
         'iqc_payload' => 'array',
@@ -44,6 +48,16 @@ class ExtractJobImage extends Model
         'ocr_llm_verified' => 'array',
         'ocr_processed_at' => 'datetime',
     ];
+
+    public function effectiveRotation(): int
+    {
+        return $this->manual_rotation ?? $this->normalized_rotation ?? 0;
+    }
+
+    public function effectivelyAccepted(): bool
+    {
+        return $this->user_override_decision === 'accept' || (bool) $this->accepted_for_submission;
+    }
 
     public function job(): BelongsTo
     {

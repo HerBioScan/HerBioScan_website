@@ -9,14 +9,27 @@ use Symfony\Component\HttpFoundation\Response;
 
 class VerifyCallbackToken
 {
-    /**
-     * Service auth disabled for local development.
-     */
     public function handle(Request $request, Closure $next): Response
     {
-        Log::debug('VerifyCallbackToken: service auth is disabled; callback accepted.', [
-            'ip' => $request->ip(),
-        ]);
+        $expected = config('services.leafmachine2.callback_token');
+
+        if (empty($expected)) {
+            Log::error('VerifyCallbackToken: LM2_CALLBACK_TOKEN not set — rejecting request.', [
+                'ip' => $request->ip(),
+            ]);
+
+            return response()->json(['message' => 'Service misconfigured.'], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+
+        $provided = $request->bearerToken();
+
+        if (empty($provided) || !hash_equals($expected, $provided)) {
+            Log::warning('VerifyCallbackToken: invalid or missing token.', [
+                'ip' => $request->ip(),
+            ]);
+
+            return response()->json(['message' => 'Unauthorized.'], Response::HTTP_UNAUTHORIZED);
+        }
 
         return $next($request);
     }

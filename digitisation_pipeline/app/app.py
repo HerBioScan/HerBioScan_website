@@ -1,9 +1,14 @@
 import os
 import json
+import re
+from pathlib import Path
 from uuid import uuid4
 from typing import Any, Optional
 
 import requests
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).parent.parent / ".env")
 from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, HTTPException
 
 try:
@@ -143,6 +148,29 @@ def _env_int(name: str, default: int, aliases: Optional[list[str]] = None) -> in
     return default
 
 
+def _resolve_ner_model_source(pipeline_root: str) -> str:
+    configured_path = (os.getenv("NER_MODEL_PATH") or "").strip()
+    configured_id = (os.getenv("NER_MODEL_ID") or "").strip()
+    default_local = os.path.join(pipeline_root, "ner-models", "herbarium_ner_model-darwincore-gbif2")
+
+    if configured_path:
+        candidate = configured_path
+    else:
+        candidate = default_local
+
+    if os.path.isdir(candidate):
+        return candidate
+
+    if configured_id:
+        return configured_id
+
+    raise RuntimeError(
+        "NER model directory was not found. "
+        f"Tried local path: {candidate!r}. "
+        "Set NER_MODEL_PATH to a valid local folder or set NER_MODEL_ID to a Hugging Face repo id."
+    )
+
+
 _load_local_env()
 
 # Initialise pipeline ONCE
@@ -152,7 +180,7 @@ llm = LLMVerifier(
     timeout_seconds=int(os.getenv("LLM_TIMEOUT_SECONDS", "180")),
 )
 
-ner_model_path = os.path.join(PIPELINE_ROOT, "ner-models", "herbarium_ner_model-darwincore-gbif2")
+ner_model_path = _resolve_ner_model_source(PIPELINE_ROOT)
 taxonomy_path = os.path.join(PIPELINE_ROOT, "resources", "gbif_records_database.json")
 
 orchestrator = HerbariumOrchestrator(
@@ -166,6 +194,7 @@ UPLOAD_DIR = os.path.join(PROJECT_ROOT, "herbarium_digitisation", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 OCR_CALLBACK_BASE_URL = os.getenv("OCR_CALLBACK_URL")
+OCR_CALLBACK_TOKEN = os.getenv("OCR_CALLBACK_TOKEN", "")
 OCR_CALLBACK_TIMEOUT = _env_int("OCR_CALLBACK_TIMEOUT", 20, aliases=["OCR_CALLBACK_TIMEOUT_SECONDS"])
 
 OCR_DEFAULT_ENGINE = os.getenv("OCR_DEFAULT_ENGINE", "tesseract")
@@ -232,46 +261,112 @@ def _extract_json_object(raw_text: str) -> dict[str, Any]:
         return {}
 
 
-def _normalize_qwen_llm_verified(raw_result: str, metrics: Any) -> dict[str, Any]:
-    parsed = _extract_json_object(raw_result)
+def _normalize_llm_verified(raw_verified: Any) -> dict[str, Any]:
+    """
+    Produce a clean, standardised llm_verified payload used by both pipelines:
+        { "field_validation": {...}, "confidence": 0.0–1.0 }
 
-    field_validation = parsed.get("field_validation") if isinstance(parsed.get("field_validation"), dict) else {}
+    Strips any extra keys (qwen_metrics, engine_fallback, raw_output, etc.) so the
+    frontend always receives a consistent structure and never mis-parses stray fields
+    as botanical data.
+    """
+    if not isinstance(raw_verified, dict):
+        return {"field_validation": {}, "confidence": 0.0}
 
-    confidence_raw = parsed.get("confidence", 0)
+    field_validation = raw_verified.get("field_validation")
+    if not isinstance(field_validation, dict):
+        field_validation = {}
+
+    confidence_raw = raw_verified.get("confidence", 0)
     try:
         confidence = float(confidence_raw)
     except (TypeError, ValueError):
         confidence = 0.0
 
-    payload: dict[str, Any] = {
+    return {
         "field_validation": field_validation,
         "confidence": max(0.0, min(confidence, 1.0)),
     }
 
-    if isinstance(metrics, dict):
-        payload["qwen_metrics"] = metrics
 
-    if parsed and "field_validation" not in parsed:
-        payload["raw_structured_output"] = parsed
-    elif not parsed and raw_result.strip() != "":
-        payload["raw_output"] = raw_result
+def _normalize_ocr_key(value: str) -> str:
+    return re.sub(r"_+", "_", re.sub(r"[^a-z0-9_]", "", re.sub(r"[\s-]+", "_", value.lower()))).strip("_")
 
-    return payload
+
+QWEN_FIELD_KEYS = {
+    "species",
+    "genus",
+    "family",
+    "country",
+    "region",
+    "locality",
+    "elevation",
+    "coordinates",
+    "institution",
+    "collector",
+    "collection_date",
+}
+
+QWEN_FIELD_KEYS_NORMALIZED = {_normalize_ocr_key(key) for key in QWEN_FIELD_KEYS}
+
+
+def _extract_field_validation_payload(parsed: dict[str, Any]) -> dict[str, Any]:
+    field_validation = parsed.get("field_validation")
+
+    if isinstance(field_validation, str):
+        field_validation = _extract_json_object(field_validation)
+
+    if isinstance(field_validation, dict):
+        return field_validation
+
+    candidates: dict[str, Any] = {}
+    for key, value in parsed.items():
+        if not isinstance(key, str):
+            continue
+
+        if _normalize_ocr_key(key) in QWEN_FIELD_KEYS_NORMALIZED:
+            candidates[key] = value
+
+    return candidates
+
+
+def _parse_qwen_output(raw_result: str) -> dict[str, Any]:
+    """
+    Parse the raw Qwen model output string into a llm_verified dict.
+    Qwen is prompted to return JSON directly, so raw_result IS the field_validation
+    JSON — there is no separate raw OCR text.
+    """
+    parsed = _extract_json_object(raw_result)
+    if not isinstance(parsed, dict) or parsed == {}:
+        return _normalize_llm_verified({})
+
+    field_validation = _extract_field_validation_payload(parsed)
+    confidence = parsed.get("confidence", 0)
+
+    return _normalize_llm_verified({
+        "field_validation": field_validation,
+        "confidence": confidence,
+    })
 
 
 def _callback_payload(job_id: str, payload: dict[str, Any], callback_base_url: Optional[str] = None) -> None:
     resolved_base_url = (callback_base_url or OCR_CALLBACK_BASE_URL).rstrip('/')
     callback_url = f"{resolved_base_url}/{job_id}/status"
 
+    headers = {"Authorization": f"Bearer {OCR_CALLBACK_TOKEN}"}
     try:
-        requests.post(callback_url, json=payload, timeout=OCR_CALLBACK_TIMEOUT)
+        requests.post(callback_url, json=payload, headers=headers, timeout=OCR_CALLBACK_TIMEOUT)
     except Exception as exc:
         print(f"OCR callback failed for job {job_id}: {exc}")
 
 
 def _save_upload(file: UploadFile, job_id: str) -> str:
-    safe_name = f"{job_id}_{uuid4().hex}_{file.filename}"
+    safe_filename = Path(file.filename or "upload").name
+    safe_name = f"{job_id}_{uuid4().hex}_{safe_filename}"
     path = os.path.join(UPLOAD_DIR, safe_name)
+
+    if os.path.commonpath([UPLOAD_DIR, os.path.abspath(path)]) != UPLOAD_DIR:
+        raise ValueError(f"Rejected upload path outside upload directory: {path}")
 
     with open(path, "wb") as f:
         f.write(file.file.read())
@@ -328,11 +423,34 @@ def _run_qwen_image(absolute_path: str, filename: str) -> dict[str, Any]:
     if raw_result.strip() == "":
         raise RuntimeError("Qwen service returned empty OCR result.")
 
-    metrics = payload.get("metrics") if isinstance(payload, dict) else None
+    parsed_qwen = _extract_json_object(raw_result)
+    raw_text_lines = parsed_qwen.get("raw_text", [])
+    if isinstance(raw_text_lines, list):
+        ocr_text = "\n".join(str(line) for line in raw_text_lines if line)
+    elif isinstance(raw_text_lines, str):
+        trimmed = raw_text_lines.strip()
+        if trimmed.startswith("[") and trimmed.endswith("]"):
+            try:
+                parsed_lines = json.loads(trimmed)
+            except json.JSONDecodeError:
+                parsed_lines = None
+
+            if isinstance(parsed_lines, list):
+                ocr_text = "\n".join(str(line) for line in parsed_lines if line)
+            else:
+                ocr_text = raw_text_lines
+        else:
+            ocr_text = raw_text_lines
+    else:
+        ocr_text = ""
+
+    if ocr_text.strip() == "":
+        # Fallback for malformed Qwen JSON: keep the raw payload to aid debugging.
+        ocr_text = raw_result.strip()
 
     return {
-        "ocr_text": raw_result,
-        "llm_verified": _normalize_qwen_llm_verified(raw_result, metrics),
+        "ocr_text": ocr_text,
+        "llm_verified": _parse_qwen_output(raw_result),
     }
 
 
@@ -371,25 +489,7 @@ def _run_batch(
 
                         result = _run_tesseract_image(entry["absolute_path"])
                         engine_used = "tesseract"
-
-                        existing_llm = result.get("llm_verified")
-                        if isinstance(existing_llm, dict):
-                            result["llm_verified"] = {
-                                **existing_llm,
-                                "engine_fallback": {
-                                    "from": "qwen",
-                                    "to": "tesseract",
-                                    "reason": str(qwen_error),
-                                },
-                            }
-                        else:
-                            result["llm_verified"] = {
-                                "engine_fallback": {
-                                    "from": "qwen",
-                                    "to": "tesseract",
-                                    "reason": str(qwen_error),
-                                },
-                            }
+                        print(f"Qwen→Tesseract fallback for '{entry['original_filename']}': {qwen_error}")
                 else:
                     result = _run_tesseract_image(entry["absolute_path"])
             except Exception as image_error:
@@ -404,7 +504,9 @@ def _run_batch(
                 "stored_path": entry["stored_path"],
                 "original_filename": entry["original_filename"],
                 "ocr_text": str(result.get("ocr_text", "")),
-                "llm_verified": result.get("llm_verified", {}),
+                # Always normalise before the callback — ensures both Tesseract and Qwen
+                # produce { field_validation, confidence } with no extra keys.
+                "llm_verified": _normalize_llm_verified(result.get("llm_verified")),
                 "engine_used": engine_used,
             })
 
@@ -497,7 +599,8 @@ async def process_job(
 ):
 
     # Save uploaded file
-    file_path = os.path.join(UPLOAD_DIR, f"{job_id}_{file.filename}")
+    safe_filename = Path(file.filename or "upload").name
+    file_path = os.path.join(UPLOAD_DIR, f"{job_id}_{safe_filename}")
 
     with open(file_path, "wb") as f:
         f.write(await file.read())

@@ -28,7 +28,7 @@ class OcrPipelineService
         ?string $callbackBaseUrl = null,
     ): array
     {
-        $request = Http::timeout(60)
+        $request = Http::timeout(120)
             ->asMultipart();
 
         $manifest = [];
@@ -47,10 +47,16 @@ class OcrPipelineService
                 $image['original_filename']
             );
 
-            $manifest[] = [
+            $entry = [
                 'stored_path' => $image['stored_path'],
                 'original_filename' => $image['original_filename'],
             ];
+
+            if (isset($image['rotation']) && is_int($image['rotation'])) {
+                $entry['rotation'] = $image['rotation'];
+            }
+
+            $manifest[] = $entry;
 
             $attachedCount++;
         }

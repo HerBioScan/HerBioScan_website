@@ -1,0 +1,3107 @@
+import React, {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
+import styled, { keyframes } from 'styled-components';
+import { AppSidebar } from '@/components/app-sidebar';
+import { WorkflowStepper } from '@/components/workflow-stepper';
+import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
+import {
+    buildMainWorkflowProgress,
+    normalizeWorkflowStatus,
+} from '@/lib/workflow-progress';
+import {
+    PageContainer,
+    MainContent,
+    ContentWrapper,
+    PageHeader as Header,
+    StatusBadge,
+    ZoomButton,
+} from '@/styles/shared';
+
+type OcrImageResult = {
+    image_id: number;
+    original_filename: string;
+    stored_path: string;
+    preview_url?: string;
+    full_url?: string;
+    ocr_status: string;
+    // Raw OCR string saved by OcrJobStateService from the pipeline callback.
+    // Present for both Tesseract and Qwen; null when the image hasn't been processed yet.
+    ocr_text?: string | null;
+    llm_verified: Record<string, unknown>;
+    editable_details?: EditableDetails;
+    exif_orientation?: number | null;
+    normalized_rotation?: number | null;
+};
+
+type OcrResultsResponse = {
+    job_id: string;
+    status: string;
+    iqc_status: string;
+    ocr_status: string;
+    ocr_engine?: string | null;
+    ocr_progress_step: string | null;
+    ocr_error_message: string | null;
+    leafmachine_status: string;
+    leafmachine_progress_step: string | null;
+    uploaded_images_count: number;
+    accepted_images_count: number;
+    rejected_images_count: number;
+    leafmachine_started_at: string | null;
+    leafmachine_completed_at: string | null;
+    leafmachine_failed_at: string | null;
+    images: OcrImageResult[];
+};
+
+type PersistedMeasurement = {
+    measurement_id: number;
+    component_name: string | null;
+    component_type: string | null;
+    perimeter: number | null;
+    area: number | null;
+    bbox_min_long_side: number | null;
+    bbox_min_short_side: number | null;
+    units: number | null;
+    conversion_factor: number | null;
+    aspect_ratio: string | null;
+    source_filename?: string | null;
+};
+
+type SegmentationArtifact = {
+    artifact_id: number;
+    source_path: string;
+    kind: string | null;
+    media_type: string | null;
+    mime_type: string | null;
+    size_bytes: number | null;
+    storage_status: string;
+    preview_url: string | null;
+};
+
+type PersistedOutputsResponse = {
+    job_id: string;
+    leafmachine_status: string;
+    results_imported_at: string | null;
+    measurements: PersistedMeasurement[];
+    segmentation_artifacts: SegmentationArtifact[];
+};
+
+type EditableDetails = Record<string, string>;
+type CanonicalOcrDetailKey =
+    | 'species'
+    | 'genus'
+    | 'family'
+    | 'country'
+    | 'region'
+    | 'locality'
+    | 'elevation'
+    | 'coordinates'
+    | 'institution'
+    | 'collector'
+    | 'collection_date';
+
+type LinkedLeafComponent = {
+    artifact: SegmentationArtifact;
+    measurement: PersistedMeasurement | null;
+};
+
+type SegmentationGroup = {
+    key: string;
+    title: string;
+    components: LinkedLeafComponent[];
+};
+
+const NUMBER_FORMATTER = new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: 2,
+});
+
+const STALL_TIMEOUT_MS = 10 * 60 * 1000;
+
+const OCR_DETAIL_ALIASES: Record<CanonicalOcrDetailKey, string[]> = {
+    species: ['species', 'scientific_name', 'taxon', 'taxon_name'],
+    genus: ['genus'],
+    family: ['family'],
+    country: ['country'],
+    region: ['region', 'state', 'province'],
+    locality: ['locality', 'location', 'place'],
+    elevation: ['elevation', 'altitude'],
+    coordinates: [
+        'coordinates',
+        'coordinate',
+        'lat_long',
+        'latitude_longitude',
+        'gps',
+    ],
+    institution: [
+        'institution',
+        'institution_code',
+        'herbarium',
+        'herbarium_code',
+    ],
+    collector: ['collector', 'collector_name', 'collected_by'],
+    collection_date: [
+        'collection_date',
+        'collectiondate',
+        'collection date',
+        'date_collected',
+        'collected_on',
+    ],
+};
+
+const OCR_FIELD_DISPLAY_ORDER: CanonicalOcrDetailKey[] = [
+    'species',
+    'genus',
+    'family',
+    'country',
+    'region',
+    'locality',
+    'elevation',
+    'coordinates',
+    'institution',
+    'collector',
+    'collection_date',
+];
+
+const OCR_META_DETAIL_KEYS = new Set([
+    'field_validation',
+    'confidence',
+    'qwen_metrics',
+    'raw_output',
+    'raw_structured_output',
+    'results',
+    'edited_details',
+]);
+
+const pulse = keyframes`
+  0% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.2); opacity: 0.7; }
+  100% { transform: scale(1); opacity: 1; }
+`;
+
+const shimmer = keyframes`
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+`;
+
+const SkeletonBar = styled.div<{ $width?: string }>`
+    height: 1rem;
+    width: ${({ $width }) => $width ?? '100%'};
+    border-radius: 0.4rem;
+    background: linear-gradient(
+        90deg,
+        ${(props) => props.theme.mutedText}18 25%,
+        ${(props) => props.theme.mutedText}30 50%,
+        ${(props) => props.theme.mutedText}18 75%
+    );
+    background-size: 800px 100%;
+    animation: ${shimmer} 1.4s ease-in-out infinite;
+`;
+
+const StatusPanel = styled.section`
+    background: ${(props) => props.theme.cardBg};
+    border-radius: 1rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    padding: 1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+`;
+
+const StatusPanelBody = styled.div`
+    display: flex;
+    gap: 2rem;
+    align-items: flex-start;
+`;
+
+const StatusPanelLeft = styled.div`
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+`;
+
+const StatusPanelRight = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    align-items: flex-end;
+    min-width: 220px;
+`;
+
+const StatusBadgeRow = styled.div`
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+`;
+
+const InfoRow = styled.div`
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    color: ${(props) => props.theme.text};
+
+    label {
+        font-size: 0.68rem;
+        font-weight: 800;
+        color: ${(props) => props.theme.mutedText};
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        white-space: nowrap;
+    }
+`;
+
+const StepperCard = styled.section`
+    background: ${(props) => props.theme.cardBg};
+    border-radius: 1rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    padding: 0.85rem 1.25rem;
+    margin-bottom: 1.5rem;
+`;
+
+const LayoutGrid = styled.div`
+    display: flex;
+    gap: 2rem;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    padding-bottom: 2rem;
+`;
+
+const PreviewCard = styled.div`
+    flex: 1;
+    background: ${(props) => props.theme.cardBg};
+    border-radius: 1.5rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    padding: 1.5rem;
+    position: relative;
+    display: flex;
+    align-self: flex-start;
+`;
+
+const ImageStage = styled.div`
+    position: relative;
+    flex: 1;
+    height: 580px;
+    background: ${(props) => props.theme.background};
+    border: 1px solid ${(props) => props.theme.mutedText}20;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.02);
+    border-radius: 1.25rem;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+`;
+
+const PlaceholderText = styled.p`
+    color: ${(props) => props.theme.mutedText};
+    font-weight: 800;
+    font-size: 1.5rem;
+    text-transform: uppercase;
+    opacity: 0.2;
+`;
+
+const StageImage = styled.img<{
+    $rotation: number;
+    $scale: number;
+    $x: number;
+    $y: number;
+    $isDragging: boolean;
+}>`
+    width: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84%')};
+    height: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84%')};
+    object-fit: contain;
+    transform: ${({ $rotation, $scale, $x, $y }) =>
+        `translate(${$x}px, ${$y}px) rotate(${$rotation}deg) scale(${$scale})`};
+    transform-origin: center;
+    transition: ${({ $isDragging }) =>
+        $isDragging ? 'none' : 'transform 0.2s ease-out'};
+    cursor: ${({ $scale }) => ($scale > 1 ? 'grab' : 'default')};
+    border-radius: 0.75rem;
+
+    &:active {
+        cursor: ${({ $scale }) => ($scale > 1 ? 'grabbing' : 'default')};
+    }
+`;
+
+const ZoomControls = styled.div`
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    z-index: 20;
+`;
+
+const ValidationOverlay = styled.div`
+    position: absolute;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    background: ${(props) => props.theme.cardBg}E6;
+    backdrop-filter: blur(10px);
+    border: 1px solid ${(props) => props.theme.mutedText}40;
+    padding: 1rem;
+    border-radius: 1.25rem;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+    min-width: 160px;
+    z-index: 10;
+    text-align: right;
+`;
+
+const StatusText = styled.div<{ $tone: 'ok' | 'warn' | 'error' }>`
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    color: ${(props) => props.theme.text};
+    margin-top: 0.3rem;
+
+    .dot {
+        width: 8px;
+        height: 8px;
+        background: ${({ $tone }) =>
+            $tone === 'ok'
+                ? '#22c55e'
+                : $tone === 'error'
+                  ? '#ef4444'
+                  : '#f59e0b'};
+        border-radius: 50%;
+        box-shadow: 0 0 8px
+            ${({ $tone }) =>
+                $tone === 'ok'
+                    ? '#22c55e'
+                    : $tone === 'error'
+                      ? '#ef4444'
+                      : '#f59e0b'};
+        animation: ${pulse} 2s infinite ease-in-out;
+    }
+
+    .highlight {
+        color: ${({ $tone }) =>
+            $tone === 'ok'
+                ? '#16a34a'
+                : $tone === 'error'
+                  ? '#dc2626'
+                  : '#b45309'};
+    }
+`;
+
+const ValidationMetaText = styled.div`
+    margin-top: 0.45rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+
+    .value {
+        color: #166534;
+        font-weight: 800;
+    }
+`;
+
+const DetailsSidebar = styled.div`
+    width: 400px;
+    background: ${(props) => props.theme.cardBg};
+    border-radius: 1.5rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    padding: 2rem;
+    display: flex;
+    flex-direction: column;
+    height: 630px;
+    overflow-y: auto;
+    align-self: flex-start;
+    box-sizing: border-box;
+
+    &::-webkit-scrollbar {
+        width: 5px;
+    }
+    &::-webkit-scrollbar-thumb {
+        background: ${(props) => props.theme.mutedText}40;
+        border-radius: 10px;
+    }
+`;
+
+const DetailsTitle = styled.h2`
+    text-align: center;
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: ${(props) => props.theme.mutedText};
+    text-transform: uppercase;
+    letter-spacing: 0.3em;
+    margin-bottom: 1.5rem;
+`;
+
+const SelectWrap = styled.div`
+    margin-bottom: 1rem;
+
+    label {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 800;
+        color: ${(props) => props.theme.mutedText};
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 0.25rem;
+    }
+
+    select {
+        width: 100%;
+        border: 1px solid ${(props) => props.theme.mutedText}40;
+        border-radius: 0.6rem;
+        padding: 0.5rem 0.65rem;
+        font-size: 0.85rem;
+        color: ${(props) => props.theme.text};
+        background: ${(props) => props.theme.background};
+    }
+`;
+
+const Form = styled.form`
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 1.5rem;
+`;
+
+const InputGroup = styled.div`
+    border-bottom: 1px solid ${(props) => props.theme.mutedText}30;
+    padding-bottom: 0.5rem;
+
+    label {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 800;
+        color: ${(props) => props.theme.mutedText};
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 0.25rem;
+    }
+
+    input {
+        width: 100%;
+        border: none;
+        outline: none;
+        padding: 0;
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: ${(props) => props.theme.text};
+        background: transparent;
+
+        &::placeholder {
+            color: ${(props) => props.theme.mutedText}80;
+        }
+
+        &.italic {
+            font-style: italic;
+        }
+    }
+`;
+
+const SaveButton = styled.button`
+    width: 100%;
+    background: ${(props) => props.theme.secondaryGreen};
+    color: white;
+    padding: 1rem;
+    border-radius: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    font-size: 0.8rem;
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 10px 15px -3px rgba(93, 115, 86, 0.3);
+    margin-top: auto;
+    transition: all 0.2s;
+
+    &:hover {
+        background: ${(props) => props.theme.accent};
+        box-shadow: 0 12px 20px -5px rgba(74, 103, 65, 0.4);
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+    }
+`;
+
+const ErrorText = styled.div`
+    background: #fee2e2;
+    border: 1px solid #fca5a5;
+    border-radius: 0.75rem;
+    padding: 0.6rem 0.85rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #991b1b;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+
+    &::before {
+        content: '✕';
+        font-size: 0.75rem;
+        font-weight: 800;
+        flex-shrink: 0;
+        margin-top: 0.05rem;
+    }
+`;
+
+const StallWarning = styled.div`
+    background: #fef3c7;
+    border: 1px solid #f59e0b;
+    border-radius: 0.75rem;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #92400e;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+`;
+
+const SaveMessage = styled.p<{ $tone: 'success' | 'error' }>`
+    margin: 0 0 0.75rem 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: ${({ $tone }) => ($tone === 'success' ? '#166534' : '#b91c1c')};
+`;
+
+const OutputsSection = styled.section`
+    margin-top: 1.5rem;
+    background: ${(props) => props.theme.cardBg};
+    border-radius: 1.5rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    padding: 1.5rem;
+`;
+
+const OutputsTitle = styled.h3`
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: ${(props) => props.theme.mutedText};
+`;
+
+const OutputsStack = styled.div`
+    margin-top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+`;
+
+const OutputCard = styled.div`
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    border-radius: 1rem;
+    padding: 1rem;
+    min-height: 0;
+`;
+
+const OutputCardTitle = styled.h4`
+    margin: 0 0 0.55rem 0;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: ${(props) => props.theme.text};
+`;
+
+const SegmentationGroups = styled.div`
+    display: grid;
+    gap: 0.75rem;
+`;
+
+const SegmentationGroupCard = styled.section`
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    border-radius: 0.8rem;
+    padding: 0.6rem;
+    background: ${(props) => props.theme.background};
+`;
+
+const SegmentationGroupHeader = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.45rem;
+`;
+
+const SegmentationGroupTitle = styled.h5`
+    margin: 0;
+    font-size: 0.73rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: ${(props) => props.theme.text};
+`;
+
+const SegmentationGroupCount = styled.span`
+    font-size: 0.75rem;
+    color: ${(props) => props.theme.mutedText};
+    font-weight: 700;
+`;
+
+const SegmentationGrid = styled.div`
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 0.55rem;
+`;
+
+const SegmentationTile = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+`;
+
+const SegmentationThumbLink = styled.a`
+    display: block;
+    border: 1px solid ${(props) => props.theme.mutedText}40;
+    border-radius: 0.6rem;
+    overflow: hidden;
+    background: ${(props) => props.theme.background};
+    text-decoration: none;
+    height: 96px;
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+`;
+
+const SegmentationThumbButton = styled.button<{ $selected?: boolean }>`
+    display: block;
+    border: 2px solid
+        ${(props) =>
+            props.$selected
+                ? props.theme.accent
+                : `${props.theme.mutedText}40`};
+    border-radius: 0.6rem;
+    overflow: hidden;
+    background: ${(props) => props.theme.background};
+    cursor: pointer;
+    padding: 0;
+    height: 96px;
+    width: 100%;
+    outline: none;
+    box-shadow: ${(props) =>
+        props.$selected ? `0 0 0 2px ${props.theme.accent}40` : 'none'};
+    transition:
+        border-color 0.15s,
+        box-shadow 0.15s;
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    &:focus-visible {
+        box-shadow: 0 0 0 3px ${(props) => props.theme.accent}60;
+    }
+`;
+
+const LeafDetailPanel = styled.div`
+    margin-top: 0.75rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    border-radius: 0.75rem;
+    background: ${(props) => props.theme.cardBg};
+`;
+
+const LeafDetailHeader = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+    flex-wrap: wrap;
+`;
+
+const LeafDetailTitle = styled.span`
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: ${(props) => props.theme.text};
+`;
+
+const LeafDetailViewBtn = styled.button`
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.35rem 0.85rem;
+    border: none;
+    border-radius: 0.4rem;
+    background: ${(props) => props.theme.secondaryGreen};
+    color: #fff;
+    cursor: pointer;
+    letter-spacing: 0.03em;
+    transition: background 0.15s;
+    &:hover {
+        background: ${(props) => props.theme.accent};
+    }
+`;
+
+const LeafMeasurementGrid = styled.dl`
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 0.5rem 1rem;
+    margin: 0;
+`;
+
+const LeafMeasurementItem = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+`;
+
+const LeafMeasurementLabel = styled.dt`
+    font-size: 0.75rem;
+    color: ${(props) => props.theme.mutedText};
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 500;
+`;
+
+const LeafMeasurementValue = styled.dd`
+    font-size: 0.85rem;
+    color: ${(props) => props.theme.text};
+    font-weight: 600;
+    margin: 0;
+`;
+
+const LeafNoMeasurementText = styled.p`
+    font-size: 0.82rem;
+    color: ${(props) => props.theme.mutedText};
+    margin: 0;
+    font-style: italic;
+`;
+
+const SegmentationPreviewBackdrop = styled.div`
+    position: fixed;
+    inset: 0;
+    background: rgba(17, 24, 39, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1200;
+    padding: 1.25rem;
+`;
+
+const SegmentationPreviewDialog = styled.div`
+    width: min(960px, 100%);
+    max-height: 92vh;
+    background: ${(props) => props.theme.cardBg};
+    border-radius: 1rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+`;
+
+const SegmentationPreviewHeader = styled.div`
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.8rem 0.95rem;
+    border-bottom: 1px solid ${(props) => props.theme.mutedText}25;
+`;
+
+const SegmentationPreviewTitle = styled.p`
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: ${(props) => props.theme.text};
+    overflow-wrap: anywhere;
+`;
+
+const SegmentationPreviewClose = styled.button`
+    border: none;
+    background: transparent;
+    color: ${(props) => props.theme.mutedText};
+    font-size: 1.45rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0.1rem 0.25rem;
+
+    &:hover {
+        color: ${(props) => props.theme.text};
+    }
+`;
+
+const SegmentationPreviewImageWrap = styled.div`
+    flex: 1;
+    min-height: 0;
+    padding: 0.85rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: ${(props) => props.theme.background};
+`;
+
+const SegmentationPreviewImage = styled.img`
+    max-width: 100%;
+    max-height: 82vh;
+    object-fit: contain;
+    border-radius: 0.65rem;
+`;
+
+const TableWrap = styled.div`
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    border-radius: 0.6rem;
+`;
+
+const MeasurementTable = styled.table`
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+
+    th,
+    td {
+        padding: 0.45rem 0.55rem;
+        border-bottom: 1px solid ${(props) => props.theme.mutedText}20;
+        font-size: 0.74rem;
+        text-align: left;
+        color: ${(props) => props.theme.text};
+        white-space: normal;
+        word-break: break-word;
+    }
+
+    th {
+        background: ${(props) => props.theme.background};
+        font-size: 0.75rem;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: ${(props) => props.theme.mutedText};
+    }
+`;
+
+const EmptyOutputText = styled.p`
+    margin: 0;
+    font-size: 0.8rem;
+    color: ${(props) => props.theme.mutedText};
+`;
+
+const RawOcrGroup = styled.div`
+    border-bottom: 1px solid ${(props) => props.theme.mutedText}30;
+    padding-bottom: 0.5rem;
+
+    label {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 800;
+        color: ${(props) => props.theme.mutedText};
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 0.25rem;
+    }
+
+    textarea {
+        width: 100%;
+        border: none;
+        outline: none;
+        padding: 0;
+        font-size: 0.78rem;
+        font-family: monospace;
+        line-height: 1.55;
+        color: ${(props) => props.theme.text};
+        background: transparent;
+        resize: vertical;
+        min-height: 5.5rem;
+
+        &::placeholder {
+            color: ${(props) => props.theme.mutedText}80;
+        }
+    }
+`;
+
+const FilterCaption = styled.p`
+    margin: 0.35rem 0 0 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: ${(props) => props.theme.mutedText};
+`;
+
+function toneForStatus(status: string): 'ok' | 'warn' | 'error' {
+    if (status === 'completed') return 'ok';
+    if (status === 'failed') return 'error';
+    return 'warn';
+}
+
+function normalizeEditableDetails(payload: unknown): EditableDetails {
+    const asRecord =
+        payload && typeof payload === 'object'
+            ? (payload as Record<string, unknown>)
+            : {};
+    const output: EditableDetails = {};
+
+    for (const [key, value] of Object.entries(asRecord)) {
+        if (
+            typeof value === 'string' ||
+            typeof value === 'number' ||
+            typeof value === 'boolean'
+        ) {
+            output[key] = String(value);
+        } else if (Array.isArray(value)) {
+            output[key] = value
+                .map((item) =>
+                    typeof item === 'string' ||
+                    typeof item === 'number' ||
+                    typeof item === 'boolean'
+                        ? String(item)
+                        : '',
+                )
+                .filter((item) => item !== '')
+                .join(', ');
+        } else {
+            output[key] = '';
+        }
+    }
+
+    return output;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalizeOcrDetailKey(value: string): string {
+    return value
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_')
+        .replace(/[^a-z0-9_]/g, '')
+        .replace(/_+/g, '_')
+        .replace(/^_+|_+$/g, '');
+}
+
+function resolveCanonicalOcrDetailKey(
+    rawKey: string,
+): CanonicalOcrDetailKey | null {
+    const normalizedRawKey = normalizeOcrDetailKey(rawKey);
+
+    for (const [canonicalKey, aliases] of Object.entries(
+        OCR_DETAIL_ALIASES,
+    ) as Array<[CanonicalOcrDetailKey, string[]]>) {
+        if (
+            aliases.some(
+                (alias) => normalizeOcrDetailKey(alias) === normalizedRawKey,
+            )
+        ) {
+            return canonicalKey;
+        }
+    }
+
+    return null;
+}
+
+function emptyOcrFormData(): EditableDetails {
+    return OCR_FIELD_DISPLAY_ORDER.reduce<EditableDetails>((acc, key) => {
+        acc[key] = '';
+        return acc;
+    }, {});
+}
+
+function isMetaDetailKey(rawKey: string): boolean {
+    return OCR_META_DETAIL_KEYS.has(normalizeOcrDetailKey(rawKey));
+}
+
+function resolveDisplayDetailKey(rawKey: string): string | null {
+    const canonicalKey = resolveCanonicalOcrDetailKey(rawKey);
+    if (canonicalKey) {
+        return canonicalKey;
+    }
+
+    const normalized = normalizeOcrDetailKey(rawKey);
+    if (normalized === '' || OCR_META_DETAIL_KEYS.has(normalized)) {
+        return null;
+    }
+
+    return normalized;
+}
+
+function extractJsonObjectFromText(
+    payload: string,
+): Record<string, unknown> | null {
+    const trimmed = payload
+        .replace(/^\s*```(?:json)?\s*/i, '')
+        .replace(/\s*```\s*$/i, '')
+        .trim();
+
+    if (trimmed === '') {
+        return null;
+    }
+
+    try {
+        const parsed = JSON.parse(trimmed);
+        return isRecord(parsed) ? parsed : null;
+    } catch {
+        // Fall through to substring parsing.
+    }
+
+    const start = trimmed.indexOf('{');
+    const end = trimmed.lastIndexOf('}');
+    if (start < 0 || end <= start) {
+        return null;
+    }
+
+    try {
+        const parsed = JSON.parse(trimmed.slice(start, end + 1));
+        return isRecord(parsed) ? parsed : null;
+    } catch {
+        return null;
+    }
+}
+
+function toStructuredObject(payload: unknown): Record<string, unknown> | null {
+    if (isRecord(payload)) {
+        return payload;
+    }
+
+    if (typeof payload === 'string') {
+        return extractJsonObjectFromText(payload);
+    }
+
+    return null;
+}
+
+function getNormalizedRecordValue(
+    record: Record<string, unknown>,
+    key: string,
+): unknown {
+    const normalizedTargetKey = normalizeOcrDetailKey(key);
+
+    for (const [entryKey, value] of Object.entries(record)) {
+        if (normalizeOcrDetailKey(entryKey) === normalizedTargetKey) {
+            return value;
+        }
+    }
+
+    return undefined;
+}
+
+function decodeLooseJsonValue(rawValue: string | undefined): string | null {
+    if (!rawValue) {
+        return null;
+    }
+
+    const trimmed = rawValue.trim();
+    if (trimmed === '') {
+        return null;
+    }
+
+    const withoutQuotes =
+        trimmed.startsWith('"') && trimmed.endsWith('"')
+            ? trimmed.slice(1, -1)
+            : trimmed;
+
+    return withoutQuotes
+        .replace(/\\n/g, '\n')
+        .replace(/\\r/g, '\r')
+        .replace(/\\t/g, '\t')
+        .replace(/\\"/g, '"')
+        .replace(/\\\\/g, '\\')
+        .trim();
+}
+
+function parseLooseFieldValidationBlock(block: string): string | null {
+    const correctMatch = block.match(
+        /["']?correct["']?\s*:\s*(true|false|["']true["']|["']false["'])/i,
+    );
+    const correctRaw = correctMatch
+        ? correctMatch[1].replace(/["']/g, '').toLowerCase()
+        : null;
+    const isCorrect =
+        correctRaw === 'true' ? true : correctRaw === 'false' ? false : null;
+
+    const originalQuoted = block.match(
+        /["']?original["']?\s*:\s*"([\s\S]*?)"/i,
+    )?.[1];
+    const originalBare = block.match(
+        /["']?original["']?\s*:\s*([^,}\n]+)/i,
+    )?.[1];
+    const suggestionQuoted = block.match(
+        /["']?suggestion["']?\s*:\s*"([\s\S]*?)"/i,
+    )?.[1];
+    const suggestionBare = block.match(
+        /["']?suggestion["']?\s*:\s*([^,}\n]+)/i,
+    )?.[1];
+
+    const original = decodeLooseJsonValue(originalQuoted ?? originalBare);
+    const suggestion = decodeLooseJsonValue(suggestionQuoted ?? suggestionBare);
+
+    if (isCorrect === true) {
+        return original ?? '';
+    }
+
+    if (isCorrect === false) {
+        return suggestion && suggestion !== '' ? suggestion : (original ?? '');
+    }
+
+    if (suggestion !== null || original !== null) {
+        return suggestion && suggestion !== '' ? suggestion : (original ?? '');
+    }
+
+    return null;
+}
+
+function extractCanonicalDetailsFromLooseText(
+    rawText: string,
+): EditableDetails {
+    const extracted: EditableDetails = {};
+
+    OCR_FIELD_DISPLAY_ORDER.forEach((fieldKey) => {
+        const pattern = new RegExp(
+            `["']?${fieldKey}["']?\\s*:\\s*\\{([\\s\\S]*?)\\}`,
+            'i',
+        );
+        const match = rawText.match(pattern);
+        if (!match) {
+            return;
+        }
+
+        const resolved = parseLooseFieldValidationBlock(match[1]);
+        if (resolved !== null && resolved !== '') {
+            extracted[fieldKey] = resolved;
+        }
+    });
+
+    return extracted;
+}
+
+function collectLooseTextCandidates(root: unknown): string[] {
+    const candidates: string[] = [];
+    const seen = new Set<Record<string, unknown>>();
+    const queue: unknown[] = [root];
+
+    while (queue.length > 0) {
+        const current = queue.shift();
+
+        if (typeof current === 'string') {
+            const trimmed = current.trim();
+            if (trimmed !== '') {
+                candidates.push(trimmed);
+            }
+            continue;
+        }
+
+        if (Array.isArray(current)) {
+            current.forEach((item) => queue.push(item));
+            continue;
+        }
+
+        if (isRecord(current)) {
+            if (seen.has(current)) {
+                continue;
+            }
+
+            seen.add(current);
+            Object.values(current).forEach((value) => queue.push(value));
+        }
+    }
+
+    return candidates;
+}
+
+function normalizeScalarDetailValue(value: unknown): string | null {
+    if (value === null || value === undefined) {
+        return null;
+    }
+
+    if (
+        typeof value === 'string' ||
+        typeof value === 'number' ||
+        typeof value === 'boolean'
+    ) {
+        return String(value).trim();
+    }
+
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            if (
+                typeof item === 'string' ||
+                typeof item === 'number' ||
+                typeof item === 'boolean'
+            ) {
+                return String(item).trim();
+            }
+        }
+    }
+
+    return null;
+}
+
+function parseValidationCorrectFlag(value: unknown): boolean | null {
+    if (typeof value === 'boolean') {
+        return value;
+    }
+
+    if (typeof value === 'string') {
+        const normalized = value.trim().toLowerCase();
+        if (normalized === 'true') {
+            return true;
+        }
+
+        if (normalized === 'false') {
+            return false;
+        }
+    }
+
+    return null;
+}
+
+function resolveFieldValidationValue(payload: unknown): string | null {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        return normalizeScalarDetailValue(payload);
+    }
+
+    const asRecord = payload as Record<string, unknown>;
+    const hasValidationShape =
+        'correct' in asRecord ||
+        'original' in asRecord ||
+        'suggestion' in asRecord;
+
+    if (!hasValidationShape) {
+        return normalizeScalarDetailValue(payload);
+    }
+
+    const correct = parseValidationCorrectFlag(asRecord.correct);
+    const original = normalizeScalarDetailValue(asRecord.original);
+    const suggestion = normalizeScalarDetailValue(asRecord.suggestion);
+
+    if (correct === true) {
+        return original ?? '';
+    }
+
+    if (correct === false) {
+        return suggestion && suggestion !== '' ? suggestion : (original ?? '');
+    }
+
+    if (suggestion !== null || original !== null) {
+        return suggestion && suggestion !== '' ? suggestion : (original ?? '');
+    }
+
+    return null;
+}
+
+function addFieldValidationDetails(
+    target: EditableDetails,
+    payload: Record<string, unknown>,
+): void {
+    for (const [rawKey, rawValue] of Object.entries(payload)) {
+        const resolvedKey = resolveCanonicalOcrDetailKey(rawKey);
+        if (!resolvedKey || target[resolvedKey] !== undefined) {
+            continue;
+        }
+
+        const resolvedValue = resolveFieldValidationValue(rawValue);
+        if (resolvedValue !== null && resolvedValue !== '') {
+            target[resolvedKey] = resolvedValue;
+        }
+    }
+}
+
+function addScalarObjectDetails(
+    target: EditableDetails,
+    payload: Record<string, unknown>,
+): void {
+    for (const [rawKey, rawValue] of Object.entries(payload)) {
+        const resolvedKey = resolveCanonicalOcrDetailKey(rawKey);
+        if (
+            !resolvedKey ||
+            target[resolvedKey] !== undefined ||
+            isMetaDetailKey(rawKey)
+        ) {
+            continue;
+        }
+
+        const scalarValue = normalizeScalarDetailValue(rawValue);
+        if (scalarValue !== null && scalarValue !== '') {
+            target[resolvedKey] = scalarValue;
+        }
+    }
+}
+
+function collectDetailCandidates(
+    llmVerified: Record<string, unknown>,
+): Record<string, unknown>[] {
+    const candidates: Record<string, unknown>[] = [];
+    const seen = new Set<Record<string, unknown>>();
+    const queue: unknown[] = [llmVerified];
+
+    while (queue.length > 0) {
+        const current = queue.shift();
+        const asObject = toStructuredObject(current);
+        if (!asObject || seen.has(asObject)) {
+            continue;
+        }
+
+        seen.add(asObject);
+        candidates.push(asObject);
+
+        queue.push(getNormalizedRecordValue(asObject, 'raw_structured_output'));
+        queue.push(getNormalizedRecordValue(asObject, 'raw_output'));
+        queue.push(getNormalizedRecordValue(asObject, 'field_validation'));
+
+        const resultsPayload = getNormalizedRecordValue(asObject, 'results');
+        if (Array.isArray(resultsPayload)) {
+            resultsPayload.forEach((entry) => queue.push(entry));
+        } else {
+            queue.push(resultsPayload);
+        }
+    }
+
+    return candidates;
+}
+
+function canonicalizeEditableDetails(
+    details: EditableDetails,
+): EditableDetails {
+    const canonicalized: EditableDetails = {};
+
+    for (const [rawKey, rawValue] of Object.entries(details)) {
+        const canonicalKey = resolveCanonicalOcrDetailKey(rawKey);
+        if (!canonicalKey) {
+            continue;
+        }
+
+        const normalizedValue = normalizeScalarDetailValue(rawValue);
+        if (normalizedValue === null) {
+            continue;
+        }
+
+        const existing = canonicalized[canonicalKey];
+
+        if (existing === undefined || existing === '') {
+            canonicalized[canonicalKey] = normalizedValue;
+        }
+    }
+
+    return canonicalized;
+}
+
+function buildEditableFormData(...sources: EditableDetails[]): EditableDetails {
+    const output = emptyOcrFormData();
+
+    sources.forEach((source) => {
+        const normalized = canonicalizeEditableDetails(source);
+
+        OCR_FIELD_DISPLAY_ORDER.forEach((fieldKey) => {
+            if (normalized[fieldKey] !== undefined) {
+                output[fieldKey] = normalized[fieldKey];
+            }
+        });
+    });
+
+    return output;
+}
+
+function hasAnyPopulatedCanonicalField(details: EditableDetails): boolean {
+    return OCR_FIELD_DISPLAY_ORDER.some((fieldKey) => {
+        const value = details[fieldKey];
+        return typeof value === 'string' && value.trim() !== '';
+    });
+}
+
+function pickNonEmptyCanonicalFields(
+    details: EditableDetails,
+): EditableDetails {
+    const output: EditableDetails = {};
+
+    OCR_FIELD_DISPLAY_ORDER.forEach((fieldKey) => {
+        const value = details[fieldKey];
+        if (typeof value === 'string' && value.trim() !== '') {
+            output[fieldKey] = value;
+        }
+    });
+
+    return output;
+}
+
+function extractCanonicalOcrDetails(
+    llmVerified: Record<string, unknown> | null | undefined,
+): EditableDetails {
+    if (!llmVerified || typeof llmVerified !== 'object') {
+        return {};
+    }
+
+    const extracted: EditableDetails = {};
+    const candidates = collectDetailCandidates(llmVerified);
+
+    candidates.forEach((candidate) => {
+        // Accept direct field_validation maps and parsed raw payloads with the same shape.
+        addFieldValidationDetails(extracted, candidate);
+
+        const nestedFieldValidation = toStructuredObject(
+            getNormalizedRecordValue(candidate, 'field_validation'),
+        );
+        if (nestedFieldValidation) {
+            addFieldValidationDetails(extracted, nestedFieldValidation);
+        }
+
+        const resultsPayload = getNormalizedRecordValue(candidate, 'results');
+        if (Array.isArray(resultsPayload)) {
+            resultsPayload.forEach((entry) => {
+                const resultObject = toStructuredObject(entry);
+                if (!resultObject) {
+                    return;
+                }
+
+                addFieldValidationDetails(extracted, resultObject);
+                addScalarObjectDetails(extracted, resultObject);
+            });
+        } else {
+            const resultObject = toStructuredObject(resultsPayload);
+            if (resultObject) {
+                addFieldValidationDetails(extracted, resultObject);
+                addScalarObjectDetails(extracted, resultObject);
+            }
+        }
+
+        addScalarObjectDetails(extracted, candidate);
+    });
+
+    const looseTextCandidates = collectLooseTextCandidates(llmVerified);
+    looseTextCandidates.forEach((textCandidate) => {
+        const looseExtracted =
+            extractCanonicalDetailsFromLooseText(textCandidate);
+
+        OCR_FIELD_DISPLAY_ORDER.forEach((fieldKey) => {
+            if (
+                extracted[fieldKey] === undefined &&
+                looseExtracted[fieldKey] !== undefined
+            ) {
+                extracted[fieldKey] = looseExtracted[fieldKey];
+            }
+        });
+    });
+
+    return extracted;
+}
+
+// Returns true when the string is Qwen's structured JSON output rather than
+// human-readable OCR text. Qwen does OCR + extraction in one pass and outputs
+// field_validation JSON directly — there is no separate raw text for these jobs.
+function isQwenJsonBlob(text: string): boolean {
+    const trimmed = text.trim().replace(/^json\s*/i, '');
+    try {
+        const parsed = JSON.parse(trimmed);
+        return (
+            typeof parsed === 'object' &&
+            parsed !== null &&
+            'field_validation' in parsed
+        );
+    } catch {
+        return false;
+    }
+}
+
+// Extracts the raw OCR text for display in the read-only textarea.
+// Priority:
+//   1. ocr_text (Tesseract) — human-readable lines extracted from the image.
+//      For Qwen, ocr_text holds the model's structured JSON output, not readable
+//      text, so we return a placeholder instead.
+//   2. llm_verified.raw_output / raw_structured_output — written when the Qwen
+//      LLM response couldn't be parsed as field_validation (error path only).
+function extractRawOcrText(card: OcrImageResult | null | undefined): string {
+    if (!card) return '';
+
+    if (typeof card.ocr_text === 'string' && card.ocr_text.trim() !== '') {
+        return card.ocr_text.trim();
+    }
+
+    const llmVerified = card.llm_verified;
+    if (llmVerified) {
+        for (const key of ['raw_output', 'raw_structured_output']) {
+            const value = getNormalizedRecordValue(llmVerified, key);
+            if (typeof value === 'string' && value.trim() !== '') {
+                return value.trim();
+            }
+        }
+    }
+
+    return '';
+}
+
+// Returns true when the selected card used Qwen (no readable raw text available).
+function isQwenCard(card: OcrImageResult | null | undefined): boolean {
+    if (!card) return false;
+    return typeof card.ocr_text === 'string' && isQwenJsonBlob(card.ocr_text);
+}
+
+function labelizeField(key: string): string {
+    return key
+        .replace(/_/g, ' ')
+        .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function normalizedStem(value: string | null | undefined): string {
+    if (!value) {
+        return '';
+    }
+
+    const normalized = value.replace(/\\/g, '/');
+    const base = normalized.split('/').pop() ?? normalized;
+    const withoutExt = base.replace(/\.[^.]+$/, '');
+    return withoutExt.trim().toLowerCase();
+}
+
+function buildImageTokens(image: OcrImageResult | null): string[] {
+    if (!image) {
+        return [];
+    }
+
+    const tokens = new Set<string>();
+
+    [image.original_filename, image.stored_path]
+        .map((value) => normalizedStem(value))
+        .filter((value) => value !== '')
+        .forEach((value) => {
+            tokens.add(value);
+        });
+
+    return Array.from(tokens);
+}
+
+function containsImageToken(
+    value: string | null | undefined,
+    tokens: string[],
+): boolean {
+    if (!value || tokens.length === 0) {
+        return false;
+    }
+
+    const haystack = value.toLowerCase();
+    return tokens.some((token) => haystack.includes(token));
+}
+
+function formatReadableLabel(
+    value: string | null | undefined,
+    fallback = '-',
+): string {
+    if (!value) {
+        return fallback;
+    }
+
+    const normalized = value.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+
+    if (normalized === '') {
+        return fallback;
+    }
+
+    return normalized.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function formatMeasurementType(value: string | null | undefined): string {
+    if (!value) {
+        return '-';
+    }
+
+    const trimmed = value.trim();
+    if (trimmed === '') {
+        return '-';
+    }
+
+    // Component types often include instance suffixes like "whole_leaf_1".
+    const withoutTrailingIndex = trimmed
+        .replace(/(?:[_\s-]+)\d+$/, '')
+        .replace(/[_\s-]+$/, '')
+        .trim();
+
+    return formatReadableLabel(
+        withoutTrailingIndex !== '' ? withoutTrailingIndex : trimmed,
+        '-',
+    );
+}
+
+function formatNumber(value: number | null | undefined): string {
+    if (typeof value !== 'number' || Number.isNaN(value)) {
+        return '-';
+    }
+
+    return NUMBER_FORMATTER.format(value);
+}
+
+function formatAspectRatio(value: string | null): string {
+    if (!value) {
+        return '-';
+    }
+
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue)) {
+        return value;
+    }
+
+    return `${NUMBER_FORMATTER.format(numericValue)}:1`;
+}
+
+function normalizeRotationDegrees(value: number | null | undefined): number {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        return 0;
+    }
+
+    return ((Math.round(value) % 360) + 360) % 360;
+}
+
+function formatRotationCorrection(value: number): string {
+    if (value === 90) return '90 deg clockwise';
+    if (value === 180) return '180 deg';
+    if (value === 270) return '90 deg counterclockwise';
+    return `${value} deg`;
+}
+
+function normalizeSegmentationGroupKey(value: string): string {
+    const normalized = value
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+
+    return normalized === '' ? 'unspecified_component' : normalized;
+}
+
+function stripTrailingClassIndex(value: string): string {
+    return value
+        .trim()
+        .replace(/(?:[_\s-]+)\d+$/, '')
+        .replace(/[_\s-]+$/, '')
+        .trim();
+}
+
+function detectLeafGroup(
+    value: string,
+): 'Whole Leaves' | 'Partial Leaves' | null {
+    const normalized = value
+        .toLowerCase()
+        .replace(/[_\s-]+/g, ' ')
+        .trim();
+
+    const hasLeaf = /\bleaf\b|\bleaves\b/.test(normalized);
+    if (!hasLeaf) {
+        return null;
+    }
+
+    if (/\bpartial\b/.test(normalized)) {
+        return 'Partial Leaves';
+    }
+
+    if (/\bwhole\b/.test(normalized)) {
+        return 'Whole Leaves';
+    }
+
+    return 'Whole Leaves';
+}
+
+function inferSegmentationGroup(artifact: SegmentationArtifact): {
+    key: string;
+    title: string;
+} {
+    const normalizedPath = artifact.source_path.replace(/\\/g, '/');
+    const segments = normalizedPath
+        .split('/')
+        .filter((segment) => segment.trim() !== '');
+    const segmentationSegment = segments.find((segment) =>
+        /^segmentation/i.test(segment),
+    );
+
+    const fromSegmentationFolder = segmentationSegment
+        ? segmentationSegment.replace(/^segmentation[_\s-]*/i, '').trim()
+        : '';
+    const fromParentFolder =
+        segments.length > 1 ? segments[segments.length - 2].trim() : '';
+    const fromKind = (artifact.kind ?? '').trim();
+
+    const classCandidates = [
+        fromSegmentationFolder,
+        fromParentFolder,
+        fromKind,
+    ].filter(
+        (value) => value !== '' && !/^segmentation[_\s-]*image$/i.test(value),
+    );
+
+    const canonicalLeafGroup = classCandidates
+        .map((candidate) => detectLeafGroup(candidate))
+        .find(
+            (candidate): candidate is 'Whole Leaves' | 'Partial Leaves' =>
+                candidate !== null,
+        );
+
+    if (canonicalLeafGroup) {
+        return {
+            key: normalizeSegmentationGroupKey(canonicalLeafGroup),
+            title: canonicalLeafGroup,
+        };
+    }
+
+    const rawClassName = classCandidates[0] ?? 'Unspecified Component';
+    const normalizedClassName = stripTrailingClassIndex(rawClassName);
+    const resolvedClassName =
+        normalizedClassName !== '' ? normalizedClassName : rawClassName;
+
+    return {
+        key: normalizeSegmentationGroupKey(resolvedClassName),
+        title: formatReadableLabel(resolvedClassName, 'Unspecified Component'),
+    };
+}
+
+function linkMeasurementToArtifact(
+    artifact: SegmentationArtifact,
+    measurements: PersistedMeasurement[],
+): PersistedMeasurement | null {
+    const basename =
+        artifact.source_path
+            .replace(/\\/g, '/')
+            .split('/')
+            .pop()
+            ?.replace(/\.[^.]+$/, '')
+            .toLowerCase() ?? '';
+
+    return (
+        measurements.find((m) => {
+            if (!m.component_name) return false;
+            const c = m.component_name.trim().toLowerCase();
+            return (
+                basename === c || basename.includes(c) || c.includes(basename)
+            );
+        }) ?? null
+    );
+}
+
+export default function Digitalisation1() {
+    const jobId = useMemo(() => {
+        if (typeof window === 'undefined') {
+            return null;
+        }
+
+        const params = new URLSearchParams(window.location.search);
+        return params.get('job_id');
+    }, []);
+
+    const [data, setData] = useState<OcrResultsResponse | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+    const [selectedImageId, setSelectedImageId] = useState<number | null>(null);
+    const [isSaving, setIsSaving] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
+    const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
+    const [formData, setFormData] =
+        useState<EditableDetails>(emptyOcrFormData());
+    // Tracks the "context key" used to initialise formData: "<image_id>:<ocr_status>".
+    // When the key is unchanged (same image, same status), the form is left alone so
+    // that unsaved user edits are not wiped out by background poll updates.
+    const formInitKeyRef = useRef<string | null>(null);
+    const [outputs, setOutputs] = useState<PersistedOutputsResponse | null>(
+        null,
+    );
+    const [outputsError, setOutputsError] = useState<string | null>(null);
+    const [previewArtifact, setPreviewArtifact] =
+        useState<SegmentationArtifact | null>(null);
+    const [selectedLeafComponent, setSelectedLeafComponent] =
+        useState<LinkedLeafComponent | null>(null);
+    const [stalledServices, setStalledServices] = useState<string[]>([]);
+    const ocrStartedAtRef = useRef<number>(0);
+    const leafStartedAtRef = useRef<number>(0);
+    const stallDetectedRef = useRef(false);
+    const csrfToken = useMemo(
+        () =>
+            document
+                .querySelector('meta[name="csrf-token"]')
+                ?.getAttribute('content') ?? '',
+        [],
+    );
+
+    const fetchOutputs = useCallback(async (): Promise<void> => {
+        if (!jobId) {
+            return;
+        }
+
+        try {
+            const response = await fetch(
+                `/api/digitisation/jobs/${encodeURIComponent(jobId)}/outputs`,
+                {
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    credentials: 'same-origin',
+                },
+            );
+
+            const payload = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                throw new Error(
+                    payload.message || 'Failed to load persisted outputs.',
+                );
+            }
+
+            setOutputs(payload as PersistedOutputsResponse);
+            setOutputsError(null);
+        } catch (err) {
+            setOutputsError(
+                err instanceof Error
+                    ? err.message
+                    : 'Failed to load persisted outputs.',
+            );
+        }
+    }, [jobId]);
+
+    useEffect(() => {
+        if (!jobId) {
+            setLoading(false);
+            setError(
+                'Missing job id. Return to Digitisation and submit a validated batch.',
+            );
+            setOutputs(null);
+            return;
+        }
+
+        ocrStartedAtRef.current = 0;
+        leafStartedAtRef.current = 0;
+        stallDetectedRef.current = false;
+        setStalledServices([]);
+
+        let cancelled = false;
+        let timerId: number | null = null;
+
+        const fetchResults = async (): Promise<string | null> => {
+            try {
+                const response = await fetch(
+                    `/api/digitisation/jobs/${encodeURIComponent(jobId)}/ocr-results`,
+                    {
+                        headers: {
+                            Accept: 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        credentials: 'same-origin',
+                    },
+                );
+
+                const payload = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    throw new Error(
+                        payload.message || 'Failed to load OCR results.',
+                    );
+                }
+
+                if (cancelled) {
+                    return null;
+                }
+
+                const typedPayload = payload as OcrResultsResponse;
+                setData(typedPayload);
+                setError(null);
+                await fetchOutputs();
+                return `${typedPayload.ocr_status}|${typedPayload.leafmachine_status}|${typedPayload.leafmachine_started_at ?? ''}`;
+            } catch (err) {
+                if (!cancelled) {
+                    setError(
+                        err instanceof Error
+                            ? err.message
+                            : 'Failed to load OCR results.',
+                    );
+                }
+                return null;
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        const poll = async () => {
+            const status = await fetchResults();
+
+            if (cancelled) {
+                return;
+            }
+
+            const parts = (status ?? '||').split('|');
+            const ocrState = parts[0] ?? '';
+            const leafState = parts[1] ?? '';
+            const leafStartedAt = parts[2] ?? '';
+
+            const ocrTerminal =
+                ocrState === 'completed' || ocrState === 'failed';
+            const leafTerminal =
+                leafState === 'completed' || leafState === 'failed';
+
+            const now = Date.now();
+
+            if (!stallDetectedRef.current) {
+                const newStalled: string[] = [];
+
+                const ocrActive =
+                    ocrState !== '' &&
+                    ocrState !== 'pending' &&
+                    ocrState !== 'not_started';
+
+                if (
+                    ocrActive &&
+                    !ocrTerminal &&
+                    ocrStartedAtRef.current === 0
+                ) {
+                    ocrStartedAtRef.current = Date.now();
+                }
+
+                if (
+                    !ocrTerminal &&
+                    ocrActive &&
+                    ocrStartedAtRef.current > 0 &&
+                    now - ocrStartedAtRef.current > STALL_TIMEOUT_MS
+                ) {
+                    newStalled.push('OCR Pipeline');
+                }
+
+                const leafActive =
+                    leafState !== '' &&
+                    leafState !== 'pending' &&
+                    leafState !== 'not_started';
+
+                if (
+                    leafActive &&
+                    !leafTerminal &&
+                    leafStartedAtRef.current === 0
+                ) {
+                    const serverStartMs = leafStartedAt
+                        ? new Date(leafStartedAt).getTime()
+                        : NaN;
+                    leafStartedAtRef.current = !isNaN(serverStartMs)
+                        ? serverStartMs
+                        : Date.now();
+                }
+
+                if (
+                    !leafTerminal &&
+                    leafActive &&
+                    leafStartedAtRef.current > 0 &&
+                    now - leafStartedAtRef.current > STALL_TIMEOUT_MS
+                ) {
+                    newStalled.push('LeafMachine2');
+                }
+
+                if (newStalled.length > 0) {
+                    stallDetectedRef.current = true;
+                    setStalledServices(newStalled);
+                }
+            }
+
+            const ocrResolved = ocrTerminal || stallDetectedRef.current;
+            const leafResolved = leafTerminal || stallDetectedRef.current;
+            const shouldContinue = !status || !ocrResolved || !leafResolved;
+
+            if (shouldContinue) {
+                timerId = window.setTimeout(() => {
+                    void poll();
+                }, 4000);
+            }
+        };
+
+        void poll();
+
+        return () => {
+            cancelled = true;
+            if (timerId !== null) {
+                window.clearTimeout(timerId);
+            }
+        };
+    }, [jobId, fetchOutputs]);
+
+    const cards = data?.images ?? [];
+    const statusText = data?.ocr_status ?? 'pending';
+    const iqcStatus = data?.iqc_status ?? 'pending';
+    const leafmachineStatus =
+        data?.leafmachine_status ?? data?.status ?? 'pending';
+    const leafmachineTone = toneForStatus(leafmachineStatus);
+    const workflowProgress = buildMainWorkflowProgress({
+        hasUploadedImages: (data?.uploaded_images_count ?? 0) > 0,
+        iqcStatus,
+        ocrStatus: normalizeWorkflowStatus(statusText),
+        leafmachineStatus: normalizeWorkflowStatus(leafmachineStatus),
+        ocrProgressStep: data?.ocr_progress_step ?? null,
+        leafmachineProgressStep: data?.leafmachine_progress_step ?? null,
+    });
+
+    const measurements = outputs?.measurements ?? [];
+    const segmentationArtifacts = outputs?.segmentation_artifacts ?? [];
+    const storedSegmentations = segmentationArtifacts.filter((artifact) => {
+        if (!artifact.preview_url) return false;
+        const normalizedPath = artifact.source_path.replace(/\\/g, '/');
+        return (
+            /individual_leaves_white_background/i.test(normalizedPath) ||
+            /segmentation_plant_components[\\/]masked_rgb/i.test(normalizedPath)
+        );
+    });
+
+    useEffect(() => {
+        if (cards.length === 0) {
+            setSelectedImageId(null);
+            return;
+        }
+
+        if (!cards.some((card) => card.image_id === selectedImageId)) {
+            setSelectedImageId(cards[0].image_id);
+        }
+    }, [cards, selectedImageId]);
+
+    const selectedCard =
+        cards.find((card) => card.image_id === selectedImageId) ?? null;
+    const selectedRotationCorrection = normalizeRotationDegrees(
+        selectedCard?.normalized_rotation,
+    );
+    const selectedImageTokens = useMemo(
+        () => buildImageTokens(selectedCard),
+        [selectedCard],
+    );
+
+    const closePreviewArtifact = useCallback(() => {
+        setPreviewArtifact(null);
+    }, []);
+
+    const openPreviewArtifact = useCallback(
+        (
+            event: React.MouseEvent<HTMLAnchorElement>,
+            artifact: SegmentationArtifact,
+        ) => {
+            if (!artifact.preview_url) {
+                return;
+            }
+
+            if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.button !== 0
+            ) {
+                return;
+            }
+
+            event.preventDefault();
+            setPreviewArtifact(artifact);
+        },
+        [],
+    );
+
+    useEffect(() => {
+        if (!previewArtifact) {
+            return;
+        }
+
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setPreviewArtifact(null);
+            }
+        };
+
+        window.addEventListener('keydown', onKeyDown);
+
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, [previewArtifact]);
+
+    const filteredSegmentations = useMemo(() => {
+        if (!selectedCard) {
+            return storedSegmentations;
+        }
+
+        return storedSegmentations.filter((artifact) =>
+            containsImageToken(artifact.source_path, selectedImageTokens),
+        );
+    }, [selectedCard, storedSegmentations, selectedImageTokens]);
+
+    const filteredMeasurements = useMemo(() => {
+        if (!selectedCard) {
+            return measurements;
+        }
+
+        if (selectedImageTokens.length === 0) {
+            return [];
+        }
+
+        const bySourceFilename = measurements.filter((measurement) =>
+            containsImageToken(
+                measurement.source_filename,
+                selectedImageTokens,
+            ),
+        );
+
+        if (bySourceFilename.length > 0) {
+            return bySourceFilename;
+        }
+
+        return measurements.filter(
+            (measurement) =>
+                containsImageToken(
+                    measurement.component_name,
+                    selectedImageTokens,
+                ) ||
+                containsImageToken(
+                    measurement.component_type,
+                    selectedImageTokens,
+                ),
+        );
+    }, [measurements, selectedCard, selectedImageTokens]);
+
+    const groupedSegmentations = useMemo<SegmentationGroup[]>(() => {
+        const grouped = new Map<string, SegmentationGroup>();
+
+        filteredSegmentations.forEach((artifact) => {
+            const groupInfo = inferSegmentationGroup(artifact);
+            const linked: LinkedLeafComponent = {
+                artifact,
+                measurement: linkMeasurementToArtifact(
+                    artifact,
+                    filteredMeasurements,
+                ),
+            };
+            const existingGroup = grouped.get(groupInfo.key);
+
+            if (existingGroup) {
+                existingGroup.components.push(linked);
+                return;
+            }
+
+            grouped.set(groupInfo.key, {
+                key: groupInfo.key,
+                title: groupInfo.title,
+                components: [linked],
+            });
+        });
+
+        const priorityByKey: Record<string, number> = {
+            whole_leaves: 0,
+            partial_leaves: 1,
+        };
+
+        return Array.from(grouped.values()).sort((a, b) => {
+            const aPriority = priorityByKey[a.key] ?? 100;
+            const bPriority = priorityByKey[b.key] ?? 100;
+
+            if (aPriority !== bPriority) {
+                return aPriority - bPriority;
+            }
+
+            return a.title.localeCompare(b.title);
+        });
+    }, [filteredSegmentations, filteredMeasurements]);
+
+    useEffect(() => {
+        // Build a key that identifies when the form actually needs re-initialising:
+        // - null  → no image selected
+        // - "<id>:<ocr_status>" → specific image at a specific processing stage
+        //
+        // Guard: if the key hasn't changed (same image, same status) we skip the reset.
+        // This prevents every background poll cycle from wiping unsaved user edits.
+        // The key DOES change when the user picks a different image or when OCR status
+        // transitions (e.g. "pending" → "completed"), so those cases still update the form.
+        const formKey = selectedCard
+            ? `${selectedCard.image_id}:${selectedCard.ocr_status}`
+            : null;
+
+        if (formKey === formInitKeyRef.current) {
+            return;
+        }
+        formInitKeyRef.current = formKey;
+
+        if (!selectedCard) {
+            setFormData(emptyOcrFormData());
+            setSaveError(null);
+            setSaveSuccess(null);
+            return;
+        }
+
+        const editableFromPayload = selectedCard.editable_details
+            ? normalizeEditableDetails(selectedCard.editable_details)
+            : {};
+
+        const canonicalEditable =
+            canonicalizeEditableDetails(editableFromPayload);
+        const canonicalOcrDetails = extractCanonicalOcrDetails(
+            selectedCard.llm_verified,
+        );
+        const canonicalOcrFromEditablePayload = extractCanonicalOcrDetails(
+            editableFromPayload as Record<string, unknown>,
+        );
+
+        const ocrDerivedForm = buildEditableFormData(
+            canonicalOcrDetails,
+            canonicalOcrFromEditablePayload,
+        );
+        const shouldApplyEditableOverlay =
+            hasAnyPopulatedCanonicalField(canonicalEditable);
+        const nonEmptyEditableOverlay =
+            pickNonEmptyCanonicalFields(canonicalEditable);
+
+        setFormData(
+            shouldApplyEditableOverlay
+                ? buildEditableFormData(ocrDerivedForm, nonEmptyEditableOverlay)
+                : ocrDerivedForm,
+        );
+        setSaveError(null);
+        setSaveSuccess(null);
+    }, [selectedCard]);
+
+    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const { name, value } = e.target;
+        setFormData((prev) => ({
+            ...prev,
+            [name]: value,
+        }));
+    };
+
+    const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+
+        if (!jobId || !selectedCard) {
+            setSaveError('No image selected.');
+            return;
+        }
+
+        setIsSaving(true);
+        setSaveError(null);
+        setSaveSuccess(null);
+
+        try {
+            const response = await fetch(
+                `/api/digitisation/jobs/${encodeURIComponent(jobId)}/images/${selectedCard.image_id}/details`,
+                {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ editable_details: formData }),
+                },
+            );
+
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(
+                    payload.message || 'Failed to save image details.',
+                );
+            }
+
+            const nextEditable = normalizeEditableDetails(
+                payload.editable_details,
+            );
+            const nextLlmVerified =
+                payload.llm_verified && typeof payload.llm_verified === 'object'
+                    ? (payload.llm_verified as Record<string, unknown>)
+                    : selectedCard.llm_verified;
+
+            setData((prev) => {
+                if (!prev) return prev;
+                return {
+                    ...prev,
+                    images: prev.images.map((img) =>
+                        img.image_id === selectedCard.image_id
+                            ? {
+                                  ...img,
+                                  editable_details: nextEditable,
+                                  llm_verified: nextLlmVerified,
+                              }
+                            : img,
+                    ),
+                };
+            });
+
+            setFormData(buildEditableFormData(nextEditable));
+            setSaveSuccess(payload.message || 'Image details saved.');
+        } catch (err) {
+            setSaveError(
+                err instanceof Error
+                    ? err.message
+                    : 'Failed to save image details.',
+            );
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const [zoomScale, setZoomScale] = useState(1);
+    const [position, setPosition] = useState({ x: 0, y: 0 });
+    const [isDragging, setIsDragging] = useState(false);
+
+    // Reset zoom and position when switching between images
+    useEffect(() => {
+        setZoomScale(1);
+        setPosition({ x: 0, y: 0 });
+    }, [selectedImageId]);
+
+    const handleZoomIn = () => setZoomScale((prev) => Math.min(prev + 0.25, 3));
+    const handleZoomOut = () =>
+        setZoomScale((prev) => Math.max(prev - 0.25, 1));
+
+    const handleMouseDown = (e: React.MouseEvent) => {
+        if (zoomScale > 1) setIsDragging(true);
+    };
+
+    const handleMouseMove = (e: React.MouseEvent) => {
+        if (isDragging && zoomScale > 1) {
+            setPosition((prev) => ({
+                x: prev.x + e.movementX,
+                y: prev.y + e.movementY,
+            }));
+        }
+    };
+
+    const handleMouseUp = () => setIsDragging(false);
+
+    const orderedFormEntries = useMemo(() => {
+        return OCR_FIELD_DISPLAY_ORDER.map(
+            (fieldKey) => [fieldKey, formData[fieldKey] ?? ''] as const,
+        );
+    }, [formData]);
+
+    const rawOcrText = useMemo(
+        () => extractRawOcrText(selectedCard ?? null),
+        [selectedCard],
+    );
+
+    const isQwen = isQwenCard(selectedCard ?? null);
+
+    const isOcrPending =
+        loading ||
+        (!!selectedCard &&
+            selectedCard.ocr_status !== 'completed' &&
+            selectedCard.ocr_status !== 'failed');
+
+    return (
+        <PageContainer>
+            <AppSidebar />
+
+            <MainContent>
+                <ContentWrapper $maxWidth="88rem">
+                    <Header>
+                        <h1>Plant Digitisation</h1>
+                        <p>Analyze and Save Specimen Data</p>
+                    </Header>
+
+                    <WorkflowStepper steps={workflowProgress.steps} compact />
+
+                    <StatusPanel>
+                        <StatusPanelBody>
+                            <StatusPanelLeft>
+                                <InfoRow>
+                                    <label>Job</label>
+                                    <span>{jobId ?? '-'}</span>
+                                </InfoRow>
+                                <InfoRow>
+                                    <label>Images</label>
+                                    <span>
+                                        {data?.uploaded_images_count ?? 0}{' '}
+                                        uploaded &middot;{' '}
+                                        {data?.accepted_images_count ?? 0}{' '}
+                                        accepted &middot;{' '}
+                                        {data?.rejected_images_count ?? 0}{' '}
+                                        rejected
+                                    </span>
+                                </InfoRow>
+                                {(statusText !== '' &&
+                                    statusText !== 'pending' &&
+                                    statusText !== 'not_started') ||
+                                data?.leafmachine_started_at ? (
+                                    <InfoRow>
+                                        <label>Started</label>
+                                        <span>
+                                            {data?.leafmachine_started_at
+                                                ? formatDisplayDateTime(
+                                                      data.leafmachine_started_at,
+                                                  )
+                                                : '—'}
+                                        </span>
+                                    </InfoRow>
+                                ) : null}
+                                {data?.leafmachine_completed_at ? (
+                                    <InfoRow>
+                                        <label>Completed</label>
+                                        <span>
+                                            {formatDisplayDateTime(
+                                                data.leafmachine_completed_at,
+                                            )}
+                                        </span>
+                                    </InfoRow>
+                                ) : null}
+                            </StatusPanelLeft>
+
+                            <StatusPanelRight>
+                                <StatusBadgeRow>
+                                    <StatusBadge $tone="info" $inline>
+                                        Engine:{' '}
+                                        {data?.ocr_engine === 'qwen'
+                                            ? 'Qwen OCR'
+                                            : data?.ocr_engine === 'tesseract'
+                                              ? 'Tesseract OCR'
+                                              : (data?.ocr_engine ?? 'Default')}
+                                    </StatusBadge>
+                                    <StatusBadge
+                                        $tone={toneForStatus(statusText)}
+                                        $inline
+                                    >
+                                        OCR: {statusText}
+                                    </StatusBadge>
+                                    <StatusBadge
+                                        $tone={leafmachineTone}
+                                        $inline
+                                    >
+                                        LeafMachine: {leafmachineStatus}
+                                    </StatusBadge>
+                                </StatusBadgeRow>
+
+                                {stalledServices.length > 0 ? (
+                                    <StallWarning>
+                                        <span>&#9888;</span>
+                                        <span>
+                                            <strong>
+                                                {stalledServices.join(' and ')}{' '}
+                                                may be down or crashed.
+                                            </strong>{' '}
+                                            Processing has not progressed for
+                                            over 10 minutes. Restart the service
+                                            to resume — existing results are
+                                            preserved.
+                                        </span>
+                                    </StallWarning>
+                                ) : null}
+                                {error ? <ErrorText>{error}</ErrorText> : null}
+                                {!error && data?.ocr_error_message ? (
+                                    <ErrorText>
+                                        {data.ocr_error_message}
+                                    </ErrorText>
+                                ) : null}
+                            </StatusPanelRight>
+                        </StatusPanelBody>
+                    </StatusPanel>
+
+                    <LayoutGrid>
+                        <PreviewCard>
+                            <ImageStage>
+                                {selectedCard?.preview_url ? (
+                                    <>
+                                        <ZoomControls>
+                                            <ZoomButton
+                                                onClick={handleZoomIn}
+                                                title="Zoom In"
+                                                disabled={zoomScale >= 3}
+                                            >
+                                                +
+                                            </ZoomButton>
+                                            <ZoomButton
+                                                onClick={handleZoomOut}
+                                                title="Zoom Out"
+                                                disabled={zoomScale <= 1}
+                                            >
+                                                −
+                                            </ZoomButton>
+                                            <ZoomButton
+                                                onClick={() => {
+                                                    setZoomScale(1);
+                                                    setPosition({ x: 0, y: 0 });
+                                                }}
+                                                title="Reset"
+                                                style={{
+                                                    fontSize: '0.65rem',
+                                                    fontWeight: 800,
+                                                }}
+                                                disabled={
+                                                    zoomScale === 1 &&
+                                                    position.x === 0 &&
+                                                    position.y === 0
+                                                }
+                                            >
+                                                RESET
+                                            </ZoomButton>
+                                        </ZoomControls>
+                                        <StageImage
+                                            src={
+                                                selectedCard.full_url ??
+                                                selectedCard.preview_url
+                                            }
+                                            alt={selectedCard.original_filename}
+                                            $rotation={
+                                                selectedRotationCorrection
+                                            }
+                                            $scale={zoomScale}
+                                            $x={position.x}
+                                            $y={position.y}
+                                            $isDragging={isDragging}
+                                            onMouseDown={handleMouseDown}
+                                            onMouseMove={handleMouseMove}
+                                            onMouseUp={handleMouseUp}
+                                            onMouseLeave={handleMouseUp}
+                                            draggable={false}
+                                        />
+                                    </>
+                                ) : selectedCard ? (
+                                    <PlaceholderText>
+                                        {selectedCard.original_filename}
+                                    </PlaceholderText>
+                                ) : loading ? (
+                                    <PlaceholderText>
+                                        Loading OCR Results
+                                    </PlaceholderText>
+                                ) : (
+                                    <PlaceholderText>
+                                        No Image Selected
+                                    </PlaceholderText>
+                                )}
+                            </ImageStage>
+
+                            <ValidationOverlay>
+                                <p
+                                    style={{
+                                        fontSize: '0.75rem',
+                                        color: '#64748b',
+                                        fontWeight: 800,
+                                        textTransform: 'uppercase',
+                                        letterSpacing: '0.1em',
+                                        marginBottom: '4px',
+                                        borderBottom: '1px solid #f3f4f6',
+                                        paddingBottom: '2px',
+                                    }}
+                                >
+                                    OCR Validation
+                                </p>
+                                <StatusText
+                                    $tone={toneForStatus(
+                                        selectedCard?.ocr_status ?? statusText,
+                                    )}
+                                >
+                                    Status:{' '}
+                                    <span className="highlight">
+                                        {selectedCard?.ocr_status ?? statusText}
+                                    </span>
+                                    <span className="dot" />
+                                </StatusText>
+
+                                {selectedRotationCorrection > 0 ? (
+                                    <ValidationMetaText>
+                                        Orientation:
+                                        <span className="value">
+                                            Corrected (
+                                            {formatRotationCorrection(
+                                                selectedRotationCorrection,
+                                            )}
+                                            )
+                                        </span>
+                                    </ValidationMetaText>
+                                ) : null}
+                            </ValidationOverlay>
+                        </PreviewCard>
+
+                        <DetailsSidebar>
+                            <DetailsTitle>Details</DetailsTitle>
+
+                            <Form onSubmit={handleSave}>
+                                <div
+                                    style={{
+                                        flex: 1,
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: '1.5rem',
+                                    }}
+                                >
+                                    {saveSuccess ? (
+                                        <SaveMessage $tone="success">
+                                            {saveSuccess}
+                                        </SaveMessage>
+                                    ) : null}
+                                    {saveError ? (
+                                        <SaveMessage $tone="error">
+                                            {saveError}
+                                        </SaveMessage>
+                                    ) : null}
+
+                                    <SelectWrap>
+                                        <label>Image</label>
+                                        <select
+                                            value={selectedImageId ?? ''}
+                                            onChange={(e) =>
+                                                setSelectedImageId(
+                                                    Number(e.target.value),
+                                                )
+                                            }
+                                            disabled={cards.length === 0}
+                                        >
+                                            {cards.length === 0 ? (
+                                                <option value="">
+                                                    No OCR images yet
+                                                </option>
+                                            ) : null}
+                                            {cards.map((card) => (
+                                                <option
+                                                    key={card.image_id}
+                                                    value={card.image_id}
+                                                >
+                                                    {card.original_filename}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </SelectWrap>
+
+                                    {isOcrPending
+                                        ? OCR_FIELD_DISPLAY_ORDER.map(
+                                              (fieldKey, i) => (
+                                                  <InputGroup key={fieldKey}>
+                                                      <label>
+                                                          {labelizeField(
+                                                              fieldKey,
+                                                          )}
+                                                      </label>
+                                                      <SkeletonBar
+                                                          $width={
+                                                              [
+                                                                  '72%',
+                                                                  '55%',
+                                                                  '60%',
+                                                                  '80%',
+                                                                  '65%',
+                                                                  '90%',
+                                                                  '45%',
+                                                                  '70%',
+                                                                  '75%',
+                                                                  '68%',
+                                                                  '52%',
+                                                              ][i] ?? '70%'
+                                                          }
+                                                      />
+                                                  </InputGroup>
+                                              ),
+                                          )
+                                        : orderedFormEntries.map(
+                                              ([fieldKey, fieldValue]) => (
+                                                  <InputGroup key={fieldKey}>
+                                                      <label>
+                                                          {labelizeField(
+                                                              fieldKey,
+                                                          )}
+                                                      </label>
+                                                      <input
+                                                          type="text"
+                                                          name={fieldKey}
+                                                          placeholder={`Enter ${labelizeField(fieldKey)}...`}
+                                                          value={fieldValue}
+                                                          onChange={
+                                                              handleInputChange
+                                                          }
+                                                      />
+                                                  </InputGroup>
+                                              ),
+                                          )}
+
+                                    <RawOcrGroup>
+                                        <label>
+                                            Raw OCR Text
+                                            {isQwen ? ' (Qwen)' : ''}
+                                        </label>
+                                        {isOcrPending ? (
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    gap: '0.5rem',
+                                                    paddingTop: '0.25rem',
+                                                }}
+                                            >
+                                                <SkeletonBar $width="100%" />
+                                                <SkeletonBar $width="85%" />
+                                                <SkeletonBar $width="92%" />
+                                                <SkeletonBar $width="60%" />
+                                            </div>
+                                        ) : (
+                                            <textarea
+                                                readOnly
+                                                value={rawOcrText}
+                                                placeholder={
+                                                    selectedCard
+                                                        ? 'No raw OCR text recorded for this image.'
+                                                        : 'Select an image to view raw OCR text.'
+                                                }
+                                                rows={6}
+                                            />
+                                        )}
+                                    </RawOcrGroup>
+
+                                    {/* DEBUG PANEL — remove before production */}
+                                    {/* <details style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#64748b" }}>
+                    <summary style={{ cursor: "pointer", fontWeight: 700, marginBottom: "0.5rem" }}>
+                      🐛 Debug: selected card payload
+                    </summary>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+                      <div>
+                        <strong>ocr_text:</strong>{" "}
+                        {selectedCard?.ocr_text === undefined
+                          ? "⚠️ key missing from API response"
+                          : selectedCard.ocr_text === null
+                          ? "null"
+                          : `"${String(selectedCard.ocr_text).slice(0, 120)}…"`}
+                      </div>
+                      <div>
+                        <strong>isQwenCard:</strong> {String(isQwen)}
+                        {isQwen ? " — Qwen JSON blob detected, no readable raw text" : ""}
+                      </div>
+                      <div>
+                        <strong>rawOcrText (resolved):</strong>{" "}
+                        {rawOcrText === "" ? "empty string" : `"${rawOcrText.slice(0, 120)}…"`}
+                      </div>
+                      <div>
+                        <strong>llm_verified keys (should be only field_validation + confidence):</strong>{" "}
+                        {selectedCard
+                          ? Object.keys(selectedCard.llm_verified ?? {}).join(", ") || "(none)"
+                          : "no card selected"}
+                      </div>
+                      <div>
+                        <strong>formInitKey (ref):</strong>{" "}
+                        {formInitKeyRef.current ?? "null"}
+                      </div>
+                      <div>
+                        <strong>Full selectedCard JSON:</strong>
+                        <pre
+                          style={{
+                            marginTop: "0.25rem",
+                            padding: "0.5rem",
+                            background: "#f3f4f6",
+                            borderRadius: "0.4rem",
+                            overflowX: "auto",
+                            whiteSpace: "pre-wrap",
+                            wordBreak: "break-all",
+                            maxHeight: "200px",
+                            overflowY: "auto",
+                          }}
+                        >
+                          {selectedCard ? JSON.stringify(selectedCard, null, 2) : "null"}
+                        </pre>
+                      </div>
+                    </div>
+                  </details> */}
+                                </div>
+
+                                <SaveButton
+                                    type="submit"
+                                    disabled={!selectedCard || isSaving}
+                                >
+                                    {isSaving ? 'Saving...' : 'Edit & Save'}
+                                </SaveButton>
+                            </Form>
+                        </DetailsSidebar>
+                    </LayoutGrid>
+
+                    <OutputsSection>
+                        <OutputsTitle>Persisted Outputs</OutputsTitle>
+                        <FilterCaption>
+                            {selectedCard
+                                ? `Filtered by selected image: ${selectedCard.original_filename}`
+                                : 'Select an image to filter leaf components.'}
+                        </FilterCaption>
+                        {outputsError ? (
+                            <ErrorText>{outputsError}</ErrorText>
+                        ) : null}
+
+                        <OutputsStack>
+                            <OutputCard>
+                                <OutputCardTitle>
+                                    Leaf Components
+                                </OutputCardTitle>
+
+                                {filteredSegmentations.length === 0 ? (
+                                    <EmptyOutputText>
+                                        {!selectedCard
+                                            ? 'Select an image to view its leaf components.'
+                                            : leafmachineStatus === 'completed'
+                                              ? 'No leaf components matched the selected image.'
+                                              : 'Leaf components will appear here once LeafMachine output persistence completes.'}
+                                    </EmptyOutputText>
+                                ) : (
+                                    <SegmentationGroups>
+                                        {groupedSegmentations.map((group) => {
+                                            const selectedInGroup =
+                                                selectedLeafComponent &&
+                                                group.components.some(
+                                                    (lc) =>
+                                                        lc.artifact
+                                                            .artifact_id ===
+                                                        selectedLeafComponent
+                                                            .artifact
+                                                            .artifact_id,
+                                                );
+                                            return (
+                                                <SegmentationGroupCard
+                                                    key={group.key}
+                                                >
+                                                    <SegmentationGroupHeader>
+                                                        <SegmentationGroupTitle>
+                                                            {group.title}
+                                                        </SegmentationGroupTitle>
+                                                        <SegmentationGroupCount>
+                                                            {
+                                                                group.components
+                                                                    .length
+                                                            }{' '}
+                                                            image
+                                                            {group.components
+                                                                .length === 1
+                                                                ? ''
+                                                                : 's'}
+                                                        </SegmentationGroupCount>
+                                                    </SegmentationGroupHeader>
+
+                                                    <SegmentationGrid>
+                                                        {group.components.map(
+                                                            (lc) => {
+                                                                const isSelected =
+                                                                    selectedLeafComponent
+                                                                        ?.artifact
+                                                                        .artifact_id ===
+                                                                    lc.artifact
+                                                                        .artifact_id;
+                                                                return (
+                                                                    <SegmentationTile
+                                                                        key={
+                                                                            lc
+                                                                                .artifact
+                                                                                .artifact_id
+                                                                        }
+                                                                    >
+                                                                        <SegmentationThumbButton
+                                                                            $selected={
+                                                                                isSelected
+                                                                            }
+                                                                            title={
+                                                                                lc
+                                                                                    .artifact
+                                                                                    .source_path
+                                                                            }
+                                                                            onClick={() =>
+                                                                                setSelectedLeafComponent(
+                                                                                    isSelected
+                                                                                        ? null
+                                                                                        : lc,
+                                                                                )
+                                                                            }
+                                                                            aria-pressed={
+                                                                                isSelected
+                                                                            }
+                                                                        >
+                                                                            <img
+                                                                                src={
+                                                                                    lc
+                                                                                        .artifact
+                                                                                        .preview_url ??
+                                                                                    ''
+                                                                                }
+                                                                                alt={
+                                                                                    lc
+                                                                                        .artifact
+                                                                                        .source_path
+                                                                                }
+                                                                                loading="lazy"
+                                                                            />
+                                                                        </SegmentationThumbButton>
+                                                                    </SegmentationTile>
+                                                                );
+                                                            },
+                                                        )}
+                                                    </SegmentationGrid>
+
+                                                    {selectedInGroup &&
+                                                    selectedLeafComponent ? (
+                                                        <LeafDetailPanel>
+                                                            <LeafDetailHeader>
+                                                                <LeafDetailTitle>
+                                                                    {formatReadableLabel(
+                                                                        selectedLeafComponent
+                                                                            .measurement
+                                                                            ?.component_name ??
+                                                                            selectedLeafComponent.artifact.source_path
+                                                                                .split(
+                                                                                    '/',
+                                                                                )
+                                                                                .pop() ??
+                                                                            'Leaf Component',
+                                                                    )}
+                                                                </LeafDetailTitle>
+                                                                {selectedLeafComponent
+                                                                    .artifact
+                                                                    .preview_url ? (
+                                                                    <LeafDetailViewBtn
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            setPreviewArtifact(
+                                                                                selectedLeafComponent.artifact,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        View
+                                                                        Full
+                                                                        Image
+                                                                    </LeafDetailViewBtn>
+                                                                ) : null}
+                                                            </LeafDetailHeader>
+
+                                                            {selectedLeafComponent.measurement ? (
+                                                                <LeafMeasurementGrid>
+                                                                    <LeafMeasurementItem>
+                                                                        <LeafMeasurementLabel>
+                                                                            Type
+                                                                        </LeafMeasurementLabel>
+                                                                        <LeafMeasurementValue>
+                                                                            {formatMeasurementType(
+                                                                                selectedLeafComponent
+                                                                                    .measurement
+                                                                                    .component_type,
+                                                                            )}
+                                                                        </LeafMeasurementValue>
+                                                                    </LeafMeasurementItem>
+                                                                    <LeafMeasurementItem>
+                                                                        <LeafMeasurementLabel>
+                                                                            Area
+                                                                            (cm²)
+                                                                        </LeafMeasurementLabel>
+                                                                        <LeafMeasurementValue>
+                                                                            {formatNumber(
+                                                                                selectedLeafComponent
+                                                                                    .measurement
+                                                                                    .area,
+                                                                            )}
+                                                                        </LeafMeasurementValue>
+                                                                    </LeafMeasurementItem>
+                                                                    <LeafMeasurementItem>
+                                                                        <LeafMeasurementLabel>
+                                                                            Perimeter
+                                                                            (cm)
+                                                                        </LeafMeasurementLabel>
+                                                                        <LeafMeasurementValue>
+                                                                            {formatNumber(
+                                                                                selectedLeafComponent
+                                                                                    .measurement
+                                                                                    .perimeter,
+                                                                            )}
+                                                                        </LeafMeasurementValue>
+                                                                    </LeafMeasurementItem>
+                                                                    <LeafMeasurementItem>
+                                                                        <LeafMeasurementLabel>
+                                                                            Aspect
+                                                                            Ratio
+                                                                        </LeafMeasurementLabel>
+                                                                        <LeafMeasurementValue>
+                                                                            {formatAspectRatio(
+                                                                                selectedLeafComponent
+                                                                                    .measurement
+                                                                                    .aspect_ratio,
+                                                                            )}
+                                                                        </LeafMeasurementValue>
+                                                                    </LeafMeasurementItem>
+                                                                    <LeafMeasurementItem>
+                                                                        <LeafMeasurementLabel>
+                                                                            Long
+                                                                            Side
+                                                                            (cm)
+                                                                        </LeafMeasurementLabel>
+                                                                        <LeafMeasurementValue>
+                                                                            {formatNumber(
+                                                                                selectedLeafComponent
+                                                                                    .measurement
+                                                                                    .bbox_min_long_side,
+                                                                            )}
+                                                                        </LeafMeasurementValue>
+                                                                    </LeafMeasurementItem>
+                                                                    <LeafMeasurementItem>
+                                                                        <LeafMeasurementLabel>
+                                                                            Short
+                                                                            Side
+                                                                            (cm)
+                                                                        </LeafMeasurementLabel>
+                                                                        <LeafMeasurementValue>
+                                                                            {formatNumber(
+                                                                                selectedLeafComponent
+                                                                                    .measurement
+                                                                                    .bbox_min_short_side,
+                                                                            )}
+                                                                        </LeafMeasurementValue>
+                                                                    </LeafMeasurementItem>
+                                                                </LeafMeasurementGrid>
+                                                            ) : (
+                                                                <LeafNoMeasurementText>
+                                                                    No
+                                                                    measurement
+                                                                    data for
+                                                                    this
+                                                                    component.
+                                                                </LeafNoMeasurementText>
+                                                            )}
+                                                        </LeafDetailPanel>
+                                                    ) : null}
+                                                </SegmentationGroupCard>
+                                            );
+                                        })}
+                                    </SegmentationGroups>
+                                )}
+                            </OutputCard>
+                        </OutputsStack>
+                    </OutputsSection>
+
+                    {previewArtifact?.preview_url ? (
+                        <SegmentationPreviewBackdrop
+                            role="presentation"
+                            onClick={closePreviewArtifact}
+                        >
+                            <SegmentationPreviewDialog
+                                role="dialog"
+                                aria-modal="true"
+                                aria-label="Segmented image preview"
+                                onClick={(event) => event.stopPropagation()}
+                            >
+                                <SegmentationPreviewHeader>
+                                    <SegmentationPreviewTitle>
+                                        {previewArtifact.source_path}
+                                    </SegmentationPreviewTitle>
+                                    <SegmentationPreviewClose
+                                        type="button"
+                                        onClick={closePreviewArtifact}
+                                        aria-label="Close segmented image preview"
+                                    >
+                                        ×
+                                    </SegmentationPreviewClose>
+                                </SegmentationPreviewHeader>
+
+                                <SegmentationPreviewImageWrap>
+                                    <SegmentationPreviewImage
+                                        src={previewArtifact.preview_url}
+                                        alt={previewArtifact.source_path}
+                                    />
+                                </SegmentationPreviewImageWrap>
+                            </SegmentationPreviewDialog>
+                        </SegmentationPreviewBackdrop>
+                    ) : null}
+                </ContentWrapper>
+            </MainContent>
+        </PageContainer>
+    );
+}

@@ -10,6 +10,7 @@ it('persists measurements and segmented artifacts from leafmachine completion ca
     Storage::fake('local');
 
     config()->set('services.leafmachine2.url', 'http://leafmachine.test');
+    config()->set('services.leafmachine2.callback_token', 'lm2-test-secret');
 
     Http::fake([
         'http://leafmachine.test/api/v1/jobs/*' => Http::sequence()
@@ -57,7 +58,8 @@ it('persists measurements and segmented artifacts from leafmachine completion ca
         ],
     ];
 
-    $first = $this->postJson("/api/internal/leafmachine/jobs/{$job->external_job_id}/status", $payload);
+    $headers = ['Authorization' => 'Bearer lm2-test-secret'];
+    $first = $this->postJson("/api/internal/leafmachine/jobs/{$job->external_job_id}/status", $payload, $headers);
     $first->assertOk()->assertJsonPath('message', 'OK');
 
     $job->refresh();
@@ -73,7 +75,7 @@ it('persists measurements and segmented artifacts from leafmachine completion ca
     Storage::disk('local')->assertExists((string) $artifact->storage_path);
 
     // Replay the same callback: should stay idempotent and keep stored state.
-    $second = $this->postJson("/api/internal/leafmachine/jobs/{$job->external_job_id}/status", $payload);
+    $second = $this->postJson("/api/internal/leafmachine/jobs/{$job->external_job_id}/status", $payload, $headers);
     $second->assertOk()->assertJsonPath('message', 'OK');
 
     $artifact->refresh();

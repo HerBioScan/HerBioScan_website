@@ -6,24 +6,48 @@
 3.1. check and edit configuration for database connection as well as ensure that XAMPP is running the local MySQL server
 4. generate an encryption key by running 'php artisan key:generate'
 
-## AI Identification Microservice
+## AI Identification Microservice Setup and Execution Instructions
+Open two separate terminal windows to run both services and job queue simultaneously.
+> **Note:**  get the "*class_statistics_without_test.csv*" from teammate, place it under "herbarium_digitisation/storage/app/public/identification_pipeline". Otherwise identification.tsx won't render.
+  
+> **Note:** get the 3 files (*best_bioclip_last_trans.pt, class_text_features.pt, stageA_valid_final_best.pth*) from teamates, place it under "ai_service_identification/models", create the folder if not exist 
+ 
 
-### 1. Go to ai_service_identification/ directory  
-### 2. Create and activate virtual environment  
-```
-python -m venv venv
-venv\Scripts\activate
-```
 
-### 3. Install main dependencies   
-```
+### Terminal 1: AI Identification Microservice
+
+```bash
+# 1. Navigate to the service directory
+cd ai_service_identification/
+
+# 2. Create and activate the virtual environment
+python -m venv .venv
+.venv\Scripts\activate
+
+# 3. Install required dependencies
 pip install -r requirements.txt
-```
 
-### 4. Run the microservice 
-```
+# 4. Start the microservice
 python -m uvicorn app.main:app --reload --port 8001
 ```
+
+---
+
+### Terminal 2: Job queue
+
+```bash
+# 1. Navigate to the digitization directory
+cd herbarium_digitasation/
+
+# 2. Run database migrations to create required tables
+php artisan migrate
+
+# 3. Start the background job worker
+php artisan queue:work identification_database --queue=identification
+```
+
+---
+
 
 ---
 
@@ -118,7 +142,7 @@ The Qwen model can be downloaded and used locally by running hf_setup.py.
 ### 1. Go to the OCR pipeline directory
 ```
 cd digitisation_pipeline
-```
+``` 
 
 ### 2. Create and activate a virtual environment
 ```
@@ -149,7 +173,11 @@ python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003
 ```
 
-### 7. Make sure that Ollama is on for LLM Cross Checking
+### 7. Pull the LLM model and start Ollama for LLM Cross Checking
+```
+ollama pull llama3:8b
+```
+Then ensure Ollama is running before starting the OCR service.
 
 ### Common Debug  
 ```
@@ -164,6 +192,95 @@ netsh advfirewall firewall add rule name="Allow 8002" dir=in action=allow protoc
 This command allows firewall rules to specific ports to allow communication explicitly.
 
 DO NOT RUN QWEN_OCR WITHOUT GPU
+
+## Local Herbarium Sheet Images
+
+The homepage gallery and plant detail pages serve images from local storage rather than external URLs to avoid network lag. These image files are **not committed to the repo** — you need to set them up manually after cloning.
+
+### Folder structure
+
+```
+herbarium_digitisation/storage/app/public/herbarium-sheets/
+├── originals/    ← full-resolution source images (10–35 MB each)
+└── thumbnails/   ← auto-generated compressed versions (~300 KB each)
+```
+
+### First-time setup (after cloning or migrate:fresh --seed)
+
+1. **Get the original images** from a teammate (ask for the `herbarium-sheets/originals/` folder) and place them at:
+   ```
+   herbarium_digitisation/storage/app/public/herbarium-sheets/originals/
+   ```
+   **Get image_mapping.csv** from a teammate and place them at:
+   ```
+   herbarium_digitisation/app/Console/util/
+   ```
+
+2. **Create the storage symlink** (only needed once per machine):
+   ```
+   cd herbarium_digitisation
+   php artisan storage:link
+   ```
+
+3. Next, go to php.ini in XAMPP and uncomment (remove the ;) at the package that says gd, as the package is installed but disabled by default. Then, **generate thumbnails** from the originals:
+   ```
+   php artisan herbarium:generate-thumbnails
+   ```
+
+4. **Link the images to database records** (run this after every `migrate:fresh --seed` too):
+   ```
+   php artisan herbarium:link-local-images
+   ```
+   You should see `Linked: 22, No local file found: 178` if all originals are present.
+
+### Adding new images later
+
+Drop new files into `originals/`, then run (do not run if you already have thumbnails generated):
+```
+php artisan herbarium:generate-thumbnails
+php artisan herbarium:link-local-images
+```
+
+> **Note:** Without the images, the homepage gallery and recent species grid will be empty — the app still works, those sections just won't show cards.
+
+---
+
+## Security — Microservice Callback Tokens
+
+Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/ocr/jobs`, `/api/internal/leafmachine/jobs`) are protected by shared secret bearer tokens. Each microservice must send its token in every callback request or Laravel returns 401.
+
+### Setup
+
+**1. Generate tokens** (run once, keep the output):
+```powershell
+php artisan tinker --execute="echo implode(PHP_EOL, ['LM2_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32))]);"
+```
+
+**2. Add to `herbarium_digitisation/.env`:**
+```
+LM2_CALLBACK_TOKEN=<generated>
+IQC_CALLBACK_TOKEN=<generated>
+OCR_CALLBACK_TOKEN=<generated>
+```
+
+**3. Add matching token to `image_quality_check/.env`:**
+```
+IQC_CALLBACK_TOKEN=<same value as above>
+```
+
+**4. Add matching token to `digitisation_pipeline/.env`:**
+```
+OCR_CALLBACK_TOKEN=<same value as above>
+```
+
+**5. Add matching token to LeafMachine2 `.env`:**
+```
+LM2_CALLBACK_TOKEN=<same value as above>
+```
+
+> If a token env var is missing or empty, Laravel returns 500 (misconfigured) rather than silently accepting the request.
+
+---
 
 ## Database Setup
 
@@ -191,3 +308,74 @@ you can change the order of migrations by simply changing the timestamp of the m
 
 ## Debug
 - Clear cache `php artisan optimize:clear`
+
+---
+
+# Testing
+
+Tests use **Pest PHP** with SQLite in-memory database. No external services needed.
+
+## Setup
+
+From `herbarium_digitisation/` directory. No extra config — `phpunit.xml` already sets `DB_CONNECTION=sqlite` and `DB_DATABASE=:memory:`.
+
+## Run All Tests
+
+```bash
+cd herbarium_digitisation
+php vendor/bin/pest --no-coverage
+```
+
+## Run Unit Tests Only
+
+```bash
+php vendor/bin/pest tests/Unit --no-coverage
+```
+
+## Run Feature Tests Only
+
+```bash
+php vendor/bin/pest tests/Feature --no-coverage
+```
+
+## Run a Specific Test File
+
+```bash
+php vendor/bin/pest tests/Unit/Services/OcrJobStateServiceTest.php --no-coverage
+```
+
+## Run a Specific Test by Name
+
+```bash
+php vendor/bin/pest --filter "normalizeStatus" --no-coverage
+```
+
+## Run with Coverage Report
+
+Requires Xdebug or PCOV extension.
+
+```bash
+php vendor/bin/pest --coverage
+```
+
+## Test Structure
+
+```
+tests/
+├── Unit/
+│   ├── Actions/          # Fortify CreateNewUser, ResetUserPassword
+│   ├── Concerns/         # PasswordValidationRules, ProfileValidationRules traits
+│   ├── Controllers/      # Auth, Dashboard, Map, Details, Predict, DigitisationResult,
+│   │                     # ImageQualityCheckCallback, OcrJobCallback controllers
+│   ├── Jobs/             # DispatchImageQualityCheckJob
+│   ├── Middleware/        # VerifyCallbackToken, VerifyIqcCallbackToken
+│   ├── Models/           # AssociatedSpecies, DigitisationResult, ExtractJob,
+│   │                     # ExtractJobArtifact, User
+│   ├── Requests/         # SubmitOCRJobRequest, SubmitDigitisationJobRequest
+│   └── Services/         # DigitisationJobStateService, OcrJobStateService,
+│                         # ImageQualityCheckStateService, UploadStorageService,
+│                         # ResultProcessingService, OcrPipelineService,
+│                         # LeafMachine2Service, DigitisationOutputArtifactService,
+│                         # ImageQualityCheckService
+└── Feature/              # HTTP-level integration tests
+```

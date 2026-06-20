@@ -1,4 +1,4 @@
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { StrictMode, useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -7,6 +7,15 @@ import { lightTheme, darkTheme } from './themes/theme';
 import '../css/app.css';
 import '@/bootstrap';
 import { initializeTheme } from '@/hooks/use-appearance';
+
+// When the session expires the server returns 419 (CSRF token mismatch).
+// Redirect to login so the user gets a fresh session, CSRF token, and a clear message.
+router.on('invalid', (event) => {
+    if (event.detail.response.status === 419) {
+        event.preventDefault();
+        window.location.href = '/login?expired=1';
+    }
+});
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 

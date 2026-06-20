@@ -1,0 +1,560 @@
+import styled, { css } from 'styled-components';
+
+export const typography = {
+    fontFamily:
+        "'Segoe UI', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'",
+    sizes: {
+        pageTitle: '2.25rem',
+        formTitle: '2.5rem',
+        sectionTitle: '1.25rem',
+        cardTitle: '0.95rem',
+        body: '1rem',
+        bodyLarge: '1.125rem',
+        label: '0.95rem',
+        labelSmall: '0.8125rem',
+        labelTiny: '0.75rem',
+        control: '0.95rem',
+    },
+    weights: {
+        regular: 400,
+        medium: 500,
+        semibold: 600,
+        bold: 700,
+        extrabold: 800,
+        black: 900,
+    },
+    letterSpacing: {
+        label: '0.08em',
+        heading: '0.15em',
+    },
+} as const;
+
+export const uppercaseLabel = css`
+    font-size: ${typography.sizes.label};
+    font-weight: ${typography.weights.bold};
+    letter-spacing: ${typography.letterSpacing.label};
+    text-transform: uppercase;
+`;
+
+export const tinyUppercaseLabel = css`
+    font-size: ${typography.sizes.labelTiny};
+    font-weight: ${typography.weights.extrabold};
+    letter-spacing: ${typography.letterSpacing.label};
+    text-transform: uppercase;
+`;
+
+export type StatusTone =
+    | 'ready'
+    | 'processing'
+    | 'failed'
+    | 'success'
+    | 'warning'
+    | 'danger'
+    | 'info'
+    | 'ok'
+    | 'warn'
+    | 'error'
+    | 'active'
+    | 'inactive';
+
+function resolveStatusTone(tone: StatusTone) {
+    if (
+        tone === 'ready' ||
+        tone === 'success' ||
+        tone === 'ok' ||
+        tone === 'active'
+    ) {
+        return {
+            background: '#dcfce7',
+            color: '#166534',
+            border: '#bbf7d0',
+        };
+    }
+
+    if (
+        tone === 'failed' ||
+        tone === 'danger' ||
+        tone === 'error' ||
+        tone === 'inactive'
+    ) {
+        return {
+            background: '#fee2e2',
+            color: '#991b1b',
+            border: '#fecaca',
+        };
+    }
+
+    if (tone === 'info') {
+        return {
+            background: '#dbeafe',
+            color: '#1d4ed8',
+            border: '#bfdbfe',
+        };
+    }
+
+    return {
+        background: '#fff7ed',
+        color: '#9a3412',
+        border: '#ffedd5',
+    };
+}
+
+// Layout
+export const PageContainer = styled.div`
+    display: flex;
+    background: ${(p) => p.theme.background};
+    min-height: 100vh;
+    width: 100%;
+    font-family: ${typography.fontFamily};
+`;
+
+export const MainContent = styled.main<{
+    $gap?: string;
+    $maxWidth?: string;
+    $overflowY?: 'auto' | 'visible' | 'hidden';
+}>`
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 2.5rem;
+    gap: ${(p) => p.$gap ?? '0rem'};
+    overflow-y: ${(p) => p.$overflowY ?? 'visible'};
+
+    ${(p) =>
+        p.$maxWidth &&
+        css`
+            max-width: ${p.$maxWidth};
+        `}
+`;
+
+export const ContentWrapper = styled.div<{ $maxWidth?: string }>`
+    max-width: ${(p) => p.$maxWidth ?? '80rem'};
+    width: 100%;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    padding: 0;
+`;
+
+// Page and section typography
+export const PageHeader = styled.header<{
+    $compact?: boolean;
+    $maxWidth?: string;
+}>`
+    max-width: ${(p) => p.$maxWidth ?? 'none'};
+    width: 100%;
+    margin: 0;
+    padding: ${(p) => (p.$compact ? '0.5rem 0' : '1.5rem 0 2.5rem 0')};
+
+    h1 {
+        font-size: ${typography.sizes.pageTitle};
+        font-weight: ${typography.weights.bold};
+        line-height: 1.08;
+        color: ${(p) => p.theme.brandText};
+        margin: 0;
+
+        span {
+            color: ${(p) => p.theme.accent};
+        }
+    }
+
+    p {
+        color: ${(p) => p.theme.mutedText};
+        font-size: ${typography.sizes.label};
+        letter-spacing: ${typography.letterSpacing.heading};
+        text-transform: uppercase;
+        font-weight: ${typography.weights.bold};
+        margin: 0.25rem 0 0;
+    }
+`;
+
+export const PageTitle = styled.h1`
+    font-size: ${typography.sizes.pageTitle};
+    font-weight: ${typography.weights.black};
+    line-height: 1.08;
+    color: ${(p) => p.theme.brandText};
+    margin: 0;
+
+    span {
+        color: ${(p) => p.theme.accent};
+    }
+`;
+
+export const PageSubtitle = styled.p`
+    color: ${(p) => p.theme.mutedText};
+    font-size: ${typography.sizes.label};
+    letter-spacing: ${typography.letterSpacing.heading};
+    text-transform: uppercase;
+    font-weight: ${typography.weights.bold};
+    margin: 0.25rem 0 0;
+`;
+
+export const SectionHeading = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+
+    span {
+        font-size: ${typography.sizes.labelTiny};
+        font-weight: ${typography.weights.black};
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: ${(p) => p.theme.mutedText};
+    }
+
+    &::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: ${(p) => p.theme.background};
+    }
+`;
+
+export const SectionTitle = styled.h3`
+    color: ${(p) => p.theme.text};
+    text-transform: uppercase;
+    font-size: ${typography.sizes.sectionTitle};
+    letter-spacing: ${typography.letterSpacing.heading};
+    font-weight: ${typography.weights.extrabold};
+    margin: 0 0 1.5rem;
+`;
+
+export const CardTitle = styled.h3<{ $tone?: 'default' | 'muted' | 'accent' }>`
+    font-size: ${typography.sizes.cardTitle};
+    font-weight: ${typography.weights.extrabold};
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: ${(p) =>
+        p.$tone === 'accent'
+            ? p.theme.accent
+            : p.$tone === 'default'
+              ? p.theme.text
+              : `${p.theme.text}99`};
+    margin: 0;
+`;
+
+export const MutedText = styled.p`
+    color: ${(p) => p.theme.mutedText};
+    margin: 0;
+`;
+
+export const LabelText = styled.span`
+    ${uppercaseLabel};
+    color: ${(p) => p.theme.mutedText};
+`;
+
+export const LoadingText = styled.div`
+    padding: 20px;
+    color: ${(p) => p.theme.mutedText};
+`;
+
+export const EmptyStateText = styled.p`
+    color: ${(p) => p.theme.mutedText};
+    font-size: ${typography.sizes.bodyLarge};
+    font-weight: ${typography.weights.medium};
+    text-align: center;
+    margin: 0;
+`;
+
+// Cards and surfaces
+export const GlassCard = styled.div`
+    background: ${(p) => p.theme.cardBg};
+    border-radius: 1.5rem;
+    border: 1px solid ${(p) => p.theme.background};
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+`;
+
+export const Card = styled.div<{
+    $height?: string;
+    $isColumn?: boolean;
+    $center?: boolean;
+    $padding?: string;
+    $radius?: string;
+    $surface?: 'card' | 'sidebar' | 'background';
+    $gap?: string;
+}>`
+    background: ${(p) => {
+        if (p.$surface === 'sidebar') return p.theme.sidebar;
+        if (p.$surface === 'background') return p.theme.background;
+        return p.theme.cardBg;
+    }};
+    border-radius: ${(p) => p.$radius ?? '1.5rem'};
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    border: 1px solid ${(p) => p.theme.mutedText}20;
+    padding: ${(p) => p.$padding ?? '1.5rem'};
+    display: flex;
+    position: relative;
+    flex-direction: ${(p) => (p.$isColumn ? 'column' : 'row')};
+    align-items: ${(p) => (p.$center ? 'center' : 'stretch')};
+    gap: ${(p) => p.$gap ?? (p.$center ? '2.5rem' : '0')};
+    min-height: 0;
+    overflow: visible;
+    height: ${(p) => p.$height ?? 'auto'};
+    flex-shrink: ${(p) => (p.$height ? '0' : '1')};
+    box-sizing: border-box;
+`;
+
+export const ChartCard = styled(Card).attrs({
+    $isColumn: true,
+    $surface: 'sidebar',
+    $radius: '1rem',
+    $padding: '1.75rem',
+    $gap: '1.25rem',
+})``;
+
+// Auth pages
+export const FormLabel = styled.label`
+    font-size: ${typography.sizes.control};
+    color: ${(p) => p.theme.mutedText};
+    font-weight: ${typography.weights.semibold};
+`;
+
+export const FormTitle = styled.h2`
+    font-size: ${typography.sizes.formTitle};
+    margin: 0 0 0.5rem;
+    color: ${(p) => p.theme.text};
+`;
+
+export const FormSubtitle = styled.p`
+    color: ${(p) => p.theme.mutedText};
+    margin: 0 0 2rem;
+`;
+
+// Controls
+export const PrimaryButton = styled.button`
+    padding: 1rem;
+    border: none;
+    border-radius: 10px;
+    background: ${(p) => p.theme.secondaryGreen};
+    color: white;
+    font-weight: ${typography.weights.bold};
+    font-size: 1rem;
+    cursor: pointer;
+    transition:
+        background 0.2s,
+        opacity 0.2s;
+
+    &:hover {
+        background: ${(p) => p.theme.accent};
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+    }
+`;
+
+export const IconButton = styled.button<{
+    $shape?: 'circle' | 'rounded';
+    $size?: string;
+}>`
+    background: ${(p) => p.theme.cardBg};
+    border: none;
+    width: ${(p) => p.$size ?? '45px'};
+    height: ${(p) => p.$size ?? '45px'};
+    border-radius: ${(p) => (p.$shape === 'rounded' ? '0.75rem' : '50%')};
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+    color: ${(p) => p.theme.secondaryGreen};
+    transition: all 0.2s;
+    z-index: 2;
+    flex-shrink: 0;
+
+    &:hover {
+        background: ${(p) => p.theme.secondaryGreen};
+        color: white;
+        transform: scale(1.1);
+    }
+`;
+
+export const ZoomButton = styled.button`
+    width: 2.2rem;
+    height: 2.2rem;
+    background: ${(p) => p.theme.cardBg};
+    color: ${(p) => p.theme.text};
+    border: 1px solid ${(p) => p.theme.mutedText}40;
+    border-radius: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    cursor: pointer;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+
+    &:hover {
+        background: ${(p) => p.theme.background};
+        border-color: ${(p) => p.theme.accent};
+    }
+
+    &:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+        pointer-events: none;
+    }
+`;
+
+// Filters and badges
+export const FilterBar = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 2rem;
+`;
+
+export const FilterPanel = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    background: ${(p) => p.theme.sidebar};
+    border-radius: 1rem;
+    padding: 1rem 1.5rem;
+    border: 1px solid ${(p) => p.theme.background};
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+    flex-wrap: wrap;
+`;
+
+export const FilterLabel = styled.span`
+    ${uppercaseLabel};
+    color: ${(p) => p.theme.text}88;
+    white-space: nowrap;
+`;
+
+export const FilterPill = styled.button<{ $active: boolean }>`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.85rem;
+    border-radius: 2rem;
+    border: 1px solid
+        ${(p) => (p.$active ? p.theme.accent : p.theme.background)};
+    background: ${(p) => (p.$active ? p.theme.accent : p.theme.cardBg)};
+    color: ${(p) => (p.$active ? '#fff' : p.theme.mutedText)};
+    font-size: ${typography.sizes.labelTiny};
+    font-weight: ${typography.weights.extrabold};
+    text-transform: uppercase;
+    letter-spacing: ${typography.letterSpacing.label};
+    cursor: pointer;
+    transition: all 0.18s ease;
+
+    &:hover {
+        border-color: ${(p) => p.theme.accent};
+        color: ${(p) => (p.$active ? '#fff' : p.theme.accent)};
+    }
+`;
+
+export const PillCount = styled.span<{ $active: boolean }>`
+    background: ${(p) =>
+        p.$active ? 'rgba(255,255,255,0.25)' : p.theme.background};
+    color: inherit;
+    border-radius: 1rem;
+    padding: 0.05rem 0.4rem;
+    font-size: ${typography.sizes.labelTiny};
+    font-weight: ${typography.weights.black};
+`;
+
+export const StatusBadge = styled.span<{
+    $tone: StatusTone;
+    $inline?: boolean;
+}>`
+    position: ${(p) => (p.$inline ? 'static' : 'absolute')};
+    top: 1rem;
+    right: 1rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: ${(p) => resolveStatusTone(p.$tone).background};
+    color: ${(p) => resolveStatusTone(p.$tone).color};
+    border: 1px solid ${(p) => resolveStatusTone(p.$tone).border};
+    padding: 0.25rem 0.6rem;
+    border-radius: 1rem;
+    font-size: ${typography.sizes.labelTiny};
+    font-weight: ${typography.weights.extrabold};
+    text-transform: uppercase;
+    z-index: 5;
+`;
+
+// Job/History card components
+export const HistoryCard = styled.div`
+    background: ${(p) => p.theme.cardBg};
+    border-radius: 1.5rem;
+    border: 1px solid ${(p) => p.theme.background};
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+
+    &:hover {
+        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        border-color: ${(p) => p.theme.accent};
+    }
+`;
+
+export const CardTitleArea = styled.div`
+    padding: 1.25rem;
+    border-bottom: 1px solid ${(p) => p.theme.background};
+    text-align: center;
+
+    .species-label {
+        ${tinyUppercaseLabel};
+        color: ${(p) => p.theme.mutedText};
+        margin-bottom: 4px;
+    }
+
+    h3 {
+        padding-top: 0.5rem;
+        font-size: 1.0625rem;
+        font-weight: ${typography.weights.bold};
+        color: ${(p) => p.theme.text};
+        margin: 0;
+        line-height: 1.3;
+    }
+`;
+
+export const CardImageStage = styled.div<{ $height?: string }>`
+    height: ${(p) => p.$height ?? '260px'};
+    background: ${(p) => p.theme.background};
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+`;
+
+export const BarBg = styled.div`
+    height: 6px;
+    background: ${(p) => p.theme.background};
+    border-radius: 10px;
+    overflow: hidden;
+`;
+
+export const BarFill = styled.div<{ $width: number; $color?: string }>`
+    height: 100%;
+    width: ${(p) => p.$width}%;
+    background: ${(p) => p.$color ?? '#5d7356'};
+    transition: width 0.8s ease-in-out;
+`;
+
+export const ProgressFooter = styled.div<{
+    $gap?: string;
+    $pushDown?: boolean;
+}>`
+    padding: 1.25rem;
+    background: ${(p) => p.theme.cardBg};
+    display: flex;
+    flex-direction: column;
+    gap: ${(p) => p.$gap ?? '1rem'};
+    ${(p) => p.$pushDown && 'margin-top: auto;'}
+`;

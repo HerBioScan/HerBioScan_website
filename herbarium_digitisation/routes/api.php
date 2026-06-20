@@ -7,6 +7,9 @@ use App\Http\Middleware\VerifyCallbackToken;
 use App\Http\Middleware\VerifyIqcCallbackToken;
 use App\Http\Middleware\VerifyOcrCallbackToken;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\PredictController;
+use App\Http\Controllers\PredictionDashboardController;
+use App\Http\Controllers\IdentificationSpeciesController;
 
 /*
 |--------------------------------------------------------------------------
@@ -39,3 +42,12 @@ Route::middleware(VerifyOcrCallbackToken::class)
         Route::post('{jobId}/status', [OcrJobCallbackController::class, 'status'])
             ->name('ocr.callback.status');
     });
+
+
+Route::post('/identify', [PredictController::class, 'identify']);
+Route::get('/identification-status/{id}',[PredictController::class, 'status']);
+
+
+Route::get('/species-labels', [IdentificationSpeciesController::class, 'index']);
+
+Route::get('/identification-dashboard', [PredictionDashboardController::class, 'index']);

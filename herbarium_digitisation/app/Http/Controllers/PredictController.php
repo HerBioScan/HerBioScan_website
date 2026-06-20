@@ -3,107 +3,71 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
-use App\Models\Inferences;
-use App\Models\User;
 use Illuminate\Support\Facades\Storage;
-
+use App\Models\JobStatus;
+use App\Models\IdentificationRequest;
+use App\Jobs\ProcessIdentificationJob;
 
 
 class PredictController extends Controller
 {
-    
+
     public function identify(Request $request)
     {
-        $baseUrl = config('services.identification_pipeline.url');
-        if (!$request->hasFile('file')) {
-            return response()->json(['error' => 'No file uploaded'], 400);
-        }
+        $request->validate(['file' => 'required|file']);
 
-        $file = $request->file('file');
-        // Save the file to storage/app/public/identification_uploads
-        $path=$file->store('identification_uploads','public');
-        //get the URL for the forntend
-        $fileURL =Storage::url($path);
+        $path = $request->file('file')->store('identification_pipeline/uploads', 'public');
 
-        // Send file to FastAPI
-        $response = Http::attach(
-            'file',
-            file_get_contents($file->getRealPath()),
-            $file->getClientOriginalName()
-        )->post($baseUrl .'/predict');
+        $identification = IdentificationRequest::create([
+            'image_path' => $path,
+            'status' => 'pending'
+        ]);
 
-        if (!$response->successful()) {
-            return response()->json(['error' => 'AI service failed'], 500);
-        }
-
-        $aiResults = $response->json();
-
-        // Transform for frontend
-        $formatted = collect($aiResults)->map(function ($item) {
-            return [
-                'name' => $item['species'],
-                'score' => round($item['confidence'] * 100, 2),
-                'classid' =>$item['class_index'] #for sample images, just solely the number 
-            ];
-        });
+        ProcessIdentificationJob::dispatch($identification->id)
+            ->onConnection('identification_database')
+            ->onQueue('identification');
 
         return response()->json([
-            'predictions' => $formatted,
-            'save_path'=>$fileURL
+            'request_id' => $identification->id
         ]);
     }
-    
-    public function heatmap(Request $request)
+    public function status($id)
     {
-        $baseUrl = config('services.identification_pipeline.url');
-        if (!$request->hasFile('file')) {
-            return response()->json(['error' => 'No file uploaded'], 400);
-        }
-
-        $file = $request->file('file');
-
-        $response = Http::attach(
-            'file',
-            file_get_contents($file->getRealPath()),
-            $file->getClientOriginalName()
-        )->post($baseUrl .'/heatmap');
-
-        if (!$response->successful()) {
-            return response()->json(['error' => 'Heatmap generation failed'], 500);
-        }
+        $request = IdentificationRequest::with('predictions')
+            ->findOrFail($id);
 
         return response()->json([
-            'heatmap' => $response->json()['heatmap']
+            ...$request->toArray(),
+            'heatmap_url' => $request->heatmap_path
+                ? asset('storage/' . $request->heatmap_path)
+                : null,
         ]);
     }
-
-    public function store(Request $request)
+    public function confirmIdentification(Request $request)
     {
         $request->validate([
-            'predicted_label' => 'required|string',
-            'confidence_score' => 'required|numeric',
-            'inference_image_path' => 'required|string'
+            'request_id' => 'required|integer',
+            'corrected_species' => 'required|string'
         ]);
 
-        $inference = Inferences::create([
-            'predicted_label' => $request->predicted_label,
-            'confidence_score' => $request->confidence_score,
-            'inference_image_path' =>$request->inference_image_path,
-            'user_id' =>User::inRandomOrder()->first()?->user_id,
-        ]);
+        $job = IdentificationRequest::findOrFail($request->request_id);
+
+        $job->corrected_species = $request->corrected_species;
+
+        $job->is_corrected = true;
+
+        $job->status = 'corrected';
+
+        $job->corrected_by = Auth::id();
+
+        $job->corrected_at = now();
+
+        $job->save();
 
         return response()->json([
-            'message' => 'Inference saved',
-            'data' => $inference
+            'success' => true
         ]);
-    }
-
-    public function history()
-    {
-        // Retrieve inferences, perhaps ordering by newest first
-        $history = Inferences::orderBy('created_at', 'desc')->get();
-
-        return response()->json($history);
     }
 }
