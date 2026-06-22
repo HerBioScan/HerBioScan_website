@@ -1063,7 +1063,6 @@ export default function PlantDetails() {
                                             fontWeight: 'bold',
                                             color: '#666',
                                             marginBottom: '8px',
-                                            fontStyle: 'italic',
                                         }}
                                     >
                                         {selectedSpecimen.family}

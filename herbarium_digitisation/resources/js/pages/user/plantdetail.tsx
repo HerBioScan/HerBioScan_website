@@ -356,7 +356,7 @@ export default function PlantDetails() {
                                     <label>
                                         <Leaf size={14} /> Family Name
                                     </label>
-                                    <p style={{ fontStyle: 'italic' }}>
+                                    <p>
                                         {plant.family_name || 'N/A'}
                                     </p>
                                 </InfoItem>
@@ -632,7 +632,7 @@ export default function PlantDetails() {
                                 <label>
                                     <Leaf size={14} /> Family Name
                                 </label>
-                                <p style={{ fontStyle: 'italic' }}>
+                                <p>
                                     {plant.family_name || 'N/A'}
                                 </p>
                             </InfoItem>
