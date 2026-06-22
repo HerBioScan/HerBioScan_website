@@ -15,7 +15,7 @@ import {
     FileText,
 } from 'lucide-react';
 import { usePage } from '@inertiajs/react';
-import { PageContainer, MainContent } from '@/styles/shared';
+import { PageContainer, MainContent, ZoomButton } from '@/styles/shared';
 
 const SpecimenLayout = styled.div`
     display: flex;
@@ -168,31 +168,6 @@ const ZoomControls = styled.div`
     z-index: 15;
 `;
 
-const ZoomButton = styled.button`
-    width: 2.2rem;
-    height: 2.2rem;
-    background: ${(props) => props.theme.cardBg};
-    color: ${(props) => props.theme.text};
-    border: 1px solid ${(props) => props.theme.mutedText}40;
-    border-radius: 0.5rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.2rem;
-    cursor: pointer;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-
-    &:hover {
-        background: ${(props) => props.theme.background};
-        border-color: ${(props) => props.theme.accent};
-    }
-
-    &:disabled {
-        opacity: 0.35;
-        cursor: not-allowed;
-        pointer-events: none;
-    }
-`;
 
 const BackButton = styled.button`
     align-self: flex-start;
@@ -208,7 +183,7 @@ const BackButton = styled.button`
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.5px;
-    transition: all 0.2s ease;
+    transition: color 0.2s;
 
     &:hover {
         color: ${(props) => props.theme.text};

@@ -337,9 +337,9 @@ const ModalClose = styled.button`
     padding: 0.5rem;
     cursor: pointer;
     color: ${(props) => props.theme.mutedText};
-    transition: all 0.2s;
+    transition: color 0.2s;
+
     &:hover {
-        background: #e5e7eb;
         color: ${(props) => props.theme.text};
     }
 `;

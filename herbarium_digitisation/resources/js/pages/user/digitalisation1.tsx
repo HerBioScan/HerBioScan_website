@@ -843,6 +843,7 @@ const SegmentationPreviewClose = styled.button`
     line-height: 1;
     cursor: pointer;
     padding: 0.1rem 0.25rem;
+    transition: color 0.2s;
 
     &:hover {
         color: ${(props) => props.theme.text};

@@ -68,9 +68,9 @@ const BackLink = styled(Link)`
     font-size: ${typography.sizes.labelSmall};
     text-transform: uppercase;
     letter-spacing: ${typography.letterSpacing.label};
-    transition: all 0.2s ease;
+    transition: color 0.2s;
     &:hover {
-        opacity: 0.7;
+        color: ${(props) => props.theme.text};
     }
 `;
 
@@ -126,9 +126,9 @@ const CameraButton = styled.label`
     border: 5px solid ${(props) => props.theme.cardBg};
     cursor: pointer;
     display: flex;
-    transition: transform 0.2s;
+    transition: opacity 0.2s;
     &:hover {
-        transform: scale(1.1);
+        opacity: 0.8;
     }
 `;
 
@@ -391,7 +391,7 @@ const LogoutBtn = styled(Link)`
     letter-spacing: 0.1em;
     text-decoration: none;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background 0.2s, color 0.2s;
 
     &:hover {
         background: #dc2626;

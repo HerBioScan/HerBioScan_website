@@ -295,19 +295,17 @@ const ToggleBtn = styled.button<{ $active: boolean }>`
 const ClearBtn = styled.button`
     font-size: 0.75rem;
     font-weight: 700;
-    color: #c0392b;
+    color: #dc2626;
     background: none;
-    border: 1.5px solid #c0392b;
-    border-radius: 4px;
+    border: 1.5px solid #dc2626;
+    border-radius: 20px;
     cursor: pointer;
     margin-left: auto;
     padding: 0.3rem 0.75rem;
     text-decoration: none;
-    transition:
-        background 0.15s,
-        color 0.15s;
+    transition: background 0.2s, color 0.2s;
     &:hover {
-        background: #c0392b;
+        background: #dc2626;
         color: #fff;
     }
 `;

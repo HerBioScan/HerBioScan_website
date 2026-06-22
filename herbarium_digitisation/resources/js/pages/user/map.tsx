@@ -1155,7 +1155,7 @@ export default function PlantDetails() {
                             <label>
                                 <span>Timeline Range</span>
                                 <span className="year-badge">
-                                    {range.min} â€” {range.max}
+                                    {range.min} – {range.max}
                                 </span>
                             </label>
 

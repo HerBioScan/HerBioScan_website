@@ -370,7 +370,7 @@ const DeleteButton = styled.button`
     cursor: pointer;
     z-index: 10;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-    transition: all 0.2s;
+    transition: background 0.2s, color 0.2s, border-color 0.2s;
 
     &:hover {
         background: #fee2e2;
