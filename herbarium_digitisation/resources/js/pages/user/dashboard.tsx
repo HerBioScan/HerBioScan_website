@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+﻿import React, { useRef, useState, useEffect } from 'react';
 import styled, { useTheme } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -360,18 +360,16 @@ const PipelineTryButton = styled.button`
     margin-top: 0.5rem;
     padding: 0.45rem 1.25rem;
     border-radius: 2rem;
-    border: 2px solid ${(props) => props.theme.accent};
+    border: 2px solid ${(props) => props.theme.secondaryGreen};
     background: transparent;
-    color: ${(props) => props.theme.accent};
+    color: ${(props) => props.theme.secondaryGreen};
     font-size: 0.85rem;
     font-weight: 700;
     cursor: pointer;
-    transition:
-        background 0.2s,
-        color 0.2s;
+    transition: background 0.2s, color 0.2s;
 
     &:hover {
-        background: ${(props) => props.theme.accent};
+        background: ${(props) => props.theme.secondaryGreen};
         color: white;
     }
 `;
@@ -683,10 +681,10 @@ export default function Home() {
                                     opacity: 0.9,
                                 }}
                             >
-                                • Label Parsing Engine (OCR)
+                                â€¢ Label Parsing Engine (OCR)
                                 <br />
-                                • Cross-Domain Identification
-                                <br />• LeafMachine2 Analysis
+                                â€¢ Cross-Domain Identification
+                                <br />â€¢ LeafMachine2 Analysis
                             </span>
                         </MetaGridItem>
                     </AboutSidePanel>
@@ -738,3 +736,4 @@ export default function Home() {
         </PageContainer>
     );
 }
+

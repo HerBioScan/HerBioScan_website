@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+﻿import React, { useState, useRef, useEffect, useMemo } from 'react';
 import styled, { createGlobalStyle } from 'styled-components';
 import {
     MapContainer,
@@ -287,22 +287,19 @@ const ActionButton = styled.button`
     justify-content: center;
     gap: 8px;
     background: transparent;
-    color: #5d7356;
-    border: 1.5px solid #5d7356;
+    color: ${(props) => props.theme.secondaryGreen};
+    border: 1.5px solid ${(props) => props.theme.secondaryGreen};
     border-radius: 30px;
     font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.8px;
     cursor: pointer;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: background 0.2s, color 0.2s;
+
     &:hover {
-        background: #5d7356;
+        background: ${(props) => props.theme.secondaryGreen};
         color: white;
-        box-shadow: 0 4px 10px rgba(93, 115, 86, 0.2);
-    }
-    svg {
-        transition: transform 0.2s ease;
     }
 `;
 
@@ -313,23 +310,22 @@ const GroupItemButton = styled.button`
     align-items: center;
     gap: 10px;
     background: transparent;
-    border: 1.5px solid #5d735630;
+    border: 1.5px solid ${(props) => props.theme.secondaryGreen}30;
     border-radius: 10px;
     padding: 8px 10px;
     cursor: pointer;
     text-align: left;
     width: 100%;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: background 0.2s, color 0.2s;
 
     .group-item-meta {
         color: #888;
     }
 
     &:hover {
-        background: #5d7356;
-        border-color: #5d7356;
+        background: ${(props) => props.theme.secondaryGreen};
+        border-color: ${(props) => props.theme.secondaryGreen};
         color: white;
-        box-shadow: 0 4px 10px rgba(93, 115, 86, 0.2);
     }
     &:hover .group-item-meta {
         color: white;
@@ -880,7 +876,7 @@ export default function PlantDetails() {
                                                         s.location,
                                                     ]
                                                         .filter(Boolean)
-                                                        .join(' · ')}
+                                                        .join(' Â· ')}
                                                 </SuggestionMeta>
                                             </SuggestionItem>
                                         ))}
@@ -1159,7 +1155,7 @@ export default function PlantDetails() {
                             <label>
                                 <span>Timeline Range</span>
                                 <span className="year-badge">
-                                    {range.min} — {range.max}
+                                    {range.min} â€” {range.max}
                                 </span>
                             </label>
 
@@ -1271,3 +1267,4 @@ export default function PlantDetails() {
         </>
     );
 }
+
