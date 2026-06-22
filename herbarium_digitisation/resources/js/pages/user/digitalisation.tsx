@@ -271,6 +271,7 @@ const NextButton = styled.button`
     font-size: 0.75rem;
     border: none;
     cursor: pointer;
+    transition: background 0.2s;
 
     &:hover:not(:disabled) {
         background: ${(props) => props.theme.accent};

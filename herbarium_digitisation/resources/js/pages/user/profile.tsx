@@ -334,7 +334,7 @@ const ModalSubmitBtn = styled.button`
     font-size: ${typography.sizes.labelSmall};
     text-transform: uppercase;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background 0.2s;
 
     &:hover:not(:disabled) {
         background: ${(props) => props.theme.accent};

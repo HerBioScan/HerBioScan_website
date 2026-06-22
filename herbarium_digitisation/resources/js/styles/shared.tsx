@@ -336,18 +336,15 @@ export const PrimaryButton = styled.button`
     font-weight: ${typography.weights.bold};
     font-size: 1rem;
     cursor: pointer;
-    transition:
-        background 0.2s,
-        opacity 0.2s;
+    transition: background 0.2s;
 
-    &:hover {
+    &:hover:not(:disabled) {
         background: ${(p) => p.theme.accent};
     }
 
     &:disabled {
         opacity: 0.6;
         cursor: not-allowed;
-        transform: none;
     }
 `;
 
