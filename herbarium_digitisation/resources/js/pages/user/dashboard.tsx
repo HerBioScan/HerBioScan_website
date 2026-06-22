@@ -714,23 +714,23 @@ export default function Home() {
                         <FooterHeading>Students Involved</FooterHeading>
                         <FooterEmail href="mailto:102787350@swinburne.edu.my">
                             <Mail size={13} />
-                            Natalie Robert
+                            Natalie ROBERT
                         </FooterEmail>
                         <FooterEmail href="mailto:102789314@swinburne.edu.my">
                             <Mail size={13} />
-                            Li Ying Yeo
+                            Li Ying YEO
                         </FooterEmail>
                         <FooterEmail href="mailto:102787389@swinburne.edu.my">
                             <Mail size={13} />
-                            Phyllis Kai Qi Yong
+                            Phyllis Kai Qi YONG
                         </FooterEmail>
                         <FooterEmail href="mailto:102788997@swinburne.edu.my">
                             <Mail size={13} />
-                            Damian Wei-Quan Choy
+                            Damian Wei-Quan CHOY
                         </FooterEmail>
                         <FooterEmail href="mailto:104381424@swinburne.edu.my">
                             <Mail size={13} />
-                            Michael Joo Jia Wong
+                            Michael Joo Jia WONG
                         </FooterEmail>
                     </FooterRight>
                 </PageFooter>
