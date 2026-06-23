@@ -33,7 +33,9 @@ class ExtractJobImage extends Model
         'ocr_status',
         'ocr_payload',
         'ocr_text',
+        'ner_output',
         'ocr_llm_verified',
+        'llm_corrected_text',
         'ocr_processed_at',
     ];
 
@@ -45,6 +47,7 @@ class ExtractJobImage extends Model
         'iqc_checked_at' => 'datetime',
         'accepted_for_submission' => 'boolean',
         'ocr_payload' => 'array',
+        'ner_output' => 'array',
         'ocr_llm_verified' => 'array',
         'ocr_processed_at' => 'datetime',
     ];
