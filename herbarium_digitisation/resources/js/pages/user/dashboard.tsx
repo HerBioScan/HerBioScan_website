@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+﻿import React, { useRef, useState, useEffect } from 'react';
 import styled, { useTheme } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -360,18 +360,16 @@ const PipelineTryButton = styled.button`
     margin-top: 0.5rem;
     padding: 0.45rem 1.25rem;
     border-radius: 2rem;
-    border: 2px solid ${(props) => props.theme.accent};
+    border: 2px solid ${(props) => props.theme.secondaryGreen};
     background: transparent;
-    color: ${(props) => props.theme.accent};
+    color: ${(props) => props.theme.secondaryGreen};
     font-size: 0.85rem;
     font-weight: 700;
     cursor: pointer;
-    transition:
-        background 0.2s,
-        color 0.2s;
+    transition: background 0.2s, color 0.2s;
 
     &:hover {
-        background: ${(props) => props.theme.accent};
+        background: ${(props) => props.theme.secondaryGreen};
         color: white;
     }
 `;
@@ -683,10 +681,10 @@ export default function Home() {
                                     opacity: 0.9,
                                 }}
                             >
-                                • Label Parsing Engine (OCR)
+                                â€¢ Label Parsing Engine (OCR)
                                 <br />
-                                • Cross-Domain Identification
-                                <br />• LeafMachine2 Analysis
+                                â€¢ Cross-Domain Identification
+                                <br />â€¢ LeafMachine2 Analysis
                             </span>
                         </MetaGridItem>
                     </AboutSidePanel>
@@ -714,23 +712,23 @@ export default function Home() {
                         <FooterHeading>Students Involved</FooterHeading>
                         <FooterEmail href="mailto:102787350@swinburne.edu.my">
                             <Mail size={13} />
-                            Natalie Robert
+                            Natalie ROBERT
                         </FooterEmail>
                         <FooterEmail href="mailto:102789314@swinburne.edu.my">
                             <Mail size={13} />
-                            Li Ying Yeo
+                            Li Ying YEO
                         </FooterEmail>
                         <FooterEmail href="mailto:102787389@swinburne.edu.my">
                             <Mail size={13} />
-                            Phyllis Kai Qi Yong
+                            Phyllis Kai Qi YONG
                         </FooterEmail>
                         <FooterEmail href="mailto:102788997@swinburne.edu.my">
                             <Mail size={13} />
-                            Damian Wei-Quan Choy
+                            Damian Wei-Quan CHOY
                         </FooterEmail>
                         <FooterEmail href="mailto:104381424@swinburne.edu.my">
                             <Mail size={13} />
-                            Michael Joo Jia Wong
+                            Michael Joo Jia WONG
                         </FooterEmail>
                     </FooterRight>
                 </PageFooter>
@@ -738,3 +736,4 @@ export default function Home() {
         </PageContainer>
     );
 }
+

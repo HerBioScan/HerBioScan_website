@@ -528,17 +528,15 @@ const SaveButton = styled.button`
     cursor: pointer;
     box-shadow: 0 10px 15px -3px rgba(93, 115, 86, 0.3);
     margin-top: auto;
-    transition: all 0.2s;
+    transition: background 0.2s;
 
-    &:hover {
+    &:hover:not(:disabled) {
         background: ${(props) => props.theme.accent};
-        box-shadow: 0 12px 20px -5px rgba(74, 103, 65, 0.4);
     }
 
     &:disabled {
         opacity: 0.6;
         cursor: not-allowed;
-        transform: none;
     }
 `;
 
@@ -755,8 +753,9 @@ const LeafDetailViewBtn = styled.button`
     color: #fff;
     cursor: pointer;
     letter-spacing: 0.03em;
-    transition: background 0.15s;
-    &:hover {
+    transition: background 0.2s;
+
+    &:hover:not(:disabled) {
         background: ${(props) => props.theme.accent};
     }
 `;
@@ -844,6 +843,7 @@ const SegmentationPreviewClose = styled.button`
     line-height: 1;
     cursor: pointer;
     padding: 0.1rem 0.25rem;
+    transition: color 0.2s;
 
     &:hover {
         color: ${(props) => props.theme.text};

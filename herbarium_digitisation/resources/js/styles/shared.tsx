@@ -336,18 +336,15 @@ export const PrimaryButton = styled.button`
     font-weight: ${typography.weights.bold};
     font-size: 1rem;
     cursor: pointer;
-    transition:
-        background 0.2s,
-        opacity 0.2s;
+    transition: background 0.2s;
 
-    &:hover {
+    &:hover:not(:disabled) {
         background: ${(p) => p.theme.accent};
     }
 
     &:disabled {
         opacity: 0.6;
         cursor: not-allowed;
-        transform: none;
     }
 `;
 
@@ -366,14 +363,13 @@ export const IconButton = styled.button<{
     cursor: pointer;
     box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
     color: ${(p) => p.theme.secondaryGreen};
-    transition: all 0.2s;
+    transition: background 0.2s, color 0.2s;
     z-index: 2;
     flex-shrink: 0;
 
     &:hover {
         background: ${(p) => p.theme.secondaryGreen};
         color: white;
-        transform: scale(1.1);
     }
 `;
 
@@ -390,6 +386,7 @@ export const ZoomButton = styled.button`
     font-size: 1.2rem;
     cursor: pointer;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    transition: background 0.2s, border-color 0.2s;
 
     &:hover {
         background: ${(p) => p.theme.background};

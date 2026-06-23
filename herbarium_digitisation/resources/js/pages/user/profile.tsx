@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import styled from 'styled-components';
 import {
     User,
@@ -68,9 +68,9 @@ const BackLink = styled(Link)`
     font-size: ${typography.sizes.labelSmall};
     text-transform: uppercase;
     letter-spacing: ${typography.letterSpacing.label};
-    transition: all 0.2s ease;
+    transition: color 0.2s;
     &:hover {
-        opacity: 0.7;
+        color: ${(props) => props.theme.text};
     }
 `;
 
@@ -126,9 +126,9 @@ const CameraButton = styled.label`
     border: 5px solid ${(props) => props.theme.cardBg};
     cursor: pointer;
     display: flex;
-    transition: transform 0.2s;
+    transition: opacity 0.2s;
     &:hover {
-        transform: scale(1.1);
+        opacity: 0.8;
     }
 `;
 
@@ -258,7 +258,7 @@ const Requirement = styled.li<{ $met: boolean }>`
     color: ${(props) =>
         props.$met ? props.theme.accent : props.theme.mutedText};
     &::before {
-        content: '${(props) => (props.$met ? '✓' : '○')}';
+        content: '${(props) => (props.$met ? 'âœ“' : 'â—‹')}';
         margin-right: 0.4rem;
     }
 `;
@@ -334,7 +334,7 @@ const ModalSubmitBtn = styled.button`
     font-size: ${typography.sizes.labelSmall};
     text-transform: uppercase;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background 0.2s;
 
     &:hover:not(:disabled) {
         background: ${(props) => props.theme.accent};
@@ -352,18 +352,18 @@ const ChangePasswordBtn = styled.button`
     gap: 8px;
     padding: 0.9rem 1.8rem;
     background: transparent;
-    color: ${(props) => props.theme.accent};
-    border: 1.5px solid ${(props) => props.theme.accent};
+    color: ${(props) => props.theme.secondaryGreen};
+    border: 1.5px solid ${(props) => props.theme.secondaryGreen};
     border-radius: 20px;
     font-weight: ${typography.weights.extrabold};
     font-size: ${typography.sizes.labelSmall};
     text-transform: uppercase;
     letter-spacing: 0.1em;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background 0.2s, color 0.2s;
 
     &:hover {
-        background: ${(props) => props.theme.accent};
+        background: ${(props) => props.theme.secondaryGreen};
         color: white;
     }
 `;
@@ -391,7 +391,7 @@ const LogoutBtn = styled(Link)`
     letter-spacing: 0.1em;
     text-decoration: none;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background 0.2s, color 0.2s;
 
     &:hover {
         background: #dc2626;
@@ -1124,7 +1124,7 @@ export default function ProfilePage() {
                                         color: '#4a6741',
                                     }}
                                 >
-                                    Password change pending — click Save Changes
+                                    Password change pending â€” click Save Changes
                                     to apply.
                                 </p>
                             )}
@@ -1140,3 +1140,4 @@ export default function ProfilePage() {
         </PageWrapper>
     );
 }
+

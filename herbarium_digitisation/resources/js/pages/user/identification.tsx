@@ -337,9 +337,9 @@ const ModalClose = styled.button`
     padding: 0.5rem;
     cursor: pointer;
     color: ${(props) => props.theme.mutedText};
-    transition: all 0.2s;
+    transition: color 0.2s;
+
     &:hover {
-        background: #e5e7eb;
         color: ${(props) => props.theme.text};
     }
 `;
@@ -676,23 +676,6 @@ export default function Identification() {
     const dropdownRef = useRef<HTMLDivElement>(null);
 
     //Fucntion
-
-    // Helper to split scientific name into italicized genus/species and normal author
-    function splitScientificName(fullName: string) {
-        const parts = fullName.trim().split(' ');
-
-        if (parts.length < 2) {
-            return {
-                scientific: fullName,
-                author: '',
-            };
-        }
-
-        return {
-            scientific: `${parts[0]} ${parts[1]}`,
-            author: parts.slice(2).join(' '),
-        };
-    }
 
     // Close dropdown when clicking outside
     useEffect(() => {
@@ -1122,36 +1105,9 @@ export default function Identification() {
                                     {Boolean(jobMeta?.is_corrected) && (
                                         <CorrectedSpeciesBanner>
                                             Human corrected to:{' '}
-                                            {(() => {
-                                                if (!jobMeta?.corrected_species)
-                                                    return null;
-
-                                                const { scientific, author } =
-                                                    splitScientificName(
-                                                        jobMeta.corrected_species,
-                                                    );
-
-                                                return (
-                                                    <>
-                                                        <span
-                                                            style={{
-                                                                fontStyle:
-                                                                    'italic',
-                                                            }}
-                                                        >
-                                                            {scientific}
-                                                        </span>
-                                                        {author && (
-                                                            <>
-                                                                {' '}
-                                                                <span>
-                                                                    {author}
-                                                                </span>
-                                                            </>
-                                                        )}
-                                                    </>
-                                                );
-                                            })()}
+                                            {jobMeta?.corrected_species
+                                                ? formatScientificName(jobMeta.corrected_species)
+                                                : null}
                                         </CorrectedSpeciesBanner>
                                     )}
                                     <div>
@@ -1201,37 +1157,7 @@ export default function Identification() {
                                                     }}
                                                 >
                                                     {selectedSpecies ? (
-                                                        <>
-                                                            <span
-                                                                style={{
-                                                                    fontStyle:
-                                                                        'italic',
-                                                                }}
-                                                            >
-                                                                {
-                                                                    splitScientificName(
-                                                                        selectedSpecies,
-                                                                    ).scientific
-                                                                }
-                                                            </span>
-
-                                                            {splitScientificName(
-                                                                selectedSpecies,
-                                                            ).author && (
-                                                                <span
-                                                                    style={{
-                                                                        marginLeft:
-                                                                            '0.35rem',
-                                                                    }}
-                                                                >
-                                                                    {
-                                                                        splitScientificName(
-                                                                            selectedSpecies,
-                                                                        ).author
-                                                                    }
-                                                                </span>
-                                                            )}
-                                                        </>
+                                                        formatScientificName(selectedSpecies)
                                                     ) : (
                                                         <span
                                                             style={{
@@ -1273,53 +1199,26 @@ export default function Identification() {
 
                                                     {/* Results */}
                                                     {filteredSpecies.map(
-                                                        (species, idx) => {
-                                                            const formatted =
-                                                                splitScientificName(
+                                                        (species, idx) => (
+                                                            <DropdownItem
+                                                                key={idx}
+                                                                onClick={() => {
+                                                                    setSelectedSpecies(
+                                                                        species.species_name,
+                                                                    );
+                                                                    setSpeciesQuery(
+                                                                        species.species_name,
+                                                                    );
+                                                                    setDropdownOpen(
+                                                                        false,
+                                                                    );
+                                                                }}
+                                                            >
+                                                                {formatScientificName(
                                                                     species.species_name,
-                                                                );
-
-                                                            return (
-                                                                <DropdownItem
-                                                                    key={idx}
-                                                                    onClick={() => {
-                                                                        setSelectedSpecies(
-                                                                            species.species_name,
-                                                                        );
-                                                                        setSpeciesQuery(
-                                                                            species.species_name,
-                                                                        );
-                                                                        setDropdownOpen(
-                                                                            false,
-                                                                        );
-                                                                    }}
-                                                                >
-                                                                    <span
-                                                                        style={{
-                                                                            fontStyle:
-                                                                                'italic',
-                                                                        }}
-                                                                    >
-                                                                        {
-                                                                            formatted.scientific
-                                                                        }
-                                                                    </span>
-
-                                                                    {formatted.author && (
-                                                                        <span
-                                                                            style={{
-                                                                                marginLeft:
-                                                                                    '0.35rem',
-                                                                            }}
-                                                                        >
-                                                                            {
-                                                                                formatted.author
-                                                                            }
-                                                                        </span>
-                                                                    )}
-                                                                </DropdownItem>
-                                                            );
-                                                        },
+                                                                )}
+                                                            </DropdownItem>
+                                                        ),
                                                     )}
                                                 </DropdownMenu>
                                             )}
@@ -1535,12 +1434,11 @@ export default function Identification() {
                             <h2
                                 style={{
                                     color: '#4a6741',
-                                    fontStyle: 'italic',
                                     margin: '0 0 0.5rem 0',
                                     fontSize: '1.5rem',
                                 }}
                             >
-                                {selectedRef.species}
+                                {formatScientificName(selectedRef.species)}
                             </h2>
                             <p
                                 style={{
