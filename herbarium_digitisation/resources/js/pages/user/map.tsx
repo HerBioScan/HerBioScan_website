@@ -17,7 +17,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { RotateCcw, Search, X, Flame, MapPin } from 'lucide-react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
-import { PageContainer } from '@/styles/shared';
+import { PageContainer, typography } from '@/styles/shared';
 
 declare module 'leaflet' {
     function heatLayer(
@@ -80,7 +80,7 @@ const ToolbarBtn = styled.button<{ $active?: boolean }>`
         props.$active ? props.theme.accent : 'transparent'};
     color: ${(props) => (props.$active ? 'white' : props.theme.text)};
     border: none;
-    font-size: 0.78rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     letter-spacing: 0.04em;
     cursor: pointer;
@@ -128,7 +128,7 @@ const SearchBox = styled.div`
         color: ${(props) => props.theme.text};
         outline: none;
         width: 100%;
-        font-size: 0.9rem;
+        font-size: ${typography.sizes.small};
     }
 `;
 
@@ -164,12 +164,12 @@ const SuggestionItem = styled.li`
 `;
 
 const SuggestionName = styled.div`
-    font-size: 0.85rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
 `;
 
 const SuggestionMeta = styled.div`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     color: ${(props) => props.theme.mutedText};
     margin-top: 2px;
     white-space: nowrap;
@@ -189,7 +189,7 @@ const SpecimenCard = styled.div`
     text-align: center;
     padding: 1.5rem;
     font-weight: 600;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
 `;
 
 const SliderWrapper = styled.div`
@@ -198,7 +198,7 @@ const SliderWrapper = styled.div`
     flex-direction: column;
     gap: 1rem;
     label {
-        font-size: 0.85rem;
+        font-size: ${typography.sizes.small};
         font-weight: 700;
         text-transform: uppercase;
         color: ${(props) => props.theme.text};
@@ -206,7 +206,7 @@ const SliderWrapper = styled.div`
         justify-content: space-between;
         align-items: center;
         span.year-badge {
-            font-size: 0.9rem;
+            font-size: ${typography.sizes.small};
             color: ${(props) => props.theme.accent};
             background: ${(props) => props.theme.background};
             padding: 4px 10px;
@@ -288,21 +288,36 @@ const ActionRow = styled.div`
 
 const ActionButton = styled.button`
     flex: 1;
-    padding: 8px 18px;
+    min-width: 0;
+    padding: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 5px;
     background: transparent;
     color: ${(props) => props.theme.secondaryGreen};
     border: 1.5px solid ${(props) => props.theme.secondaryGreen};
     border-radius: 30px;
-    font-size: 0.75rem;
+    font-size: calc(${typography.sizes.small} - 0.125rem);
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    white-space: nowrap;
     cursor: pointer;
     transition: background 0.2s, color 0.2s;
+
+    .action-label {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: clip;
+    }
+
+    svg {
+        width: 0.9rem;
+        height: 0.9rem;
+        flex-shrink: 0;
+    }
 
     &:hover {
         background: ${(props) => props.theme.secondaryGreen};
@@ -350,7 +365,7 @@ const createLeafIcon = (count: number) =>
           <path d="M12 13V9.5M12 9.5C12 8 10.5 7.5 9.5 8.5C9 9 9.5 10.5 12 10.5M12 9.5C12 8 13.5 7.5 14.5 8.5C15 9 14.5 10.5 12 10.5" stroke="#4b6e40" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </div>
-      ${count > 1 ? `<div style="position: absolute; top: 0; right: 0; background: #c0392b; color: white; border-radius: 50%; width: 17px; height: 17px; font-size: 0.75rem; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1.5px solid white; box-sizing: border-box;">${count}</div>` : ''}
+      ${count > 1 ? `<div style="position: absolute; top: 0; right: 0; background: #c0392b; color: white; border-radius: 50%; width: 17px; height: 17px; font-size: ${typography.sizes.small}; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1.5px solid white; box-sizing: border-box;">${count}</div>` : ''}
     </div>
   `,
         className: 'custom-leaf-pin',
@@ -671,8 +686,7 @@ export default function PlantDetails() {
                                                         <>
                                                             <strong
                                                                 style={{
-                                                                    fontSize:
-                                                                        '0.9rem',
+                                                                    fontSize: typography.sizes.small,
                                                                     marginBottom:
                                                                         '8px',
                                                                     color: '#333',
@@ -727,8 +741,7 @@ export default function PlantDetails() {
                                                         <>
                                                             <strong
                                                                 style={{
-                                                                    fontSize:
-                                                                        '0.85rem',
+                                                                    fontSize: typography.sizes.small,
                                                                     marginBottom:
                                                                         '6px',
                                                                     color: '#333',
@@ -754,8 +767,7 @@ export default function PlantDetails() {
                                                                                     s.id
                                                                                 }
                                                                                 style={{
-                                                                                    fontSize:
-                                                                                        '0.75rem',
+                                                                                    fontSize: typography.sizes.small,
                                                                                     color: '#555',
                                                                                     padding:
                                                                                         '3px 0',
@@ -776,8 +788,7 @@ export default function PlantDetails() {
                                                                 {count > 4 && (
                                                                     <div
                                                                         style={{
-                                                                            fontSize:
-                                                                                '0.7rem',
+                                                                            fontSize: typography.sizes.small,
                                                                             color: '#999',
                                                                             marginTop:
                                                                                 '4px',
@@ -927,7 +938,7 @@ export default function PlantDetails() {
                                         />
                                         <span
                                             style={{
-                                                fontSize: '0.75rem',
+                                                fontSize: typography.sizes.small,
                                                 fontWeight: 800,
                                                 textTransform: 'uppercase',
                                                 letterSpacing: '0.05em',
@@ -982,7 +993,7 @@ export default function PlantDetails() {
                                                 <div>
                                                     <div
                                                         style={{
-                                                            fontSize: '0.8rem',
+                                                            fontSize: typography.sizes.small,
                                                             fontWeight: 600,
                                                         }}
                                                     >
@@ -993,7 +1004,7 @@ export default function PlantDetails() {
                                                     <div
                                                         className="group-item-meta"
                                                         style={{
-                                                            fontSize: '0.7rem',
+                                                            fontSize: typography.sizes.small,
                                                             marginTop: '2px',
                                                         }}
                                                     >
@@ -1041,7 +1052,7 @@ export default function PlantDetails() {
                                                 display: 'flex',
                                                 alignItems: 'center',
                                                 justifyContent: 'center',
-                                                fontSize: '0.7rem',
+                                                fontSize: typography.sizes.small,
                                             }}
                                         >
                                             No Image Available
@@ -1053,7 +1064,7 @@ export default function PlantDetails() {
                                         style={{
                                             margin: '0 0 4px 0',
                                             color: 'inherit',
-                                            fontSize: '1rem',
+                                            fontSize: typography.sizes.medium,
                                         }}
                                     >
                                         {formatScientificName(
@@ -1062,7 +1073,7 @@ export default function PlantDetails() {
                                     </h4>
                                     <p
                                         style={{
-                                            fontSize: '0.8rem',
+                                            fontSize: typography.sizes.small,
                                             fontWeight: 'bold',
                                             color: '#666',
                                             marginBottom: '8px',
@@ -1073,7 +1084,7 @@ export default function PlantDetails() {
 
                                     <div
                                         style={{
-                                            fontSize: '0.85rem',
+                                            fontSize: typography.sizes.small,
                                             display: 'flex',
                                             flexDirection: 'column',
                                             gap: '5px',
@@ -1118,7 +1129,9 @@ export default function PlantDetails() {
                                                     ></line>
                                                     <polyline points="12 19 5 12 12 5"></polyline>
                                                 </svg>
-                                                Specimen List
+                                                <span className="action-label">
+                                                    Specimen List
+                                                </span>
                                             </ActionButton>
                                         )}
                                         <ViewDetailsButton
@@ -1129,7 +1142,9 @@ export default function PlantDetails() {
                                                 });
                                             }}
                                         >
-                                            View Details
+                                            <span className="action-label">
+                                                View Details
+                                            </span>
                                             <svg
                                                 width="16"
                                                 height="16"
@@ -1231,7 +1246,7 @@ export default function PlantDetails() {
                                         />
                                         <span
                                             style={{
-                                                fontSize: '0.8rem',
+                                                fontSize: typography.sizes.small,
                                                 color: '#365533',
                                                 fontWeight: 700,
                                             }}
@@ -1249,7 +1264,7 @@ export default function PlantDetails() {
                                     >
                                         <span
                                             style={{
-                                                fontSize: '0.8rem',
+                                                fontSize: typography.sizes.small,
                                                 color: '#c48b32',
                                                 fontWeight: 700,
                                             }}

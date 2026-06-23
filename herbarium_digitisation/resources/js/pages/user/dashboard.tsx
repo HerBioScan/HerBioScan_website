@@ -18,6 +18,7 @@ import {
     MainContent,
     PageContainer,
     PageHeader,
+    typography,
 } from '@/styles/shared';
 
 const AboutSection = styled.section`
@@ -50,7 +51,7 @@ const AboutMainContent = styled.div`
 
     span.meta-tag {
         color: ${(props) => props.theme.accent};
-        font-size: 1rem;
+        font-size: ${typography.sizes.medium};
         font-weight: 800;
         text-transform: uppercase;
         letter-spacing: 0.2em;
@@ -58,7 +59,7 @@ const AboutMainContent = styled.div`
 
     h2 {
         color: ${(props) => props.theme.brandText || props.theme.text};
-        font-size: 1.25rem;
+        font-size: ${typography.sizes.large};
         font-weight: 800;
         margin: 0 0 0.5rem 0;
         line-height: 1.2;
@@ -67,7 +68,7 @@ const AboutMainContent = styled.div`
 
     p {
         color: ${(props) => props.theme.text};
-        font-size: 0.9rem;
+        font-size: ${typography.sizes.small};
         line-height: 1.75;
         margin: 0;
         opacity: 0.85;
@@ -87,7 +88,7 @@ const AboutSidePanel = styled.div`
 
 const SidePanelTitle = styled.h4`
     color: ${(props) => props.theme.text};
-    font-size: 0.85rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.15em;
@@ -103,7 +104,7 @@ const MetaGridItem = styled.div`
 
     label {
         color: ${(props) => props.theme.mutedText};
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.05em;
@@ -111,7 +112,7 @@ const MetaGridItem = styled.div`
 
     span {
         color: ${(props) => props.theme.brandText || props.theme.text};
-        font-size: 1rem;
+        font-size: ${typography.sizes.medium};
         font-weight: 600;
     }
 
@@ -119,7 +120,7 @@ const MetaGridItem = styled.div`
         color: ${(props) => props.theme.accent};
         text-decoration: none;
         font-weight: 600;
-        font-size: 1rem;
+        font-size: ${typography.sizes.medium};
         display: inline-flex;
         align-items: center;
         gap: 0.25rem;
@@ -136,7 +137,7 @@ const SystemModulesList = styled.ul`
     padding-left: 0;
     list-style: none;
     color: ${(props) => props.theme.brandText || props.theme.text};
-    font-size: 0.9rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     line-height: 1.65;
     opacity: 0.9;
@@ -230,7 +231,7 @@ const GalleryNameOverlay = styled.div`
 
     span {
         color: white;
-        font-size: 1rem;
+        font-size: ${typography.sizes.medium};
         font-weight: 600;
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
     }
@@ -239,7 +240,7 @@ const GalleryNameOverlay = styled.div`
 const SectionTitle = styled.h3`
     color: ${(props) => props.theme.text};
     text-transform: uppercase;
-    font-size: 1.125rem;
+    font-size: ${typography.sizes.large};
     letter-spacing: 0.15em;
     font-weight: 800;
     margin-bottom: 1rem;
@@ -282,7 +283,7 @@ const FooterHeading = styled.div`
     align-items: center;
     gap: 0.5rem;
     color: ${(props) => props.theme.accent};
-    font-size: 0.9rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.2em;
@@ -297,7 +298,7 @@ const FooterHeading = styled.div`
 
 const FooterText = styled.p`
     color: ${(props) => props.theme.mutedText};
-    font-size: 0.875rem;
+    font-size: ${typography.sizes.small};
     line-height: 1.7;
     margin: 0;
 `;
@@ -307,7 +308,7 @@ const FooterEmail = styled.a`
     align-items: center;
     gap: 0.4rem;
     color: ${(props) => props.theme.mutedText};
-    font-size: 0.875rem;
+    font-size: ${typography.sizes.small};
     text-decoration: none;
     &:hover {
         color: ${(props) => props.theme.accent};
@@ -321,7 +322,7 @@ const FooterCopyright = styled.p`
     padding-top: 1rem;
     border-top: 1px solid ${(props) => props.theme.mutedText}20;
     color: ${(props) => props.theme.mutedText};
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     text-align: center;
 `;
@@ -341,7 +342,7 @@ const PipelineSection = styled.section`
 
 const PipelineLabel = styled.p`
     color: ${(props) => props.theme.brandText || props.theme.text};
-    font-size: 1.4rem;
+    font-size: ${typography.sizes.large};
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.2em;
@@ -350,14 +351,14 @@ const PipelineLabel = styled.p`
 
 const PipelineTitle = styled.h2`
     color: ${(props) => props.theme.accent};
-    font-size: 1.5rem;
+    font-size: ${typography.sizes.large};
     font-weight: 800;
     margin: 0 0 0.8rem 0;
 `;
 
 const PipelineSubtitle = styled.p`
     color: ${(props) => props.theme.mutedText};
-    font-size: 1.1rem;
+    font-size: ${typography.sizes.large};
     margin: 0 0 5rem 0;
 `;
 
@@ -388,14 +389,14 @@ const PipelineIconCircle = styled.div`
 
 const PipelineStepTitle = styled.h4`
     color: ${(props) => props.theme.text};
-    font-size: 1.2rem;
+    font-size: ${typography.sizes.large};
     font-weight: 700;
     margin: 0;
 `;
 
 const PipelineStepDesc = styled.p`
     color: ${(props) => props.theme.mutedText};
-    font-size: 1rem;
+    font-size: ${typography.sizes.medium};
     line-height: 1.5;
     margin: 0;
 `;
@@ -407,7 +408,7 @@ const PipelineTryButton = styled.button`
     border: 2px solid ${(props) => props.theme.secondaryGreen};
     background: transparent;
     color: ${(props) => props.theme.secondaryGreen};
-    font-size: 0.85rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     cursor: pointer;
     transition: background 0.2s, color 0.2s;

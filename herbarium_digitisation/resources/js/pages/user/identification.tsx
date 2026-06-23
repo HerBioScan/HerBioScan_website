@@ -15,7 +15,9 @@ import {
     PageContainer,
     PageHeader as Header,
     PrimaryButton as ConfirmButton,
+    ResetZoomButton,
     ZoomButton,
+    typography,
 } from '@/styles/shared';
 
 const ContentGrid = styled.div`
@@ -54,7 +56,7 @@ const TabContainer = styled.div`
 
 const TabButton = styled.button<{ $active: boolean }>`
     padding: 0.6rem 1.5rem;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -115,7 +117,7 @@ const ReadOnlyBadge = styled.div`
     background: rgba(0, 0, 0, 0.6);
     backdrop-filter: blur(4px);
     color: white;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     padding: 0.35rem 0.8rem;
     border-radius: 2rem;
@@ -224,14 +226,14 @@ const ToggleIcon = styled.div<{ $isExpanded: boolean }>`
 const SpeciesInfo = styled.div`
     flex: 1;
     h4 {
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
         margin: 0;
     }
     p {
-        font-size: 1.1rem;
+        font-size: ${typography.sizes.large};
         font-weight: 700;
         color: ${(props) => props.theme.text};
         margin: 2px 0;
@@ -241,7 +243,7 @@ const SpeciesInfo = styled.div`
 const ScoreText = styled.span`
     color: ${(props) => props.theme.accent};
     font-weight: 800;
-    font-size: 0.95rem;
+    font-size: ${typography.sizes.medium};
 `;
 
 const ExpandedDetails = styled.div<{ $isExpanded: boolean }>`
@@ -358,7 +360,7 @@ const LegendItem = styled.div`
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     color: ${(props) => props.theme.text};
     white-space: nowrap;
@@ -396,14 +398,14 @@ const InvalidImageCard = styled.div`
     gap: 0.75rem;
 
     h4 {
-        font-size: 1rem;
+        font-size: ${typography.sizes.medium};
         font-weight: 700;
         color: #991b1b;
         margin: 0;
     }
 
     p {
-        font-size: 0.875rem;
+        font-size: ${typography.sizes.small};
         color: #7f1d1d;
         margin: 0;
     }
@@ -489,7 +491,7 @@ const CustomSelectButton = styled.button`
 
     cursor: pointer;
 
-    font-size: 0.95rem;
+    font-size: ${typography.sizes.medium};
     font-weight: 600;
 
     transition: all 0.2s ease;
@@ -508,7 +510,7 @@ const SpeciesInput = styled.input`
     background: ${(props) => props.theme.cardBg};
     color: ${(props) => props.theme.text};
 
-    font-size: 0.95rem;
+    font-size: ${typography.sizes.medium};
     font-weight: 600;
 
     outline: none;
@@ -587,7 +589,7 @@ const CorrectedSpeciesBanner = styled.div`
     background: #e8f5e9;
     border: 1px solid #a5d6a7;
     color: #2e7d32;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     margin-bottom: 1rem;
     text-align: center;
@@ -1036,7 +1038,7 @@ export default function Identification() {
                                             >
                                                 −
                                             </ZoomButton>
-                                            <ZoomButton
+                                            <ResetZoomButton
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     setZoomScale(1);
@@ -1046,18 +1048,14 @@ export default function Identification() {
                                                     });
                                                 }}
                                                 title="Reset Zoom"
-                                                style={{
-                                                    fontSize: '0.65rem',
-                                                    fontWeight: 800,
-                                                }}
-                                                disabled={
+                                        disabled={
                                                     zoomScale === 1 &&
                                                     zoomPosition.x === 0 &&
                                                     zoomPosition.y === 0
                                                 }
                                             >
-                                                RESET
-                                            </ZoomButton>
+                                        RESET
+                                    </ResetZoomButton>
                                         </ZoomControls>
 
                                         <ImageWrapper>
@@ -1277,7 +1275,7 @@ export default function Identification() {
                                 {/* STATE 2.5: Job failed (Stage A rejected) */}
                                 {!predictionloading && jobFailed && (
                                     <InvalidImageCard>
-                                        <span style={{ fontSize: '2.5rem' }}>
+                                        <span style={{ fontSize: typography.sizes.xlarge }}>
                                             🌿
                                         </span>
                                         <h4>Not a Plant Image</h4>
@@ -1290,7 +1288,7 @@ export default function Identification() {
                                         {jobErrorMessage && (
                                             <p
                                                 style={{
-                                                    fontSize: '0.75rem',
+                                                    fontSize: typography.sizes.small,
                                                     opacity: 0.7,
                                                     marginTop: '0.25rem',
                                                 }}
@@ -1352,7 +1350,7 @@ export default function Identification() {
                                             >
                                                 <h5
                                                     style={{
-                                                        fontSize: '9px',
+                                                        fontSize: typography.sizes.small,
                                                         textTransform:
                                                             'uppercase',
                                                         color: '#9ca3af',
@@ -1436,7 +1434,7 @@ export default function Identification() {
                                 style={{
                                     color: '#4a6741',
                                     margin: '0 0 0.5rem 0',
-                                    fontSize: '1.5rem',
+                                    fontSize: typography.sizes.large,
                                 }}
                             >
                                 {formatScientificName(selectedRef.species)}
@@ -1444,7 +1442,7 @@ export default function Identification() {
                             <p
                                 style={{
                                     color: '#9ca3af',
-                                    fontSize: '0.75rem',
+                                    fontSize: typography.sizes.small,
                                     textTransform: 'uppercase',
                                     fontWeight: 800,
                                     letterSpacing: '0.05em',

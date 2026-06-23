@@ -10,6 +10,7 @@ import {
     FormSubtitle,
     FormTitle,
     PrimaryButton as SubmitButton,
+    typography,
 } from '@/styles/shared';
 
 const GlobalStyle = createGlobalStyle`
@@ -114,7 +115,7 @@ const Circle = styled.div`
 `;
 
 const WebsiteTitle = styled.h1`
-    font-size: 2.2rem;
+    font-size: ${typography.sizes.xlarge};
     margin-bottom: 0.5rem;
     text-align: right;
 `;
@@ -128,7 +129,7 @@ const WebsiteDescription = styled.p`
 `;
 
 const Logo = styled.div`
-    font-size: 1.5rem;
+    font-size: ${typography.sizes.large};
     font-weight: 700;
     color: ${(props) => props.theme.secondaryGreen};
     margin-bottom: 2rem;
@@ -153,7 +154,7 @@ const Input = styled.input<{ $hasError?: boolean }>`
     border-radius: 10px;
     background: ${(props) => props.theme.cardBg};
     color: ${(props) => props.theme.text};
-    font-size: 0.95rem;
+    font-size: ${typography.sizes.medium};
 
     &::placeholder {
         color: ${(props) => props.theme.mutedText};
@@ -170,7 +171,7 @@ const Input = styled.input<{ $hasError?: boolean }>`
 
 const FieldError = styled.span`
     color: #dc3545;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
 `;
 
 // Live checklist shown while the user types their password
@@ -180,7 +181,7 @@ const RequirementsList = styled.ul`
     margin: 0;
     background: #f0f0f0;
     border-radius: 8px;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
     display: flex;
     flex-direction: column;
     gap: 0.3rem;

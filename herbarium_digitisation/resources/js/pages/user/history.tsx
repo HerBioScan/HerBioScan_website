@@ -22,6 +22,7 @@ import {
     BarBg,
     BarFill,
     ProgressFooter,
+    typography,
 } from '@/styles/shared';
 
 type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
@@ -58,7 +59,7 @@ const HumanBadge = styled.div`
     padding: 0.25rem 0.6rem;
     border-radius: 1rem;
 
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
 
@@ -72,7 +73,7 @@ const CardImagePreview = styled.img`
 `;
 
 const EmptyImageText = styled.span`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     text-transform: uppercase;
     font-weight: 800;
     letter-spacing: 0.08em;
@@ -87,7 +88,7 @@ const PredictionRow = styled.div`
     label {
         display: flex;
         justify-content: space-between;
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -95,7 +96,7 @@ const PredictionRow = styled.div`
     }
 
     .species-name {
-        font-size: 0.8rem;
+        font-size: ${typography.sizes.small};
         font-weight: 600;
         color: ${(props) => props.theme.text};
         white-space: nowrap;
@@ -116,7 +117,7 @@ const AdditionalMatches = styled.div`
 const MatchItem = styled.div`
     display: flex;
     justify-content: space-between;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 500;
     color: ${(props) => props.theme.text};
 
@@ -127,7 +128,7 @@ const MatchItem = styled.div`
 `;
 
 const InlineMeta = styled.div`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     color: ${(props) => props.theme.mutedText};
     margin-top: 8px;
@@ -142,7 +143,7 @@ const Banner = styled.div<{ $tone: 'error' | 'info' }>`
     color: ${(props) => (props.$tone === 'error' ? '#991b1b' : '#1d4ed8')};
     padding: 0.75rem 0.9rem;
     margin-bottom: 1rem;
-    font-size: 0.78rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
 `;
 
@@ -153,7 +154,7 @@ const SectionBlock = styled.div`
 const ClickableLabel = styled.label`
     display: inline-flex;
     text-align: left;
-    font-size: 1rem;
+    font-size: ${typography.sizes.medium};
     justify-content: center;
     font-weight: 1000;
     color: ${(props) => props.theme.text};

@@ -20,7 +20,9 @@ import {
     ContentWrapper,
     PageHeader as Header,
     StatusBadge,
+    ResetZoomButton,
     ZoomButton,
+    typography,
 } from '@/styles/shared';
 
 type OcrImageResult = {
@@ -246,11 +248,11 @@ const InfoRow = styled.div`
     display: flex;
     align-items: baseline;
     gap: 0.5rem;
-    font-size: 0.82rem;
+    font-size: ${typography.sizes.small};
     color: ${(props) => props.theme.text};
 
     label {
-        font-size: 0.68rem;
+        font-size: ${typography.sizes.small};
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -306,7 +308,7 @@ const ImageStage = styled.div`
 const PlaceholderText = styled.p`
     color: ${(props) => props.theme.mutedText};
     font-weight: 800;
-    font-size: 1.5rem;
+    font-size: ${typography.sizes.large};
     text-transform: uppercase;
     opacity: 0.2;
 `;
@@ -360,7 +362,7 @@ const ValidationOverlay = styled.div`
 `;
 
 const StatusText = styled.div<{ $tone: 'ok' | 'warn' | 'error' }>`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
     display: flex;
@@ -402,7 +404,7 @@ const StatusText = styled.div<{ $tone: 'ok' | 'warn' | 'error' }>`
 
 const ValidationMetaText = styled.div`
     margin-top: 0.45rem;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     text-transform: uppercase;
     color: #64748b;
@@ -442,7 +444,7 @@ const DetailsSidebar = styled.div`
 
 const DetailsTitle = styled.h2`
     text-align: center;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     color: ${(props) => props.theme.mutedText};
     text-transform: uppercase;
@@ -455,7 +457,7 @@ const SelectWrap = styled.div`
 
     label {
         display: block;
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -468,7 +470,7 @@ const SelectWrap = styled.div`
         border: 1px solid ${(props) => props.theme.mutedText}40;
         border-radius: 0.6rem;
         padding: 0.5rem 0.65rem;
-        font-size: 0.85rem;
+        font-size: ${typography.sizes.small};
         color: ${(props) => props.theme.text};
         background: ${(props) => props.theme.background};
     }
@@ -487,7 +489,7 @@ const InputGroup = styled.div`
 
     label {
         display: block;
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -500,7 +502,7 @@ const InputGroup = styled.div`
         border: none;
         outline: none;
         padding: 0;
-        font-size: 0.95rem;
+        font-size: ${typography.sizes.medium};
         font-weight: 600;
         color: ${(props) => props.theme.text};
         background: transparent;
@@ -524,7 +526,7 @@ const SaveButton = styled.button`
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.2em;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
     border: none;
     cursor: pointer;
     box-shadow: 0 10px 15px -3px rgba(93, 115, 86, 0.3);
@@ -546,7 +548,7 @@ const ErrorText = styled.div`
     border: 1px solid #fca5a5;
     border-radius: 0.75rem;
     padding: 0.6rem 0.85rem;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     color: #991b1b;
     display: flex;
@@ -555,7 +557,7 @@ const ErrorText = styled.div`
 
     &::before {
         content: '✕';
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         font-weight: 800;
         flex-shrink: 0;
         margin-top: 0.05rem;
@@ -568,7 +570,7 @@ const StallWarning = styled.div`
     border-radius: 0.75rem;
     padding: 0.75rem 1rem;
     margin-bottom: 1rem;
-    font-size: 0.82rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     color: #92400e;
     display: flex;
@@ -578,7 +580,7 @@ const StallWarning = styled.div`
 
 const SaveMessage = styled.p<{ $tone: 'success' | 'error' }>`
     margin: 0 0 0.75rem 0;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     color: ${({ $tone }) => ($tone === 'success' ? '#166534' : '#b91c1c')};
 `;
@@ -594,7 +596,7 @@ const OutputsSection = styled.section`
 
 const OutputsTitle = styled.h3`
     margin: 0;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     letter-spacing: 0.16em;
     text-transform: uppercase;
@@ -617,7 +619,7 @@ const OutputCard = styled.div`
 
 const OutputCardTitle = styled.h4`
     margin: 0 0 0.55rem 0;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -646,7 +648,7 @@ const SegmentationGroupHeader = styled.div`
 
 const SegmentationGroupTitle = styled.h5`
     margin: 0;
-    font-size: 0.73rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -654,7 +656,7 @@ const SegmentationGroupTitle = styled.h5`
 `;
 
 const SegmentationGroupCount = styled.span`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     color: ${(props) => props.theme.mutedText};
     font-weight: 700;
 `;
@@ -739,13 +741,13 @@ const LeafDetailHeader = styled.div`
 `;
 
 const LeafDetailTitle = styled.span`
-    font-size: 0.875rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     color: ${(props) => props.theme.text};
 `;
 
 const LeafDetailViewBtn = styled.button`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     padding: 0.35rem 0.85rem;
     border: none;
@@ -775,7 +777,7 @@ const LeafMeasurementItem = styled.div`
 `;
 
 const LeafMeasurementLabel = styled.dt`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     color: ${(props) => props.theme.mutedText};
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -783,14 +785,14 @@ const LeafMeasurementLabel = styled.dt`
 `;
 
 const LeafMeasurementValue = styled.dd`
-    font-size: 0.85rem;
+    font-size: ${typography.sizes.small};
     color: ${(props) => props.theme.text};
     font-weight: 600;
     margin: 0;
 `;
 
 const LeafNoMeasurementText = styled.p`
-    font-size: 0.82rem;
+    font-size: ${typography.sizes.small};
     color: ${(props) => props.theme.mutedText};
     margin: 0;
     font-style: italic;
@@ -830,7 +832,7 @@ const SegmentationPreviewHeader = styled.div`
 
 const SegmentationPreviewTitle = styled.p`
     margin: 0;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     color: ${(props) => props.theme.text};
     overflow-wrap: anywhere;
@@ -840,7 +842,7 @@ const SegmentationPreviewClose = styled.button`
     border: none;
     background: transparent;
     color: ${(props) => props.theme.mutedText};
-    font-size: 1.45rem;
+    font-size: ${typography.sizes.large};
     line-height: 1;
     cursor: pointer;
     padding: 0.1rem 0.25rem;
@@ -885,7 +887,7 @@ const MeasurementTable = styled.table`
     td {
         padding: 0.45rem 0.55rem;
         border-bottom: 1px solid ${(props) => props.theme.mutedText}20;
-        font-size: 0.74rem;
+        font-size: ${typography.sizes.small};
         text-align: left;
         color: ${(props) => props.theme.text};
         white-space: normal;
@@ -894,7 +896,7 @@ const MeasurementTable = styled.table`
 
     th {
         background: ${(props) => props.theme.background};
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         letter-spacing: 0.05em;
         text-transform: uppercase;
         color: ${(props) => props.theme.mutedText};
@@ -903,7 +905,7 @@ const MeasurementTable = styled.table`
 
 const EmptyOutputText = styled.p`
     margin: 0;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
     color: ${(props) => props.theme.mutedText};
 `;
 
@@ -913,7 +915,7 @@ const RawOcrGroup = styled.div`
 
     label {
         display: block;
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -926,7 +928,7 @@ const RawOcrGroup = styled.div`
         border: none;
         outline: none;
         padding: 0;
-        font-size: 0.78rem;
+        font-size: ${typography.sizes.small};
         font-family: monospace;
         line-height: 1.55;
         color: ${(props) => props.theme.text};
@@ -942,7 +944,7 @@ const RawOcrGroup = styled.div`
 
 const FilterCaption = styled.p`
     margin: 0.35rem 0 0 0;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     color: ${(props) => props.theme.mutedText};
 `;
@@ -2521,24 +2523,20 @@ export default function Digitisation1() {
                                             >
                                                 −
                                             </ZoomButton>
-                                            <ZoomButton
+                                            <ResetZoomButton
                                                 onClick={() => {
                                                     setZoomScale(1);
                                                     setPosition({ x: 0, y: 0 });
                                                 }}
                                                 title="Reset"
-                                                style={{
-                                                    fontSize: '0.65rem',
-                                                    fontWeight: 800,
-                                                }}
-                                                disabled={
+                                        disabled={
                                                     zoomScale === 1 &&
                                                     position.x === 0 &&
                                                     position.y === 0
                                                 }
                                             >
-                                                RESET
-                                            </ZoomButton>
+                                        RESET
+                                    </ResetZoomButton>
                                         </ZoomControls>
                                         <StageImage
                                             src={
@@ -2578,7 +2576,7 @@ export default function Digitisation1() {
                             <ValidationOverlay>
                                 <p
                                     style={{
-                                        fontSize: '0.75rem',
+                                        fontSize: typography.sizes.small,
                                         color: '#64748b',
                                         fontWeight: 800,
                                         textTransform: 'uppercase',
@@ -2751,7 +2749,7 @@ export default function Digitisation1() {
                                     </RawOcrGroup>
 
                                     {/* DEBUG PANEL — remove before production */}
-                                    {/* <details style={{ fontSize: "0.7rem", fontFamily: "monospace", color: "#64748b" }}>
+                                    {/* <details style={{ fontSize: typography.sizes.small, fontFamily: "monospace", color: "#64748b" }}>
                     <summary style={{ cursor: "pointer", fontWeight: 700, marginBottom: "0.5rem" }}>
                       🐛 Debug: selected card payload
                     </summary>

@@ -11,7 +11,9 @@ import {
     MainContent,
     GlassCard as SharedGlassCard,
     PageHeader as Header,
+    ResetZoomButton,
     ZoomButton,
+    typography,
 } from '@/styles/shared';
 
 const pulse = keyframes`
@@ -45,7 +47,7 @@ const RightColumn = styled(GlassCard)`
 `;
 
 const SectionTitle = styled.h2`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     color: ${(props) => props.theme.mutedText};
     text-transform: uppercase;
@@ -71,13 +73,13 @@ const DropzoneLabel = styled.label`
     }
 
     span.icon {
-        font-size: 3rem;
+        font-size: ${typography.sizes.xlarge};
         margin-bottom: 1rem;
     }
 
     span.text {
         color: ${(props) => props.theme.mutedText};
-        font-size: 0.875rem;
+        font-size: ${typography.sizes.small};
         font-weight: 600;
     }
 `;
@@ -124,7 +126,7 @@ const ThumbImage = styled.img<{ $rotation: number }>`
 `;
 
 const ThumbNumber = styled.span`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     color: ${(props) => props.theme.mutedText};
 `;
@@ -168,7 +170,7 @@ const PreviewImage = styled.img<{
 `;
 
 const EmptyPreviewText = styled.span`
-    font-size: 1.5rem;
+    font-size: ${typography.sizes.large};
     font-weight: 900;
     color: ${(props) => props.theme.mutedText}30;
     text-transform: uppercase;
@@ -182,7 +184,7 @@ const ImageLabel = styled.div`
     padding: 0.4rem 0.8rem;
     border-radius: 4px;
     border: 1px solid ${(props) => props.theme.mutedText}40;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     color: ${(props) => props.theme.text};
     text-transform: uppercase;
@@ -201,7 +203,7 @@ const ValidationBadge = styled.div`
 `;
 
 const ValidationTitle = styled.div`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     color: ${(props) => props.theme.mutedText};
     text-transform: uppercase;
@@ -211,7 +213,7 @@ const ValidationTitle = styled.div`
 `;
 
 const StatusText = styled.div<{ $tone: 'neutral' | 'success' | 'danger' }>`
-    font-size: 0.8125rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
     display: flex;
@@ -245,7 +247,7 @@ const StatusText = styled.div<{ $tone: 'neutral' | 'success' | 'danger' }>`
 
 const OrientationText = styled.div`
     margin-top: 0.45rem;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     text-transform: uppercase;
     color: ${(props) => props.theme.mutedText};
@@ -269,7 +271,7 @@ const NextButton = styled.button`
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.15em;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     border: none;
     cursor: pointer;
     transition: background 0.2s;
@@ -289,7 +291,7 @@ const RunNameInput = styled.input`
     padding: 0.65rem 0.9rem;
     border-radius: 0.6rem;
     border: 1.5px solid ${(props) => props.theme.mutedText}40;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     color: ${(props) => props.theme.text};
     outline: none;
@@ -306,7 +308,7 @@ const RunNameInput = styled.input`
 
 const SelectLabel = styled.label`
     display: block;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     color: ${(props) => props.theme.mutedText};
     text-transform: uppercase;
@@ -319,7 +321,7 @@ const OcrEngineSelect = styled.select`
     padding: 0.65rem 0.9rem;
     border-radius: 0.6rem;
     border: 1.5px solid ${(props) => props.theme.mutedText}40;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     color: ${(props) => props.theme.text};
     outline: none;
@@ -336,7 +338,7 @@ const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
     margin-top: 0.75rem;
     padding: 0.65rem 0.9rem;
     border-radius: 0.6rem;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     color: ${(p) => (p.$type === 'success' ? '#065f46' : '#991b1b')};
     background: ${(p) => (p.$type === 'success' ? '#d1fae5' : '#fee2e2')};
@@ -345,7 +347,7 @@ const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
 const AddThumbButton = styled(ThumbBox)`
     border: 2px dashed ${(props) => props.theme.mutedText};
     color: ${(props) => props.theme.mutedText};
-    font-size: 1.5rem;
+    font-size: ${typography.sizes.large};
     font-weight: 400;
     &:hover {
         border-color: ${(props) => props.theme.accent};
@@ -366,7 +368,7 @@ const DeleteButton = styled.button`
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.2rem;
+    font-size: ${typography.sizes.large};
     line-height: 1;
     cursor: pointer;
     z-index: 10;
@@ -401,7 +403,7 @@ const ForceAcceptButton = styled.button`
     color: #92400e;
     border: 1px solid #fcd34d;
     border-radius: 0.4rem;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -420,7 +422,7 @@ const OverrideBadge = styled.div`
     color: #92400e;
     border: 1px solid #fcd34d;
     border-radius: 0.4rem;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
     text-align: center;
@@ -1364,31 +1366,27 @@ export default function Digitisation() {
                                         >
                                             −
                                         </ZoomButton>
-                                        <ZoomButton
+                                        <ResetZoomButton
                                             onClick={() => {
                                                 setZoomScale(1);
                                                 setPosition({ x: 0, y: 0 });
                                             }}
                                             title="Reset Zoom"
-                                            style={{
-                                                fontSize: '0.65rem',
-                                                fontWeight: 800,
-                                            }}
-                                            disabled={
+                                        disabled={
                                                 zoomScale === 1 &&
                                                 position.x === 0 &&
                                                 position.y === 0
                                             }
                                         >
-                                            RESET
-                                        </ZoomButton>
+                                        RESET
+                                    </ResetZoomButton>
                                         {showRotationControls && (
                                             <>
                                                 <ZoomButton
                                                     onClick={handleRotateCCW}
                                                     title="Rotate 90° counter-clockwise"
                                                     style={{
-                                                        fontSize: '14px',
+                                                        fontSize: typography.sizes.small,
                                                     }}
                                                 >
                                                     ↺
@@ -1397,7 +1395,7 @@ export default function Digitisation() {
                                                     onClick={handleRotateCW}
                                                     title="Rotate 90° clockwise"
                                                     style={{
-                                                        fontSize: '14px',
+                                                        fontSize: typography.sizes.small,
                                                     }}
                                                 >
                                                     ↻
@@ -1458,7 +1456,7 @@ export default function Digitisation() {
                                         <OrientationText
                                             style={{
                                                 opacity: 0.6,
-                                                fontSize: '0.75rem',
+                                                fontSize: typography.sizes.small,
                                             }}
                                         >
                                             IQC:
@@ -1597,7 +1595,7 @@ export default function Digitisation() {
                             <div
                                 style={{
                                     marginTop: '0.65rem',
-                                    fontSize: '0.75rem',
+                                    fontSize: typography.sizes.small,
                                     color: '#64748b',
                                     fontWeight: 700,
                                 }}

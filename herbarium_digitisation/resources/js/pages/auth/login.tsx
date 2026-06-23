@@ -9,6 +9,7 @@ import {
     FormSubtitle,
     FormTitle,
     PrimaryButton as SubmitButton,
+    typography,
 } from '@/styles/shared';
 
 const GlobalStyle = createGlobalStyle`
@@ -111,7 +112,7 @@ const Circle = styled.div`
 `;
 
 const WebsiteTitle = styled.h1`
-    font-size: 2.2rem;
+    font-size: ${typography.sizes.xlarge};
     margin-bottom: 0.5rem;
 `;
 
@@ -122,7 +123,7 @@ const WebsiteDescription = styled.p`
 `;
 
 const Logo = styled.div`
-    font-size: 1.5rem;
+    font-size: ${typography.sizes.large};
     font-weight: 700;
     color: ${(props) => props.theme.secondaryGreen};
     margin-bottom: 2rem;
@@ -161,7 +162,7 @@ const Input = styled.input<{ $hasError?: boolean }>`
     border-radius: 10px;
     background: ${(props) => props.theme.cardBg};
     color: ${(props) => props.theme.text};
-    font-size: 0.95rem;
+    font-size: ${typography.sizes.medium};
 
     &::placeholder {
         color: ${(props) => props.theme.mutedText};
@@ -178,7 +179,7 @@ const Input = styled.input<{ $hasError?: boolean }>`
 
 const FieldError = styled.span`
     color: #dc3545;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
 `;
 
 const PasswordWrapper = styled.div`
@@ -205,7 +206,7 @@ const ForgotPassword = styled.div`
     a {
         text-decoration: none;
         color: ${(props) => props.theme.secondaryGreen};
-        font-size: 0.9rem;
+        font-size: ${typography.sizes.small};
         font-weight: 600;
     }
 `;
@@ -228,7 +229,7 @@ const SuccessBanner = styled.div`
     border-radius: 8px;
     padding: 0.75rem 1rem;
     margin-bottom: 0.5rem;
-    font-size: 0.9rem;
+    font-size: ${typography.sizes.small};
     color: #0a3622;
 `;
 
@@ -238,7 +239,7 @@ const WarningBanner = styled.div`
     border-radius: 8px;
     padding: 0.75rem 1rem;
     margin-bottom: 0.5rem;
-    font-size: 0.9rem;
+    font-size: ${typography.sizes.small};
     color: #856404;
 `;
 

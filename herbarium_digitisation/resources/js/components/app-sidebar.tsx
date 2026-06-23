@@ -13,6 +13,7 @@ import {
     ChevronRight,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
+import { typography } from '@/styles/shared';
 
 interface CollapsibleProps {
     $isCollapsed: boolean;
@@ -116,7 +117,7 @@ const BrandText = styled.div<CollapsibleProps>`
     span:first-child {
         color: ${(props) => props.theme.accent};
         font-weight: 800;
-        font-size: 1.25rem;
+        font-size: ${typography.sizes.large};
         letter-spacing: 0.02em;
     }
 `;
@@ -155,7 +156,7 @@ const Nav = styled.nav`
 `;
 
 const NavSection = styled.p<CollapsibleProps>`
-    font-size: 0.95rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     color: ${(props) => props.theme.text};
     opacity: ${(props) => (props.$isCollapsed ? 0 : 0.5)};
@@ -174,7 +175,7 @@ const NavLink = styled(Link)<CollapsibleProps>`
     padding: ${(props) => (props.$isCollapsed ? '0.8rem' : '0.8rem 1.2rem')};
     border-radius: 12px;
     font-weight: 700;
-    font-size: 0.95rem;
+    font-size: ${typography.sizes.medium};
     text-decoration: none;
     color: ${(props) => props.theme.text};
     opacity: 0.8;
@@ -234,7 +235,7 @@ const ThemeToggleBtn = styled.button`
     color: ${(props) => props.theme.text};
     cursor: pointer;
     font-weight: 600;
-    font-size: 0.85rem;
+    font-size: ${typography.sizes.small};
     transition: all 0.2s;
 
     &:hover {
@@ -264,7 +265,7 @@ const Avatar = styled.div`
     background: ${(props) => props.theme.accent};
     color: white;
     font-weight: bold;
-    font-size: 0.85rem;
+    font-size: ${typography.sizes.small};
     display: flex;
     align-items: center;
     justify-content: center;
@@ -275,13 +276,13 @@ const Info = styled.div<CollapsibleProps>`
     flex-direction: column;
     line-height: 1.3;
     p:first-child {
-        font-size: 1rem;
+        font-size: ${typography.sizes.medium};
         font-weight: 700;
         color: ${(props) => props.theme.text};
         margin: 0;
     }
     p:last-child {
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         font-weight: 600;
         color: ${(props) => props.theme.text};
         margin: 0;

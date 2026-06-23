@@ -114,7 +114,7 @@ const SquircleAvatar = styled.div`
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 3.5rem;
+    font-size: ${typography.sizes.xlarge};
     font-weight: ${typography.weights.black};
     color: white;
     position: relative;
@@ -367,7 +367,9 @@ const ChangePasswordBtn = styled.button`
     text-transform: uppercase;
     letter-spacing: 0.1em;
     cursor: pointer;
-    transition: background 0.2s, color 0.2s;
+    transition:
+        background 0.2s,
+        color 0.2s;
 
     &:hover {
         background: ${(props) => props.theme.secondaryGreen};
@@ -398,12 +400,22 @@ const LogoutBtn = styled(Link)`
     letter-spacing: 0.1em;
     text-decoration: none;
     cursor: pointer;
-    transition: background 0.2s, color 0.2s;
+    transition:
+        background 0.2s,
+        color 0.2s;
 
     &:hover {
         background: #dc2626;
         color: white;
     }
+`;
+
+const LastSyncText = styled.div`
+    color: ${(props) => props.theme.mutedText};
+    font-size: calc(${typography.sizes.small} - 0.125rem);
+    font-weight: ${typography.weights.bold};
+    text-transform: uppercase;
+    white-space: nowrap;
 `;
 
 const RemovePhotoButton = styled.button`
@@ -621,7 +633,7 @@ export default function ProfilePage() {
                             style={{
                                 margin: '1.25rem 0 0.5rem',
                                 color: '#4a6741',
-                                fontSize: '2rem',
+                                fontSize: typography.sizes.xlarge,
                                 fontWeight: 900,
                             }}
                         >
@@ -637,7 +649,7 @@ export default function ProfilePage() {
                             <p
                                 style={{
                                     color: '#4a6741',
-                                    fontSize: '0.8125rem',
+                                    fontSize: typography.sizes.small,
                                     fontWeight: 900,
                                     margin: 0,
                                     textTransform: 'uppercase',
@@ -655,7 +667,7 @@ export default function ProfilePage() {
                                 textAlign: 'left',
                             }}
                         >
-                            {/* <p style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 800, textTransform: 'uppercase', marginBottom: '1.5rem', textAlign: 'center' }}>Affiliation</p> */}
+                            {/* <p style={{ fontSize: typography.sizes.small, color: '#64748b', fontWeight: 800, textTransform: 'uppercase', marginBottom: '1.5rem', textAlign: 'center' }}>Affiliation</p> */}
                             <div
                                 style={{
                                     display: 'flex',
@@ -674,7 +686,7 @@ export default function ProfilePage() {
                                     <Building2 size={16} color="#4a6741" />
                                     <span
                                         style={{
-                                            fontSize: '13px',
+                                            fontSize: typography.sizes.small,
                                             fontWeight: 700,
                                         }}
                                     >
@@ -692,7 +704,7 @@ export default function ProfilePage() {
                                     <MapPin size={16} color="#4a6741" />
                                     <span
                                         style={{
-                                            fontSize: '13px',
+                                            fontSize: typography.sizes.small,
                                             fontWeight: 700,
                                         }}
                                     >
@@ -709,16 +721,9 @@ export default function ProfilePage() {
                                     {isVerified ? 'Verified' : 'Unverified'}
                                 </StatusBubble>
                             </AccountRow> */}
-                            <div
-                                style={{
-                                    color: '#64748b',
-                                    fontSize: '0.8rem',
-                                    fontWeight: 700,
-                                    textTransform: 'uppercase',
-                                }}
-                            >
+                            <LastSyncText>
                                 {`Last Sync: ${formatDisplayDateTime(new Date())}`}
-                            </div>
+                            </LastSyncText>
                             <LogoutBtn href="/logout" method="post">
                                 <LogOut size={15} />
                                 Logout
@@ -749,7 +754,8 @@ export default function ProfilePage() {
                                         <span
                                             style={{
                                                 color: 'red',
-                                                fontSize: '0.75rem',
+                                                fontSize:
+                                                    typography.sizes.small,
                                             }}
                                         >
                                             {errors.name}
@@ -925,7 +931,9 @@ export default function ProfilePage() {
                                                     <span
                                                         style={{
                                                             color: 'red',
-                                                            fontSize: '0.75rem',
+                                                            fontSize:
+                                                                typography.sizes
+                                                                    .small,
                                                         }}
                                                     >
                                                         {
@@ -1031,7 +1039,9 @@ export default function ProfilePage() {
                                                     <span
                                                         style={{
                                                             color: 'red',
-                                                            fontSize: '0.75rem',
+                                                            fontSize:
+                                                                typography.sizes
+                                                                    .small,
                                                         }}
                                                     >
                                                         {errors.password}
@@ -1090,7 +1100,9 @@ export default function ProfilePage() {
                                                     <span
                                                         style={{
                                                             color: 'red',
-                                                            fontSize: '0.75rem',
+                                                            fontSize:
+                                                                typography.sizes
+                                                                    .small,
                                                         }}
                                                     >
                                                         {
@@ -1125,14 +1137,14 @@ export default function ProfilePage() {
                             {passwordPending && (
                                 <p
                                     style={{
-                                        fontSize: '0.8125rem',
+                                        fontSize: typography.sizes.small,
                                         fontWeight: 700,
                                         marginTop: '0.6rem',
                                         color: '#4a6741',
                                     }}
                                 >
-                                    Password change pending â€” click Save Changes
-                                    to apply.
+                                    Password change pending â€” click Save
+                                    Changes to apply.
                                 </p>
                             )}
                         </div>

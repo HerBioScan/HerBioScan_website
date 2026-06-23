@@ -2,6 +2,7 @@ import React from "react";
 import styled from "styled-components";
 
 import type { WorkflowStep } from "@/lib/workflow-progress";
+import { typography } from "@/styles/shared";
 
 type WorkflowStepperProps = {
   steps: WorkflowStep[];
@@ -36,7 +37,7 @@ const StepCircle = styled.div<{ $state: WorkflowStep["state"] }>`
   align-items: center;
   justify-content: center;
   font-weight: 800;
-  font-size: 0.8rem;
+  font-size: ${typography.sizes.small};
   transition: all 0.3s ease;
   background-color: white;
 
@@ -84,7 +85,7 @@ const StepLine = styled.div<{ $state: WorkflowStep["state"] }>`
 `;
 
 const StepText = styled.span<{ $state: WorkflowStep["state"] }>`
-  font-size: 0.75rem;
+  font-size: ${typography.sizes.small};
   font-weight: 700;
   text-transform: uppercase;
   margin-top: 1rem;

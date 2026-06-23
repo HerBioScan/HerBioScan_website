@@ -23,6 +23,7 @@ import {
     BarBg,
     BarFill,
     ProgressFooter,
+    typography,
 } from '@/styles/shared';
 
 type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
@@ -93,7 +94,7 @@ const CardImagePreview = styled.img<{ $rotation: number }>`
 `;
 
 const EmptyImageText = styled.span`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     text-transform: uppercase;
     font-weight: 800;
     letter-spacing: 0.08em;
@@ -121,7 +122,7 @@ const ClickableModule = styled(Link)<{ $enabled: boolean }>`
     label {
         display: flex;
         justify-content: space-between;
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -136,7 +137,7 @@ const ClickableModule = styled(Link)<{ $enabled: boolean }>`
 `;
 
 const InlineMeta = styled.div`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     color: ${(props) => props.theme.mutedText};
 `;
@@ -150,7 +151,7 @@ const ErrorBlock = styled.div`
 `;
 
 const ErrorLabel = styled.div`
-    font-size: 8px;
+    font-size: ${typography.sizes.small};
     font-weight: 900;
     text-transform: uppercase;
     letter-spacing: 0.1em;
@@ -159,7 +160,7 @@ const ErrorLabel = styled.div`
 `;
 
 const ErrorText = styled.div`
-    font-size: 0.68rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     color: #b91c1c;
     word-break: break-word;
@@ -174,7 +175,7 @@ const Banner = styled.div<{ $tone: 'error' | 'info' }>`
     color: ${(props) => (props.$tone === 'error' ? '#991b1b' : '#1d4ed8')};
     padding: 0.75rem 0.9rem;
     margin-bottom: 1rem;
-    font-size: 0.78rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
 `;
 
