@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import styled, { keyframes } from 'styled-components';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
@@ -1610,6 +1611,7 @@ export default function Digitalisation() {
                             )}
                         </RightColumn>
                     </LayoutGrid>
+                    <AppFooter />
             </MainContent>
         </PageContainer>
     );

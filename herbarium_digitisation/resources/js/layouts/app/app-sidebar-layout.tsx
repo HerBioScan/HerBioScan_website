@@ -1,4 +1,5 @@
 import { AppContent } from '@/components/app-content';
+import { AppFooter } from '@/components/app-footer';
 import { AppShell } from '@/components/app-shell';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppSidebarHeader } from '@/components/app-sidebar-header';
@@ -54,6 +55,7 @@ export default function AppSidebarLayout({
                 <StyledAppContent variant="sidebar">
                     <AppSidebarHeader breadcrumbs={breadcrumbs} />
                     {children}
+                    <AppFooter />
                 </StyledAppContent>
             </ContentGridContainer>
         </StyledAppShell>

@@ -131,6 +131,34 @@ const MetaGridItem = styled.div`
     }
 `;
 
+const SystemModulesList = styled.ul`
+    margin: 0.1rem 0 0;
+    padding-left: 0;
+    list-style: none;
+    color: ${(props) => props.theme.brandText || props.theme.text};
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.65;
+    opacity: 0.9;
+
+    li {
+        position: relative;
+        padding-left: 1.1rem;
+    }
+
+    li::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0.82em;
+        width: 0.35rem;
+        height: 0.35rem;
+        border-radius: 999px;
+        background: ${(props) => props.theme.accent};
+        transform: translateY(-50%);
+    }
+`;
+
 const GalleryWrapper = styled.section`
     position: relative;
     display: flex;
@@ -218,11 +246,16 @@ const SectionTitle = styled.h3`
     text-align: center;
 `;
 
+const DashboardMainContent = styled(MainContent)`
+    padding-bottom: 0.75rem;
+`;
+
 const PageFooter = styled.footer`
     border-top: 1px solid ${(props) => props.theme.mutedText}80;
     padding: 1.5rem 0;
     display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: flex-start;
     gap: 2rem;
@@ -280,6 +313,17 @@ const FooterEmail = styled.a`
         color: ${(props) => props.theme.accent};
         text-decoration: underline;
     }
+`;
+
+const FooterCopyright = styled.p`
+    flex-basis: 100%;
+    margin: 0;
+    padding-top: 1rem;
+    border-top: 1px solid ${(props) => props.theme.mutedText}20;
+    color: ${(props) => props.theme.mutedText};
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-align: center;
 `;
 
 const PipelineSection = styled.section`
@@ -424,7 +468,7 @@ export default function Home() {
         <PageContainer>
             <AppSidebar />
 
-            <MainContent style={{ gap: '3rem' }}>
+            <DashboardMainContent style={{ gap: '3rem' }}>
                 <PageHeader>
                     <h1>
                         Welcome, <span>{userName}</span>
@@ -674,18 +718,11 @@ export default function Home() {
 
                         <MetaGridItem>
                             <label>System Modules</label>
-                            <span
-                                style={{
-                                    fontSize: '0.9rem',
-                                    fontWeight: 500,
-                                    opacity: 0.9,
-                                }}
-                            >
-                                â€¢ Label Parsing Engine (OCR)
-                                <br />
-                                â€¢ Cross-Domain Identification
-                                <br />â€¢ LeafMachine2 Analysis
-                            </span>
+                            <SystemModulesList>
+                                <li>Label Parsing Engine (OCR)</li>
+                                <li>Cross-Domain Identification</li>
+                                <li>LeafMachine2 Analysis</li>
+                            </SystemModulesList>
                         </MetaGridItem>
                     </AboutSidePanel>
                 </AboutSection>
@@ -731,9 +768,12 @@ export default function Home() {
                             Michael Joo Jia WONG
                         </FooterEmail>
                     </FooterRight>
+                    <FooterCopyright>
+                        &copy; {new Date().getFullYear()} HerbaScan. All
+                        rights reserved.
+                    </FooterCopyright>
                 </PageFooter>
-            </MainContent>
+            </DashboardMainContent>
         </PageContainer>
     );
 }
-

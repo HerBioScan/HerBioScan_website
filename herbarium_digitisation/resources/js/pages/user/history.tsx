@@ -1,5 +1,6 @@
 import React from 'react';
 import styled from 'styled-components';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -481,6 +482,7 @@ export default function HistoryPage() {
                         )}
                     </>
                 )}
+                <AppFooter />
             </MainContent>
         </PageContainer>
     );

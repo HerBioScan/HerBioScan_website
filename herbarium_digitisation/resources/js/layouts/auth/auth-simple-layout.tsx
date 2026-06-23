@@ -1,7 +1,16 @@
 import { Link } from '@inertiajs/react';
+import { AppFooter } from '@/components/app-footer';
 import AppLogoIcon from '@/components/app-logo-icon';
+import styled from 'styled-components';
 // import { home } from '@/routes';
 import type { AuthLayoutProps } from '@/types';
+
+const AuthLayoutFooter = styled(AppFooter)`
+    width: auto;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+`;
 
 export default function AuthSimpleLayout({
     children,
@@ -34,6 +43,7 @@ export default function AuthSimpleLayout({
                     {children}
                 </div>
             </div>
+            <AuthLayoutFooter />
         </div>
     );
 }

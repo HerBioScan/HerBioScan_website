@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import styled, { useTheme } from 'styled-components';
 import { router } from '@inertiajs/react';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import axios from 'axios';
 import {
@@ -1225,6 +1226,7 @@ export default function StatsPage() {
                         </div>
                     </PaginationBar>
                 </FullWidthChartCard>
+                <AppFooter />
             </StatsMainContent>
         </PageContainer>
     );

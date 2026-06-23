@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import styled from "styled-components";
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { 
   UserPlus, 
@@ -200,6 +201,7 @@ export default function AdminDashboard() {
             </tbody>
           </UserTable>
         </TableContainer>
+        <AppFooter />
       </MainContent>
     </PageContainer>
   );

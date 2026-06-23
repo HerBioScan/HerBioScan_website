@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import styled, { keyframes } from 'styled-components';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
 import {
@@ -755,6 +756,7 @@ export default function PlantDetails() {
                         </InfoGrid>
                     </DetailsContainer>
                 </SpecimenLayout>
+                <AppFooter />
             </MainContent>
         </PageContainer>
     );

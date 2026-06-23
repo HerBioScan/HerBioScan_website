@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { Link, usePage } from '@inertiajs/react';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import {
     buildMainWorkflowProgress,
@@ -554,6 +555,7 @@ export default function HistoryPage() {
                             ) : null}
                         </>
                     ) : null}
+                <AppFooter />
             </MainContent>
         </PageContainer>
     );

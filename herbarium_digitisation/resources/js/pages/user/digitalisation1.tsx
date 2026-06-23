@@ -6,6 +6,7 @@ import React, {
     useState,
 } from 'react';
 import styled, { keyframes } from 'styled-components';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
@@ -3101,6 +3102,7 @@ export default function Digitalisation1() {
                         </SegmentationPreviewBackdrop>
                     ) : null}
                 </ContentWrapper>
+                <AppFooter />
             </MainContent>
         </PageContainer>
     );

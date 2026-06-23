@@ -12,6 +12,7 @@ import { formatScientificName } from '@/lib/formatScientificName';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import 'leaflet.heat';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { RotateCcw, Search, X, Flame, MapPin } from 'lucide-react';
 import axios from 'axios';
@@ -48,6 +49,12 @@ const MapSection = styled.div`
     position: relative;
     display: flex;
     flex-direction: column;
+`;
+
+const MapFooter = styled(AppFooter)`
+    margin-top: auto;
+    padding-top: 1rem;
+    border-top: 1px solid ${(props) => props.theme.mutedText}20;
 `;
 
 const MapToolbar = styled.div<{ $align: 'left' | 'right' }>`
@@ -1219,13 +1226,13 @@ export default function PlantDetails() {
                                                 width: '8px',
                                                 height: '8px',
                                                 borderRadius: '50%',
-                                                background: '#5d7356',
+                                                background: '#365533',
                                             }}
                                         />
                                         <span
                                             style={{
                                                 fontSize: '0.8rem',
-                                                color: '#5d7356',
+                                                color: '#365533',
                                                 fontWeight: 700,
                                             }}
                                         >
@@ -1261,10 +1268,10 @@ export default function PlantDetails() {
                                 </div>
                             </div>
                         </SliderWrapper>
+                        <MapFooter />
                     </ControlPanel>
                 </ContentArea>
             </MainLayout>
         </>
     );
 }
-

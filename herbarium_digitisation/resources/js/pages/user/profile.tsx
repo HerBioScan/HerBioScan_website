@@ -18,6 +18,7 @@ import {
     EyeOff,
 } from 'lucide-react';
 import { Link, usePage, useForm } from '@inertiajs/react';
+import { AppFooter } from '@/components/app-footer';
 import {
     Dialog,
     DialogTrigger,
@@ -50,6 +51,12 @@ const ContentArea = styled.div`
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
+`;
+
+const ProfileFooter = styled(AppFooter)`
+    margin-top: 2rem;
+    padding-top: 1.25rem;
+    padding-bottom: 0.25rem;
 `;
 
 const NavigationRow = styled.div`
@@ -1137,7 +1144,7 @@ export default function ProfilePage() {
                     </MainContentCard>
                 </LayoutGrid>
             </ContentArea>
+            <ProfileFooter />
         </PageWrapper>
     );
 }
-

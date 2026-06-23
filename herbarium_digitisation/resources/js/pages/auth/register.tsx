@@ -2,6 +2,7 @@ import React, { FormEvent, ChangeEvent, useState } from 'react';
 import { useForm, Link } from '@inertiajs/react';
 import styled, { createGlobalStyle } from 'styled-components';
 import { Eye, EyeOff } from 'lucide-react';
+import { AppFooter } from '@/components/app-footer';
 import { suggestedDomain } from '@/lib/emailUtils';
 import { passwordRequirements } from '@/lib/passwordUtils';
 import {
@@ -19,6 +20,20 @@ const GlobalStyle = createGlobalStyle`
 const PageWrapper = styled.div`
     min-height: 100vh;
     display: flex;
+`;
+
+const AuthFooter = styled(AppFooter)`
+    position: fixed;
+    right: 2rem;
+    bottom: 0.75rem;
+    z-index: 10;
+    width: auto;
+    margin: 0;
+    padding: 0.35rem 0.65rem;
+    border-top: 0;
+    border-radius: 999px;
+    background: ${(props) => props.theme.cardBg}dd;
+    color: ${(props) => props.theme.mutedText};
 `;
 
 const FormPanelContainer = styled.div`
@@ -453,6 +468,7 @@ export default function Register() {
                     </Circle>
                 </InfoPanelContainer>
             </PageWrapper>
+            <AuthFooter />
         </>
     );
 }

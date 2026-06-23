@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import styled from 'styled-components';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
@@ -1454,6 +1455,7 @@ export default function Identification() {
                         </ModalContent>
                     </ModalOverlay>
                 )}
+                <AppFooter />
             </MainContent>
         </PageContainer>
     );
