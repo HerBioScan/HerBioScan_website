@@ -17,7 +17,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/confirm-identification', [PredictController::class, 'confirmIdentification']);
     Route::inertia('/', 'user/dashboard')->name('dashboard');
     Route::inertia('/identification', 'user/identification')->name('identification');
-    Route::inertia('/digitalisation1', 'user/digitalisation1')->name('digitalisation1');
+    Route::inertia('/digitisation1', 'user/digitisation1')->name('digitisation1');
     Route::inertia('/map', 'user/map')->name('map');
     Route::inertia('/plantdetail', 'user/plantdetail')->name('plantdetail');
     Route::inertia('/job', 'user/job')->name('job');
@@ -60,10 +60,10 @@ Route::get('/stats-data', [StatsController::class, 'getStats']);
 Route::get('/stats-records', [StatsController::class, 'getRecords']);
 
 // ─── Digitisation ────────────────────────────────────────────────────────────
-Route::get('/digitalisation', [DigitisationController::class, 'index'])
-    ->name('digitalisation');
-Route::post('/digitalisation', [DigitisationController::class, 'store'])
-    ->name('digitalisation.store');
+Route::get('/digitisation', [DigitisationController::class, 'index'])
+    ->name('digitisation');
+Route::post('/digitisation', [DigitisationController::class, 'store'])
+    ->name('digitisation.store');
 Route::get('/api/digitisation/jobs', [DigitisationController::class, 'jobsSummary'])
     ->name('digitisation.jobs.index');
 Route::get('/api/digitisation/jobs/{externalJobId}/status', [DigitisationController::class, 'status'])
@@ -84,9 +84,9 @@ Route::patch('/api/digitisation/jobs/{externalJobId}/images/{imageId}/correction
     ->name('digitisation.jobs.images.correction.save');
 
 // Result file proxy-download
-Route::get('/digitalisation/{job}/results/{filename}', [DigitisationResultController::class, 'download'])
+Route::get('/digitisation/{job}/results/{filename}', [DigitisationResultController::class, 'download'])
     ->where('filename', '.+')
-    ->name('digitalisation.results.download');
+    ->name('digitisation.results.download');
 
 // JSON preview and import endpoints (consumed by the frontend via fetch)
 Route::get('/api/digitisation/{job}/results/json', [DigitisationResultController::class, 'show'])

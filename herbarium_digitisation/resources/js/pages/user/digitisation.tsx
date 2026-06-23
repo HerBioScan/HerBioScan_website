@@ -371,7 +371,10 @@ const DeleteButton = styled.button`
     cursor: pointer;
     z-index: 10;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-    transition: background 0.2s, color 0.2s, border-color 0.2s;
+    transition:
+        background 0.2s,
+        color 0.2s,
+        border-color 0.2s;
 
     &:hover {
         background: #fee2e2;
@@ -423,7 +426,7 @@ const OverrideBadge = styled.div`
     text-align: center;
 `;
 
-export default function Digitalisation() {
+export default function Digitisation() {
     type OcrConfigProps = {
         default_engine?: string | null;
         engines?: string[] | null;
@@ -974,7 +977,7 @@ export default function Digitalisation() {
         });
 
         try {
-            const response = await fetch('/digitalisation', {
+            const response = await fetch('/digitisation', {
                 method: 'POST',
                 headers: {
                     Accept: 'application/json',
@@ -1134,7 +1137,7 @@ export default function Digitalisation() {
                 }
 
                 router.visit(
-                    `/digitalisation1?job_id=${encodeURIComponent(currentJobId)}`,
+                    `/digitisation1?job_id=${encodeURIComponent(currentJobId)}`,
                 );
             })
             .catch((error: unknown) => {
@@ -1326,292 +1329,286 @@ export default function Digitalisation() {
         <PageContainer>
             <AppSidebar />
             <MainContent>
-                    <Header>
-                        <h1>Plant Digitisation</h1>
-                        <p>Upload a specimen image</p>
+                <Header>
+                    <h1>Plant Digitisation</h1>
+                    <p>Upload a specimen image</p>
 
-                        <WorkflowStepper steps={workflowProgress.steps} />
-                    </Header>
+                    <WorkflowStepper steps={workflowProgress.steps} />
+                </Header>
 
-                    <LayoutGrid>
-                        <LeftColumn>
-                            <PreviewContainer>
-                                {images[activeIndex] ? (
-                                    <>
-                                        <DeleteButton
-                                            onClick={() =>
-                                                removeImageSlot(activeIndex)
+                <LayoutGrid>
+                    <LeftColumn>
+                        <PreviewContainer>
+                            {images[activeIndex] ? (
+                                <>
+                                    <DeleteButton
+                                        onClick={() =>
+                                            removeImageSlot(activeIndex)
+                                        }
+                                    >
+                                        &times;
+                                    </DeleteButton>
+
+                                    <ZoomControls>
+                                        <ZoomButton
+                                            onClick={handleZoomIn}
+                                            title="Zoom In"
+                                            disabled={zoomScale >= 3}
+                                        >
+                                            +
+                                        </ZoomButton>
+                                        <ZoomButton
+                                            onClick={handleZoomOut}
+                                            title="Zoom Out"
+                                            disabled={zoomScale <= 1}
+                                        >
+                                            −
+                                        </ZoomButton>
+                                        <ZoomButton
+                                            onClick={() => {
+                                                setZoomScale(1);
+                                                setPosition({ x: 0, y: 0 });
+                                            }}
+                                            title="Reset Zoom"
+                                            style={{
+                                                fontSize: '0.65rem',
+                                                fontWeight: 800,
+                                            }}
+                                            disabled={
+                                                zoomScale === 1 &&
+                                                position.x === 0 &&
+                                                position.y === 0
                                             }
                                         >
-                                            &times;
-                                        </DeleteButton>
+                                            RESET
+                                        </ZoomButton>
+                                        {showRotationControls && (
+                                            <>
+                                                <ZoomButton
+                                                    onClick={handleRotateCCW}
+                                                    title="Rotate 90° counter-clockwise"
+                                                    style={{
+                                                        fontSize: '14px',
+                                                    }}
+                                                >
+                                                    ↺
+                                                </ZoomButton>
+                                                <ZoomButton
+                                                    onClick={handleRotateCW}
+                                                    title="Rotate 90° clockwise"
+                                                    style={{
+                                                        fontSize: '14px',
+                                                    }}
+                                                >
+                                                    ↻
+                                                </ZoomButton>
+                                            </>
+                                        )}
+                                    </ZoomControls>
 
-                                        <ZoomControls>
-                                            <ZoomButton
-                                                onClick={handleZoomIn}
-                                                title="Zoom In"
-                                                disabled={zoomScale >= 3}
-                                            >
-                                                +
-                                            </ZoomButton>
-                                            <ZoomButton
-                                                onClick={handleZoomOut}
-                                                title="Zoom Out"
-                                                disabled={zoomScale <= 1}
-                                            >
-                                                −
-                                            </ZoomButton>
-                                            <ZoomButton
-                                                onClick={() => {
-                                                    setZoomScale(1);
-                                                    setPosition({ x: 0, y: 0 });
-                                                }}
-                                                title="Reset Zoom"
-                                                style={{
-                                                    fontSize: '0.65rem',
-                                                    fontWeight: 800,
-                                                }}
-                                                disabled={
-                                                    zoomScale === 1 &&
-                                                    position.x === 0 &&
-                                                    position.y === 0
-                                                }
-                                            >
-                                                RESET
-                                            </ZoomButton>
-                                            {showRotationControls && (
-                                                <>
-                                                    <ZoomButton
-                                                        onClick={
-                                                            handleRotateCCW
-                                                        }
-                                                        title="Rotate 90° counter-clockwise"
-                                                        style={{
-                                                            fontSize: '14px',
-                                                        }}
-                                                    >
-                                                        ↺
-                                                    </ZoomButton>
-                                                    <ZoomButton
-                                                        onClick={handleRotateCW}
-                                                        title="Rotate 90° clockwise"
-                                                        style={{
-                                                            fontSize: '14px',
-                                                        }}
-                                                    >
-                                                        ↻
-                                                    </ZoomButton>
-                                                </>
-                                            )}
-                                        </ZoomControls>
+                                    <PreviewImage
+                                        src={images[activeIndex]!}
+                                        alt={`Uploaded image ${activeIndex + 1}`}
+                                        $rotation={activeRotationCorrection}
+                                        $scale={zoomScale}
+                                        $x={position.x}
+                                        $y={position.y}
+                                        $isDragging={isDragging}
+                                        onMouseDown={handleMouseDown}
+                                        onMouseMove={handleMouseMove}
+                                        onMouseUp={handleMouseUp}
+                                        onMouseLeave={handleMouseUp}
+                                        draggable={false}
+                                    />
+                                    <ImageLabel>
+                                        IMAGE {activeIndex + 1}
+                                    </ImageLabel>
+                                </>
+                            ) : (
+                                <EmptyPreviewText>
+                                    Image {activeIndex + 1}
+                                </EmptyPreviewText>
+                            )}
 
-                                        <PreviewImage
-                                            src={images[activeIndex]!}
-                                            alt={`Uploaded image ${activeIndex + 1}`}
-                                            $rotation={activeRotationCorrection}
-                                            $scale={zoomScale}
-                                            $x={position.x}
-                                            $y={position.y}
-                                            $isDragging={isDragging}
-                                            onMouseDown={handleMouseDown}
-                                            onMouseMove={handleMouseMove}
-                                            onMouseUp={handleMouseUp}
-                                            onMouseLeave={handleMouseUp}
-                                            draggable={false}
-                                        />
-                                        <ImageLabel>
-                                            IMAGE {activeIndex + 1}
-                                        </ImageLabel>
-                                    </>
-                                ) : (
-                                    <EmptyPreviewText>
-                                        Image {activeIndex + 1}
-                                    </EmptyPreviewText>
-                                )}
+                            <ValidationBadge>
+                                <ValidationTitle>Validation</ValidationTitle>
 
-                                <ValidationBadge>
-                                    <ValidationTitle>
-                                        Validation
-                                    </ValidationTitle>
+                                <StatusText $tone={badge.tone}>
+                                    <span className="dot" />
+                                    Quality:
+                                    <span className="highlight">
+                                        {badge.text}
+                                    </span>
+                                </StatusText>
 
-                                    <StatusText $tone={badge.tone}>
-                                        <span className="dot" />
-                                        Quality:
-                                        <span className="highlight">
-                                            {badge.text}
+                                {activeRotationCorrection > 0 ? (
+                                    <OrientationText>
+                                        Orientation:
+                                        <span className="value">
+                                            {activeManualRotation !== null
+                                                ? `Manual (${formatRotationCorrection(activeManualRotation)})`
+                                                : `Corrected (${formatRotationCorrection(activeRotationCorrection)})`}
                                         </span>
-                                    </StatusText>
+                                    </OrientationText>
+                                ) : null}
 
-                                    {activeRotationCorrection > 0 ? (
-                                        <OrientationText>
-                                            Orientation:
-                                            <span className="value">
-                                                {activeManualRotation !== null
-                                                    ? `Manual (${formatRotationCorrection(activeManualRotation)})`
-                                                    : `Corrected (${formatRotationCorrection(activeRotationCorrection)})`}
+                                {activeManualRotation !== null &&
+                                    activeIqcRotation !==
+                                        activeManualRotation && (
+                                        <OrientationText
+                                            style={{
+                                                opacity: 0.6,
+                                                fontSize: '0.75rem',
+                                            }}
+                                        >
+                                            IQC:
+                                            <span>
+                                                {activeIqcRotation > 0
+                                                    ? formatRotationCorrection(
+                                                          activeIqcRotation,
+                                                      )
+                                                    : '0°'}
                                             </span>
                                         </OrientationText>
-                                    ) : null}
-
-                                    {activeManualRotation !== null &&
-                                        activeIqcRotation !==
-                                            activeManualRotation && (
-                                            <OrientationText
-                                                style={{
-                                                    opacity: 0.6,
-                                                    fontSize: '0.75rem',
-                                                }}
-                                            >
-                                                IQC:
-                                                <span>
-                                                    {activeIqcRotation > 0
-                                                        ? formatRotationCorrection(
-                                                              activeIqcRotation,
-                                                          )
-                                                        : '0°'}
-                                                </span>
-                                            </OrientationText>
-                                        )}
-
-                                    {showForceAccept && (
-                                        <ForceAcceptButton
-                                            onClick={handleForceAccept}
-                                            title="Override IQC rejection and proceed with this image"
-                                        >
-                                            Override — proceed anyway
-                                        </ForceAcceptButton>
                                     )}
 
-                                    {activeUserOverride === 'accept' &&
-                                        activeState === 'accepted' && (
-                                            <OverrideBadge>
-                                                Quality override active
-                                            </OverrideBadge>
-                                        )}
-                                </ValidationBadge>
-                            </PreviewContainer>
-                        </LeftColumn>
-
-                        <RightColumn>
-                            <SectionTitle>
-                                Single or Multiple Image
-                            </SectionTitle>
-
-                            <ThumbnailRow>
-                                {images.map((img, i) => (
-                                    <ThumbBox
-                                        key={i}
-                                        $isActive={activeIndex === i}
-                                        onClick={() => setActiveIndex(i)}
+                                {showForceAccept && (
+                                    <ForceAcceptButton
+                                        onClick={handleForceAccept}
+                                        title="Override IQC rejection and proceed with this image"
                                     >
-                                        {img ? (
-                                            <ThumbImage
-                                                src={img}
-                                                alt={`Specimen ${i + 1}`}
-                                                $rotation={
-                                                    slotRotationCorrections[
-                                                        i
-                                                    ] ?? 0
-                                                }
-                                            />
-                                        ) : (
-                                            <ThumbNumber>{i + 1}</ThumbNumber>
-                                        )}
-                                    </ThumbBox>
-                                ))}
+                                        Override — proceed anyway
+                                    </ForceAcceptButton>
+                                )}
 
-                                <AddThumbButton
-                                    $isActive={false}
-                                    onClick={addImageSlot}
+                                {activeUserOverride === 'accept' &&
+                                    activeState === 'accepted' && (
+                                        <OverrideBadge>
+                                            Quality override active
+                                        </OverrideBadge>
+                                    )}
+                            </ValidationBadge>
+                        </PreviewContainer>
+                    </LeftColumn>
+
+                    <RightColumn>
+                        <SectionTitle>Single or Multiple Image</SectionTitle>
+
+                        <ThumbnailRow>
+                            {images.map((img, i) => (
+                                <ThumbBox
+                                    key={i}
+                                    $isActive={activeIndex === i}
+                                    onClick={() => setActiveIndex(i)}
                                 >
-                                    +
-                                </AddThumbButton>
-                            </ThumbnailRow>
+                                    {img ? (
+                                        <ThumbImage
+                                            src={img}
+                                            alt={`Specimen ${i + 1}`}
+                                            $rotation={
+                                                slotRotationCorrections[i] ?? 0
+                                            }
+                                        />
+                                    ) : (
+                                        <ThumbNumber>{i + 1}</ThumbNumber>
+                                    )}
+                                </ThumbBox>
+                            ))}
 
-                            <DropzoneLabel>
-                                <input
-                                    type="file"
-                                    hidden
-                                    accept="image/*"
-                                    multiple
-                                    onChange={handleFileChange}
-                                    ref={fileInputRef}
-                                />
+                            <AddThumbButton
+                                $isActive={false}
+                                onClick={addImageSlot}
+                            >
+                                +
+                            </AddThumbButton>
+                        </ThumbnailRow>
 
-                                <span className="icon">📸</span>
-                                <span className="text">
-                                    Click to upload field photo
-                                </span>
-                            </DropzoneLabel>
-
-                            <RunNameInput
-                                type="text"
-                                placeholder="Run name (optional)"
-                                value={runName}
-                                onChange={(e) => setRunName(e.target.value)}
+                        <DropzoneLabel>
+                            <input
+                                type="file"
+                                hidden
+                                accept="image/*"
+                                multiple
+                                onChange={handleFileChange}
+                                ref={fileInputRef}
                             />
 
-                            <SelectLabel htmlFor="ocr-engine-select">
-                                OCR Engine
-                            </SelectLabel>
-                            <OcrEngineSelect
-                                id="ocr-engine-select"
-                                value={selectedOcrEngine}
-                                onChange={(event) =>
-                                    setSelectedOcrEngine(event.target.value)
-                                }
-                                disabled={isSubmittingBatch}
+                            <span className="icon">
+                                📸
+                                <span className="text">
+                                    Click to upload specimen photo
+                                </span>
+                            </span>
+                        </DropzoneLabel>
+
+                        <RunNameInput
+                            type="text"
+                            placeholder="Run name (optional)"
+                            value={runName}
+                            onChange={(e) => setRunName(e.target.value)}
+                        />
+
+                        <SelectLabel htmlFor="ocr-engine-select">
+                            OCR Engine
+                        </SelectLabel>
+                        <OcrEngineSelect
+                            id="ocr-engine-select"
+                            value={selectedOcrEngine}
+                            onChange={(event) =>
+                                setSelectedOcrEngine(event.target.value)
+                            }
+                            disabled={isSubmittingBatch}
+                        >
+                            {allowedOcrEngines.map((engine) => (
+                                <option key={engine} value={engine}>
+                                    {engine === 'qwen'
+                                        ? 'Qwen OCR'
+                                        : engine === 'tesseract'
+                                          ? 'Tesseract OCR'
+                                          : engine}
+                                </option>
+                            ))}
+                        </OcrEngineSelect>
+
+                        <NextButton
+                            onClick={handleNextStep}
+                            disabled={
+                                !canProceed ||
+                                isSubmittingBatch ||
+                                isValidatingAny
+                            }
+                        >
+                            {isSubmittingBatch
+                                ? 'Submitting Batch…'
+                                : canProceed
+                                  ? 'Next Step'
+                                  : isValidatingAny
+                                    ? 'Validating…'
+                                    : 'Waiting For Validation'}
+                        </NextButton>
+
+                        {statusMsg && (
+                            <StatusBanner $type={statusMsg.type}>
+                                {statusMsg.text}
+                            </StatusBanner>
+                        )}
+
+                        {filledIndices.length > 0 && (
+                            <div
+                                style={{
+                                    marginTop: '0.65rem',
+                                    fontSize: '0.75rem',
+                                    color: '#64748b',
+                                    fontWeight: 700,
+                                }}
                             >
-                                {allowedOcrEngines.map((engine) => (
-                                    <option key={engine} value={engine}>
-                                        {engine === 'qwen'
-                                            ? 'Qwen OCR'
-                                            : engine === 'tesseract'
-                                              ? 'Tesseract OCR'
-                                              : engine}
-                                    </option>
-                                ))}
-                            </OcrEngineSelect>
-
-                            <NextButton
-                                onClick={handleNextStep}
-                                disabled={
-                                    !canProceed ||
-                                    isSubmittingBatch ||
-                                    isValidatingAny
-                                }
-                            >
-                                {isSubmittingBatch
-                                    ? 'Submitting Batch…'
-                                    : canProceed
-                                      ? 'Next Step'
-                                      : isValidatingAny
-                                        ? 'Validating…'
-                                        : 'Waiting For Validation'}
-                            </NextButton>
-
-                            {statusMsg && (
-                                <StatusBanner $type={statusMsg.type}>
-                                    {statusMsg.text}
-                                </StatusBanner>
-                            )}
-
-                            {filledIndices.length > 0 && (
-                                <div
-                                    style={{
-                                        marginTop: '0.65rem',
-                                        fontSize: '0.75rem',
-                                        color: '#64748b',
-                                        fontWeight: 700,
-                                    }}
-                                >
-                                    Accepted: {acceptedSlots} | Rejected:{' '}
-                                    {rejectedSlots} | Checking: {pendingSlots}
-                                </div>
-                            )}
-                        </RightColumn>
-                    </LayoutGrid>
-                    <AppFooter />
+                                Accepted: {acceptedSlots} | Rejected:{' '}
+                                {rejectedSlots} | Checking: {pendingSlots}
+                            </div>
+                        )}
+                    </RightColumn>
+                </LayoutGrid>
+                <AppFooter />
             </MainContent>
         </PageContainer>
     );

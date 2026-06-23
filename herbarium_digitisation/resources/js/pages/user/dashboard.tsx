@@ -1,4 +1,4 @@
-﻿import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import styled, { useTheme } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -496,7 +496,7 @@ export default function Home() {
                                 leaf measurement and masking analysis.
                             </PipelineStepDesc>
                             <PipelineTryButton
-                                onClick={() => router.get('/digitalisation')}
+                                onClick={() => router.get('/digitisation')}
                             >
                                 Try it out
                             </PipelineTryButton>

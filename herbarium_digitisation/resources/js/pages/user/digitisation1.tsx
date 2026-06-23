@@ -1790,7 +1790,7 @@ function linkMeasurementToArtifact(
     );
 }
 
-export default function Digitalisation1() {
+export default function Digitisation1() {
     const jobId = useMemo(() => {
         if (typeof window === 'undefined') {
             return null;

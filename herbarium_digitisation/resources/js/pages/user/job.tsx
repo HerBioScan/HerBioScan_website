@@ -233,7 +233,7 @@ function JobCard({ item }: { item: JobSummaryItem }) {
         ocrProgress > 0 ||
         leafmachineProgress > 0;
     const detailsHref = canOpenDetails
-        ? `/digitalisation1?job_id=${encodeURIComponent(item.job_id)}`
+        ? `/digitisation1?job_id=${encodeURIComponent(item.job_id)}`
         : '#';
 
     let badgeTone: 'ready' | 'processing' | 'failed' = 'processing';

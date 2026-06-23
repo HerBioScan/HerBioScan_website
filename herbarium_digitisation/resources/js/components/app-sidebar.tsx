@@ -420,8 +420,8 @@ export function AppSidebar() {
                 </NavLink>
 
                 <NavLink
-                    href="/digitalisation"
-                    className={url === '/digitalisation' ? 'active' : ''}
+                    href="/digitisation"
+                    className={url === '/digitisation' ? 'active' : ''}
                     $isCollapsed={isCollapsed}
                 >
                     <FileText size={18} />
@@ -437,7 +437,7 @@ export function AppSidebar() {
                     <LinkText $isCollapsed={isCollapsed}>Job</LinkText>
                 </NavLink>
 
-                {/* <NavLink href="/digitalisation1" className={url === '/digitalisation1' ? 'active' : ''}>
+                {/* <NavLink href="/digitisation1" className={url === '/digitisation1' ? 'active' : ''}>
           <FileText size={18} /> Digitisation
         </NavLink> */}
             </Nav>

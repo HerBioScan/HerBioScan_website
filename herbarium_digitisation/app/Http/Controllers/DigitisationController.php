@@ -55,7 +55,7 @@ class DigitisationController extends Controller
                 'has_imported_results' => $job->hasImportedResults(),
             ]);
 
-        return Inertia::render('user/digitalisation', [
+        return Inertia::render('user/digitisation', [
             'jobs'    => $jobs,
             'ocrConfig' => [
                 'default_engine' => $this->defaultOcrEngine(),
@@ -220,7 +220,7 @@ class DigitisationController extends Controller
                 ], 422);
             }
 
-            return redirect()->route('digitalisation')
+            return redirect()->route('digitisation')
                 ->with('error', $message);
         }
 
@@ -231,7 +231,7 @@ class DigitisationController extends Controller
             ]);
         }
 
-        return redirect()->route('digitalisation')
+        return redirect()->route('digitisation')
             ->with('success', "Upload received for '{$job->job_name}'. Quality check is in progress.");
     }
 
@@ -425,7 +425,7 @@ class DigitisationController extends Controller
     }
 
     /**
-     * Return OCR-specific result payload for the digitalisation1 page.
+     * Return OCR-specific result payload for the digitisation1 page.
      */
     public function ocrResults(string $externalJobId): JsonResponse
     {
