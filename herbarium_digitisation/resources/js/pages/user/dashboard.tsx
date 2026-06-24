@@ -7,7 +7,7 @@ import {
     ChevronRight,
     ScanText,
     Microscope,
-    BarChart2,
+    PieChart,
     Mail,
     BookOpen,
 } from 'lucide-react';
@@ -521,7 +521,7 @@ export default function Home() {
                         </PipelineCard>
                         <PipelineCard>
                             <PipelineIconCircle>
-                                <BarChart2 size={32} />
+                                <PieChart size={32} />
                             </PipelineIconCircle>
                             <PipelineStepTitle>
                                 Data Analytics

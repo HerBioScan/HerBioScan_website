@@ -8,7 +8,7 @@ import {
     MapPinned,
     Archive,
     History,
-    BarChart2,
+    PieChart,
     PanelLeftClose,
     PanelLeftOpen,
 } from 'lucide-react';
@@ -433,7 +433,7 @@ export function AppSidebar() {
                     className={url === '/stats' ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
-                    <BarChart2 size={18} />
+                    <PieChart size={18} />
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
                         Statistics
                     </LinkText>
