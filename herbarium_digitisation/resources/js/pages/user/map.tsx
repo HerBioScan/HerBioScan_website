@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef, useEffect, useMemo } from 'react';
+﻿import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import styled, { createGlobalStyle } from 'styled-components';
 import {
     MapContainer,
@@ -365,7 +365,7 @@ const createLeafIcon = (count: number) =>
           <path d="M12 13V9.5M12 9.5C12 8 10.5 7.5 9.5 8.5C9 9 9.5 10.5 12 10.5M12 9.5C12 8 13.5 7.5 14.5 8.5C15 9 14.5 10.5 12 10.5" stroke="#4b6e40" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </div>
-      ${count > 1 ? `<div style="position: absolute; top: 0; right: 0; background: #c0392b; color: white; border-radius: 50%; width: 17px; height: 17px; font-size: ${typography.sizes.small}; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1.5px solid white; box-sizing: border-box;">${count}</div>` : ''}
+      ${count > 1 ? `<div style="position: absolute; top: 0; right: 0; background: #c0392b; color: white; border-radius: 50%; width: ${count >= 10 ? '19px' : '17px'}; height: ${count >= 10 ? '19px' : '17px'}; font-size: ${count >= 10 ? '8px' : '10px'}; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1.5px solid white; box-sizing: border-box;">${count}</div>` : ''}
     </div>
   `,
         className: 'custom-leaf-pin',
@@ -474,6 +474,177 @@ function MapRecenter({ markers, reset }: { markers: any[]; reset?: boolean }) {
     }, [markers, map, reset]);
 
     return null;
+}
+
+interface SmartMarkerProps {
+    group: any[];
+    onSingleClick: (rep: any) => void;
+    onGroupClick: (group: any[]) => void;
+}
+
+function SmartMarker({ group, onSingleClick, onGroupClick }: SmartMarkerProps) {
+    const map = useMap();
+    const rep = group[0];
+    const count = group.length;
+    const markerRef = useRef<L.Marker>(null);
+    const isHoveredRef = useRef(false);
+    const [direction, setDirection] = useState<'top' | 'bottom' | 'left' | 'right'>('top');
+
+    const computeDirection = useCallback((): 'top' | 'bottom' | 'left' | 'right' => {
+        const size = map.getSize();
+        const pt = map.latLngToContainerPoint(rep.coords as [number, number]);
+        const nearTop = pt.y < 300;
+        const nearLeft = pt.x < 120;
+        const nearRight = pt.x > size.x - 120;
+        // Corner cases: near top AND near a side — pick the side so the tooltip
+        // stays clear of both the top and the side boundary.
+        if (nearTop && nearRight) return 'left';
+        if (nearTop && nearLeft) return 'right';
+        if (nearTop) return 'bottom';
+        if (nearLeft) return 'right';
+        if (nearRight) return 'left';
+        return 'top';
+    }, [map, rep.coords]);
+
+    // Keep direction current after map pan/zoom
+    useEffect(() => {
+        const update = () => setDirection(computeDirection());
+        map.on('moveend zoomend', update);
+        return () => { map.off('moveend zoomend', update); };
+    }, [map, computeDirection]);
+
+    // After Tooltip remounts (key changed), reopen it if cursor is still over the marker
+    useEffect(() => {
+        if (isHoveredRef.current) {
+            markerRef.current?.openTooltip();
+        }
+    }, [direction]);
+
+    return (
+        <Marker
+            ref={markerRef}
+            position={rep.coords as [number, number]}
+            icon={createLeafIcon(count)}
+            eventHandlers={{
+                mouseover: () => {
+                    isHoveredRef.current = true;
+                    setDirection(computeDirection());
+                },
+                mouseout: () => {
+                    isHoveredRef.current = false;
+                },
+                click: () => {
+                    if (count === 1) {
+                        onSingleClick(rep);
+                    } else {
+                        onGroupClick(group);
+                    }
+                },
+            }}
+        >
+            <Tooltip
+                key={direction}
+                direction={direction}
+                offset={[0, -20]}
+                opacity={1}
+                className="custom-tooltip"
+            >
+                <div
+                    style={{
+                        textAlign: 'center',
+                        width: '180px',
+                        maxWidth: '180px',
+                        overflowWrap: 'break-word',
+                        wordBreak: 'break-word',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        padding: '8px',
+                    }}
+                >
+                    {count === 1 ? (
+                        <>
+                            <strong
+                                style={{
+                                    fontSize: typography.sizes.small,
+                                    marginBottom: '8px',
+                                    color: '#333',
+                                    width: '100%',
+                                    wordBreak: 'break-word',
+                                    whiteSpace: 'normal',
+                                }}
+                            >
+                                {formatScientificName(rep.name)}
+                            </strong>
+                            {rep.image && (
+                                <div
+                                    style={{
+                                        width: '100%',
+                                        height: '140px',
+                                        backgroundColor: '#f9f9f9',
+                                        borderRadius: '4px',
+                                        overflow: 'hidden',
+                                        display: 'flex',
+                                        justifyContent: 'center',
+                                    }}
+                                >
+                                    <img
+                                        src={rep.image}
+                                        alt={rep.name}
+                                        style={{
+                                            maxHeight: '100%',
+                                            maxWidth: '100%',
+                                            objectFit: 'contain',
+                                        }}
+                                    />
+                                </div>
+                            )}
+                        </>
+                    ) : (
+                        <>
+                            <strong
+                                style={{
+                                    fontSize: typography.sizes.small,
+                                    marginBottom: '6px',
+                                    color: '#333',
+                                }}
+                            >
+                                {count} specimens at this location
+                            </strong>
+                            <div style={{ width: '100%', textAlign: 'left' }}>
+                                {group.slice(0, 4).map((s) => (
+                                    <div
+                                        key={s.id}
+                                        style={{
+                                            fontSize: typography.sizes.small,
+                                            color: '#555',
+                                            padding: '3px 0',
+                                            borderBottom: '1px solid #eee',
+                                            wordBreak: 'break-word',
+                                            overflowWrap: 'break-word',
+                                        }}
+                                    >
+                                        {formatScientificName(s.name)}
+                                    </div>
+                                ))}
+                                {count > 4 && (
+                                    <div
+                                        style={{
+                                            fontSize: typography.sizes.small,
+                                            color: '#999',
+                                            marginTop: '4px',
+                                        }}
+                                    >
+                                        +{count - 4} more
+                                    </div>
+                                )}
+                            </div>
+                        </>
+                    )}
+                </div>
+            </Tooltip>
+        </Marker>
+    );
 }
 
 export default function PlantDetails() {
@@ -629,185 +800,21 @@ export default function PlantDetails() {
                             {showHeatmap ? (
                                 <HeatmapLayer markers={allSpecies} />
                             ) : (
-                                groupedMarkers.map((group) => {
-                                    const rep = group[0];
-                                    const count = group.length;
-                                    return (
-                                        <Marker
-                                            key={`${rep.coords[0]},${rep.coords[1]}`}
-                                            position={
-                                                rep.coords as [number, number]
-                                            }
-                                            icon={createLeafIcon(count)}
-                                            eventHandlers={{
-                                                click: () => {
-                                                    if (count === 1) {
-                                                        setSelectedGroup(null);
-                                                        setSelectedSpecimen(
-                                                            null,
-                                                        );
-                                                        setTimeout(
-                                                            () =>
-                                                                setSelectedSpecimen(
-                                                                    rep,
-                                                                ),
-                                                            10,
-                                                        );
-                                                    } else {
-                                                        setSelectedSpecimen(
-                                                            null,
-                                                        );
-                                                        setSelectedGroup(group);
-                                                    }
-                                                },
-                                            }}
-                                        >
-                                            <Tooltip
-                                                direction="top"
-                                                offset={[0, -20]}
-                                                opacity={1}
-                                                className="custom-tooltip"
-                                            >
-                                                <div
-                                                    style={{
-                                                        textAlign: 'center',
-                                                        width: '180px',
-                                                        maxWidth: '180px',
-                                                        overflowWrap:
-                                                            'break-word',
-                                                        wordBreak: 'break-word',
-                                                        display: 'flex',
-                                                        flexDirection: 'column',
-                                                        alignItems: 'center',
-                                                        padding: '8px',
-                                                    }}
-                                                >
-                                                    {count === 1 ? (
-                                                        <>
-                                                            <strong
-                                                                style={{
-                                                                    fontSize: typography.sizes.small,
-                                                                    marginBottom:
-                                                                        '8px',
-                                                                    color: '#333',
-                                                                    width: '100%',
-                                                                    wordBreak:
-                                                                        'break-word',
-                                                                    whiteSpace:
-                                                                        'normal',
-                                                                }}
-                                                            >
-                                                                {formatScientificName(
-                                                                    rep.name,
-                                                                )}
-                                                            </strong>
-                                                            {rep.image && (
-                                                                <div
-                                                                    style={{
-                                                                        width: '100%',
-                                                                        height: '140px',
-                                                                        backgroundColor:
-                                                                            '#f9f9f9',
-                                                                        borderRadius:
-                                                                            '4px',
-                                                                        overflow:
-                                                                            'hidden',
-                                                                        display:
-                                                                            'flex',
-                                                                        justifyContent:
-                                                                            'center',
-                                                                    }}
-                                                                >
-                                                                    <img
-                                                                        src={
-                                                                            rep.image
-                                                                        }
-                                                                        alt={
-                                                                            rep.name
-                                                                        }
-                                                                        style={{
-                                                                            maxHeight:
-                                                                                '100%',
-                                                                            maxWidth:
-                                                                                '100%',
-                                                                            objectFit:
-                                                                                'contain',
-                                                                        }}
-                                                                    />
-                                                                </div>
-                                                            )}
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <strong
-                                                                style={{
-                                                                    fontSize: typography.sizes.small,
-                                                                    marginBottom:
-                                                                        '6px',
-                                                                    color: '#333',
-                                                                }}
-                                                            >
-                                                                {count}{' '}
-                                                                specimens at
-                                                                this location
-                                                            </strong>
-                                                            <div
-                                                                style={{
-                                                                    width: '100%',
-                                                                    textAlign:
-                                                                        'left',
-                                                                }}
-                                                            >
-                                                                {group
-                                                                    .slice(0, 4)
-                                                                    .map(
-                                                                        (s) => (
-                                                                            <div
-                                                                                key={
-                                                                                    s.id
-                                                                                }
-                                                                                style={{
-                                                                                    fontSize: typography.sizes.small,
-                                                                                    color: '#555',
-                                                                                    padding:
-                                                                                        '3px 0',
-                                                                                    borderBottom:
-                                                                                        '1px solid #eee',
-                                                                                    wordBreak:
-                                                                                        'break-word',
-                                                                                    overflowWrap:
-                                                                                        'break-word',
-                                                                                }}
-                                                                            >
-                                                                                {formatScientificName(
-                                                                                    s.name,
-                                                                                )}
-                                                                            </div>
-                                                                        ),
-                                                                    )}
-                                                                {count > 4 && (
-                                                                    <div
-                                                                        style={{
-                                                                            fontSize: typography.sizes.small,
-                                                                            color: '#999',
-                                                                            marginTop:
-                                                                                '4px',
-                                                                        }}
-                                                                    >
-                                                                        +
-                                                                        {count -
-                                                                            4}{' '}
-                                                                        more
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        </>
-                                                    )}
-                                                </div>
-                                            </Tooltip>
-                                        </Marker>
-                                    );
-                                })
+                                groupedMarkers.map((group) => (
+                                    <SmartMarker
+                                        key={`${group[0].coords[0]},${group[0].coords[1]}`}
+                                        group={group}
+                                        onSingleClick={(rep) => {
+                                            setSelectedGroup(null);
+                                            setSelectedSpecimen(null);
+                                            setTimeout(() => setSelectedSpecimen(rep), 10);
+                                        }}
+                                        onGroupClick={(g) => {
+                                            setSelectedSpecimen(null);
+                                            setSelectedGroup(g);
+                                        }}
+                                    />
+                                ))
                             )}
                         </MapContainer>
                         <MapToolbar $align="left">
