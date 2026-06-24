@@ -2,7 +2,6 @@ import React, { FormEvent, ChangeEvent, useState } from 'react';
 import { useForm, Link, usePage } from '@inertiajs/react';
 import styled, { createGlobalStyle } from 'styled-components';
 import { Eye, EyeOff } from 'lucide-react';
-import { AppFooter } from '@/components/app-footer';
 import { suggestedDomain } from '@/lib/emailUtils';
 import {
     FormLabel,
@@ -22,18 +21,17 @@ const PageWrapper = styled.div`
     display: flex;
 `;
 
-const AuthFooter = styled(AppFooter)`
-    position: fixed;
-    right: 2rem;
-    bottom: 0.75rem;
-    z-index: 10;
-    width: auto;
+const PanelCopyright = styled.p`
+    position: absolute;
+    bottom: 1.25rem;
+    left: 0;
+    right: 0;
+    text-align: center;
     margin: 0;
-    padding: 0.35rem 0.65rem;
-    border-top: 0;
-    border-radius: 999px;
-    background: ${(props) => props.theme.cardBg}dd;
-    color: ${(props) => props.theme.mutedText};
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.6);
 `;
 
 const InfoPanelContainer = styled.div`
@@ -299,6 +297,9 @@ export default function Login() {
                     <Circle>
                         <img src="/auth_img/herbarium.avif" alt="Plant" />
                     </Circle>
+                    <PanelCopyright>
+                        &copy; {new Date().getFullYear()} HerbaScan. All rights reserved.
+                    </PanelCopyright>
                 </InfoPanelContainer>
 
                 {/* RIGHT SIDE LOGIN FORM */}
@@ -408,7 +409,6 @@ export default function Login() {
                     </FormInner>
                 </FormPanelContainer>
             </PageWrapper>
-            <AuthFooter />
         </>
     );
 }
