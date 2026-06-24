@@ -9,8 +9,8 @@ import {
     Archive,
     History,
     BarChart2,
-    ChevronLeft,
-    ChevronRight,
+    PanelLeftClose,
+    PanelLeftOpen,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
@@ -72,23 +72,22 @@ const BrandIcon = styled.div`
 
 const MiniToggle = styled.button<CollapsibleProps>`
     position: absolute;
-    right: -1.1rem;
-    top: 2.75rem;
+    right: -1rem;
+    top: 4.5rem;
 
-    width: 1.1rem;
-    height: 2.5rem;
-    border-radius: 0 0.75rem 0.75rem 0;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
     background: ${(props) => props.theme.sidebar};
-    border: 1px solid rgba(0, 0, 0, 0.1);
-    border-left: none;
+    border: 1px solid ${(props) => props.theme.background};
     color: ${(props) => props.theme.text};
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    box-shadow: 3px 0 6px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
     transition: all 0.2s ease-in-out;
-    z-index: 10;
+    z-index: 20;
     padding: 0;
 
     &:hover {
@@ -97,8 +96,8 @@ const MiniToggle = styled.button<CollapsibleProps>`
     }
 
     svg {
-        width: 0.75rem;
-        height: 0.75rem;
+        width: 1rem;
+        height: 1rem;
     }
 `;
 
@@ -254,6 +253,10 @@ const AccountBox = styled(Link)<CollapsibleProps>`
     margin-top: auto;
     margin-bottom: 1rem;
     text-decoration: none;
+    box-sizing: border-box;
+    overflow: hidden;
+    width: ${(props) => (props.$isCollapsed ? '3.5rem' : 'auto')};
+    min-height: 3.5rem;
     justify-content: ${(props) =>
         props.$isCollapsed ? 'center' : 'flex-start'};
 `;
@@ -261,6 +264,8 @@ const AccountBox = styled(Link)<CollapsibleProps>`
 const Avatar = styled.div`
     width: 2.5rem;
     height: 2.5rem;
+    min-width: 2.5rem;
+    aspect-ratio: 1 / 1;
     border-radius: 50%;
     background: ${(props) => props.theme.accent};
     color: white;
@@ -269,6 +274,16 @@ const Avatar = styled.div`
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+
+    img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        aspect-ratio: 1 / 1;
+    }
 `;
 
 const Info = styled.div<CollapsibleProps>`
@@ -324,6 +339,8 @@ export function AppSidebar() {
         }
         return false;
     });
+    const [isHoverPreview, setIsHoverPreview] = useState(false);
+    const isVisuallyCollapsed = isCollapsed && !isHoverPreview;
 
     const toggleCollapse = () => {
         setIsCollapsed((prev) => {
@@ -347,95 +364,125 @@ export function AppSidebar() {
     };
 
     return (
-        <SidebarContainer $isCollapsed={isCollapsed}>
-            <MiniToggle
+        <SidebarContainer
+            $isCollapsed={isVisuallyCollapsed}
+            onMouseEnter={() => {
+                if (isCollapsed) setIsHoverPreview(true);
+            }}
+            onMouseLeave={() => setIsHoverPreview(false)}
+        >
+            {/* <MiniToggle
                 $isCollapsed={isCollapsed}
                 onClick={toggleCollapse}
-                title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                title={
+                    isCollapsed
+                        ? 'Keep sidebar expanded'
+                        : 'Collapse sidebar'
+                }
+                aria-label={
+                    isCollapsed
+                        ? 'Keep sidebar expanded'
+                        : 'Collapse sidebar'
+                }
             >
-                {isCollapsed ? <ChevronRight /> : <ChevronLeft />}
-            </MiniToggle>
+                {isCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+            </MiniToggle> */}
 
-            <Brand $isCollapsed={isCollapsed}>
+            <Brand $isCollapsed={isVisuallyCollapsed}>
                 <BrandIconWrapper>
                     <BrandIcon>
                         <Leaf strokeWidth={2.5} />
                     </BrandIcon>
                 </BrandIconWrapper>
 
-                <BrandText $isCollapsed={isCollapsed}>
+                <BrandText $isCollapsed={isVisuallyCollapsed}>
                     <span>HERBASCAN</span>
                 </BrandText>
             </Brand>
 
             <Nav>
-                <NavSection $isCollapsed={isCollapsed}>Main Menu</NavSection>
+                <NavSection $isCollapsed={isVisuallyCollapsed}>
+                    Main Menu
+                </NavSection>
 
                 <NavLink
                     href="/"
+                    title="Home"
                     className={
                         url === '/' || url === '/dashboard' ? 'active' : ''
                     }
-                    $isCollapsed={isCollapsed}
+                    $isCollapsed={isVisuallyCollapsed}
                 >
                     <Home size={18} />
-                    <LinkText $isCollapsed={isCollapsed}>Home</LinkText>
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>Home</LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/map"
+                    title="Map"
                     className={url === '/map' ? 'active' : ''}
-                    $isCollapsed={isCollapsed}
+                    $isCollapsed={isVisuallyCollapsed}
                 >
                     <MapPinned size={18} />
-                    <LinkText $isCollapsed={isCollapsed}>Map</LinkText>
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>Map</LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/stats"
+                    title="Statistics"
                     className={url === '/stats' ? 'active' : ''}
-                    $isCollapsed={isCollapsed}
+                    $isCollapsed={isVisuallyCollapsed}
                 >
                     <BarChart2 size={18} />
-                    <LinkText $isCollapsed={isCollapsed}>Statistics</LinkText>
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        Statistics
+                    </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/identification"
+                    title="Identification"
                     className={url === '/identification' ? 'active' : ''}
-                    $isCollapsed={isCollapsed}
+                    $isCollapsed={isVisuallyCollapsed}
                 >
                     <Microscope size={18} />
-                    <LinkText $isCollapsed={isCollapsed}>
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
                         Identification
                     </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/history"
+                    title="History"
                     className={url === '/history' ? 'active' : ''}
-                    $isCollapsed={isCollapsed}
+                    $isCollapsed={isVisuallyCollapsed}
                 >
                     <History size={18} />
-                    <LinkText $isCollapsed={isCollapsed}>History</LinkText>
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        History
+                    </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/digitisation"
+                    title="Digitisation"
                     className={url === '/digitisation' ? 'active' : ''}
-                    $isCollapsed={isCollapsed}
+                    $isCollapsed={isVisuallyCollapsed}
                 >
                     <FileText size={18} />
-                    <LinkText $isCollapsed={isCollapsed}>Digitisation</LinkText>
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        Digitisation
+                    </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/job"
+                    title="Job"
                     className={url === '/job' ? 'active' : ''}
-                    $isCollapsed={isCollapsed}
+                    $isCollapsed={isVisuallyCollapsed}
                 >
                     <Archive size={18} />
-                    <LinkText $isCollapsed={isCollapsed}>Job</LinkText>
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>Job</LinkText>
                 </NavLink>
 
                 {/* <NavLink href="/digitisation1" className={url === '/digitisation1' ? 'active' : ''}>
@@ -451,25 +498,20 @@ export function AppSidebar() {
 
             <AccountBox
                 href={fullName === 'Guest' ? '/register' : '/profile'}
-                $isCollapsed={isCollapsed}
+                title={fullName === 'Guest' ? 'Register' : 'Profile'}
+                $isCollapsed={isVisuallyCollapsed}
             >
                 <Avatar>
                     {user?.profile_photo_url ? (
                         <img
                             src={user.profile_photo_url as string}
                             alt={fullName}
-                            style={{
-                                width: '100%',
-                                height: '100%',
-                                borderRadius: '50%',
-                                objectFit: 'cover',
-                            }}
                         />
                     ) : (
                         fullName.substring(0, 2).toUpperCase()
                     )}
                 </Avatar>
-                <Info $isCollapsed={isCollapsed}>
+                <Info $isCollapsed={isVisuallyCollapsed}>
                     <p>{fullName}</p>
                     <p>{email}</p>
                 </Info>
