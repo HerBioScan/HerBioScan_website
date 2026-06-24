@@ -42,7 +42,7 @@ const Brand = styled.div<CollapsibleProps>`
     align-items: center;
     justify-content: ${(props) =>
         props.$isCollapsed ? 'center' : 'flex-start'};
-    gap: 0.75rem;
+    gap: ${(props) => (props.$isCollapsed ? 0 : '0.75rem')};
     position: relative;
 `;
 
@@ -170,8 +170,8 @@ const NavSection = styled.p<CollapsibleProps>`
 const NavLink = styled(Link)<CollapsibleProps>`
     display: flex;
     align-items: center;
-    gap: 1rem;
-    padding: ${(props) => (props.$isCollapsed ? '0.8rem' : '0.8rem 1.2rem')};
+    gap: ${(props) => (props.$isCollapsed ? 0 : '1rem')};
+    padding: 0.8rem 1rem;
     border-radius: 12px;
     font-weight: 700;
     font-size: ${typography.sizes.medium};
@@ -217,8 +217,10 @@ const NavLink = styled(Link)<CollapsibleProps>`
 
 const LinkText = styled.span<CollapsibleProps>`
     opacity: ${(props) => (props.$isCollapsed ? 0 : 1)};
-    display: ${(props) => (props.$isCollapsed ? 'none' : 'inline')};
-    transition: opacity 0.2s;
+    max-width: ${(props) => (props.$isCollapsed ? '0' : '200px')};
+    overflow: hidden;
+    white-space: nowrap;
+    transition: opacity 0.2s, max-width 0.2s ease-in-out;
 `;
 
 /* Dark Mode Toggle Styles */
@@ -243,10 +245,10 @@ const ThemeToggleBtn = styled.button`
 `;
 
 const AccountBox = styled(Link)<CollapsibleProps>`
-    padding: ${(props) => (props.$isCollapsed ? '0.6rem' : '0.75rem')};
+    padding: 0.75rem 1rem;
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: ${(props) => (props.$isCollapsed ? 0 : '0.75rem')};
     border-radius: 1.25rem;
     background: ${(props) => props.theme.background};
     cursor: pointer;
@@ -287,9 +289,14 @@ const Avatar = styled.div`
 `;
 
 const Info = styled.div<CollapsibleProps>`
-    display: ${(props) => (props.$isCollapsed ? 'none' : 'flex')};
+    display: flex;
     flex-direction: column;
     line-height: 1.3;
+    opacity: ${(props) => (props.$isCollapsed ? 0 : 1)};
+    max-width: ${(props) => (props.$isCollapsed ? '0' : '200px')};
+    overflow: hidden;
+    white-space: nowrap;
+    transition: opacity 0.2s, max-width 0.2s ease-in-out;
     p:first-child {
         font-size: ${typography.sizes.medium};
         font-weight: 700;
