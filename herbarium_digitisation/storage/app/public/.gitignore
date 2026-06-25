@@ -1,2 +1,6 @@
 *
 !.gitignore
+!identification_pipeline/
+identification_pipeline/*
+!identification_pipeline/seedars/
+!identification_pipeline/seedars/**
