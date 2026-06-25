@@ -16,6 +16,10 @@ class ProcessIdentificationJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    public int $tries = 3;
+
+    public array $backoff = [30, 60, 120];
+
     public int $requestId;
 
     public function __construct($requestId)
@@ -142,10 +146,12 @@ class ProcessIdentificationJob implements ShouldQueue
             STEP 6: ERROR HANDLING
             ----------------------------------------------------
             */
-            $request->update([
-                'status' => 'failed',
-                'error_message' => $e->getMessage()
-            ]);
+            if ($this->attempts() >= $this->tries) {
+                $request->update([
+                    'status' => 'failed',
+                    'error_message' => $e->getMessage()
+                ]);
+            }
 
             throw $e;
         }
