@@ -393,9 +393,9 @@ export default function Login() {
                                 )}
                             </FormGroup>
 
-                            {/* <ForgotPassword>
-                                <a href="#">Forgot Password?</a>
-                            </ForgotPassword> */}
+                            <ForgotPassword>
+                                <a href="/forgot-password">Forgot Password?</a>
+                            </ForgotPassword>
 
                             <SubmitButton type="submit" disabled={processing}>
                                 {processing ? 'Signing in...' : 'Login'}

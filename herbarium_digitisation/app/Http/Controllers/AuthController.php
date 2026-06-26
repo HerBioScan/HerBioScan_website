@@ -6,8 +6,11 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rules\Password;
+// use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\Rules\Password as PasswordRule;
+use Illuminate\Auth\Events\PasswordReset;
 use Inertia\Inertia;
 
 class AuthController extends Controller
@@ -66,16 +69,81 @@ class AuthController extends Controller
             ]);
         }
 
-        // Attempt to log in
-        if (Auth::attempt($credentials)) {
-            $request->session()->regenerate();
-
-            // Redirect to your main dashboard
-            return redirect()->intended('/'); 
+        if (!Hash::check($request->password, $user->password)) {
+            return back()->withErrors([
+                'password' => 'The password you entered is incorrect.',
+            ]);
         }
 
-        return back()->withErrors([
-            'password' => 'The password you entered is incorrect.',
+        // ✅ This is the only change — Fortify handles 2FA redirect automatically
+        Auth::login($user);
+
+        if ($user->hasEnabledTwoFactorAuthentication()) {
+            Auth::logout();
+            $request->session()->put('login.id', $user->getKey());
+            $request->session()->put('login.remember', $request->boolean('remember'));
+            return redirect()->route('two-factor.login');
+        }
+
+        $request->session()->regenerate();
+        return redirect()->intended('/');
+    }
+
+    // Show forgot password page
+    public function forgotPasswordPage()
+    {
+        return Inertia::render('auth/forgot-password');
+    }
+
+    // Send reset link email
+    public function forgotPassword(Request $request)
+    {
+        $request->validate(['email' => 'required|email']);
+
+        Password::sendResetLink($request->only('email'));
+
+        // Always return success message (don't reveal if email exists)
+        return back()->with('status', 'If that email exists, a reset link has been sent.');
+    }
+
+    // Show reset password page
+    public function resetPasswordPage(Request $request, string $token)
+    {
+        return Inertia::render('auth/reset-password', [
+            'token' => $token,
+            'email' => $request->query('email', ''),
         ]);
+    }
+
+    // Handle the actual password reset
+    public function resetPassword(Request $request)
+    {
+        $request->validate([
+            'token'                 => 'required',
+            'email'                 => 'required|email',
+            'password'              => [
+                'required',
+                PasswordRule::min(8)->max(72)->mixedCase()->numbers()->symbols(),
+                'confirmed',
+            ],
+        ]);
+
+        $status = Password::reset(
+            $request->only('email', 'password', 'password_confirmation', 'token'),
+            function (User $user, string $password) {
+                $user->forceFill([
+                    'password'       => Hash::make($password),
+                    'remember_token' => Str::random(60),
+                ])->save();
+
+                event(new PasswordReset($user));
+            }
+        );
+
+        if ($status === Password::PASSWORD_RESET) {
+            return redirect('/login')->with('success', 'Password reset successfully. Please sign in.');
+        }
+
+        return back()->withErrors(['email' => __($status)]);
     }
 }
