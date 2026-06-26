@@ -6,6 +6,7 @@ export interface NotificationData {
     error_message: string | null;
     attempt?: number;
     max_attempts?: number;
+    retrying_phase?: 'running' | 'failed';
 }
 
 export interface AppNotification {

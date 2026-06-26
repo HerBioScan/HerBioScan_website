@@ -14,6 +14,8 @@ class IdentificationStatusChanged extends Notification
         public readonly ?string $errorMessage,
         public readonly int $attempt = 1,
         public readonly int $maxAttempts = 3,
+        // 'running' = this attempt is in progress; 'failed' = this attempt just failed
+        public readonly ?string $retryingPhase = null,
     ) {}
 
     public function via(object $notifiable): array
@@ -24,13 +26,14 @@ class IdentificationStatusChanged extends Notification
     public function toDatabase(object $notifiable): array
     {
         return [
-            'request_id'    => $this->requestId,
-            'status'        => $this->status,
-            'species'       => $this->species,
-            'image_path'    => $this->imagePath,
-            'error_message' => $this->errorMessage,
-            'attempt'       => $this->attempt,
-            'max_attempts'  => $this->maxAttempts,
+            'request_id'     => $this->requestId,
+            'status'         => $this->status,
+            'species'        => $this->species,
+            'image_path'     => $this->imagePath,
+            'error_message'  => $this->errorMessage,
+            'attempt'        => $this->attempt,
+            'max_attempts'   => $this->maxAttempts,
+            'retrying_phase' => $this->retryingPhase,
         ];
     }
 }

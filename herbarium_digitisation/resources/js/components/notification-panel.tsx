@@ -238,32 +238,47 @@ function NotificationItem({
     onNavigate: () => void;
 }) {
     const { status, species, error_message, request_id } = notification.data;
-    const attempt = notification.data.attempt ?? 1;
-    const max_attempts = notification.data.max_attempts ?? 3;
+    const attempt     = notification.data.attempt ?? 1;
+    const maxAttempts = notification.data.max_attempts ?? 3;
+    const phase       = notification.data.retrying_phase; // 'running' | 'failed' | undefined
     const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.processing;
     const { Icon, color, bg } = cfg;
     const isUnread = notification.read_at === null;
-    const isSpin = status === 'processing' || status === 'retrying';
+    // Spin only while an attempt is actively in progress
+    const isSpin = status === 'processing' || (status === 'retrying' && phase === 'running');
 
-    const title =
-        status === 'completed' && species
-            ? species
-            : status === 'failed' && attempt >= max_attempts
-            ? `Failed after ${max_attempts} attempt${max_attempts > 1 ? 's' : ''}`
-            : status === 'failed'
-            ? 'Identification failed'
-            : status === 'retrying'
-            ? `Attempt ${attempt}/${max_attempts} failed — retrying`
-            : 'Processing…';
+    // ── Title ──────────────────────────────────────────────────────
+    let title: string;
+    if (status === 'completed') {
+        // species can be null if the ML model returned nothing — show a safe fallback
+        title = species ?? 'Identified successfully';
+    } else if (status === 'failed') {
+        title = attempt >= maxAttempts
+            ? `Failed after ${maxAttempts} attempt${maxAttempts > 1 ? 's' : ''}`
+            : 'Identification failed';
+    } else if (status === 'retrying') {
+        title = phase === 'running'
+            ? `Retrying — attempt ${attempt}/${maxAttempts}`
+            : `Attempt ${attempt}/${maxAttempts} failed`;   // null/undefined phase → treat as failed
+    } else {
+        title = 'Processing…';
+    }
 
-    const subtitle =
-        status === 'completed'
-            ? `Job #${request_id} · identified`
-            : status === 'failed'
-            ? (error_message?.substring(0, 48) ?? `Job #${request_id}`)
-            : status === 'retrying'
-            ? `Job #${request_id} · attempt ${attempt + 1} starting…`
-            : `Job #${request_id}`;
+    // ── Subtitle ───────────────────────────────────────────────────
+    let subtitle: string;
+    if (status === 'completed') {
+        subtitle = `Job #${request_id} · identified`;
+    } else if (status === 'failed') {
+        subtitle = error_message?.substring(0, 60) ?? `Job #${request_id}`;
+    } else if (status === 'retrying') {
+        subtitle = phase === 'running'
+            ? `Job #${request_id} · attempt ${attempt} in progress`
+            : attempt < maxAttempts
+                ? `Job #${request_id} · attempt ${attempt + 1} queued`
+                : `Job #${request_id}`;
+    } else {
+        subtitle = `Job #${request_id}`;
+    }
 
     return (
         <Item $unread={isUnread} onClick={onNavigate} title={`View job #${request_id}`}>

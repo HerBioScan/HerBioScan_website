@@ -31,9 +31,16 @@ class ProcessIdentificationJob implements ShouldQueue
 
     public function handle(): void
     {
+        /** @var IdentificationRequest|null $request */
         $request = IdentificationRequest::find($this->requestId);
 
         if (!$request) return;
+
+        // If this is a retry (attempts > 1), update the notification to show
+        // "Retrying — attempt N/3" before the work begins.
+        if ($this->attempts() > 1) {
+            $this->upsertNotification($request, 'retrying', null, null, $this->attempts(), 'running');
+        }
 
         // STEP 1: mark processing
         $request->update([
@@ -154,13 +161,15 @@ class ProcessIdentificationJob implements ShouldQueue
             ----------------------------------------------------
             */
             if ($this->attempts() >= $this->tries) {
+                // All retries exhausted — mark permanently failed
                 $request->update([
                     'status' => 'failed',
                     'error_message' => $e->getMessage()
                 ]);
                 $this->upsertNotification($request, 'failed', null, $e->getMessage(), $this->attempts());
             } else {
-                $this->upsertNotification($request, 'retrying', null, $e->getMessage(), $this->attempts());
+                // This attempt failed; the queue will retry — mark attempt as failed
+                $this->upsertNotification($request, 'retrying', null, $e->getMessage(), $this->attempts(), 'failed');
             }
 
             throw $e;
@@ -173,6 +182,7 @@ class ProcessIdentificationJob implements ShouldQueue
         ?string $species,
         ?string $errorMessage,
         int $attempt,
+        ?string $retryingPhase = null,
     ): void {
         if (!$request->user_id) return;
 
@@ -181,13 +191,14 @@ class ProcessIdentificationJob implements ShouldQueue
         if (!$user) return;
 
         $newData = json_encode([
-            'request_id'    => $request->id,
-            'status'        => $status,
-            'species'       => $species,
-            'image_path'    => $request->image_path,
-            'error_message' => $errorMessage,
-            'attempt'       => $attempt,
-            'max_attempts'  => $this->tries,
+            'request_id'     => $request->id,
+            'status'         => $status,
+            'species'        => $species,
+            'image_path'     => $request->image_path,
+            'error_message'  => $errorMessage,
+            'attempt'        => $attempt,
+            'max_attempts'   => $this->tries,
+            'retrying_phase' => $retryingPhase,
         ]);
 
         // Update the existing notification for this job in place (one row per job).
@@ -206,13 +217,14 @@ class ProcessIdentificationJob implements ShouldQueue
 
         if (!$updated) {
             $user->notify(new IdentificationStatusChanged(
-                requestId:   $request->id,
-                status:      $status,
-                species:     $species,
-                imagePath:   $request->image_path,
+                requestId:    $request->id,
+                status:       $status,
+                species:      $species,
+                imagePath:    $request->image_path,
                 errorMessage: $errorMessage,
-                attempt:     $attempt,
-                maxAttempts: $this->tries,
+                attempt:      $attempt,
+                maxAttempts:  $this->tries,
+                retryingPhase: $retryingPhase,
             ));
         }
     }
