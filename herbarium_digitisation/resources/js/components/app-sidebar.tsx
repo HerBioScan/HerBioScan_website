@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import styled from 'styled-components';
 import {
     Home,
@@ -11,9 +11,12 @@ import {
     PieChart,
     PanelLeftClose,
     PanelLeftOpen,
+    Bell,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
+import { NotificationPanel } from '@/components/notification-panel';
+import type { AppNotification } from '@/types/notification';
 
 interface CollapsibleProps {
     $isCollapsed: boolean;
@@ -263,6 +266,59 @@ const AccountBox = styled(Link)<CollapsibleProps>`
         props.$isCollapsed ? 'center' : 'flex-start'};
 `;
 
+const BellButton = styled.button<CollapsibleProps>`
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: ${(props) => (props.$isCollapsed ? 0 : '1rem')};
+    padding: 0.8rem 1rem;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: ${typography.sizes.medium};
+    color: ${(props) => props.theme.text};
+    background: none;
+    border: none;
+    cursor: pointer;
+    white-space: nowrap;
+    justify-content: ${(props) => (props.$isCollapsed ? 'center' : 'flex-start')};
+    transition: all 0.2s ease-in-out;
+    opacity: 0.8;
+    width: 100%;
+
+    &:hover {
+        background: ${(props) => props.theme.background};
+        color: ${(props) => props.theme.accent};
+        opacity: 1;
+        svg { color: ${(props) => props.theme.accent}; }
+    }
+
+    svg {
+        width: 1.1rem;
+        height: 1.1rem;
+        color: inherit;
+        flex-shrink: 0;
+    }
+`;
+
+const BellBadge = styled.span`
+    position: absolute;
+    top: 0.45rem;
+    right: 0.6rem;
+    background: #dc2626;
+    color: white;
+    font-size: 0.6rem;
+    font-weight: 800;
+    min-width: 1rem;
+    height: 1rem;
+    border-radius: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0.2rem;
+    line-height: 1;
+    pointer-events: none;
+`;
+
 const Avatar = styled.div`
     width: 2.5rem;
     height: 2.5rem;
@@ -348,6 +404,68 @@ export function AppSidebar() {
     });
     const [isHoverPreview, setIsHoverPreview] = useState(false);
     const isVisuallyCollapsed = isCollapsed && !isHoverPreview;
+
+    // Notification state
+    const [isPanelOpen, setIsPanelOpen] = useState(false);
+    const [notifications, setNotifications] = useState<AppNotification[]>([]);
+    const [unreadCount, setUnreadCount] = useState(0);
+
+    // Sync sidebar width as CSS custom property so NotificationPanel can anchor to it
+    useEffect(() => {
+        document.documentElement.style.setProperty(
+            '--sidebar-width',
+            isVisuallyCollapsed ? '5rem' : '16rem',
+        );
+    }, [isVisuallyCollapsed]);
+
+    const fetchNotifications = useCallback(async () => {
+        if (!user) return;
+        try {
+            const res = await fetch('/api/user/notifications', {
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setNotifications(data.notifications);
+                setUnreadCount(data.unread_count);
+            }
+        } catch {
+            // silent — network errors should not break the sidebar
+        }
+    }, [user]);
+
+    useEffect(() => {
+        fetchNotifications();
+        const interval = setInterval(fetchNotifications, 30_000);
+        return () => clearInterval(interval);
+    }, [fetchNotifications]);
+
+    const handleMarkAllRead = async () => {
+        try {
+            await fetch('/api/user/notifications/mark-read', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN':
+                        document
+                            .querySelector('meta[name="csrf-token"]')
+                            ?.getAttribute('content') ?? '',
+                },
+                credentials: 'same-origin',
+            });
+            setUnreadCount(0);
+            setNotifications((prev) =>
+                prev.map((n) => ({ ...n, read_at: new Date().toISOString() })),
+            );
+        } catch {
+            // silent
+        }
+    };
 
     const toggleCollapse = () => {
         setIsCollapsed((prev) => {
@@ -502,6 +620,34 @@ export function AppSidebar() {
         {isDark ? <Sun size={16} /> : <Moon size={16} />}
         {isDark ? 'Light Mode' : 'Dark Mode'}
       </ThemeToggleBtn> */}
+
+            {/* Notification bell */}
+            {user && (
+                <BellButton
+                    $isCollapsed={isVisuallyCollapsed}
+                    onClick={() => setIsPanelOpen(true)}
+                    title="Notifications"
+                    aria-label="Open notifications"
+                >
+                    <Bell size={18} />
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        Notifications
+                    </LinkText>
+                    {unreadCount > 0 && (
+                        <BellBadge>
+                            {unreadCount > 99 ? '99+' : unreadCount}
+                        </BellBadge>
+                    )}
+                </BellButton>
+            )}
+
+            <NotificationPanel
+                isOpen={isPanelOpen}
+                onClose={() => setIsPanelOpen(false)}
+                notifications={notifications}
+                unreadCount={unreadCount}
+                onMarkAllRead={handleMarkAllRead}
+            />
 
             <AccountBox
                 href={fullName === 'Guest' ? '/register' : '/profile'}
