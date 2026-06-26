@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\StatsController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\DetailsController;
 use App\Models\HerbariumSheets;
@@ -9,10 +9,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(Tests\TestCase::class, RefreshDatabase::class);
 
-describe('DashboardController::getDashboardData', function () {
+describe('StatsController::getDashboardData', function () {
     it('returns a JSON response with gallery and recent keys', function () {
         // No rows in DB → returns empty arrays, but structure is correct
-        $ctrl     = new DashboardController();
+        $ctrl     = new StatsController();
         $response = $ctrl->getDashboardData();
 
         expect($response)->toBeInstanceOf(\Illuminate\Http\JsonResponse::class);

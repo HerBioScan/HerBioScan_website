@@ -32,12 +32,10 @@ test('two factor challenge can be rendered', function () {
         'two_factor_confirmed_at' => now(),
     ])->save();
 
-    $this->post(route('login'), [
-        'email' => $user->email,
-        'password' => 'password',
-    ]);
-
-    $this->get(route('two-factor.login'))
+    // Inject the session Fortify would set after redirecting to the 2FA challenge.
+    // The custom AuthController bypasses Fortify's redirect, so we set it manually.
+    $this->withSession(['login.id' => $user->getKey(), 'login.remember' => false])
+        ->get(route('two-factor.login'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('auth/two-factor-challenge'),

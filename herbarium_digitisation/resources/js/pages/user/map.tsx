@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+﻿import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import styled, { createGlobalStyle } from 'styled-components';
 import {
     MapContainer,
@@ -12,11 +12,12 @@ import { formatScientificName } from '@/lib/formatScientificName';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import 'leaflet.heat';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { RotateCcw, Search, X, Flame, MapPin } from 'lucide-react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
-import { PageContainer } from '@/styles/shared';
+import { PageContainer, typography } from '@/styles/shared';
 
 declare module 'leaflet' {
     function heatLayer(
@@ -50,6 +51,12 @@ const MapSection = styled.div`
     flex-direction: column;
 `;
 
+const MapFooter = styled(AppFooter)`
+    margin-top: auto;
+    padding-top: 1rem;
+    border-top: 1px solid ${(props) => props.theme.mutedText}20;
+`;
+
 const MapToolbar = styled.div<{ $align: 'left' | 'right' }>`
     position: absolute;
     bottom: 2rem;
@@ -73,7 +80,7 @@ const ToolbarBtn = styled.button<{ $active?: boolean }>`
         props.$active ? props.theme.accent : 'transparent'};
     color: ${(props) => (props.$active ? 'white' : props.theme.text)};
     border: none;
-    font-size: 0.78rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     letter-spacing: 0.04em;
     cursor: pointer;
@@ -121,7 +128,7 @@ const SearchBox = styled.div`
         color: ${(props) => props.theme.text};
         outline: none;
         width: 100%;
-        font-size: 0.9rem;
+        font-size: ${typography.sizes.small};
     }
 `;
 
@@ -157,12 +164,12 @@ const SuggestionItem = styled.li`
 `;
 
 const SuggestionName = styled.div`
-    font-size: 0.85rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
 `;
 
 const SuggestionMeta = styled.div`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     color: ${(props) => props.theme.mutedText};
     margin-top: 2px;
     white-space: nowrap;
@@ -182,7 +189,7 @@ const SpecimenCard = styled.div`
     text-align: center;
     padding: 1.5rem;
     font-weight: 600;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
 `;
 
 const SliderWrapper = styled.div`
@@ -191,7 +198,7 @@ const SliderWrapper = styled.div`
     flex-direction: column;
     gap: 1rem;
     label {
-        font-size: 0.85rem;
+        font-size: ${typography.sizes.small};
         font-weight: 700;
         text-transform: uppercase;
         color: ${(props) => props.theme.text};
@@ -199,7 +206,7 @@ const SliderWrapper = styled.div`
         justify-content: space-between;
         align-items: center;
         span.year-badge {
-            font-size: 0.9rem;
+            font-size: ${typography.sizes.small};
             color: ${(props) => props.theme.accent};
             background: ${(props) => props.theme.background};
             padding: 4px 10px;
@@ -281,28 +288,40 @@ const ActionRow = styled.div`
 
 const ActionButton = styled.button`
     flex: 1;
-    padding: 8px 18px;
+    min-width: 0;
+    padding: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 5px;
     background: transparent;
-    color: #5d7356;
-    border: 1.5px solid #5d7356;
+    color: ${(props) => props.theme.secondaryGreen};
+    border: 1.5px solid ${(props) => props.theme.secondaryGreen};
     border-radius: 30px;
-    font-size: 0.75rem;
+    font-size: calc(${typography.sizes.small} - 0.125rem);
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    white-space: nowrap;
     cursor: pointer;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    &:hover {
-        background: #5d7356;
-        color: white;
-        box-shadow: 0 4px 10px rgba(93, 115, 86, 0.2);
+    transition: background 0.2s, color 0.2s;
+
+    .action-label {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: clip;
     }
+
     svg {
-        transition: transform 0.2s ease;
+        width: 0.9rem;
+        height: 0.9rem;
+        flex-shrink: 0;
+    }
+
+    &:hover {
+        background: ${(props) => props.theme.secondaryGreen};
+        color: white;
     }
 `;
 
@@ -313,23 +332,22 @@ const GroupItemButton = styled.button`
     align-items: center;
     gap: 10px;
     background: transparent;
-    border: 1.5px solid #5d735630;
+    border: 1.5px solid ${(props) => props.theme.secondaryGreen}30;
     border-radius: 10px;
     padding: 8px 10px;
     cursor: pointer;
     text-align: left;
     width: 100%;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: background 0.2s, color 0.2s;
 
     .group-item-meta {
         color: #888;
     }
 
     &:hover {
-        background: #5d7356;
-        border-color: #5d7356;
+        background: ${(props) => props.theme.secondaryGreen};
+        border-color: ${(props) => props.theme.secondaryGreen};
         color: white;
-        box-shadow: 0 4px 10px rgba(93, 115, 86, 0.2);
     }
     &:hover .group-item-meta {
         color: white;
@@ -347,7 +365,7 @@ const createLeafIcon = (count: number) =>
           <path d="M12 13V9.5M12 9.5C12 8 10.5 7.5 9.5 8.5C9 9 9.5 10.5 12 10.5M12 9.5C12 8 13.5 7.5 14.5 8.5C15 9 14.5 10.5 12 10.5" stroke="#4b6e40" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </div>
-      ${count > 1 ? `<div style="position: absolute; top: 0; right: 0; background: #c0392b; color: white; border-radius: 50%; width: 17px; height: 17px; font-size: 0.75rem; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1.5px solid white; box-sizing: border-box;">${count}</div>` : ''}
+      ${count > 1 ? `<div style="position: absolute; top: 0; right: 0; background: #c0392b; color: white; border-radius: 50%; width: ${count >= 10 ? '19px' : '17px'}; height: ${count >= 10 ? '19px' : '17px'}; font-size: ${count >= 10 ? '8px' : '10px'}; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1.5px solid white; box-sizing: border-box;">${count}</div>` : ''}
     </div>
   `,
         className: 'custom-leaf-pin',
@@ -456,6 +474,177 @@ function MapRecenter({ markers, reset }: { markers: any[]; reset?: boolean }) {
     }, [markers, map, reset]);
 
     return null;
+}
+
+interface SmartMarkerProps {
+    group: any[];
+    onSingleClick: (rep: any) => void;
+    onGroupClick: (group: any[]) => void;
+}
+
+function SmartMarker({ group, onSingleClick, onGroupClick }: SmartMarkerProps) {
+    const map = useMap();
+    const rep = group[0];
+    const count = group.length;
+    const markerRef = useRef<L.Marker>(null);
+    const isHoveredRef = useRef(false);
+    const [direction, setDirection] = useState<'top' | 'bottom' | 'left' | 'right'>('top');
+
+    const computeDirection = useCallback((): 'top' | 'bottom' | 'left' | 'right' => {
+        const size = map.getSize();
+        const pt = map.latLngToContainerPoint(rep.coords as [number, number]);
+        const nearTop = pt.y < 300;
+        const nearLeft = pt.x < 120;
+        const nearRight = pt.x > size.x - 120;
+        // Corner cases: near top AND near a side — pick the side so the tooltip
+        // stays clear of both the top and the side boundary.
+        if (nearTop && nearRight) return 'left';
+        if (nearTop && nearLeft) return 'right';
+        if (nearTop) return 'bottom';
+        if (nearLeft) return 'right';
+        if (nearRight) return 'left';
+        return 'top';
+    }, [map, rep.coords]);
+
+    // Keep direction current after map pan/zoom
+    useEffect(() => {
+        const update = () => setDirection(computeDirection());
+        map.on('moveend zoomend', update);
+        return () => { map.off('moveend zoomend', update); };
+    }, [map, computeDirection]);
+
+    // After Tooltip remounts (key changed), reopen it if cursor is still over the marker
+    useEffect(() => {
+        if (isHoveredRef.current) {
+            markerRef.current?.openTooltip();
+        }
+    }, [direction]);
+
+    return (
+        <Marker
+            ref={markerRef}
+            position={rep.coords as [number, number]}
+            icon={createLeafIcon(count)}
+            eventHandlers={{
+                mouseover: () => {
+                    isHoveredRef.current = true;
+                    setDirection(computeDirection());
+                },
+                mouseout: () => {
+                    isHoveredRef.current = false;
+                },
+                click: () => {
+                    if (count === 1) {
+                        onSingleClick(rep);
+                    } else {
+                        onGroupClick(group);
+                    }
+                },
+            }}
+        >
+            <Tooltip
+                key={direction}
+                direction={direction}
+                offset={[0, -20]}
+                opacity={1}
+                className="custom-tooltip"
+            >
+                <div
+                    style={{
+                        textAlign: 'center',
+                        width: '180px',
+                        maxWidth: '180px',
+                        overflowWrap: 'break-word',
+                        wordBreak: 'break-word',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        padding: '8px',
+                    }}
+                >
+                    {count === 1 ? (
+                        <>
+                            <strong
+                                style={{
+                                    fontSize: typography.sizes.small,
+                                    marginBottom: '8px',
+                                    color: '#333',
+                                    width: '100%',
+                                    wordBreak: 'break-word',
+                                    whiteSpace: 'normal',
+                                }}
+                            >
+                                {formatScientificName(rep.name)}
+                            </strong>
+                            {rep.image && (
+                                <div
+                                    style={{
+                                        width: '100%',
+                                        height: '140px',
+                                        backgroundColor: '#f9f9f9',
+                                        borderRadius: '4px',
+                                        overflow: 'hidden',
+                                        display: 'flex',
+                                        justifyContent: 'center',
+                                    }}
+                                >
+                                    <img
+                                        src={rep.image}
+                                        alt={rep.name}
+                                        style={{
+                                            maxHeight: '100%',
+                                            maxWidth: '100%',
+                                            objectFit: 'contain',
+                                        }}
+                                    />
+                                </div>
+                            )}
+                        </>
+                    ) : (
+                        <>
+                            <strong
+                                style={{
+                                    fontSize: typography.sizes.small,
+                                    marginBottom: '6px',
+                                    color: '#333',
+                                }}
+                            >
+                                {count} specimens at this location
+                            </strong>
+                            <div style={{ width: '100%', textAlign: 'left' }}>
+                                {group.slice(0, 4).map((s) => (
+                                    <div
+                                        key={s.id}
+                                        style={{
+                                            fontSize: typography.sizes.small,
+                                            color: '#555',
+                                            padding: '3px 0',
+                                            borderBottom: '1px solid #eee',
+                                            wordBreak: 'break-word',
+                                            overflowWrap: 'break-word',
+                                        }}
+                                    >
+                                        {formatScientificName(s.name)}
+                                    </div>
+                                ))}
+                                {count > 4 && (
+                                    <div
+                                        style={{
+                                            fontSize: typography.sizes.small,
+                                            color: '#999',
+                                            marginTop: '4px',
+                                        }}
+                                    >
+                                        +{count - 4} more
+                                    </div>
+                                )}
+                            </div>
+                        </>
+                    )}
+                </div>
+            </Tooltip>
+        </Marker>
+    );
 }
 
 export default function PlantDetails() {
@@ -611,189 +800,21 @@ export default function PlantDetails() {
                             {showHeatmap ? (
                                 <HeatmapLayer markers={allSpecies} />
                             ) : (
-                                groupedMarkers.map((group) => {
-                                    const rep = group[0];
-                                    const count = group.length;
-                                    return (
-                                        <Marker
-                                            key={`${rep.coords[0]},${rep.coords[1]}`}
-                                            position={
-                                                rep.coords as [number, number]
-                                            }
-                                            icon={createLeafIcon(count)}
-                                            eventHandlers={{
-                                                click: () => {
-                                                    if (count === 1) {
-                                                        setSelectedGroup(null);
-                                                        setSelectedSpecimen(
-                                                            null,
-                                                        );
-                                                        setTimeout(
-                                                            () =>
-                                                                setSelectedSpecimen(
-                                                                    rep,
-                                                                ),
-                                                            10,
-                                                        );
-                                                    } else {
-                                                        setSelectedSpecimen(
-                                                            null,
-                                                        );
-                                                        setSelectedGroup(group);
-                                                    }
-                                                },
-                                            }}
-                                        >
-                                            <Tooltip
-                                                direction="top"
-                                                offset={[0, -20]}
-                                                opacity={1}
-                                                className="custom-tooltip"
-                                            >
-                                                <div
-                                                    style={{
-                                                        textAlign: 'center',
-                                                        width: '180px',
-                                                        maxWidth: '180px',
-                                                        overflowWrap:
-                                                            'break-word',
-                                                        wordBreak: 'break-word',
-                                                        display: 'flex',
-                                                        flexDirection: 'column',
-                                                        alignItems: 'center',
-                                                        padding: '8px',
-                                                    }}
-                                                >
-                                                    {count === 1 ? (
-                                                        <>
-                                                            <strong
-                                                                style={{
-                                                                    fontSize:
-                                                                        '0.9rem',
-                                                                    marginBottom:
-                                                                        '8px',
-                                                                    color: '#333',
-                                                                    width: '100%',
-                                                                    wordBreak:
-                                                                        'break-word',
-                                                                    whiteSpace:
-                                                                        'normal',
-                                                                }}
-                                                            >
-                                                                {formatScientificName(
-                                                                    rep.name,
-                                                                )}
-                                                            </strong>
-                                                            {rep.image && (
-                                                                <div
-                                                                    style={{
-                                                                        width: '100%',
-                                                                        height: '140px',
-                                                                        backgroundColor:
-                                                                            '#f9f9f9',
-                                                                        borderRadius:
-                                                                            '4px',
-                                                                        overflow:
-                                                                            'hidden',
-                                                                        display:
-                                                                            'flex',
-                                                                        justifyContent:
-                                                                            'center',
-                                                                    }}
-                                                                >
-                                                                    <img
-                                                                        src={
-                                                                            rep.image
-                                                                        }
-                                                                        alt={
-                                                                            rep.name
-                                                                        }
-                                                                        style={{
-                                                                            maxHeight:
-                                                                                '100%',
-                                                                            maxWidth:
-                                                                                '100%',
-                                                                            objectFit:
-                                                                                'contain',
-                                                                        }}
-                                                                    />
-                                                                </div>
-                                                            )}
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <strong
-                                                                style={{
-                                                                    fontSize:
-                                                                        '0.85rem',
-                                                                    marginBottom:
-                                                                        '6px',
-                                                                    color: '#333',
-                                                                }}
-                                                            >
-                                                                {count}{' '}
-                                                                specimens at
-                                                                this location
-                                                            </strong>
-                                                            <div
-                                                                style={{
-                                                                    width: '100%',
-                                                                    textAlign:
-                                                                        'left',
-                                                                }}
-                                                            >
-                                                                {group
-                                                                    .slice(0, 4)
-                                                                    .map(
-                                                                        (s) => (
-                                                                            <div
-                                                                                key={
-                                                                                    s.id
-                                                                                }
-                                                                                style={{
-                                                                                    fontSize:
-                                                                                        '0.75rem',
-                                                                                    color: '#555',
-                                                                                    padding:
-                                                                                        '3px 0',
-                                                                                    borderBottom:
-                                                                                        '1px solid #eee',
-                                                                                    wordBreak:
-                                                                                        'break-word',
-                                                                                    overflowWrap:
-                                                                                        'break-word',
-                                                                                }}
-                                                                            >
-                                                                                {formatScientificName(
-                                                                                    s.name,
-                                                                                )}
-                                                                            </div>
-                                                                        ),
-                                                                    )}
-                                                                {count > 4 && (
-                                                                    <div
-                                                                        style={{
-                                                                            fontSize:
-                                                                                '0.7rem',
-                                                                            color: '#999',
-                                                                            marginTop:
-                                                                                '4px',
-                                                                        }}
-                                                                    >
-                                                                        +
-                                                                        {count -
-                                                                            4}{' '}
-                                                                        more
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        </>
-                                                    )}
-                                                </div>
-                                            </Tooltip>
-                                        </Marker>
-                                    );
-                                })
+                                groupedMarkers.map((group) => (
+                                    <SmartMarker
+                                        key={`${group[0].coords[0]},${group[0].coords[1]}`}
+                                        group={group}
+                                        onSingleClick={(rep) => {
+                                            setSelectedGroup(null);
+                                            setSelectedSpecimen(null);
+                                            setTimeout(() => setSelectedSpecimen(rep), 10);
+                                        }}
+                                        onGroupClick={(g) => {
+                                            setSelectedSpecimen(null);
+                                            setSelectedGroup(g);
+                                        }}
+                                    />
+                                ))
                             )}
                         </MapContainer>
                         <MapToolbar $align="left">
@@ -880,7 +901,7 @@ export default function PlantDetails() {
                                                         s.location,
                                                     ]
                                                         .filter(Boolean)
-                                                        .join(' · ')}
+                                                        .join(' Â· ')}
                                                 </SuggestionMeta>
                                             </SuggestionItem>
                                         ))}
@@ -924,7 +945,7 @@ export default function PlantDetails() {
                                         />
                                         <span
                                             style={{
-                                                fontSize: '0.75rem',
+                                                fontSize: typography.sizes.small,
                                                 fontWeight: 800,
                                                 textTransform: 'uppercase',
                                                 letterSpacing: '0.05em',
@@ -979,7 +1000,7 @@ export default function PlantDetails() {
                                                 <div>
                                                     <div
                                                         style={{
-                                                            fontSize: '0.8rem',
+                                                            fontSize: typography.sizes.small,
                                                             fontWeight: 600,
                                                         }}
                                                     >
@@ -990,7 +1011,7 @@ export default function PlantDetails() {
                                                     <div
                                                         className="group-item-meta"
                                                         style={{
-                                                            fontSize: '0.7rem',
+                                                            fontSize: typography.sizes.small,
                                                             marginTop: '2px',
                                                         }}
                                                     >
@@ -1038,7 +1059,7 @@ export default function PlantDetails() {
                                                 display: 'flex',
                                                 alignItems: 'center',
                                                 justifyContent: 'center',
-                                                fontSize: '0.7rem',
+                                                fontSize: typography.sizes.small,
                                             }}
                                         >
                                             No Image Available
@@ -1050,7 +1071,7 @@ export default function PlantDetails() {
                                         style={{
                                             margin: '0 0 4px 0',
                                             color: 'inherit',
-                                            fontSize: '1rem',
+                                            fontSize: typography.sizes.medium,
                                         }}
                                     >
                                         {formatScientificName(
@@ -1059,11 +1080,10 @@ export default function PlantDetails() {
                                     </h4>
                                     <p
                                         style={{
-                                            fontSize: '0.8rem',
+                                            fontSize: typography.sizes.small,
                                             fontWeight: 'bold',
                                             color: '#666',
                                             marginBottom: '8px',
-                                            fontStyle: 'italic',
                                         }}
                                     >
                                         {selectedSpecimen.family}
@@ -1071,7 +1091,7 @@ export default function PlantDetails() {
 
                                     <div
                                         style={{
-                                            fontSize: '0.85rem',
+                                            fontSize: typography.sizes.small,
                                             display: 'flex',
                                             flexDirection: 'column',
                                             gap: '5px',
@@ -1116,7 +1136,9 @@ export default function PlantDetails() {
                                                     ></line>
                                                     <polyline points="12 19 5 12 12 5"></polyline>
                                                 </svg>
-                                                Specimen List
+                                                <span className="action-label">
+                                                    Specimen List
+                                                </span>
                                             </ActionButton>
                                         )}
                                         <ViewDetailsButton
@@ -1127,7 +1149,9 @@ export default function PlantDetails() {
                                                 });
                                             }}
                                         >
-                                            View Details
+                                            <span className="action-label">
+                                                View Details
+                                            </span>
                                             <svg
                                                 width="16"
                                                 height="16"
@@ -1160,7 +1184,7 @@ export default function PlantDetails() {
                             <label>
                                 <span>Timeline Range</span>
                                 <span className="year-badge">
-                                    {range.min} — {range.max}
+                                    {range.min} – {range.max}
                                 </span>
                             </label>
 
@@ -1224,13 +1248,13 @@ export default function PlantDetails() {
                                                 width: '8px',
                                                 height: '8px',
                                                 borderRadius: '50%',
-                                                background: '#5d7356',
+                                                background: '#365533',
                                             }}
                                         />
                                         <span
                                             style={{
-                                                fontSize: '0.8rem',
-                                                color: '#5d7356',
+                                                fontSize: typography.sizes.small,
+                                                color: '#365533',
                                                 fontWeight: 700,
                                             }}
                                         >
@@ -1247,7 +1271,7 @@ export default function PlantDetails() {
                                     >
                                         <span
                                             style={{
-                                                fontSize: '0.8rem',
+                                                fontSize: typography.sizes.small,
                                                 color: '#c48b32',
                                                 fontWeight: 700,
                                             }}
@@ -1266,6 +1290,7 @@ export default function PlantDetails() {
                                 </div>
                             </div>
                         </SliderWrapper>
+                        <MapFooter />
                     </ControlPanel>
                 </ContentArea>
             </MainLayout>

@@ -289,6 +289,32 @@ def _normalize_llm_verified(raw_verified: Any) -> dict[str, Any]:
     }
 
 
+CORRECTED_TEXT_FIELDS = [
+    "genus", "species", "family", "collector", "collection_date",
+    "institution", "country", "region", "locality", "elevation", "coordinates",
+]
+
+
+def _build_llm_corrected_text(llm_verified: dict, ner_output: dict) -> str:
+    fv = llm_verified.get("field_validation", {})
+    lines = []
+    for field in CORRECTED_TEXT_FIELDS:
+        entry = fv.get(field)
+        if isinstance(entry, dict):
+            if not entry.get("correct", True) and entry.get("suggestion"):
+                value = entry["suggestion"]
+            else:
+                value = entry.get("original", "") or ner_output.get(field, "")
+        else:
+            value = ner_output.get(field, "")
+        if value:
+            lines.append(f"{field}: {value}")
+    if lines:
+        confidence = llm_verified.get("confidence", 0.0)
+        lines.append(f"confidence: {confidence:.2f}")
+    return "\n".join(lines)
+
+
 def _normalize_ocr_key(value: str) -> str:
     return re.sub(r"_+", "_", re.sub(r"[^a-z0-9_]", "", re.sub(r"[\s-]+", "_", value.lower()))).strip("_")
 
@@ -500,13 +526,17 @@ def _run_batch(
 
                 continue
 
+            normalized_llm = _normalize_llm_verified(result.get("llm_verified"))
+            ner_out = result.get("ner_output") or {}
             images_payload.append({
                 "stored_path": entry["stored_path"],
                 "original_filename": entry["original_filename"],
                 "ocr_text": str(result.get("ocr_text", "")),
+                "ner_output": ner_out,
                 # Always normalise before the callback — ensures both Tesseract and Qwen
                 # produce { field_validation, confidence } with no extra keys.
-                "llm_verified": _normalize_llm_verified(result.get("llm_verified")),
+                "llm_verified": normalized_llm,
+                "llm_corrected_text": _build_llm_corrected_text(normalized_llm, ner_out),
                 "engine_used": engine_used,
             })
 

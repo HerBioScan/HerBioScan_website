@@ -7,7 +7,7 @@ import {
     ChevronRight,
     ScanText,
     Microscope,
-    BarChart2,
+    PieChart,
     Mail,
     BookOpen,
 } from 'lucide-react';
@@ -18,6 +18,7 @@ import {
     MainContent,
     PageContainer,
     PageHeader,
+    typography,
 } from '@/styles/shared';
 
 const AboutSection = styled.section`
@@ -50,7 +51,7 @@ const AboutMainContent = styled.div`
 
     span.meta-tag {
         color: ${(props) => props.theme.accent};
-        font-size: 1rem;
+        font-size: ${typography.sizes.medium};
         font-weight: 800;
         text-transform: uppercase;
         letter-spacing: 0.2em;
@@ -58,7 +59,7 @@ const AboutMainContent = styled.div`
 
     h2 {
         color: ${(props) => props.theme.brandText || props.theme.text};
-        font-size: 1.25rem;
+        font-size: ${typography.sizes.large};
         font-weight: 800;
         margin: 0 0 0.5rem 0;
         line-height: 1.2;
@@ -67,7 +68,7 @@ const AboutMainContent = styled.div`
 
     p {
         color: ${(props) => props.theme.text};
-        font-size: 0.9rem;
+        font-size: ${typography.sizes.small};
         line-height: 1.75;
         margin: 0;
         opacity: 0.85;
@@ -87,7 +88,7 @@ const AboutSidePanel = styled.div`
 
 const SidePanelTitle = styled.h4`
     color: ${(props) => props.theme.text};
-    font-size: 0.85rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.15em;
@@ -103,7 +104,7 @@ const MetaGridItem = styled.div`
 
     label {
         color: ${(props) => props.theme.mutedText};
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.05em;
@@ -111,7 +112,7 @@ const MetaGridItem = styled.div`
 
     span {
         color: ${(props) => props.theme.brandText || props.theme.text};
-        font-size: 1rem;
+        font-size: ${typography.sizes.medium};
         font-weight: 600;
     }
 
@@ -119,7 +120,7 @@ const MetaGridItem = styled.div`
         color: ${(props) => props.theme.accent};
         text-decoration: none;
         font-weight: 600;
-        font-size: 1rem;
+        font-size: ${typography.sizes.medium};
         display: inline-flex;
         align-items: center;
         gap: 0.25rem;
@@ -128,6 +129,34 @@ const MetaGridItem = styled.div`
         &:hover {
             opacity: 0.8;
         }
+    }
+`;
+
+const SystemModulesList = styled.ul`
+    margin: 0.1rem 0 0;
+    padding-left: 0;
+    list-style: none;
+    color: ${(props) => props.theme.brandText || props.theme.text};
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+    line-height: 1.65;
+    opacity: 0.9;
+
+    li {
+        position: relative;
+        padding-left: 1.1rem;
+    }
+
+    li::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0.82em;
+        width: 0.35rem;
+        height: 0.35rem;
+        border-radius: 999px;
+        background: ${(props) => props.theme.accent};
+        transform: translateY(-50%);
     }
 `;
 
@@ -202,7 +231,7 @@ const GalleryNameOverlay = styled.div`
 
     span {
         color: white;
-        font-size: 1rem;
+        font-size: ${typography.sizes.medium};
         font-weight: 600;
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
     }
@@ -211,11 +240,15 @@ const GalleryNameOverlay = styled.div`
 const SectionTitle = styled.h3`
     color: ${(props) => props.theme.text};
     text-transform: uppercase;
-    font-size: 1.125rem;
+    font-size: ${typography.sizes.large};
     letter-spacing: 0.15em;
     font-weight: 800;
     margin-bottom: 1rem;
     text-align: center;
+`;
+
+const DashboardMainContent = styled(MainContent)`
+    padding-bottom: 0.75rem;
 `;
 
 const PageFooter = styled.footer`
@@ -223,6 +256,7 @@ const PageFooter = styled.footer`
     padding: 1.5rem 0;
     display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: flex-start;
     gap: 2rem;
@@ -249,7 +283,7 @@ const FooterHeading = styled.div`
     align-items: center;
     gap: 0.5rem;
     color: ${(props) => props.theme.accent};
-    font-size: 0.9rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.2em;
@@ -264,7 +298,7 @@ const FooterHeading = styled.div`
 
 const FooterText = styled.p`
     color: ${(props) => props.theme.mutedText};
-    font-size: 0.875rem;
+    font-size: ${typography.sizes.small};
     line-height: 1.7;
     margin: 0;
 `;
@@ -274,12 +308,23 @@ const FooterEmail = styled.a`
     align-items: center;
     gap: 0.4rem;
     color: ${(props) => props.theme.mutedText};
-    font-size: 0.875rem;
+    font-size: ${typography.sizes.small};
     text-decoration: none;
     &:hover {
         color: ${(props) => props.theme.accent};
         text-decoration: underline;
     }
+`;
+
+const FooterCopyright = styled.p`
+    flex-basis: 100%;
+    margin: 0;
+    padding-top: 1rem;
+    border-top: 1px solid ${(props) => props.theme.mutedText}20;
+    color: ${(props) => props.theme.mutedText};
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+    text-align: center;
 `;
 
 const PipelineSection = styled.section`
@@ -297,7 +342,7 @@ const PipelineSection = styled.section`
 
 const PipelineLabel = styled.p`
     color: ${(props) => props.theme.brandText || props.theme.text};
-    font-size: 1.4rem;
+    font-size: ${typography.sizes.large};
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.2em;
@@ -306,14 +351,14 @@ const PipelineLabel = styled.p`
 
 const PipelineTitle = styled.h2`
     color: ${(props) => props.theme.accent};
-    font-size: 1.5rem;
+    font-size: ${typography.sizes.large};
     font-weight: 800;
     margin: 0 0 0.8rem 0;
 `;
 
 const PipelineSubtitle = styled.p`
     color: ${(props) => props.theme.mutedText};
-    font-size: 1.1rem;
+    font-size: ${typography.sizes.large};
     margin: 0 0 5rem 0;
 `;
 
@@ -344,14 +389,14 @@ const PipelineIconCircle = styled.div`
 
 const PipelineStepTitle = styled.h4`
     color: ${(props) => props.theme.text};
-    font-size: 1.2rem;
+    font-size: ${typography.sizes.large};
     font-weight: 700;
     margin: 0;
 `;
 
 const PipelineStepDesc = styled.p`
     color: ${(props) => props.theme.mutedText};
-    font-size: 1rem;
+    font-size: ${typography.sizes.medium};
     line-height: 1.5;
     margin: 0;
 `;
@@ -360,18 +405,16 @@ const PipelineTryButton = styled.button`
     margin-top: 0.5rem;
     padding: 0.45rem 1.25rem;
     border-radius: 2rem;
-    border: 2px solid ${(props) => props.theme.accent};
+    border: 2px solid ${(props) => props.theme.secondaryGreen};
     background: transparent;
-    color: ${(props) => props.theme.accent};
-    font-size: 0.85rem;
+    color: ${(props) => props.theme.secondaryGreen};
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     cursor: pointer;
-    transition:
-        background 0.2s,
-        color 0.2s;
+    transition: background 0.2s, color 0.2s;
 
     &:hover {
-        background: ${(props) => props.theme.accent};
+        background: ${(props) => props.theme.secondaryGreen};
         color: white;
     }
 `;
@@ -426,7 +469,7 @@ export default function Home() {
         <PageContainer>
             <AppSidebar />
 
-            <MainContent>
+            <DashboardMainContent style={{ gap: '3rem' }}>
                 <PageHeader>
                     <h1>
                         Welcome, <span>{userName}</span>
@@ -454,7 +497,7 @@ export default function Home() {
                                 leaf measurement and masking analysis.
                             </PipelineStepDesc>
                             <PipelineTryButton
-                                onClick={() => router.get('/digitalisation')}
+                                onClick={() => router.get('/digitisation')}
                             >
                                 Try it out
                             </PipelineTryButton>
@@ -478,7 +521,7 @@ export default function Home() {
                         </PipelineCard>
                         <PipelineCard>
                             <PipelineIconCircle>
-                                <BarChart2 size={32} />
+                                <PieChart size={32} />
                             </PipelineIconCircle>
                             <PipelineStepTitle>
                                 Data Analytics
@@ -676,18 +719,11 @@ export default function Home() {
 
                         <MetaGridItem>
                             <label>System Modules</label>
-                            <span
-                                style={{
-                                    fontSize: '0.9rem',
-                                    fontWeight: 500,
-                                    opacity: 0.9,
-                                }}
-                            >
-                                • Label Parsing Engine (OCR)
-                                <br />
-                                • Cross-Domain Identification
-                                <br />• LeafMachine2 Analysis
-                            </span>
+                            <SystemModulesList>
+                                <li>Label Parsing Engine (OCR)</li>
+                                <li>Cross-Domain Identification</li>
+                                <li>LeafMachine2 Analysis</li>
+                            </SystemModulesList>
                         </MetaGridItem>
                     </AboutSidePanel>
                 </AboutSection>
@@ -714,27 +750,31 @@ export default function Home() {
                         <FooterHeading>Students Involved</FooterHeading>
                         <FooterEmail href="mailto:102787350@swinburne.edu.my">
                             <Mail size={13} />
-                            Natalie Robert
+                            Natalie ROBERT
                         </FooterEmail>
                         <FooterEmail href="mailto:102789314@swinburne.edu.my">
                             <Mail size={13} />
-                            Li Ying Yeo
+                            Li Ying YEO
                         </FooterEmail>
                         <FooterEmail href="mailto:102787389@swinburne.edu.my">
                             <Mail size={13} />
-                            Phyllis Kai Qi Yong
+                            Phyllis Kai Qi YONG
                         </FooterEmail>
                         <FooterEmail href="mailto:102788997@swinburne.edu.my">
                             <Mail size={13} />
-                            Damian Wei-Quan Choy
+                            Damian Wei-Quan CHOY
                         </FooterEmail>
                         <FooterEmail href="mailto:104381424@swinburne.edu.my">
                             <Mail size={13} />
-                            Michael Joo Jia Wong
+                            Michael Joo Jia WONG
                         </FooterEmail>
                     </FooterRight>
+                    <FooterCopyright>
+                        &copy; {new Date().getFullYear()} HerbaScan. All
+                        rights reserved.
+                    </FooterCopyright>
                 </PageFooter>
-            </MainContent>
+            </DashboardMainContent>
         </PageContainer>
     );
 }

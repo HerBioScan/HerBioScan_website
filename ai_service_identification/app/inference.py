@@ -257,8 +257,8 @@ def generate_attention_heatmap(image, model, preprocess, class_text_features):
     # ==============================
     # 3. Grad-CAM Setup
     # ==============================
-    #  Better layer than ln_1
-    target_layers = [vision_model.transformer.resblocks[9].ln_2]
+    #  Better layer than ln_1 
+    target_layers = [vision_model.transformer.resblocks[9].ln_2]#9.ln2
 
     def reshape_transform(tensor, height=16, width=16):
         result = tensor[:, 1:, :]  # remove CLS token

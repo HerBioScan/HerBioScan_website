@@ -17,7 +17,7 @@ export default function AuthSplitLayout({
                 <Link
                     // href={home()}
                     href="/"
-                    className="relative z-20 flex items-center text-lg font-medium"
+                    className="relative z-20 flex items-center text-xl font-medium"
                 >
                     <AppLogoIcon className="mr-2 size-8 fill-current text-white" />
                     {name}

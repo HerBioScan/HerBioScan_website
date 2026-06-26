@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import styled from "styled-components";
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { 
   UserPlus, 
@@ -16,6 +17,7 @@ import {
   PageTitle,
   PrimaryButton,
   StatusBadge,
+    typography,
 } from '@/styles/shared';
 
 const MainContent = styled(SharedMainContent)`
@@ -44,8 +46,8 @@ const StatCard = styled.div`
   display: flex;
   flex-direction: column;
   
-  span { font-size: 0.85rem; color: #64748b; font-weight: 600; }
-  h4 { font-size: 1.5rem; margin: 0.5rem 0 0 0; color: ${props => props.theme.accent}; }
+  span { font-size: ${typography.sizes.small}; color: #64748b; font-weight: 600; }
+  h4 { font-size: ${typography.sizes.large}; margin: 0.5rem 0 0 0; color: ${props => props.theme.accent}; }
 `;
 
 const TableContainer = styled.div`
@@ -81,7 +83,7 @@ const UserTable = styled.table`
   th {
     padding: 1rem 1.5rem;
     background: #f9fafb;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     text-transform: uppercase;
     color: #64748b;
     letter-spacing: 0.05em;
@@ -90,7 +92,7 @@ const UserTable = styled.table`
   td {
     padding: 1rem 1.5rem;
     border-bottom: 1px solid #f3f4f6;
-    font-size: 0.9rem;
+    font-size: ${typography.sizes.small};
   }
 
   tr:hover { background-color: #fcfcfc; }
@@ -109,7 +111,7 @@ const UserName = styled.div`
 `;
 
 const UserEmail = styled.div`
-  font-size: 0.8rem;
+  font-size: ${typography.sizes.small};
   color: ${props => props.theme.mutedText};
 `;
 
@@ -200,6 +202,7 @@ export default function AdminDashboard() {
             </tbody>
           </UserTable>
         </TableContainer>
+        <AppFooter />
       </MainContent>
     </PageContainer>
   );

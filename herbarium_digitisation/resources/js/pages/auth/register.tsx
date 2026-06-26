@@ -9,6 +9,7 @@ import {
     FormSubtitle,
     FormTitle,
     PrimaryButton as SubmitButton,
+    typography,
 } from '@/styles/shared';
 
 const GlobalStyle = createGlobalStyle`
@@ -19,6 +20,19 @@ const GlobalStyle = createGlobalStyle`
 const PageWrapper = styled.div`
     min-height: 100vh;
     display: flex;
+`;
+
+const PanelCopyright = styled.p`
+    position: absolute;
+    bottom: 1.25rem;
+    left: 0;
+    right: 0;
+    text-align: center;
+    margin: 0;
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.6);
 `;
 
 const FormPanelContainer = styled.div`
@@ -99,7 +113,7 @@ const Circle = styled.div`
 `;
 
 const WebsiteTitle = styled.h1`
-    font-size: 2.2rem;
+    font-size: ${typography.sizes.xlarge};
     margin-bottom: 0.5rem;
     text-align: right;
 `;
@@ -113,7 +127,7 @@ const WebsiteDescription = styled.p`
 `;
 
 const Logo = styled.div`
-    font-size: 1.5rem;
+    font-size: ${typography.sizes.large};
     font-weight: 700;
     color: ${(props) => props.theme.secondaryGreen};
     margin-bottom: 2rem;
@@ -138,7 +152,7 @@ const Input = styled.input<{ $hasError?: boolean }>`
     border-radius: 10px;
     background: ${(props) => props.theme.cardBg};
     color: ${(props) => props.theme.text};
-    font-size: 0.95rem;
+    font-size: ${typography.sizes.medium};
 
     &::placeholder {
         color: ${(props) => props.theme.mutedText};
@@ -155,7 +169,7 @@ const Input = styled.input<{ $hasError?: boolean }>`
 
 const FieldError = styled.span`
     color: #dc3545;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
 `;
 
 // Live checklist shown while the user types their password
@@ -165,7 +179,7 @@ const RequirementsList = styled.ul`
     margin: 0;
     background: #f0f0f0;
     border-radius: 8px;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
     display: flex;
     flex-direction: column;
     gap: 0.3rem;
@@ -451,6 +465,9 @@ export default function Register() {
                     <Circle>
                         <img src="/auth_img/fresh.jpg" alt="Plant" />
                     </Circle>
+                    <PanelCopyright>
+                        &copy; {new Date().getFullYear()} HerbaScan. All rights reserved.
+                    </PanelCopyright>
                 </InfoPanelContainer>
             </PageWrapper>
         </>

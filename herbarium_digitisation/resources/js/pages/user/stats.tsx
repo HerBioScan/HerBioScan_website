@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import styled, { useTheme } from 'styled-components';
 import { router } from '@inertiajs/react';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import axios from 'axios';
 import {
@@ -27,6 +28,7 @@ import {
     MainContent,
     PageContainer,
     PageHeader,
+    typography,
 } from '@/styles/shared';
 import { formatScientificName } from '@/lib/formatScientificName';
 
@@ -66,14 +68,14 @@ const StatInfo = styled.div`
 `;
 
 const StatValue = styled.span`
-    font-size: 1.6rem;
+    font-size: ${typography.sizes.large};
     font-weight: 700;
     color: ${(p) => p.theme.text};
     line-height: 1;
 `;
 
 const StatLabel = styled.span`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -107,7 +109,7 @@ const FullWidthChartCard = styled.div`
 `;
 
 const ChartTitle = styled.h3`
-    font-size: 1rem;
+    font-size: ${typography.sizes.medium};
     font-weight: 800;
     color: ${(p) => p.theme.text};
     margin: 0;
@@ -150,14 +152,14 @@ const TableWrapper = styled.div`
 const Table = styled.table`
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.8rem;
+    font-size: ${typography.sizes.small};
 `;
 
 const Th = styled.th`
     text-align: left;
     padding: 0.6rem 0.75rem;
     font-weight: 700;
-    font-size: 0.7rem;
+    font-size: ${typography.sizes.small};
     text-transform: uppercase;
     letter-spacing: 0.5px;
     color: ${(p) => p.theme.mutedText};
@@ -198,7 +200,7 @@ const PaginationBar = styled.div`
     align-items: center;
     justify-content: space-between;
     margin-top: 1.25rem;
-    font-size: 0.9rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     color: ${(p) => p.theme.text};
 `;
@@ -211,7 +213,7 @@ const PageBtn = styled.button<{ $active?: boolean }>`
     border-radius: 8px;
     padding: 0.5rem 1rem;
     cursor: pointer;
-    font-size: 0.9rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     transition:
         background 0.15s,
@@ -228,7 +230,7 @@ const PageBtn = styled.button<{ $active?: boolean }>`
 `;
 
 const SectionHeading = styled.h2`
-    font-size: 1.1rem;
+    font-size: ${typography.sizes.large};
     font-weight: 800;
     color: ${(p) => p.theme.mutedText};
     text-transform: uppercase;
@@ -240,7 +242,7 @@ const SectionHeading = styled.h2`
 `;
 
 const CoordBadge = styled.span<{ $has: boolean }>`
-    font-size: 0.65rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     padding: 0.15rem 0.45rem;
     border-radius: 99px;
@@ -255,7 +257,7 @@ const FilterGroup = styled.div`
 `;
 
 const FilterSelect = styled.select`
-    font-size: 0.85rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     color: ${(p) => p.theme.text};
     background: ${(p) => p.theme.background};
@@ -277,7 +279,7 @@ const ToggleGroup = styled.div`
 `;
 
 const ToggleBtn = styled.button<{ $active: boolean }>`
-    font-size: 0.78rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     padding: 0.35rem 0.8rem;
     border: none;
@@ -293,21 +295,19 @@ const ToggleBtn = styled.button<{ $active: boolean }>`
 `;
 
 const ClearBtn = styled.button`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
-    color: #c0392b;
+    color: #dc2626;
     background: none;
-    border: 1.5px solid #c0392b;
-    border-radius: 4px;
+    border: 1.5px solid #dc2626;
+    border-radius: 20px;
     cursor: pointer;
     margin-left: auto;
     padding: 0.3rem 0.75rem;
     text-decoration: none;
-    transition:
-        background 0.15s,
-        color 0.15s;
+    transition: background 0.2s, color 0.2s;
     &:hover {
-        background: #c0392b;
+        background: #dc2626;
         color: #fff;
     }
 `;
@@ -484,7 +484,7 @@ export default function StatsPage() {
             border: `1px solid ${theme.mutedText}40`,
             borderRadius: '8px',
             color: theme.text,
-            fontSize: '0.8rem',
+            fontSize: typography.sizes.small,
         },
         labelStyle: { color: theme.text, fontWeight: 700, marginBottom: '4px' },
         itemStyle: { color: theme.text },
@@ -961,7 +961,7 @@ export default function StatsPage() {
                                         iconType="circle"
                                         iconSize={10}
                                         formatter={(value) => (
-                                            <span style={{ fontSize: "0.8rem", color: theme.text }}>{value}</span>
+                                            <span style={{ fontSize: typography.sizes.small, color: theme.text }}>{value}</span>
                                         )}
                                     />
                                 </PieChart>
@@ -1174,7 +1174,7 @@ export default function StatsPage() {
                             <span
                                 style={{
                                     color: theme.accent,
-                                    fontSize: '1.1rem',
+                                    fontSize: typography.sizes.large,
                                 }}
                             >
                                 {tablePage}
@@ -1183,7 +1183,7 @@ export default function StatsPage() {
                             <span
                                 style={{
                                     color: theme.accent,
-                                    fontSize: '1.1rem',
+                                    fontSize: typography.sizes.large,
                                 }}
                             >
                                 {tablePages}
@@ -1193,7 +1193,7 @@ export default function StatsPage() {
                                     color: theme.mutedText,
                                     fontWeight: 400,
                                     marginLeft: '0.5rem',
-                                    fontSize: '0.8rem',
+                                    fontSize: typography.sizes.small,
                                 }}
                             >
                                 ({tableTotal.toLocaleString()} records)
@@ -1227,6 +1227,7 @@ export default function StatsPage() {
                         </div>
                     </PaginationBar>
                 </FullWidthChartCard>
+                <AppFooter />
             </StatsMainContent>
         </PageContainer>
     );

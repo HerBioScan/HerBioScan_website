@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import styled, { keyframes } from 'styled-components';
+import styled, { keyframes, useTheme } from 'styled-components';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
 import {
@@ -15,7 +16,13 @@ import {
     FileText,
 } from 'lucide-react';
 import { usePage } from '@inertiajs/react';
-import { PageContainer, MainContent } from '@/styles/shared';
+import {
+    PageContainer,
+    MainContent,
+    ResetZoomButton,
+    ZoomButton,
+    typography,
+} from '@/styles/shared';
 
 const SpecimenLayout = styled.div`
     display: flex;
@@ -113,7 +120,7 @@ const DetailHeader = styled.div`
     margin-bottom: 2rem;
 
     h2 {
-        font-size: 0.85rem;
+        font-size: ${typography.sizes.small};
         color: ${(props) => props.theme.mutedText};
         letter-spacing: 0.15em;
         font-weight: 800;
@@ -133,7 +140,7 @@ const InfoItem = styled.div`
     gap: 0.6rem;
 
     label {
-        font-size: 0.85rem;
+        font-size: ${typography.sizes.small};
         color: ${(props) => props.theme.mutedText}A0;
         font-weight: 700;
         text-transform: uppercase;
@@ -143,7 +150,7 @@ const InfoItem = styled.div`
     }
 
     p {
-        font-size: 1.1rem;
+        font-size: ${typography.sizes.large};
         color: ${(props) => props.theme.text};
         font-weight: 600;
     }
@@ -168,31 +175,6 @@ const ZoomControls = styled.div`
     z-index: 15;
 `;
 
-const ZoomButton = styled.button`
-    width: 2.2rem;
-    height: 2.2rem;
-    background: ${(props) => props.theme.cardBg};
-    color: ${(props) => props.theme.text};
-    border: 1px solid ${(props) => props.theme.mutedText}40;
-    border-radius: 0.5rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.2rem;
-    cursor: pointer;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-
-    &:hover {
-        background: ${(props) => props.theme.background};
-        border-color: ${(props) => props.theme.accent};
-    }
-
-    &:disabled {
-        opacity: 0.35;
-        cursor: not-allowed;
-        pointer-events: none;
-    }
-`;
 
 const BackButton = styled.button`
     align-self: flex-start;
@@ -204,11 +186,11 @@ const BackButton = styled.button`
     color: ${(props) => props.theme.accent};
     border: none;
     cursor: pointer;
-    font-size: 0.8125rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.5px;
-    transition: all 0.2s ease;
+    transition: color 0.2s;
 
     &:hover {
         color: ${(props) => props.theme.text};
@@ -237,6 +219,7 @@ const formatDate = (dateStr: string) => {
 
 export default function PlantDetails() {
     const { plant } = usePage().props as any;
+    const theme = useTheme();
     const [imageLoading, setImageLoading] = useState(true);
     const [zoomScale, setZoomScale] = useState(1);
     const [position, setPosition] = useState({ x: 0, y: 0 });
@@ -356,7 +339,7 @@ export default function PlantDetails() {
                                     <label>
                                         <Leaf size={14} /> Family Name
                                     </label>
-                                    <p style={{ fontStyle: 'italic' }}>
+                                    <p>
                                         {plant.family_name || 'N/A'}
                                     </p>
                                 </InfoItem>
@@ -419,9 +402,9 @@ export default function PlantDetails() {
                                 >
                                     <label
                                         style={{
-                                            fontSize: '0.75rem',
+                                            fontSize: typography.sizes.small,
                                             fontWeight: 700,
-                                            color: '#64748b',
+                                            color: theme.mutedText + 'A0',
                                             textTransform: 'uppercase',
                                             display: 'flex',
                                             alignItems: 'center',
@@ -433,7 +416,8 @@ export default function PlantDetails() {
                                     <p
                                         style={{
                                             marginTop: '0.4rem',
-                                            fontWeight: 500,
+                                            fontSize: typography.sizes.large,
+                                            fontWeight: 600,
                                         }}
                                     >
                                         {plant.habitat ||
@@ -449,9 +433,9 @@ export default function PlantDetails() {
                                 >
                                     <label
                                         style={{
-                                            fontSize: '0.75rem',
+                                            fontSize: typography.sizes.small,
                                             fontWeight: 700,
-                                            color: '#64748b',
+                                            color: theme.mutedText + 'A0',
                                             textTransform: 'uppercase',
                                             display: 'flex',
                                             alignItems: 'center',
@@ -463,7 +447,8 @@ export default function PlantDetails() {
                                     <p
                                         style={{
                                             marginTop: '0.4rem',
-                                            fontWeight: 500,
+                                            fontSize: typography.sizes.large,
+                                            fontWeight: 600,
                                         }}
                                     >
                                         {plant.locality ||
@@ -479,9 +464,9 @@ export default function PlantDetails() {
                                 >
                                     <label
                                         style={{
-                                            fontSize: '0.75rem',
+                                            fontSize: typography.sizes.small,
                                             fontWeight: 700,
-                                            color: '#64748b',
+                                            color: theme.mutedText + 'A0',
                                             textTransform: 'uppercase',
                                             display: 'flex',
                                             alignItems: 'center',
@@ -494,7 +479,8 @@ export default function PlantDetails() {
                                     <p
                                         style={{
                                             marginTop: '0.4rem',
-                                            fontWeight: 500,
+                                            fontSize: typography.sizes.large,
+                                            fontWeight: 600,
                                         }}
                                     >
                                         {plant.plant_description ||
@@ -551,16 +537,12 @@ export default function PlantDetails() {
                                     >
                                         −
                                     </ZoomButton>
-                                    <ZoomButton
+                                    <ResetZoomButton
                                         onClick={() => {
                                             setZoomScale(1);
                                             setPosition({ x: 0, y: 0 });
                                         }}
                                         title="Reset Zoom"
-                                        style={{
-                                            fontSize: '0.6rem',
-                                            fontWeight: 800,
-                                        }}
                                         disabled={
                                             zoomScale === 1 &&
                                             position.x === 0 &&
@@ -568,7 +550,7 @@ export default function PlantDetails() {
                                         }
                                     >
                                         RESET
-                                    </ZoomButton>
+                                    </ResetZoomButton>
                                 </ZoomControls>
                                 <SpecimenImage
                                     $isVisible={!imageLoading}
@@ -632,7 +614,7 @@ export default function PlantDetails() {
                                 <label>
                                     <Leaf size={14} /> Family Name
                                 </label>
-                                <p style={{ fontStyle: 'italic' }}>
+                                <p>
                                     {plant.family_name || 'N/A'}
                                 </p>
                             </InfoItem>
@@ -695,9 +677,9 @@ export default function PlantDetails() {
                             >
                                 <label
                                     style={{
-                                        fontSize: '0.85rem',
+                                        fontSize: typography.sizes.small,
                                         fontWeight: 700,
-                                        color: '#64748b',
+                                        color: theme.mutedText + 'A0',
                                         textTransform: 'uppercase',
                                         display: 'flex',
                                         alignItems: 'center',
@@ -709,7 +691,8 @@ export default function PlantDetails() {
                                 <p
                                     style={{
                                         marginTop: '0.4rem',
-                                        fontWeight: 500,
+                                        fontSize: typography.sizes.large,
+                                        fontWeight: 600,
                                     }}
                                 >
                                     {plant.habitat ||
@@ -725,9 +708,9 @@ export default function PlantDetails() {
                             >
                                 <label
                                     style={{
-                                        fontSize: '0.85rem',
+                                        fontSize: typography.sizes.small,
                                         fontWeight: 700,
-                                        color: '#64748b',
+                                        color: theme.mutedText + 'A0',
                                         textTransform: 'uppercase',
                                         display: 'flex',
                                         alignItems: 'center',
@@ -739,7 +722,8 @@ export default function PlantDetails() {
                                 <p
                                     style={{
                                         marginTop: '0.4rem',
-                                        fontWeight: 500,
+                                        fontSize: typography.sizes.large,
+                                        fontWeight: 600,
                                     }}
                                 >
                                     {plant.locality ||
@@ -755,9 +739,9 @@ export default function PlantDetails() {
                             >
                                 <label
                                     style={{
-                                        fontSize: '0.85rem',
+                                        fontSize: typography.sizes.small,
                                         fontWeight: 700,
-                                        color: '#64748b',
+                                        color: theme.mutedText + 'A0',
                                         textTransform: 'uppercase',
                                         display: 'flex',
                                         alignItems: 'center',
@@ -770,7 +754,8 @@ export default function PlantDetails() {
                                 <p
                                     style={{
                                         marginTop: '0.4rem',
-                                        fontWeight: 500,
+                                        fontSize: typography.sizes.large,
+                                        fontWeight: 600,
                                     }}
                                 >
                                     {plant.plant_description ||
@@ -780,6 +765,7 @@ export default function PlantDetails() {
                         </InfoGrid>
                     </DetailsContainer>
                 </SpecimenLayout>
+                <AppFooter />
             </MainContent>
         </PageContainer>
     );

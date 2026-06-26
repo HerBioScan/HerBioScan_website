@@ -8,7 +8,9 @@ const Header = styled.header<{ $variant: 'default' | 'small' }>`
 const Title = styled.h2<{ $variant: 'default' | 'small' }>`
     color: ${(p) => p.theme.text};
     font-size: ${(p) =>
-        p.$variant === 'small' ? '1rem' : typography.sizes.sectionTitle};
+        p.$variant === 'small'
+            ? typography.sizes.medium
+            : typography.sizes.sectionTitle};
     font-weight: ${(p) =>
         p.$variant === 'small'
             ? typography.weights.medium
@@ -18,7 +20,7 @@ const Title = styled.h2<{ $variant: 'default' | 'small' }>`
 
 const Description = styled.p`
     color: ${(p) => p.theme.mutedText};
-    font-size: 0.875rem;
+    font-size: ${typography.sizes.small};
     margin: 0.125rem 0 0;
 `;
 

@@ -22,7 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // Local setups can serve the UI under varying host/port combinations.
             // Keep IQC-triggering POST endpoints resilient to CSRF cookie drift in dev.
             $middleware->validateCsrfTokens(except: [
-                'digitalisation',
+                'digitisation',
                 'api/digitisation/jobs/*/submit',
             ]);
         }

@@ -15,7 +15,7 @@ SPECIES_CSV = "./data/species_label_plantclef2021.csv"
 CLASS_METADATA_CSV = "./data/class_statistics_without_test.csv"
 
 STAGE_A_MODEL_PATH = "./models/stageA_valid_final_best.pth"
-STAGE_A_THRESHOLD = float(os.environ.get("STAGE_A_THRESHOLD", "0.8"))
+STAGE_A_THRESHOLD = float(os.environ.get("STAGE_A_THRESHOLD", "0.7"))
 
 if torch.cuda.is_available():
     device = torch.device("cuda")

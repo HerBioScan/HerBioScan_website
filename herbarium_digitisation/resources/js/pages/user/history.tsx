@@ -1,5 +1,6 @@
 import React from 'react';
 import styled from 'styled-components';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -21,6 +22,7 @@ import {
     BarBg,
     BarFill,
     ProgressFooter,
+    typography,
 } from '@/styles/shared';
 
 type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
@@ -57,7 +59,7 @@ const HumanBadge = styled.div`
     padding: 0.25rem 0.6rem;
     border-radius: 1rem;
 
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
 
@@ -71,7 +73,7 @@ const CardImagePreview = styled.img`
 `;
 
 const EmptyImageText = styled.span`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     text-transform: uppercase;
     font-weight: 800;
     letter-spacing: 0.08em;
@@ -86,7 +88,7 @@ const PredictionRow = styled.div`
     label {
         display: flex;
         justify-content: space-between;
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
@@ -94,7 +96,7 @@ const PredictionRow = styled.div`
     }
 
     .species-name {
-        font-size: 0.8rem;
+        font-size: ${typography.sizes.small};
         font-weight: 600;
         color: ${(props) => props.theme.text};
         white-space: nowrap;
@@ -115,7 +117,7 @@ const AdditionalMatches = styled.div`
 const MatchItem = styled.div`
     display: flex;
     justify-content: space-between;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 500;
     color: ${(props) => props.theme.text};
 
@@ -126,7 +128,7 @@ const MatchItem = styled.div`
 `;
 
 const InlineMeta = styled.div`
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     color: ${(props) => props.theme.mutedText};
     margin-top: 8px;
@@ -141,7 +143,7 @@ const Banner = styled.div<{ $tone: 'error' | 'info' }>`
     color: ${(props) => (props.$tone === 'error' ? '#991b1b' : '#1d4ed8')};
     padding: 0.75rem 0.9rem;
     margin-bottom: 1rem;
-    font-size: 0.78rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
 `;
 
@@ -152,7 +154,7 @@ const SectionBlock = styled.div`
 const ClickableLabel = styled.label`
     display: inline-flex;
     text-align: left;
-    font-size: 1rem;
+    font-size: ${typography.sizes.medium};
     justify-content: center;
     font-weight: 1000;
     color: ${(props) => props.theme.text};
@@ -383,113 +385,105 @@ export default function HistoryPage() {
         <PageContainer>
             <AppSidebar />
             <MainContent>
-                    <Header>
-                        <h1>Identification Jobs</h1>
-                        <p>All uploaded specimens and processing status</p>
-                    </Header>
+                <Header>
+                    <h1>Identification Jobs</h1>
+                    <p>All uploaded specimens and processing status</p>
+                </Header>
 
-                    {loading && jobs.length === 0 ? (
-                        <Banner $tone="info">Loading jobs...</Banner>
-                    ) : null}
+                {loading && jobs.length === 0 ? (
+                    <Banner $tone="info">Loading jobs...</Banner>
+                ) : null}
 
-                    {!loading && jobs.length === 0 ? (
-                        <Banner $tone="info">
-                            No identification jobs found. Upload an image to
-                            start.
-                        </Banner>
-                    ) : null}
+                {!loading && jobs.length === 0 ? (
+                    <Banner $tone="info">
+                        No identification jobs found. Upload an image to start.
+                    </Banner>
+                ) : null}
 
-                    {hasJobs && (
-                        <>
-                            <FilterBar>
-                                {FILTERS.map(({ key, label }) => {
-                                    const count =
-                                        key === 'all'
-                                            ? jobs.length
-                                            : counts[key];
-                                    return (
-                                        <FilterPill
-                                            key={key}
+                {hasJobs && (
+                    <>
+                        <FilterBar>
+                            {FILTERS.map(({ key, label }) => {
+                                const count =
+                                    key === 'all' ? jobs.length : counts[key];
+                                return (
+                                    <FilterPill
+                                        key={key}
+                                        $active={activeFilter === key}
+                                        onClick={() => setActiveFilter(key)}
+                                    >
+                                        {label}
+                                        <PillCount
                                             $active={activeFilter === key}
-                                            onClick={() => setActiveFilter(key)}
                                         >
-                                            {label}
-                                            <PillCount
-                                                $active={activeFilter === key}
-                                            >
-                                                {count}
-                                            </PillCount>
-                                        </FilterPill>
+                                            {count}
+                                        </PillCount>
+                                    </FilterPill>
+                                );
+                            })}
+                        </FilterBar>
+
+                        {activeFilter === 'all' ? (
+                            <>
+                                {SECTIONS.map(({ key, label }) => {
+                                    const sectionJobs = jobs.filter(
+                                        (j) => getJobCategory(j.status) === key,
+                                    );
+                                    if (sectionJobs.length === 0) return null;
+                                    return (
+                                        <SectionBlock key={key}>
+                                            <SectionHeading>
+                                                <span>
+                                                    {label} (
+                                                    {sectionJobs.length})
+                                                </span>
+                                            </SectionHeading>
+                                            <HistoryGrid>
+                                                {sectionJobs.map((job) => (
+                                                    <JobCard
+                                                        key={job.id}
+                                                        job={job}
+                                                        getBadgeTone={
+                                                            getBadgeTone
+                                                        }
+                                                        formatConfidence={
+                                                            formatConfidence
+                                                        }
+                                                    />
+                                                ))}
+                                            </HistoryGrid>
+                                        </SectionBlock>
                                     );
                                 })}
-                            </FilterBar>
-
-                            {activeFilter === 'all' ? (
-                                <>
-                                    {SECTIONS.map(({ key, label }) => {
-                                        const sectionJobs = jobs.filter(
-                                            (j) =>
-                                                getJobCategory(j.status) ===
-                                                key,
-                                        );
-                                        if (sectionJobs.length === 0)
-                                            return null;
-                                        return (
-                                            <SectionBlock key={key}>
-                                                <SectionHeading>
-                                                    <span>
-                                                        {label} (
-                                                        {sectionJobs.length})
-                                                    </span>
-                                                </SectionHeading>
-                                                <HistoryGrid>
-                                                    {sectionJobs.map((job) => (
-                                                        <JobCard
-                                                            key={job.id}
-                                                            job={job}
-                                                            getBadgeTone={
-                                                                getBadgeTone
-                                                            }
-                                                            formatConfidence={
-                                                                formatConfidence
-                                                            }
-                                                        />
-                                                    ))}
-                                                </HistoryGrid>
-                                            </SectionBlock>
-                                        );
-                                    })}
-                                </>
-                            ) : (
-                                <>
-                                    <HistoryGrid>
-                                        {visibleJobs.map((job) => (
-                                            <JobCard
-                                                key={job.id}
-                                                job={job}
-                                                getBadgeTone={getBadgeTone}
-                                                formatConfidence={
-                                                    formatConfidence
-                                                }
-                                            />
-                                        ))}
-                                    </HistoryGrid>
-                                    {visibleJobs.length === 0 && (
-                                        <Banner $tone="info">
-                                            No{' '}
-                                            {
-                                                FILTERS.find(
-                                                    (f) =>
-                                                        f.key === activeFilter,
-                                                )?.label
-                                            }{' '}
-                                            jobs.
-                                        </Banner>
-                                    )}
-                                </>
-                            )}
-                        </>
-                    )}
+                            </>
+                        ) : (
+                            <>
+                                <HistoryGrid>
+                                    {visibleJobs.map((job) => (
+                                        <JobCard
+                                            key={job.id}
+                                            job={job}
+                                            getBadgeTone={getBadgeTone}
+                                            formatConfidence={formatConfidence}
+                                        />
+                                    ))}
+                                </HistoryGrid>
+                                {visibleJobs.length === 0 && (
+                                    <Banner $tone="info">
+                                        No{' '}
+                                        {
+                                            FILTERS.find(
+                                                (f) => f.key === activeFilter,
+                                            )?.label
+                                        }{' '}
+                                        jobs.
+                                    </Banner>
+                                )}
+                            </>
+                        )}
+                    </>
+                )}
+                <AppFooter />
             </MainContent>
         </PageContainer>
     );

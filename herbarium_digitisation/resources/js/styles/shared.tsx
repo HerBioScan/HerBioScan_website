@@ -4,16 +4,20 @@ export const typography = {
     fontFamily:
         "'Segoe UI', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'",
     sizes: {
-        pageTitle: '2.25rem',
-        formTitle: '2.5rem',
+        small: '0.875rem',
+        medium: '1rem',
+        large: '1.25rem',
+        xlarge: '2rem',
+        pageTitle: '2rem',
+        formTitle: '2rem',
         sectionTitle: '1.25rem',
-        cardTitle: '0.95rem',
+        cardTitle: '1rem',
         body: '1rem',
-        bodyLarge: '1.125rem',
-        label: '0.95rem',
-        labelSmall: '0.8125rem',
-        labelTiny: '0.75rem',
-        control: '0.95rem',
+        bodyLarge: '1rem',
+        label: '0.875rem',
+        labelSmall: '0.875rem',
+        labelTiny: '0.875rem',
+        control: '1rem',
     },
     weights: {
         regular: 400,
@@ -121,7 +125,7 @@ export const MainContent = styled.main<{
     max-width: 100%;
     box-sizing: border-box;
     padding: 2.5rem;
-    gap: ${(p) => p.$gap ?? '3rem'};
+    gap: ${(p) => p.$gap ?? '0rem'};
     overflow-y: ${(p) => p.$overflowY ?? 'visible'};
 
     ${(p) =>
@@ -334,20 +338,17 @@ export const PrimaryButton = styled.button`
     background: ${(p) => p.theme.secondaryGreen};
     color: white;
     font-weight: ${typography.weights.bold};
-    font-size: 1rem;
+    font-size: ${typography.sizes.medium};
     cursor: pointer;
-    transition:
-        background 0.2s,
-        opacity 0.2s;
+    transition: background 0.2s;
 
-    &:hover {
+    &:hover:not(:disabled) {
         background: ${(p) => p.theme.accent};
     }
 
     &:disabled {
         opacity: 0.6;
         cursor: not-allowed;
-        transform: none;
     }
 `;
 
@@ -366,14 +367,13 @@ export const IconButton = styled.button<{
     cursor: pointer;
     box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
     color: ${(p) => p.theme.secondaryGreen};
-    transition: all 0.2s;
+    transition: background 0.2s, color 0.2s;
     z-index: 2;
     flex-shrink: 0;
 
     &:hover {
         background: ${(p) => p.theme.secondaryGreen};
         color: white;
-        transform: scale(1.1);
     }
 `;
 
@@ -387,9 +387,10 @@ export const ZoomButton = styled.button`
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.2rem;
+    font-size: ${typography.sizes.large};
     cursor: pointer;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    transition: background 0.2s, border-color 0.2s;
 
     &:hover {
         background: ${(p) => p.theme.background};
@@ -401,6 +402,17 @@ export const ZoomButton = styled.button`
         cursor: not-allowed;
         pointer-events: none;
     }
+`;
+
+export const ResetZoomButton = styled(ZoomButton)`
+    padding: 0;
+    font-size: calc(${typography.sizes.small} - 0.25rem);
+    font-weight: ${typography.weights.extrabold};
+    letter-spacing: 0;
+    line-height: 1;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
 `;
 
 // Filters and badges
@@ -515,7 +527,7 @@ export const CardTitleArea = styled.div`
 
     h3 {
         padding-top: 0.5rem;
-        font-size: 1.0625rem;
+        font-size: ${typography.sizes.medium};
         font-weight: ${typography.weights.bold};
         color: ${(p) => p.theme.text};
         margin: 0;

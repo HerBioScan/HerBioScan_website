@@ -16,7 +16,7 @@ class ExtractJobSeeder extends Seeder
             [
                 'job' => [
                     'external_job_id'        => Str::uuid()->toString(),
-                    'job_name'               => 'Dipterocarpus borneensis Slooten',
+                    'job_name'               => 'Run 25 MAY 2026, 9:32:39 AM',
                     'status'                 => 'completed',
                     'iqc_status'             => 'completed',
                     'ocr_status'             => 'completed',
@@ -56,7 +56,7 @@ class ExtractJobSeeder extends Seeder
             [
                 'job' => [
                     'external_job_id'        => Str::uuid()->toString(),
-                    'job_name'               => 'Shorea leprosula Miq.',
+                    'job_name'               => 'Run 25 MAY 2026, 10:15:22 AM',
                     'status'                 => 'failed',
                     'iqc_status'             => 'completed',
                     'ocr_status'             => 'failed',
@@ -88,7 +88,7 @@ class ExtractJobSeeder extends Seeder
             [
                 'job' => [
                     'external_job_id'        => Str::uuid()->toString(),
-                    'job_name'               => 'Dipterocarpus lamellatus Hook.fil.',
+                    'job_name'               => 'Run 25 MAY 2026, 11:52:36 AM',
                     'status'                 => 'completed',
                     'iqc_status'             => 'completed',
                     'ocr_status'             => 'completed',

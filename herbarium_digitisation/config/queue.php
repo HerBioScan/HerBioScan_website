@@ -47,6 +47,7 @@ return [
         /* Custom connection for identification jobs */
         'identification_database' => [
             'driver' => 'database',
+            'connection' => env('DB_CONNECTION', 'sqlite'),
             'table' => 'identification_jobs',
             'queue' => 'identification',
             'retry_after' => 90,

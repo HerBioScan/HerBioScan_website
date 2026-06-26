@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import styled from 'styled-components';
+import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
@@ -14,7 +15,9 @@ import {
     PageContainer,
     PageHeader as Header,
     PrimaryButton as ConfirmButton,
+    ResetZoomButton,
     ZoomButton,
+    typography,
 } from '@/styles/shared';
 
 const ContentGrid = styled.div`
@@ -53,7 +56,7 @@ const TabContainer = styled.div`
 
 const TabButton = styled.button<{ $active: boolean }>`
     padding: 0.6rem 1.5rem;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -114,7 +117,7 @@ const ReadOnlyBadge = styled.div`
     background: rgba(0, 0, 0, 0.6);
     backdrop-filter: blur(4px);
     color: white;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     padding: 0.35rem 0.8rem;
     border-radius: 2rem;
@@ -223,14 +226,14 @@ const ToggleIcon = styled.div<{ $isExpanded: boolean }>`
 const SpeciesInfo = styled.div`
     flex: 1;
     h4 {
-        font-size: 0.75rem;
+        font-size: ${typography.sizes.small};
         font-weight: 800;
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
         margin: 0;
     }
     p {
-        font-size: 1.1rem;
+        font-size: ${typography.sizes.large};
         font-weight: 700;
         color: ${(props) => props.theme.text};
         margin: 2px 0;
@@ -240,7 +243,7 @@ const SpeciesInfo = styled.div`
 const ScoreText = styled.span`
     color: ${(props) => props.theme.accent};
     font-weight: 800;
-    font-size: 0.95rem;
+    font-size: ${typography.sizes.medium};
 `;
 
 const ExpandedDetails = styled.div<{ $isExpanded: boolean }>`
@@ -337,9 +340,9 @@ const ModalClose = styled.button`
     padding: 0.5rem;
     cursor: pointer;
     color: ${(props) => props.theme.mutedText};
-    transition: all 0.2s;
+    transition: color 0.2s;
+
     &:hover {
-        background: #e5e7eb;
         color: ${(props) => props.theme.text};
     }
 `;
@@ -357,7 +360,7 @@ const LegendItem = styled.div`
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 600;
     color: ${(props) => props.theme.text};
     white-space: nowrap;
@@ -395,14 +398,14 @@ const InvalidImageCard = styled.div`
     gap: 0.75rem;
 
     h4 {
-        font-size: 1rem;
+        font-size: ${typography.sizes.medium};
         font-weight: 700;
         color: #991b1b;
         margin: 0;
     }
 
     p {
-        font-size: 0.875rem;
+        font-size: ${typography.sizes.small};
         color: #7f1d1d;
         margin: 0;
     }
@@ -488,7 +491,7 @@ const CustomSelectButton = styled.button`
 
     cursor: pointer;
 
-    font-size: 0.95rem;
+    font-size: ${typography.sizes.medium};
     font-weight: 600;
 
     transition: all 0.2s ease;
@@ -507,7 +510,7 @@ const SpeciesInput = styled.input`
     background: ${(props) => props.theme.cardBg};
     color: ${(props) => props.theme.text};
 
-    font-size: 0.95rem;
+    font-size: ${typography.sizes.medium};
     font-weight: 600;
 
     outline: none;
@@ -586,7 +589,7 @@ const CorrectedSpeciesBanner = styled.div`
     background: #e8f5e9;
     border: 1px solid #a5d6a7;
     color: #2e7d32;
-    font-size: 0.75rem;
+    font-size: ${typography.sizes.small};
     font-weight: 700;
     margin-bottom: 1rem;
     text-align: center;
@@ -676,23 +679,6 @@ export default function Identification() {
     const dropdownRef = useRef<HTMLDivElement>(null);
 
     //Fucntion
-
-    // Helper to split scientific name into italicized genus/species and normal author
-    function splitScientificName(fullName: string) {
-        const parts = fullName.trim().split(' ');
-
-        if (parts.length < 2) {
-            return {
-                scientific: fullName,
-                author: '',
-            };
-        }
-
-        return {
-            scientific: `${parts[0]} ${parts[1]}`,
-            author: parts.slice(2).join(' '),
-        };
-    }
 
     // Close dropdown when clicking outside
     useEffect(() => {
@@ -1052,7 +1038,7 @@ export default function Identification() {
                                             >
                                                 −
                                             </ZoomButton>
-                                            <ZoomButton
+                                            <ResetZoomButton
                                                 onClick={(e) => {
                                                     e.stopPropagation();
                                                     setZoomScale(1);
@@ -1062,18 +1048,14 @@ export default function Identification() {
                                                     });
                                                 }}
                                                 title="Reset Zoom"
-                                                style={{
-                                                    fontSize: '8px',
-                                                    fontWeight: 800,
-                                                }}
-                                                disabled={
+                                        disabled={
                                                     zoomScale === 1 &&
                                                     zoomPosition.x === 0 &&
                                                     zoomPosition.y === 0
                                                 }
                                             >
-                                                RESET
-                                            </ZoomButton>
+                                        RESET
+                                    </ResetZoomButton>
                                         </ZoomControls>
 
                                         <ImageWrapper>
@@ -1122,36 +1104,9 @@ export default function Identification() {
                                     {Boolean(jobMeta?.is_corrected) && (
                                         <CorrectedSpeciesBanner>
                                             Human corrected to:{' '}
-                                            {(() => {
-                                                if (!jobMeta?.corrected_species)
-                                                    return null;
-
-                                                const { scientific, author } =
-                                                    splitScientificName(
-                                                        jobMeta.corrected_species,
-                                                    );
-
-                                                return (
-                                                    <>
-                                                        <span
-                                                            style={{
-                                                                fontStyle:
-                                                                    'italic',
-                                                            }}
-                                                        >
-                                                            {scientific}
-                                                        </span>
-                                                        {author && (
-                                                            <>
-                                                                {' '}
-                                                                <span>
-                                                                    {author}
-                                                                </span>
-                                                            </>
-                                                        )}
-                                                    </>
-                                                );
-                                            })()}
+                                            {jobMeta?.corrected_species
+                                                ? formatScientificName(jobMeta.corrected_species)
+                                                : null}
                                         </CorrectedSpeciesBanner>
                                     )}
                                     <div>
@@ -1201,37 +1156,7 @@ export default function Identification() {
                                                     }}
                                                 >
                                                     {selectedSpecies ? (
-                                                        <>
-                                                            <span
-                                                                style={{
-                                                                    fontStyle:
-                                                                        'italic',
-                                                                }}
-                                                            >
-                                                                {
-                                                                    splitScientificName(
-                                                                        selectedSpecies,
-                                                                    ).scientific
-                                                                }
-                                                            </span>
-
-                                                            {splitScientificName(
-                                                                selectedSpecies,
-                                                            ).author && (
-                                                                <span
-                                                                    style={{
-                                                                        marginLeft:
-                                                                            '0.35rem',
-                                                                    }}
-                                                                >
-                                                                    {
-                                                                        splitScientificName(
-                                                                            selectedSpecies,
-                                                                        ).author
-                                                                    }
-                                                                </span>
-                                                            )}
-                                                        </>
+                                                        formatScientificName(selectedSpecies)
                                                     ) : (
                                                         <span
                                                             style={{
@@ -1273,53 +1198,26 @@ export default function Identification() {
 
                                                     {/* Results */}
                                                     {filteredSpecies.map(
-                                                        (species, idx) => {
-                                                            const formatted =
-                                                                splitScientificName(
+                                                        (species, idx) => (
+                                                            <DropdownItem
+                                                                key={idx}
+                                                                onClick={() => {
+                                                                    setSelectedSpecies(
+                                                                        species.species_name,
+                                                                    );
+                                                                    setSpeciesQuery(
+                                                                        species.species_name,
+                                                                    );
+                                                                    setDropdownOpen(
+                                                                        false,
+                                                                    );
+                                                                }}
+                                                            >
+                                                                {formatScientificName(
                                                                     species.species_name,
-                                                                );
-
-                                                            return (
-                                                                <DropdownItem
-                                                                    key={idx}
-                                                                    onClick={() => {
-                                                                        setSelectedSpecies(
-                                                                            species.species_name,
-                                                                        );
-                                                                        setSpeciesQuery(
-                                                                            species.species_name,
-                                                                        );
-                                                                        setDropdownOpen(
-                                                                            false,
-                                                                        );
-                                                                    }}
-                                                                >
-                                                                    <span
-                                                                        style={{
-                                                                            fontStyle:
-                                                                                'italic',
-                                                                        }}
-                                                                    >
-                                                                        {
-                                                                            formatted.scientific
-                                                                        }
-                                                                    </span>
-
-                                                                    {formatted.author && (
-                                                                        <span
-                                                                            style={{
-                                                                                marginLeft:
-                                                                                    '0.35rem',
-                                                                            }}
-                                                                        >
-                                                                            {
-                                                                                formatted.author
-                                                                            }
-                                                                        </span>
-                                                                    )}
-                                                                </DropdownItem>
-                                                            );
-                                                        },
+                                                                )}
+                                                            </DropdownItem>
+                                                        ),
                                                     )}
                                                 </DropdownMenu>
                                             )}
@@ -1377,7 +1275,7 @@ export default function Identification() {
                                 {/* STATE 2.5: Job failed (Stage A rejected) */}
                                 {!predictionloading && jobFailed && (
                                     <InvalidImageCard>
-                                        <span style={{ fontSize: '2.5rem' }}>
+                                        <span style={{ fontSize: typography.sizes.xlarge }}>
                                             🌿
                                         </span>
                                         <h4>Not a Plant Image</h4>
@@ -1390,7 +1288,7 @@ export default function Identification() {
                                         {jobErrorMessage && (
                                             <p
                                                 style={{
-                                                    fontSize: '0.75rem',
+                                                    fontSize: typography.sizes.small,
                                                     opacity: 0.7,
                                                     marginTop: '0.25rem',
                                                 }}
@@ -1452,7 +1350,7 @@ export default function Identification() {
                                             >
                                                 <h5
                                                     style={{
-                                                        fontSize: '9px',
+                                                        fontSize: typography.sizes.small,
                                                         textTransform:
                                                             'uppercase',
                                                         color: '#9ca3af',
@@ -1535,17 +1433,16 @@ export default function Identification() {
                             <h2
                                 style={{
                                     color: '#4a6741',
-                                    fontStyle: 'italic',
                                     margin: '0 0 0.5rem 0',
-                                    fontSize: '1.5rem',
+                                    fontSize: typography.sizes.large,
                                 }}
                             >
-                                {selectedRef.species}
+                                {formatScientificName(selectedRef.species)}
                             </h2>
                             <p
                                 style={{
                                     color: '#9ca3af',
-                                    fontSize: '0.75rem',
+                                    fontSize: typography.sizes.small,
                                     textTransform: 'uppercase',
                                     fontWeight: 800,
                                     letterSpacing: '0.05em',
@@ -1556,6 +1453,7 @@ export default function Identification() {
                         </ModalContent>
                     </ModalOverlay>
                 )}
+                <AppFooter />
             </MainContent>
         </PageContainer>
     );
