@@ -12,6 +12,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\UserProfileController;
 use Inertia\Inertia;
+use App\Http\Controllers\TwoFactorProfileController;
 
 Route::middleware('auth')->group(function () {
     Route::post('/api/confirm-identification', [PredictController::class, 'confirmIdentification']);
@@ -22,7 +23,28 @@ Route::middleware('auth')->group(function () {
     Route::inertia('/plantdetail', 'user/plantdetail')->name('plantdetail');
     Route::inertia('/job', 'user/job')->name('job');
     Route::inertia('/history', 'user/history')->name('history');
-    Route::inertia('/profile', 'user/profile')->name('profile');
+    // Route::inertia('/profile', 'user/profile')->name('profile');
+    Route::get('/profile', function () {
+        $user = auth()->user();
+        return Inertia::render('user/profile', [
+            'twoFactorEnabled' => !is_null($user->two_factor_secret),
+            'twoFactorConfirmed' => !is_null($user->two_factor_confirmed_at),
+            'status' => session('status'),
+        ]);
+    })->name('profile');
+    Route::post('/profile/two-factor', [TwoFactorProfileController::class, 'enable'])
+        ->middleware('password.confirm')
+        ->name('profile.2fa.enable');
+    Route::delete('/profile/two-factor', [TwoFactorProfileController::class, 'disable'])->name('profile.2fa.disable');
+    Route::post('/profile/two-factor/confirm', [TwoFactorProfileController::class, 'confirm'])->name('profile.2fa.confirm');
+    Route::get('/profile/two-factor/qr', [TwoFactorProfileController::class, 'qrCode'])->name('profile.2fa.qr');
+    Route::get('/profile/two-factor/recovery-codes', [TwoFactorProfileController::class, 'recoveryCodes'])->name('profile.2fa.recovery-codes');
+    Route::get('/profile/two-factor/password-confirmed', function (Illuminate\Http\Request $request) {
+        return response()->json([
+            'confirmed' => $request->session()->has('auth.password_confirmed_at') &&
+                (time() - $request->session()->get('auth.password_confirmed_at', 0)) < config('auth.password_timeout', 10800)
+        ]);
+    })->name('profile.2fa.password-confirmed');
     Route::post('/profile', [UserProfileController::class, 'update'])->name('profile.update.user');
     Route::inertia('/stats', 'user/stats')->name('stats');
 });
@@ -35,6 +57,11 @@ Route::post('/register', [AuthController::class, 'register']);
 // Throttle: 5 attempts per minute per IP to limit brute-force attacks
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login.store');
 // Route::get('/login', [AuthController::class, 'loginPage'])->name('login');
+Route::get('/forgot-password', [AuthController::class, 'forgotPasswordPage'])->middleware('guest')->name('password.request');
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('guest')->name('password.email');
+Route::get('/reset-password/{token}', [AuthController::class, 'resetPasswordPage'])->middleware('guest')->name('password.reset');
+Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('guest')->name('password.update');
+Route::get('/two-factor-challenge', fn() => Inertia::render('auth/two-factor-challenge'))->name('two-factor.login')->middleware('guest');
 
     // identification service route
 // Route::post('/api/identify', [PredictController::class, 'identify']);

@@ -1,9 +1,10 @@
-﻿import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import {
     User,
     Mail,
     ShieldCheck,
+    ShieldOff, Copy, RefreshCw,
     Camera,
     Save,
     ArrowLeft,
@@ -39,6 +40,8 @@ import {
     PrimaryButton,
     typography,
 } from '@/styles/shared';
+import { Button } from '@/components/ui/button';
+import { router } from '@inertiajs/react';
 
 const PageWrapper = styled(PageContainer)`
     flex-direction: column;
@@ -438,8 +441,195 @@ const RemovePhotoButton = styled.button`
     }
 `;
 
+function TwoFactorSection({ twoFactorEnabled, twoFactorConfirmed }: {
+    twoFactorEnabled: boolean;
+    twoFactorConfirmed: boolean;
+}) {
+    const [qrSvg, setQrSvg] = useState<string | null>(null);
+    const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+    const [confirmCode, setConfirmCode] = useState('');
+    const [confirmError, setConfirmError] = useState('');
+    const [showRecovery, setShowRecovery] = useState(false);
+    const [loading, setLoading] = useState(false);
+
+    // When 2FA is enabled but not yet confirmed, fetch the QR code
+    useEffect(() => {
+        if (!twoFactorEnabled && !twoFactorConfirmed) {
+            // Check if password was just confirmed this session
+            fetch('/profile/two-factor/password-confirmed')
+                .then(r => r.json())
+                .then(({ confirmed }) => {
+                    if (confirmed) {
+                        router.post('/profile/two-factor', {}, {
+                            preserveScroll: true,
+                        });
+                    }
+                });
+        }
+    }, []);
+    
+    useEffect(() => {
+        if (twoFactorEnabled && !twoFactorConfirmed) {
+            fetch('/profile/two-factor/qr')
+                .then(r => r.json())
+                .then(d => setQrSvg(d.svg));
+        }
+    }, [twoFactorEnabled, twoFactorConfirmed]);
+
+    const handleEnable = () => {
+        setLoading(true);
+        router.post('/profile/two-factor', {}, {
+            preserveScroll: true,
+            onFinish: () => setLoading(false),
+        });
+    };
+
+    const handleConfirm = () => {
+        setConfirmError('');
+        router.post('/profile/two-factor/confirm', { code: confirmCode }, {
+            preserveScroll: true,
+            onError: () => setConfirmError('Invalid code. Please try again.'),
+            onSuccess: () => {
+                setConfirmCode('');
+                // Load recovery codes after confirming
+                fetch('/profile/two-factor/recovery-codes')
+                    .then(r => r.json())
+                    .then(d => { setRecoveryCodes(d.codes); setShowRecovery(true); });
+            },
+        });
+    };
+
+    const handleDisable = () => {
+        if (!confirm('Are you sure you want to disable two-factor authentication?')) return;
+        router.delete('/profile/two-factor', {
+            preserveScroll: true,
+        });
+    };
+
+    const handleShowRecoveryCodes = () => {
+        fetch('/profile/two-factor/recovery-codes')
+            .then(r => r.json())
+            .then(d => { setRecoveryCodes(d.codes); setShowRecovery(v => !v); });
+    };
+
+    // Status badge
+    const statusColor = twoFactorConfirmed ? '#16a34a' : twoFactorEnabled ? '#d97706' : '#dc2626';
+    const statusLabel = twoFactorConfirmed ? 'Enabled' : twoFactorEnabled ? 'Pending Setup' : 'Disabled';
+
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {/* Status badge */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <span style={{
+                    background: statusColor + '20',
+                    color: statusColor,
+                    padding: '4px 14px',
+                    borderRadius: '20px',
+                    fontSize: '0.75rem',
+                    fontWeight: 800,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                }}>
+                    {statusLabel}
+                </span>
+            </div>
+
+            {/* Not enabled yet */}
+            {!twoFactorEnabled && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    <p style={{ fontSize: '0.85rem', color: '#64748b', margin: 0 }}>
+                        Add an extra layer of security to your account using a TOTP app like Google Authenticator or Authy.
+                    </p>
+                    <ChangePasswordBtn type="button" onClick={handleEnable} disabled={loading} style={{ width: 'fit-content' }}>
+                        <ShieldCheck size={15} />
+                        {loading ? 'Enabling...' : 'Enable 2FA'}
+                    </ChangePasswordBtn>
+                </div>
+            )}
+
+            {/* Enabled but not confirmed — show QR */}
+            {twoFactorEnabled && !twoFactorConfirmed && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    <p style={{ fontSize: '0.85rem', color: '#64748b', margin: 0 }}>
+                        Scan this QR code with your authenticator app, then enter the 6-digit code below to confirm.
+                    </p>
+                    {qrSvg && (
+                        <div
+                            style={{ background: 'white', padding: '1rem', borderRadius: '12px', width: 'fit-content', border: '1px solid #e2e8f0' }}
+                            dangerouslySetInnerHTML={{ __html: qrSvg }}
+                        />
+                    )}
+                    <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start', flexDirection: 'column' }}>
+                        <InputGroup>
+                            <label>Confirmation Code</label>
+                            <FieldWrapper>
+                                <ShieldCheck size={18} />
+                                <Input
+                                    value={confirmCode}
+                                    onChange={e => setConfirmCode(e.target.value)}
+                                    placeholder="Enter 6-digit code"
+                                    maxLength={6}
+                                    style={{ width: '220px' }}
+                                />
+                            </FieldWrapper>
+                            {confirmError && <span style={{ color: 'red', fontSize: '0.75rem' }}>{confirmError}</span>}
+                        </InputGroup>
+                        <div style={{ display: 'flex', gap: '0.75rem' }}>
+                            <ModalSubmitBtn type="button" onClick={handleConfirm}>
+                                Confirm & Activate
+                            </ModalSubmitBtn>
+                            <ModalCancelBtn type="button" onClick={handleDisable}>
+                                Cancel Setup
+                            </ModalCancelBtn>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Fully confirmed */}
+            {twoFactorEnabled && twoFactorConfirmed && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    <p style={{ fontSize: '0.85rem', color: '#64748b', margin: 0 }}>
+                        Two-factor authentication is active. You'll be prompted for a code on each login.
+                    </p>
+                    <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                        <ChangePasswordBtn type="button" onClick={handleShowRecoveryCodes}>
+                            <Copy size={15} />
+                            {showRecovery ? 'Hide' : 'Show'} Recovery Codes
+                        </ChangePasswordBtn>
+                        <ChangePasswordBtn type="button" onClick={handleDisable} style={{ borderColor: '#dc2626', color: '#dc2626' }}>
+                            <ShieldOff size={15} />
+                            Disable 2FA
+                        </ChangePasswordBtn>
+                    </div>
+
+                    {showRecovery && recoveryCodes.length > 0 && (
+                        <div style={{
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            borderRadius: '12px',
+                            padding: '1rem',
+                            display: 'grid',
+                            gridTemplateColumns: '1fr 1fr',
+                            gap: '0.4rem',
+                        }}>
+                            {recoveryCodes.map((code, i) => (
+                                <code key={i} style={{ fontSize: '0.8rem', fontFamily: 'monospace', color: '#334155' }}>
+                                    {code}
+                                </code>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
 export default function ProfilePage() {
     const { props } = usePage();
+    const twoFactorEnabled = (props.twoFactorEnabled as boolean) ?? false;
+    const twoFactorConfirmed = (props.twoFactorConfirmed as boolean) ?? false;
     const user = props.auth?.user;
     const [darkMode, setDarkMode] = useState(
         document.documentElement.classList.contains('dark'),
@@ -1134,6 +1324,16 @@ export default function ProfilePage() {
                                     </DialogContent>
                                 </Dialog>
                             </SecurityActions>
+                            <div style={{ marginTop: '2rem' }}>
+                                <SectionHeader>
+                                    <ShieldCheck size={18} strokeWidth={3} />
+                                    <h3>Two-Factor Authentication</h3>
+                                </SectionHeader>
+                                <TwoFactorSection
+                                    twoFactorEnabled={twoFactorEnabled}
+                                    twoFactorConfirmed={twoFactorConfirmed}
+                                />
+                            </div>
                             {passwordPending && (
                                 <p
                                     style={{
