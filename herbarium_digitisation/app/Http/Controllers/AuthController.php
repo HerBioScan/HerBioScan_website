@@ -29,7 +29,7 @@ class AuthController extends Controller
                 'required',
                 // Requirements are checked before confirmation so the checklist
                 // errors surface first — confirmation mismatch is a secondary concern
-                Password::min(8)
+                PasswordRule::min(8)
                     ->max(72)       // bcrypt silently truncates beyond 72 bytes
                     ->mixedCase()   // at least one uppercase and one lowercase
                     ->numbers()     // at least one digit
