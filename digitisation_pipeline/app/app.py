@@ -360,8 +360,8 @@ def _callback_payload(job_id: str, payload: dict[str, Any], callback_base_url: O
         print(f"OCR callback failed for job {job_id}: {exc}")
 
 
-def _save_upload(file: UploadFile, job_id: str) -> str:
-    safe_filename = Path(file.filename or "upload").name
+def _save_upload(filename: str, content: bytes, job_id: str) -> str:
+    safe_filename = Path(filename or "upload").name
     safe_name = f"{job_id}_{uuid4().hex}_{safe_filename}"
     path = os.path.join(UPLOAD_DIR, safe_name)
 
@@ -369,7 +369,7 @@ def _save_upload(file: UploadFile, job_id: str) -> str:
         raise ValueError(f"Rejected upload path outside upload directory: {path}")
 
     with open(path, "wb") as f:
-        f.write(file.file.read())
+        f.write(content)
 
     return path
 
@@ -551,7 +551,8 @@ async def upload_job(
     image_entries: list[dict[str, str]] = []
 
     for idx, image in enumerate(images):
-        absolute_path = _save_upload(image, job_id)
+        content = await image.read()
+        absolute_path = _save_upload(image.filename or "upload", content, job_id)
         manifest_row = manifest[idx] if idx < len(manifest) and isinstance(manifest[idx], dict) else {}
 
         image_entries.append({

@@ -1,3 +1,4 @@
+import asyncio
 from fastapi import FastAPI, UploadFile, File, Request
 from fastapi.responses import JSONResponse
 from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
@@ -173,14 +174,20 @@ async def qwen_ocr(request: Request, file: UploadFile = File(...)):
         qwen_model = request.app.state.qwen_model
 
         # ===== PROCESS IMAGE =====
-        result = process_image(
-            text_model,
-            qwen_processor,
-            qwen_model,
-            image,
-            "debug_results",
-            request.app.state.device,
-            filename=file.filename
+        # Run blocking torch inference in a thread executor so the async event
+        # loop stays alive and the TCP connection doesn't appear dead to the caller.
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            None,
+            lambda: process_image(
+                text_model,
+                qwen_processor,
+                qwen_model,
+                image,
+                "debug_results",
+                request.app.state.device,
+                filename=file.filename,
+            ),
         )
 
         # Metrics collection commented out — re-enable for profiling if needed.
