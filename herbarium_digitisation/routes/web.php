@@ -34,17 +34,17 @@ Route::middleware('auth')->group(function () {
     })->name('profile');
     Route::post('/profile/two-factor', [TwoFactorProfileController::class, 'enable'])
         ->middleware('password.confirm')
-        ->name('profile.2fa.enable');
-    Route::delete('/profile/two-factor', [TwoFactorProfileController::class, 'disable'])->name('profile.2fa.disable');
-    Route::post('/profile/two-factor/confirm', [TwoFactorProfileController::class, 'confirm'])->name('profile.2fa.confirm');
-    Route::get('/profile/two-factor/qr', [TwoFactorProfileController::class, 'qrCode'])->name('profile.2fa.qr');
-    Route::get('/profile/two-factor/recovery-codes', [TwoFactorProfileController::class, 'recoveryCodes'])->name('profile.2fa.recovery-codes');
+        ->name('profile.two-factor.enable');
+    Route::delete('/profile/two-factor', [TwoFactorProfileController::class, 'disable'])->name('profile.two-factor.disable');
+    Route::post('/profile/two-factor/confirm', [TwoFactorProfileController::class, 'confirm'])->name('profile.two-factor.confirm');
+    Route::get('/profile/two-factor/qr', [TwoFactorProfileController::class, 'qrCode'])->name('profile.two-factor.qr');
+    Route::get('/profile/two-factor/recovery-codes', [TwoFactorProfileController::class, 'recoveryCodes'])->name('profile.two-factor.recovery-codes');
     Route::get('/profile/two-factor/password-confirmed', function (Illuminate\Http\Request $request) {
         return response()->json([
             'confirmed' => $request->session()->has('auth.password_confirmed_at') &&
                 (time() - $request->session()->get('auth.password_confirmed_at', 0)) < config('auth.password_timeout', 10800)
         ]);
-    })->name('profile.2fa.password-confirmed');
+    })->name('profile.two-factor.password-confirmed');
     Route::post('/profile', [UserProfileController::class, 'update'])->name('profile.update.user');
     Route::inertia('/stats', 'user/stats')->name('stats');
 });
