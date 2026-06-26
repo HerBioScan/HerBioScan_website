@@ -42,11 +42,12 @@ class ProcessIdentificationJob implements ShouldQueue
 
             $baseUrl = config('services.identification_pipeline.url');
 
-            $imagePath = storage_path('app/public/' . $request->image_path);
-
-            if (!file_exists($imagePath)) {
-                throw new \Exception("Missing image file: " . $imagePath);
+            if (!Storage::disk('s3')->exists($request->image_path)) {
+                throw new \Exception("Missing image file: " . $request->image_path);
             }
+
+            $imageContents = Storage::disk('s3')->get($request->image_path);
+            $imageFilename = basename($request->image_path);
 
             /*
             ----------------------------------------------------
@@ -55,8 +56,8 @@ class ProcessIdentificationJob implements ShouldQueue
             */
             $predictionResponse = Http::attach(
                 'file',
-                file_get_contents($imagePath),
-                basename($imagePath)
+                $imageContents,
+                $imageFilename
             )->timeout(120)
                 ->post($baseUrl . '/predict');
 
@@ -84,8 +85,8 @@ class ProcessIdentificationJob implements ShouldQueue
             */
             $heatmapResponse = Http::attach(
                 'file',
-                file_get_contents($imagePath),
-                basename($imagePath)
+                $imageContents,
+                $imageFilename
             )->timeout(120)
                 ->post($baseUrl . '/heatmap');
 
@@ -105,7 +106,7 @@ class ProcessIdentificationJob implements ShouldQueue
 
                 $heatmapFileName = 'identification_pipeline/heatmaps/' . $request->id . '.png';
 
-                Storage::disk('public')->put($heatmapFileName, $heatmapBinary);
+                Storage::disk('s3')->put($heatmapFileName, $heatmapBinary);
 
                 $heatmapPath = $heatmapFileName;
             }

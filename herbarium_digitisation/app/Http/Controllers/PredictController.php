@@ -18,7 +18,7 @@ class PredictController extends Controller
     {
         $request->validate(['file' => 'required|file']);
 
-        $path = $request->file('file')->store('identification_pipeline/uploads', 'public');
+        $path = $request->file('file')->store('identification_pipeline/uploads', 's3');
 
         $identification = IdentificationRequest::create([
             'image_path' => $path,
@@ -41,7 +41,7 @@ class PredictController extends Controller
         return response()->json([
             ...$request->toArray(),
             'heatmap_url' => $request->heatmap_path
-                ? asset('storage/' . $request->heatmap_path)
+                ? Storage::disk('s3')->temporaryUrl($request->heatmap_path, now()->addMinutes(15))
                 : null,
         ]);
     }

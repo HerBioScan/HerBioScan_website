@@ -44,12 +44,12 @@ class UserProfileController extends Controller
 
         if ($request->hasFile('photo')) {
             if ($user->profile_photo) {
-                Storage::disk('public')->delete($user->profile_photo);
+                Storage::disk('s3')->delete($user->profile_photo);
             }
-            $user->profile_photo = $request->file('photo')->store('profile-photos', 'public');
+            $user->profile_photo = $request->file('photo')->store('profile-photos', 's3');
         } elseif ($request->boolean('remove_photo')) {
             if ($user->profile_photo) {
-                Storage::disk('public')->delete($user->profile_photo);
+                Storage::disk('s3')->delete($user->profile_photo);
             }
             $user->profile_photo = null;
         }

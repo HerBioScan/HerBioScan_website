@@ -446,7 +446,7 @@ class DigitisationController extends Controller
                 'original_filename' => $image->original_filename,
                 'stored_path' => $image->stored_path,
                 'preview_url' => $image->thumbnail_path
-                    ? Storage::disk('public')->url($image->thumbnail_path)
+                    ? Storage::disk('s3')->temporaryUrl($image->thumbnail_path, now()->addMinutes(15))
                     : route('digitisation.jobs.images.preview', [
                         'externalJobId' => $job->external_job_id,
                         'imageId' => $image->image_id,

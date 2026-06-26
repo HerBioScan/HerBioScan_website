@@ -21,15 +21,12 @@ class GenerateThumbnails extends Command
         $originalsPath = 'herbarium-sheets/originals';
         $thumbnailsPath = 'herbarium-sheets/thumbnails';
 
-        $files = Storage::disk('public')->files($originalsPath);
+        $files = Storage::disk('s3')->files($originalsPath);
 
         if (empty($files)) {
-            $this->error("No files found in storage/app/public/{$originalsPath}");
+            $this->error("No files found in s3://{$originalsPath}");
             return 1;
         }
-
-        // Ensure thumbnails directory exists
-        Storage::disk('public')->makeDirectory($thumbnailsPath);
 
         $manager = new ImageManager(new Driver());
         $maxWidth = (int) $this->option('width');
@@ -50,23 +47,22 @@ class GenerateThumbnails extends Command
             $filename = basename($file);
             $thumbnailFile = "{$thumbnailsPath}/{$filename}";
 
-            if (!$force && Storage::disk('public')->exists($thumbnailFile)) {
+            if (!$force && Storage::disk('s3')->exists($thumbnailFile)) {
                 $skipped++;
                 $bar->advance();
                 continue;
             }
 
             try {
-                $sourcePath = Storage::disk('public')->path($file);
-                $image = $manager->read($sourcePath);
+                $sourceBinary = Storage::disk('s3')->get($file);
+                $image = $manager->read($sourceBinary);
 
                 // Only downscale, never upscale
                 if ($image->width() > $maxWidth) {
                     $image->scaleDown(width: $maxWidth);
                 }
 
-                $outputPath = Storage::disk('public')->path($thumbnailFile);
-                $image->toJpeg($quality)->save($outputPath);
+                Storage::disk('s3')->put($thumbnailFile, $image->toJpeg($quality)->toString());
 
                 $processed++;
             } catch (\Throwable $e) {
@@ -82,12 +78,6 @@ class GenerateThumbnails extends Command
         $this->newLine(2);
 
         $this->info("Done. Processed: {$processed}, Skipped (already exist): {$skipped}, Errors: {$errors}");
-
-        if ($processed > 0) {
-            $this->newLine();
-            $this->info("Thumbnails saved to: storage/app/public/{$thumbnailsPath}");
-            $this->info("Accessible at: /storage/{$thumbnailsPath}/<filename>");
-        }
 
         return 0;
     }

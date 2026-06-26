@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\HerbariumSheets;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Carbon\Carbon;
 
 class MapController extends Controller
@@ -44,7 +45,7 @@ class MapController extends Controller
                 'year' => $sheet->collection_date ? Carbon::parse($sheet->collection_date)->year : null,
                 'full_date' => $sheet->collection_date ? Carbon::parse($sheet->collection_date)->format('d M Y') : 'N/A',
                 'image' => $sheet->sheet_thumbnail_path
-                    ? '/storage/' . $sheet->sheet_thumbnail_path
+                    ? Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15))
                     : null,
             ];
         });
