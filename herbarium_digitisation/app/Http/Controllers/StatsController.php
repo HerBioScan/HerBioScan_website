@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\HerbariumSheets;
+use Illuminate\Support\Facades\Storage;
 
 class StatsController extends Controller
 {
@@ -157,7 +158,7 @@ class StatsController extends Controller
             return [
                 'id' => $sheet->sheet_id,
                 'name' => $sheet->scientific_name ?? 'Unknown Species',
-                'image_path' => '/storage/' . $sheet->sheet_thumbnail_path,
+                'image_path' => Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15)),
             ];
         });
 
@@ -171,7 +172,7 @@ class StatsController extends Controller
                 return [
                     'id' => $sheet->sheet_id,
                     'name' => $sheet->scientific_name ?? 'Unknown Species',
-                    'image' => '/storage/' . $sheet->sheet_thumbnail_path,
+                    'image' => Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15)),
                 ];
             });
         // 3. Return both sets of data in a single API call

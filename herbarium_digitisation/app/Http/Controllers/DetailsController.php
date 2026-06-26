@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 class DetailsController extends Controller
@@ -36,11 +37,11 @@ class DetailsController extends Controller
 
         if ($plant) {
             $plant->sheet_original_path = $plant->sheet_original_path
-                ? '/storage/' . $plant->sheet_original_path
+                ? Storage::disk('s3')->temporaryUrl($plant->sheet_original_path, now()->addMinutes(15))
                 : ($plant->sheet_image_path ?? null);
 
             $plant->sheet_thumbnail_path = $plant->sheet_thumbnail_path
-                ? '/storage/' . $plant->sheet_thumbnail_path
+                ? Storage::disk('s3')->temporaryUrl($plant->sheet_thumbnail_path, now()->addMinutes(15))
                 : $plant->sheet_original_path;
         }
 

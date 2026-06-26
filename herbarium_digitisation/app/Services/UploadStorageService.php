@@ -130,7 +130,7 @@ class UploadStorageService
                 ->scaleDown(width: self::THUMBNAIL_WIDTH)
                 ->toJpeg(quality: 85);
 
-            Storage::disk('public')->put($thumbStoragePath, $encoded->toString());
+            Storage::disk('s3')->put($thumbStoragePath, $encoded->toString());
 
             return $thumbStoragePath;
         } catch (\Throwable) {
