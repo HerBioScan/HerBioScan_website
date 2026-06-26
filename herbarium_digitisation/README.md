@@ -34,121 +34,124 @@ php artisan key:generate
 
 ## Running the App
 
-### Local (PostgreSQL installed on your machine)
+### Option A — Local PostgreSQL
 
-**Requirements:** PostgreSQL installed and running as a Windows service (starts automatically on boot).
+#### 1. Install PostgreSQL
 
-1. Update `.env`:
-   ```
-   DB_CONNECTION=pgsql
-   DB_HOST=127.0.0.1
-   DB_PORT=5432
-   DB_DATABASE=herbarium_db
-   DB_USERNAME=postgres
-   DB_PASSWORD=your_postgres_password
-   ```
+Download and install from [postgresql.org/download/windows](https://www.postgresql.org/download/windows/). During setup:
+- Set a password for the `postgres` superuser — remember this
+- Keep the default port `5432`
+- Install **pgAdmin 4** when offered
 
-2. Run migrations:
-   ```bash
-   php artisan migrate:fresh --seed
-   ```
+PostgreSQL runs as a Windows service and starts automatically on boot — no need to start it manually.
 
-3. Start the app:
-   ```bash
-   npm run build
-   php artisan serve
-   ```
+#### 2. Create the database
 
-4. Visit `http://localhost:8000`
+Open **pgAdmin 4**, then in the left panel:
+- Expand **Servers** → right-click the **PostgreSQL** server entry → **Register > Server** if not already connected
+- Fill in the **Connection** tab: host `127.0.0.1`, port `5432`, username `postgres`, and your install password
+- Once connected, right-click **Databases** → **Create > Database**, name it `herbarium_db`
+
+#### 3. Enable the PHP PostgreSQL extensions
+
+Open `C:\xampp\php\php.ini` (or wherever your PHP is installed) and find these two lines. Remove the leading `;` from both:
+
+```ini
+;extension=pdo_pgsql   →   extension=pdo_pgsql
+;extension=pgsql       →   extension=pgsql
+```
+
+Close and reopen your terminal after saving — no Apache restart needed when using `php artisan serve`.
+
+Verify the extensions loaded:
+```bash
+php -m | grep pgsql
+```
+Both `pgsql` and `pdo_pgsql` should appear in the output.
+
+#### 4. Update `.env`
+
+```
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=herbarium_db
+DB_USERNAME=postgres
+DB_PASSWORD=your_postgres_install_password
+```
+
+#### 5. Run migrations
+
+```bash
+php artisan migrate:fresh --seed
+```
+
+#### 6. Start the app
+
+```bash
+npm run build
+php artisan serve
+```
+
+Visit `http://localhost:8000`
 
 ---
 
-### Docker — Database only (recommended for local dev)
+### Option B — Docker (PostgreSQL in a container)
+
+Use this if you don't want to install PostgreSQL locally, or if port 5432 is already taken by a local install.
 
 **Requirements:** Docker Desktop installed and running.
 
-Runs only PostgreSQL in a container. The Laravel app still runs locally via `php artisan serve`. Use this if port 5432 is already taken by a local PostgreSQL install.
+#### 1. Start the database container
 
-1. Start the database container:
-   ```bash
-   cd docker/postgres
-   docker-compose up -d
-   ```
-
-2. Update `.env`:
-   ```
-   DB_CONNECTION=pgsql
-   DB_HOST=127.0.0.1
-   DB_PORT=5433
-   DB_DATABASE=herbarium_db
-   DB_USERNAME=postgres
-   DB_PASSWORD=secret
-   ```
-
-3. Run migrations (from the project root):
-   ```bash
-   php artisan migrate:fresh --seed
-   ```
-
-4. Start the app:
-   ```bash
-   npm run build
-   php artisan serve
-   ```
-
-5. Visit `http://localhost:8000`
-
-To stop:
 ```bash
 cd docker/postgres
-docker-compose down
+docker-compose up -d
 ```
 
----
+The container uses port `5433` on your machine (to avoid clashing with any local PostgreSQL on `5432`).
 
-### Docker — Full stack via Laravel Sail (app + database in containers)
+#### 2. Enable the PHP PostgreSQL extensions
 
-**Requirements:** Docker Desktop installed and running. On Windows, run these commands in **Git Bash**, not PowerShell.
+Same as Option A step 3 — open `php.ini` and uncomment:
 
-Laravel Sail is already installed as a dependency. This approach runs both the Laravel app and PostgreSQL inside Docker.
+```ini
+extension=pdo_pgsql
+extension=pgsql
+```
 
-1. Generate the `compose.yaml`:
-   ```bash
-   php artisan sail:install
-   ```
-   When prompted, select **pgsql**.
+Close and reopen your terminal after saving.
 
-2. Add these to `.env` (required on Windows — Linux user/group IDs for the container):
-   ```
-   WWWUSER=1000
-   WWWGROUP=1000
-   ```
+#### 3. Update `.env`
 
-3. Update the DB block in `.env`:
-   ```
-   DB_CONNECTION=pgsql
-   DB_HOST=pgsql
-   DB_PORT=5432
-   DB_DATABASE=herbarium_db
-   DB_USERNAME=postgres
-   DB_PASSWORD=secret
-   ```
-   > Note: `DB_HOST=pgsql` (the Docker service name), not `127.0.0.1`.
+```
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5433
+DB_DATABASE=herbarium_db
+DB_USERNAME=postgres
+DB_PASSWORD=secret
+```
 
-4. Build and start all containers (first time only needs `--build`):
-   ```bash
-   docker-compose up -d --build
-   ```
+#### 4. Run migrations
 
-5. Run migrations inside the container:
-   ```bash
-   docker-compose exec laravel.test php artisan migrate:fresh --seed
-   ```
-
-6. Visit `http://localhost:80`
-
-To stop:
 ```bash
+php artisan migrate:fresh --seed
+```
+
+#### 5. Start the app
+
+```bash
+npm run build
+php artisan serve
+```
+
+Visit `http://localhost:8000`
+
+To stop the database container:
+```bash
+cd docker/postgres
 docker-compose down
 ```
 
