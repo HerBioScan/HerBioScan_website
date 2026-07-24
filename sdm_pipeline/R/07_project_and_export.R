@@ -16,7 +16,12 @@ library(ggplot2)
 
 predictors_masked <- rast(file.path(DIR_ENV, "predictors_masked.tif"))
 
-target_species <- c(POC_SPECIES, FALLBACK_SPECIES)
+# Only the 5 POC species get exported -- FALLBACK_SPECIES (crinitus) is
+# trained in stage 06 as a hedge in case a POC species drops below
+# MIN_POINTS_PER_SPECIES after QC, but is not itself a deliverable unless
+# actually substituted in. It has never been needed in practice (all 5 POC
+# species clear the QC floor), so it should never appear in outputs/.
+target_species <- POC_SPECIES
 
 REQUIRED_EXPORT_FILES <- c(
   "suitability_continuous.tif", "suitability_binary_tss.tif",
@@ -62,7 +67,14 @@ export_one_species <- function(species) {
 
   algo_rasters <- list()
   for (algo in algo_summary$algo) {
-    algo_layers <- proj_stack[[grepl(paste0("_", algo, "$"), names(proj_stack))]]
+    # Must anchor on "EMmean" specifically -- both the EMmean and EMcv layers
+    # share the "..._<algo>" suffix (e.g. "EMmeanByAUCroc..._GLM" and
+    # "EMcvByAUCroc..._GLM" both end in "_GLM"), so a suffix-only regex
+    # silently pulls in both and averages a suitability value together with
+    # a coefficient-of-variation value -- a real bug caught by cross-checking
+    # against an independent raster reader (rasterio) when suitable-area
+    # fractions came back as exactly 0 for every species.
+    algo_layers <- proj_stack[[grepl(paste0("EMmean.*_", algo, "$"), names(proj_stack))]]
     algo_rasters[[algo]] <- mean(algo_layers, na.rm = TRUE) / 1000
   }
 
@@ -134,6 +146,14 @@ export_one_species <- function(species) {
   log_msg("07_project_and_export:", species, "-- AUC:", round(ensemble_auc, 3),
           "TSS:", round(ensemble_tss, 3), "TSS cutoff:", round(tss_cutoff, 3),
           "ROC cutoff:", round(roc_cutoff, 3), "mean CV:", round(mean(cv_vals), 3))
+
+  # Clear terra's accumulated scratch rasters now that this species' outputs
+  # are safely written to their final paths -- BIOMOD_EnsembleForecasting's
+  # per-replicate projection step (90 individual models/species) can
+  # otherwise accumulate tens of GB per species across a multi-species run
+  # (this caused a real disk-full crash previously).
+  terra::tmpFiles(remove = TRUE)
+  gc()
 
   summary_row
 }

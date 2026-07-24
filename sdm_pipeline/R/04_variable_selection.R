@@ -18,7 +18,11 @@ target_species <- c(POC_SPECIES, FALLBACK_SPECIES)
 all_pts <- bind_rows(lapply(target_species, function(sp) {
   path <- file.path(DIR_OCC_QC, paste0(species_to_slug(sp), ".csv"))
   if (!file.exists(path)) return(NULL)
-  read.csv(path, stringsAsFactors = FALSE)
+  df <- read.csv(path, stringsAsFactors = FALSE)
+  # Only decimalLongitude/decimalLatitude are needed downstream -- selecting
+  # just those avoids bind_rows() failing on other columns (e.g. taxonID)
+  # whose type read.csv infers inconsistently across separate per-species files.
+  df[, c("decimalLongitude", "decimalLatitude")]
 }))
 
 pts_vect <- vect(all_pts, geom = c("decimalLongitude", "decimalLatitude"), crs = TARGET_CRS)

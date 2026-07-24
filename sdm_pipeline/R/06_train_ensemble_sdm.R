@@ -16,7 +16,12 @@ library(dplyr)
 
 predictors_masked <- rast(file.path(DIR_ENV, "predictors_masked.tif"))
 
-target_species <- c(POC_SPECIES, FALLBACK_SPECIES)
+# Only the 5 POC species are trained -- FALLBACK_SPECIES (crinitus) is a
+# documented next candidate to manually swap in and rerun if a POC species
+# ever drops below MIN_POINTS_PER_SPECIES after QC, not a pre-trained
+# hedge. It has never been needed in practice, and the original pipeline
+# never created an outputs/Dipterocarpus_crinitus/ folder at all.
+target_species <- POC_SPECIES
 
 train_one_species <- function(species) {
   slug <- species_to_slug(species)
@@ -42,17 +47,11 @@ train_one_species <- function(species) {
     PA.strategy = "random"
   )
 
-  bm_opt <- bm_ModelingOptions(
-    data.type = "binary",
-    models = SDM_ALGORITHMS,
-    strategy = "bigboss"
-  )
-
   bm_mod <- BIOMOD_Modeling(
     bm.format = bm_data,
     modeling.id = "sdm",
     models = SDM_ALGORITHMS,
-    bm.options = bm_opt,
+    OPT.strategy = "bigboss",
     CV.strategy = "random",
     CV.nb.rep = CV_NB_REP,
     CV.perc = TRAIN_SPLIT,
@@ -65,21 +64,26 @@ train_one_species <- function(species) {
 
   evals <- get_evaluations(bm_mod)
 
+  # NOTE: `validation` (the AUC/TSS score itself) is already on a natural
+  # 0-1 (AUC) / -1..1 (TSS) scale in this biomod2 version -- no /1000
+  # rescaling needed here. Only `cutoff` (a raw prediction-space threshold,
+  # since biomod2 stores predictions as 0-1000 integers internally) needs
+  # that conversion -- see 07_project_and_export.R.
   algo_summary <- evals %>%
     filter(metric.eval == "AUCroc") %>%
     group_by(algo) %>%
     summarise(
       n_replicates = n(),
-      n_surviving = sum(validation >= AUC_DISCARD_THRESH * 1000, na.rm = TRUE),
-      mean_auc_surviving = mean(validation[validation >= AUC_DISCARD_THRESH * 1000], na.rm = TRUE) / 1000,
-      mean_auc_all = mean(validation, na.rm = TRUE) / 1000,
+      n_surviving = sum(validation >= AUC_DISCARD_THRESH, na.rm = TRUE),
+      mean_auc_surviving = mean(validation[validation >= AUC_DISCARD_THRESH], na.rm = TRUE),
+      mean_auc_all = mean(validation, na.rm = TRUE),
       .groups = "drop"
     )
 
   tss_summary <- evals %>%
     filter(metric.eval == "TSS") %>%
     group_by(algo) %>%
-    summarise(mean_tss = mean(validation, na.rm = TRUE) / 1000, .groups = "drop")
+    summarise(mean_tss = mean(validation, na.rm = TRUE), .groups = "drop")
 
   algo_summary <- algo_summary %>%
     left_join(tss_summary, by = "algo") %>%
