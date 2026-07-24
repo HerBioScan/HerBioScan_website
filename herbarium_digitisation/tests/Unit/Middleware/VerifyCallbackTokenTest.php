@@ -9,11 +9,11 @@ uses(Tests\TestCase::class);
 
 describe('VerifyCallbackToken middleware', function () {
     it('passes request through to next handler', function () {
-        config(['services.leafmachine2.callback_token' => 'lm2-test-secret']);
+        config(['services.herbascan.callback_token' => 'herbascan-test-secret']);
 
         $middleware = new VerifyCallbackToken();
         $request    = Request::create('/api/callback', 'POST');
-        $request->headers->set('Authorization', 'Bearer lm2-test-secret');
+        $request->headers->set('Authorization', 'Bearer herbascan-test-secret');
 
         $called = false;
         $next = function ($req) use (&$called): Response {
@@ -28,7 +28,7 @@ describe('VerifyCallbackToken middleware', function () {
     });
 
     it('returns 401 when no token provided', function () {
-        config(['services.leafmachine2.callback_token' => 'lm2-test-secret']);
+        config(['services.herbascan.callback_token' => 'herbascan-test-secret']);
 
         $middleware = new VerifyCallbackToken();
         $request    = Request::create('/api/callback', 'POST');

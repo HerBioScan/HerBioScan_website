@@ -7,7 +7,7 @@ use App\Policies\DigitisationJobPolicy;
 use App\Services\DigitisationJobStateService;
 use App\Services\ImageQualityCheckService;
 use App\Services\ImageQualityCheckStateService;
-use App\Services\LeafMachine2Service;
+use App\Services\HerbascanService;
 use App\Services\OcrJobStateService;
 use App\Services\OcrPipelineService;
 use App\Services\ResultProcessingService;
@@ -28,8 +28,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(UploadStorageService::class);
 
-        // LeafMachine2 HTTP client — singleton, cheap to reuse
-        $this->app->singleton(LeafMachine2Service::class);
+        // HerbaScan HTTP client — singleton, cheap to reuse
+        $this->app->singleton(HerbascanService::class);
 
         // State service — stateless, singleton is safe
         $this->app->singleton(DigitisationJobStateService::class);
@@ -42,9 +42,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(OcrPipelineService::class);
         $this->app->singleton(OcrJobStateService::class);
 
-        // ResultProcessingService depends on LeafMachine2Service
+        // ResultProcessingService depends on HerbascanService
         $this->app->singleton(ResultProcessingService::class, function ($app) {
-            return new ResultProcessingService($app->make(LeafMachine2Service::class));
+            return new ResultProcessingService($app->make(HerbascanService::class));
         });
     }
 

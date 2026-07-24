@@ -19,7 +19,7 @@ return new class extends Migration
                 ->on('extract_jobs')
                 ->cascadeOnDelete();
 
-            // Relative path reported by LeafMachine2 in the final callback.
+            // Relative path reported by HerbaScan in the final callback.
             $table->string('source_path', 1024);
             // SHA-256 hex digest of source_path, used for MySQL-safe uniqueness.
             $table->string('source_path_hash', 64);

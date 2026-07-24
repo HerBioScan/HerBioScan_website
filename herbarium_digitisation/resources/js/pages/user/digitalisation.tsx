@@ -1,7 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
+import QRCode from 'qrcode';
+import React, { useEffect, useRef, useState } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { buildMainWorkflowProgress } from '@/lib/workflow-progress';
@@ -41,6 +49,45 @@ const LeftColumn = styled(GlassCard)`
 const RightColumn = styled(GlassCard)`
     flex: 1.2;
     padding: 1.5rem;
+`;
+
+const PhoneUploadButton = styled.button`
+    margin-bottom: 1rem;
+    padding: 0.6rem 1rem;
+    border-radius: 0.75rem;
+    border: 1px solid ${(props) => props.theme.mutedText};
+    background: transparent;
+    color: ${(props) => props.theme.text};
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+    width: 100%;
+
+    &:hover {
+        border-color: ${(props) => props.theme.accent};
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+`;
+
+const QrImage = styled.img`
+    display: block;
+    margin: 0 auto;
+    width: 220px;
+    height: 220px;
+    border-radius: 0.75rem;
+    background: #fff;
+    padding: 0.75rem;
+`;
+
+const ScanLinkText = styled.p`
+    font-size: 0.75rem;
+    word-break: break-all;
+    text-align: center;
+    color: ${(props) => props.theme.mutedText};
 `;
 
 const SectionTitle = styled.h2`
@@ -431,6 +478,7 @@ export default function Digitalisation() {
 
     type PageProps = {
         ocrConfig?: OcrConfigProps;
+        auth?: { user?: { id: number; name?: string } | null };
     };
 
     type SlotIqcState = 'idle' | 'queued' | 'running' | 'accepted' | 'rejected';
@@ -453,12 +501,12 @@ export default function Digitalisation() {
 
     type JobStatusPayload = {
         status?: string | null;
-        leafmachine_status?: string | null;
+        herbascan_status?: string | null;
         iqc_status?: string | null;
         ocr_status?: string | null;
         ocr_progress_step?: string | null;
         progress_step?: string | null;
-        leafmachine_progress_step?: string | null;
+        herbascan_progress_step?: string | null;
         error_message?: string | null;
         images?: JobImageResult[];
     };
@@ -497,6 +545,48 @@ export default function Digitalisation() {
     const [slotStates, setSlotStates] = useState<Record<number, SlotIqcState>>(
         {},
     );
+
+    const [phoneUploadOpen, setPhoneUploadOpen] = useState(false);
+    const [phoneUploadLoading, setPhoneUploadLoading] = useState(false);
+    const [phoneUploadError, setPhoneUploadError] = useState<string | null>(
+        null,
+    );
+    const [scanUrl, setScanUrl] = useState<string | null>(null);
+    const [scanQrImage, setScanQrImage] = useState<string | null>(null);
+
+    const currentUser = page.props.auth?.user ?? null;
+
+    const openPhoneUpload = async () => {
+        setPhoneUploadOpen(true);
+        setPhoneUploadLoading(true);
+        setPhoneUploadError(null);
+        setScanUrl(null);
+        setScanQrImage(null);
+
+        try {
+            const response = await fetch('/api/mobile-scan-link', {
+                headers: { Accept: 'application/json' },
+            });
+
+            if (!response.ok) {
+                throw new Error(
+                    response.status === 401
+                        ? 'You need to be logged in to upload from your phone.'
+                        : 'Could not create an upload link. Please try again.',
+                );
+            }
+
+            const data = await response.json();
+            setScanUrl(data.url);
+            setScanQrImage(await QRCode.toDataURL(data.url, { width: 220 }));
+        } catch (err) {
+            setPhoneUploadError(
+                err instanceof Error ? err.message : 'Something went wrong.',
+            );
+        } finally {
+            setPhoneUploadLoading(false);
+        }
+    };
     const [slotFailureStages, setSlotFailureStages] = useState<
         Record<number, string>
     >({});
@@ -518,9 +608,9 @@ export default function Digitalisation() {
     const [workflowSnapshot, setWorkflowSnapshot] = useState({
         iqcStatus: 'pending',
         ocrStatus: 'pending',
-        leafmachineStatus: 'pending',
+        herbascanStatus: 'pending',
         ocrProgressStep: null as string | null,
-        leafmachineProgressStep: null as string | null,
+        herbascanProgressStep: null as string | null,
     });
 
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -582,9 +672,9 @@ export default function Digitalisation() {
         setWorkflowSnapshot({
             iqcStatus: 'pending',
             ocrStatus: 'pending',
-            leafmachineStatus: 'pending',
+            herbascanStatus: 'pending',
             ocrProgressStep: null,
-            leafmachineProgressStep: null,
+            herbascanProgressStep: null,
         });
     };
 
@@ -769,14 +859,14 @@ export default function Digitalisation() {
                     ocrStatus: (
                         typedPayload.ocr_status ?? 'pending'
                     ).toLowerCase(),
-                    leafmachineStatus: (
-                        typedPayload.leafmachine_status ??
+                    herbascanStatus: (
+                        typedPayload.herbascan_status ??
                         typedPayload.status ??
                         'pending'
                     ).toLowerCase(),
                     ocrProgressStep: typedPayload.ocr_progress_step ?? null,
-                    leafmachineProgressStep:
-                        typedPayload.leafmachine_progress_step ??
+                    herbascanProgressStep:
+                        typedPayload.herbascan_progress_step ??
                         typedPayload.progress_step ??
                         null,
                 });
@@ -967,9 +1057,9 @@ export default function Digitalisation() {
         setWorkflowSnapshot({
             iqcStatus: 'queued',
             ocrStatus: 'pending',
-            leafmachineStatus: 'pending',
+            herbascanStatus: 'pending',
             ocrProgressStep: null,
-            leafmachineProgressStep: 'upload_received',
+            herbascanProgressStep: 'upload_received',
         });
 
         try {
@@ -1079,8 +1169,8 @@ export default function Digitalisation() {
             ...current,
             ocrStatus: 'queued',
             ocrProgressStep: 'ocr_queued',
-            leafmachineProgressStep:
-                current.leafmachineProgressStep ??
+            herbascanProgressStep:
+                current.herbascanProgressStep ??
                 'quality_check_pass_dual_submitted',
         }));
 
@@ -1283,9 +1373,9 @@ export default function Digitalisation() {
         hasUploadedImages: files.some((file) => file !== null),
         iqcStatus: workflowSnapshot.iqcStatus,
         ocrStatus: workflowSnapshot.ocrStatus,
-        leafmachineStatus: workflowSnapshot.leafmachineStatus,
+        herbascanStatus: workflowSnapshot.herbascanStatus,
         ocrProgressStep: workflowSnapshot.ocrProgressStep,
-        leafmachineProgressStep: workflowSnapshot.leafmachineProgressStep,
+        herbascanProgressStep: workflowSnapshot.herbascanProgressStep,
     });
 
     // Reset image
@@ -1542,6 +1632,58 @@ export default function Digitalisation() {
                                     Click to upload field photo
                                 </span>
                             </DropzoneLabel>
+
+                            <PhoneUploadButton
+                                type="button"
+                                onClick={openPhoneUpload}
+                                disabled={!currentUser}
+                                title={
+                                    currentUser
+                                        ? undefined
+                                        : 'Log in to upload from your phone'
+                                }
+                            >
+                                📱 Upload from phone
+                            </PhoneUploadButton>
+
+                            <Dialog
+                                open={phoneUploadOpen}
+                                onOpenChange={setPhoneUploadOpen}
+                            >
+                                <DialogContent>
+                                    <DialogHeader>
+                                        <DialogTitle>
+                                            Scan to upload from your phone
+                                        </DialogTitle>
+                                        <DialogDescription>
+                                            Open your phone's camera, scan the
+                                            code, then take or choose photos
+                                            there. The link expires in 60
+                                            minutes.
+                                        </DialogDescription>
+                                    </DialogHeader>
+
+                                    {phoneUploadLoading && (
+                                        <p>Generating link…</p>
+                                    )}
+                                    {phoneUploadError && (
+                                        <p style={{ color: '#c0392b' }}>
+                                            {phoneUploadError}
+                                        </p>
+                                    )}
+                                    {scanQrImage && scanUrl && (
+                                        <>
+                                            <QrImage
+                                                src={scanQrImage}
+                                                alt="QR code for phone upload"
+                                            />
+                                            <ScanLinkText>
+                                                {scanUrl}
+                                            </ScanLinkText>
+                                        </>
+                                    )}
+                                </DialogContent>
+                            </Dialog>
 
                             <RunNameInput
                                 type="text"

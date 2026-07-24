@@ -6,14 +6,14 @@ use App\Models\PlantMeasurement;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 
-it('persists measurements and segmented artifacts from leafmachine completion callback idempotently', function () {
+it('persists measurements and segmented artifacts from herbascan completion callback idempotently', function () {
     Storage::fake('local');
 
-    config()->set('services.leafmachine2.url', 'http://leafmachine.test');
-    config()->set('services.leafmachine2.callback_token', 'lm2-test-secret');
+    config()->set('services.herbascan.url', 'http://herbascan.test');
+    config()->set('services.herbascan.callback_token', 'herbascan-test-secret');
 
     Http::fake([
-        'http://leafmachine.test/api/v1/jobs/*' => Http::sequence()
+        'http://herbascan.test/api/v1/jobs/*' => Http::sequence()
             ->push('segmented-image-bytes', 200, ['Content-Type' => 'image/png']),
     ]);
 
@@ -31,7 +31,7 @@ it('persists measurements and segmented artifacts from leafmachine completion ca
             'run/Data/Measurements/run_MEASUREMENTS.csv',
             'run/Plant_Components/Segmentation_Whole_Leaves/leaf_1.png',
         ],
-        'output_path' => 'D:/lm2/outputs/job-callback-001',
+        'output_path' => 'D:/herbascan/outputs/job-callback-001',
         'results_data' => [
             [
                 'filename' => 'leaf_1.jpg',
@@ -58,8 +58,8 @@ it('persists measurements and segmented artifacts from leafmachine completion ca
         ],
     ];
 
-    $headers = ['Authorization' => 'Bearer lm2-test-secret'];
-    $first = $this->postJson("/api/internal/leafmachine/jobs/{$job->external_job_id}/status", $payload, $headers);
+    $headers = ['Authorization' => 'Bearer herbascan-test-secret'];
+    $first = $this->postJson("/api/internal/herbascan/jobs/{$job->external_job_id}/status", $payload, $headers);
     $first->assertOk()->assertJsonPath('message', 'OK');
 
     $job->refresh();
@@ -75,7 +75,7 @@ it('persists measurements and segmented artifacts from leafmachine completion ca
     Storage::disk('local')->assertExists((string) $artifact->storage_path);
 
     // Replay the same callback: should stay idempotent and keep stored state.
-    $second = $this->postJson("/api/internal/leafmachine/jobs/{$job->external_job_id}/status", $payload, $headers);
+    $second = $this->postJson("/api/internal/herbascan/jobs/{$job->external_job_id}/status", $payload, $headers);
     $second->assertOk()->assertJsonPath('message', 'OK');
 
     $artifact->refresh();

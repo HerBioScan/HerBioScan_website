@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DigitisationController;
+use App\Http\Controllers\MobileScanController;
 use App\Http\Controllers\PredictController;
 use App\Http\Controllers\DigitisationResultController;
 use Illuminate\Support\Facades\Route;
@@ -120,6 +121,20 @@ Route::get('/api/digitisation/{job}/results/json', [DigitisationResultController
     ->name('digitisation.results.show');
 Route::post('/api/digitisation/{job}/results', [DigitisationResultController::class, 'store'])
     ->name('digitisation.results.store');
+
+// ─── Mobile phone-scan upload ──────────────────────────────────────────────────
+// The link is minted for a logged-in desktop user (their id travels in the
+// signature); the phone itself never logs in, it just carries the signed URL.
+Route::middleware('auth')->group(function () {
+    Route::get('/api/mobile-scan-link', [MobileScanController::class, 'link'])
+        ->middleware('throttle:20,1')
+        ->name('mobile.scan.link');
+});
+Route::get('/scan', [MobileScanController::class, 'show'])
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('mobile.scan');
+Route::post('/scan', [MobileScanController::class, 'store'])
+    ->middleware(['signed', 'throttle:30,1']);
 
 Route::inertia('/register', 'auth/register')->name('register');
 Route::inertia('/login', 'auth/login')->name('login');

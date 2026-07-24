@@ -445,7 +445,7 @@ export default function Home() {
                                 <ScanText size={32} />
                             </PipelineIconCircle>
                             <PipelineStepTitle>
-                                OCR + LeafMachine2
+                                OCR + HerbaScan
                             </PipelineStepTitle>
                             <PipelineStepDesc>
                                 Extracts text from plant images or labels with
@@ -684,7 +684,7 @@ export default function Home() {
                                 â€¢ Label Parsing Engine (OCR)
                                 <br />
                                 â€¢ Cross-Domain Identification
-                                <br />â€¢ LeafMachine2 Analysis
+                                <br />â€¢ HerbaScan Analysis
                             </span>
                         </MetaGridItem>
                     </AboutSidePanel>

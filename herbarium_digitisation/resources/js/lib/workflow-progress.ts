@@ -16,9 +16,9 @@ export type WorkflowProgressInput = {
   hasUploadedImages: boolean;
   iqcStatus?: string | null;
   ocrStatus?: string | null;
-  leafmachineStatus?: string | null;
+  herbascanStatus?: string | null;
   ocrProgressStep?: string | null;
-  leafmachineProgressStep?: string | null;
+  herbascanProgressStep?: string | null;
 };
 
 const normalizeStatus = (value?: string | null): string => (value ?? "").trim().toLowerCase();
@@ -37,7 +37,7 @@ export const isTerminalStatus = (value?: string | null): boolean => {
 const hasServiceSubmission = (input: WorkflowProgressInput): boolean => {
   const ocrStatus = normalizeStatus(input.ocrStatus);
   const ocrStep = normalizeStatus(input.ocrProgressStep);
-  const leafStep = normalizeStatus(input.leafmachineProgressStep);
+  const leafStep = normalizeStatus(input.herbascanProgressStep);
 
   if (["queued", "running", "completed", "failed"].includes(ocrStatus)) {
     return true;
@@ -78,7 +78,7 @@ const stateFor = (
 export const buildMainWorkflowProgress = (input: WorkflowProgressInput): WorkflowProgress => {
   const iqcStatus = normalizeStatus(input.iqcStatus);
   const ocrStatus = normalizeStatus(input.ocrStatus);
-  const leafmachineStatus = normalizeStatus(input.leafmachineStatus);
+  const herbascanStatus = normalizeStatus(input.herbascanStatus);
 
   const step1Completed = input.hasUploadedImages;
   const step1Failed = false;
@@ -89,8 +89,8 @@ export const buildMainWorkflowProgress = (input: WorkflowProgressInput): Workflo
   const step3Completed = hasServiceSubmission(input);
   const step3Failed = false;
 
-  const step4Completed = ocrStatus === "completed" && leafmachineStatus === "completed";
-  const step4Failed = ocrStatus === "failed" || leafmachineStatus === "failed";
+  const step4Completed = ocrStatus === "completed" && herbascanStatus === "completed";
+  const step4Failed = ocrStatus === "failed" || herbascanStatus === "failed";
 
   const steps: WorkflowStep[] = [
     {
