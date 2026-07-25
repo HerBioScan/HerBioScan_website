@@ -123,7 +123,7 @@ export_one_species <- function(species) {
 
   p <- ggplot() +
     geom_raster(data = cont_df, aes(x = x, y = y, fill = Suitability)) +
-    scale_fill_viridis_c() +
+    scale_fill_viridis_c(guide = guide_colorbar(barwidth = 0.8, barheight = 8)) +
     geom_point(data = occ, aes(x = decimalLongitude, y = decimalLatitude), color = "red", size = 1) +
     coord_quickmap() +
     labs(title = species, subtitle = "Continuous suitability (current climate) with occurrence points",
