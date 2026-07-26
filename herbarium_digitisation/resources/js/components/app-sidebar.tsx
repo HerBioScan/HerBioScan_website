@@ -322,6 +322,7 @@ export function AppSidebar() {
     // const sharedProps = props as any;
 
     const user = props.auth?.user;
+    const homeHref = user?.role === 'admin' ? '/admin/admin_dashboard' : '/';
     const fullName =
         user?.name || sessionStorage.getItem('loggedUserName') || 'Guest';
     const email =
@@ -414,11 +415,9 @@ export function AppSidebar() {
                 </NavSection>
 
                 <NavLink
-                    href="/"
+                    href={homeHref}
                     title="Home"
-                    className={
-                        url === '/' || url === '/dashboard' ? 'active' : ''
-                    }
+                    className={url === homeHref ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <Home size={18} />

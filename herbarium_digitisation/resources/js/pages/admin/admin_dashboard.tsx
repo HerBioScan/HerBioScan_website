@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import styled from "styled-components";
+import { Link, usePage, router } from '@inertiajs/react';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { 
@@ -8,10 +9,11 @@ import {
   ShieldCheck, 
   UserCog, 
   Trash2, 
-  Mail 
+  Mail ,
+  X
 } from 'lucide-react';
 import {
-  MainContent as SharedMainContent,
+  MainContent,
   MutedText,
   PageContainer,
   PageTitle,
@@ -19,11 +21,6 @@ import {
   StatusBadge,
     typography,
 } from '@/styles/shared';
-
-const MainContent = styled(SharedMainContent)`
-  margin-left: 16rem; 
-  height: 100vh;
-`;
 
 const HeaderRow = styled.header`
   display: flex;
@@ -106,6 +103,17 @@ const ActionBtn = styled.button`
   &:hover { color: ${props => props.theme.accent}; }
 `;
 
+const ActionLink = styled(Link)`
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  &:hover { color: ${props => props.theme.accent}; }
+`;
+
 const UserName = styled.div`
   font-weight: 600;
 `;
@@ -115,13 +123,105 @@ const UserEmail = styled.div`
   color: ${props => props.theme.mutedText};
 `;
 
+const ModalOverlay = styled.div`
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+`;
+
+const ModalContent = styled.div`
+  background: ${props => props.theme.cardBg || '#ffffff'};
+  padding: 1.75rem;
+  border-radius: 1.25rem;
+  width: 100%;
+  max-width: 480px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+
+    h3 {
+      margin: 0;
+      font-size: ${typography.sizes.medium};
+    }
+  }
+
+  textarea {
+    width: 100%;
+    height: 120px;
+    padding: 0.75rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(0,0,0,0.1);
+    background: ${props => props.theme.background};
+    margin: 1rem 0;
+    resize: vertical;
+    font-family: inherit;
+    font-size: ${typography.sizes.small};
+    outline: none;
+
+    &:focus {
+      border-color: ${props => props.theme.accent};
+    }
+  }
+`;
+
+const ModalFooter = styled.div`
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+`;
+
+const SecondaryButton = styled.button`
+  background: transparent;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  padding: 0.6rem 1.2rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  font-size: ${typography.sizes.small};
+  cursor: pointer;
+  color: #64748b;
+  &:hover { background: rgba(0, 0, 0, 0.03); }
+`;
+
 export default function AdminDashboard() {
-  // Mock Data for User Management
-  const [users] = useState([
-    { id: 1, name: "Dr. Ahmad Salim", email: "ahmad@fds.gov.my", role: "Admin", status: "Active" },
-    { id: 2, name: "Sarah Connor", email: "sarah@swinburne.edu", role: "Researcher", status: "Active" },
-    { id: 3, name: "John Doe", email: "john@neuon.ai", role: "Editor", status: "Inactive" },
-  ]);
+  const { totalUsers, activeSessions, users } = usePage().props as any;
+  const [search, setSearch] = useState('');
+
+  const [selectedUser, setSelectedUser] = useState<{ id: number; name: string; email: string } | null>(null);
+  const [message, setMessage] = useState('');
+  const [isSending, setIsSending] = useState(false);
+
+  const filteredUsers = users.filter((user: { name: string; email: string }) =>
+      user.name.toLowerCase().includes(search.toLowerCase()) ||
+      user.email.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const handleSendMessage = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedUser || !message.trim()) return;
+
+    setIsSending(true);
+
+    router.post('/admin/users/message', {
+      user_id: selectedUser.id,
+      message: message,
+    }, {
+      onSuccess: () => {
+        setSelectedUser(null);
+        setMessage('');
+        alert(`Message successfully sent to ${selectedUser.name}!`);
+      },
+      onFinish: () => setIsSending(false),
+    });
+  };
 
   return (
     <PageContainer>
@@ -133,23 +233,20 @@ export default function AdminDashboard() {
             <PageTitle>Account Management</PageTitle>
             <MutedText>Manage system users and their access levels.</MutedText>
           </div>
-          <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem' }}>
-            <UserPlus size={18} /> Add New User
+          <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
+            alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap' }}>
+            <UserPlus size={18} style={{ flexShrink: 0 }} /> Add New User
           </PrimaryButton>
         </HeaderRow>
 
         <StatsGrid>
           <StatCard>
             <span>Total Users</span>
-            <h4>1,284</h4>
+            <h4>{totalUsers}</h4>
           </StatCard>
           <StatCard>
             <span>Active Sessions</span>
-            <h4>42</h4>
-          </StatCard>
-          <StatCard>
-            <span>Pending Requests</span>
-            <h4>7</h4>
+            <h4>{activeSessions}</h4>
           </StatCard>
         </StatsGrid>
 
@@ -157,7 +254,12 @@ export default function AdminDashboard() {
           <Toolbar>
             <div className="search-box">
               <Search size={18} color="#64748b" />
-              <input type="text" placeholder="Search by name or email..." />
+              <input
+                type="text"
+                placeholder="Search by name or email..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             </div>
             <div style={{ display: 'flex', gap: '1rem' }}>
               <ActionBtn><ShieldCheck size={20} /></ActionBtn>
@@ -171,39 +273,86 @@ export default function AdminDashboard() {
                 <th>User Info</th>
                 <th>Role</th>
                 <th>Status</th>
+                <th>Account Created</th>
                 <th>Action</th>
               </tr>
             </thead>
             <tbody>
-              {users.map((user) => (
-                <tr key={user.id}>
-                  <td>
-                    <UserName>{user.name}</UserName>
-                    <UserEmail>{user.email}</UserEmail>
-                  </td>
-                  <td>{user.role}</td>
-                  <td>
-                    <StatusBadge
-                      $inline
-                      $tone={user.status === "Active" ? 'active' : 'inactive'}
-                    >
-                      {user.status}
-                    </StatusBadge>
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: '0.8rem' }}>
-                      <ActionBtn title="Message"><Mail size={16} /></ActionBtn>
-                      <ActionBtn title="Edit"><UserCog size={16} /></ActionBtn>
-                      <ActionBtn title="Delete"><Trash2 size={16} /></ActionBtn>
-                    </div>
+              {filteredUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: 'center', padding: '2rem' }}>
+                    No users found.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredUsers.map((user: { id: number; name: string; email: string; role: 'admin' | 'fds_staff'; status: 'active' | 'inactive'; createdAt: string }) => (
+                  <tr key={user.id}>
+                    <td>
+                      <UserName>{user.name}</UserName>
+                      <UserEmail>{user.email}</UserEmail>
+                    </td>
+                    <td>{user.role === 'admin' ? 'Admin' : 'FDS Staff'}</td>
+                    <td>
+                      <StatusBadge $inline $tone={user.status}>
+                        {user.status === 'active' ? 'Active' : 'Inactive'}
+                      </StatusBadge>
+                    </td>
+                    <td>{user.createdAt}</td>
+                    <td>
+                      <div style={{ display: 'flex', gap: '0.8rem' }}>
+                        <ActionBtn title="Message" onClick={() => setSelectedUser(user)}>
+                          <Mail size={16} />
+                        </ActionBtn>
+                        <ActionLink title="Edit" href={`/admin/users/${user.id}/edit`}>
+                          <UserCog size={16} />
+                        </ActionLink>
+                        <ActionBtn title="Delete"><Trash2 size={16} /></ActionBtn>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </UserTable>
         </TableContainer>
         <AppFooter />
       </MainContent>
+
+      {selectedUser && (
+        <ModalOverlay onClick={() => setSelectedUser(null)}>
+          <ModalContent onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Send Message</h3>
+              <ActionBtn onClick={() => setSelectedUser(null)}>
+                <X size={18} />
+              </ActionBtn>
+            </div>
+            
+            <MutedText>Recipient: <strong>{selectedUser.name}</strong> ({selectedUser.email})</MutedText>
+
+            <form onSubmit={handleSendMessage}>
+              <textarea
+                placeholder="Write your message here..."
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                required
+              />
+              <ModalFooter>
+                <SecondaryButton type="button" onClick={() => setSelectedUser(null)}>
+                  Cancel
+                </SecondaryButton>
+                <PrimaryButton 
+                  type="submit" 
+                  disabled={isSending}
+                  style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem' }}
+                >
+                  {isSending ? 'Sending...' : 'Send Message'}
+                </PrimaryButton>
+              </ModalFooter>
+            </form>
+          </ModalContent>
+        </ModalOverlay>
+      )}
     </PageContainer>
   );
 }

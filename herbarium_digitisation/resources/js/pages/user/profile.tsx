@@ -631,6 +631,7 @@ export default function ProfilePage() {
     const twoFactorEnabled = (props.twoFactorEnabled as boolean) ?? false;
     const twoFactorConfirmed = (props.twoFactorConfirmed as boolean) ?? false;
     const user = props.auth?.user;
+    const homeHref = user?.role === 'admin' ? '/admin/admin_dashboard' : '/';
     const [darkMode, setDarkMode] = useState(
         document.documentElement.classList.contains('dark'),
     );
@@ -771,7 +772,7 @@ export default function ProfilePage() {
         <PageWrapper>
             <ContentArea>
                 <NavigationRow>
-                    <BackLink href="/">
+                    <BackLink href={homeHref}>
                         <ArrowLeft size={16} strokeWidth={3} />
                         Back to Home
                     </BackLink>
@@ -977,7 +978,11 @@ export default function ProfilePage() {
                                     <FieldWrapper>
                                         <ShieldCheck size={18} />
                                         <Input
-                                            defaultValue="FDS Staff"
+                                            value={
+                                                user?.role === 'admin'
+                                                    ? 'Admin'
+                                                    : 'FDS Staff'
+                                            }
                                             readOnly
                                             $readOnly
                                         />
