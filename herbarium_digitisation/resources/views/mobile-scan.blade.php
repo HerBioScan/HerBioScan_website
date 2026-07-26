@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HerbaScan — Phone Upload</title>
+    <style>
+        :root { color-scheme: light dark; }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 1.5rem 1rem 3rem;
+            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+            background: #f4f5f2;
+            color: #1b1b18;
+        }
+        .card {
+            max-width: 480px;
+            margin: 0 auto;
+            background: #fff;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+        h1 { font-size: 1.25rem; margin: 0 0 0.25rem; }
+        p.sub { margin: 0 0 1.25rem; color: #6b6b64; font-size: 0.9rem; }
+        label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.35rem; }
+        input[type="text"] {
+            width: 100%; padding: 0.6rem; border: 1px solid #d8d8d2; border-radius: 8px;
+            font-size: 1rem; margin-bottom: 1rem;
+        }
+        .capture-row { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+        .capture-row button { flex: 1; }
+        .count-label { font-size: 0.8rem; color: #6b6b64; margin-bottom: 0.5rem; }
+        .previews { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+        .previews .thumb { position: relative; }
+        .previews img {
+            width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid #e2e2dc; display: block;
+        }
+        .previews .remove {
+            position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%;
+            background: #9b2020; color: #fff; border: none; font-size: 0.7rem; line-height: 1; cursor: pointer;
+            padding: 0;
+        }
+        button {
+            width: 100%; padding: 0.75rem; border: none; border-radius: 8px;
+            background: #1b1b18; color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer;
+        }
+        .capture-row button {
+            background: transparent; color: #1b1b18; border: 1px solid #1b1b18; font-size: 0.85rem;
+        }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .progress-wrap {
+            display: none; height: 8px; border-radius: 4px; background: #eceae5; margin-top: 1rem; overflow: hidden;
+        }
+        .progress-bar { height: 100%; width: 0%; background: #1b1b18; transition: width 0.15s linear; }
+        .progress-label { font-size: 0.8rem; color: #6b6b64; margin-top: 0.35rem; text-align: center; }
+        .banner {
+            padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem;
+        }
+        .banner.success { background: #e6f4ea; color: #1e6b34; }
+        .banner.error { background: #fbe7e7; color: #9b2020; }
+        @media (prefers-color-scheme: dark) {
+            body { background: #17171a; color: #e9e9e4; }
+            .card { background: #232326; box-shadow: none; }
+            p.sub { color: #9a9a94; }
+            input[type="text"] { background: #17171a; border-color: #3a3a3e; color: #e9e9e4; }
+            .previews img { border-color: #3a3a3e; }
+            .count-label { color: #9a9a94; }
+            button { background: #e9e9e4; color: #17171a; }
+            .capture-row button { background: transparent; color: #e9e9e4; border-color: #e9e9e4; }
+            .progress-wrap { background: #3a3a3e; }
+            .progress-bar { background: #e9e9e4; }
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>Upload specimen photos</h1>
+        <p class="sub">Take or choose photos below, then upload. Only the photos you submit here are sent — nothing else on your phone.</p>
+
+        @if (!empty($success))
+            <div class="banner success">Uploaded. Job <strong>{{ $jobId }}</strong> is saved — open the Job page on desktop and press Start to begin processing.</div>
+        @endif
+        @if (!empty($error))
+            <div class="banner error">{{ $error }}</div>
+        @endif
+        @if ($errors->any())
+            <div class="banner error">
+                {{ $errors->first() }}
+            </div>
+        @endif
+
+        <form id="scan-form" method="POST" action="{{ $actionUrl }}" enctype="multipart/form-data">
+            @csrf
+            <label for="run_name">Batch name (optional)</label>
+            <input type="text" id="run_name" name="run_name" placeholder="e.g. Site A specimens">
+
+            <label>Photos</label>
+            <div class="capture-row">
+                <button type="button" id="camera-btn">📷 Take Photo</button>
+                <button type="button" id="gallery-btn">🖼️ Choose from Gallery</button>
+            </div>
+            <input type="file" id="camera-input" accept="image/*" capture="environment" hidden>
+            <input type="file" id="gallery-input" accept="image/*" multiple hidden>
+
+            <div class="count-label" id="count-label">No photos selected yet</div>
+            <div class="previews" id="previews"></div>
+
+            <button type="submit" id="submit-btn" disabled>Upload</button>
+
+            <div class="progress-wrap" id="progress-wrap">
+                <div class="progress-bar" id="progress-bar"></div>
+            </div>
+            <div class="progress-label" id="progress-label"></div>
+        </form>
+    </div>
+
+    <script>
+        (function () {
+            var form = document.getElementById('scan-form');
+            var cameraBtn = document.getElementById('camera-btn');
+            var galleryBtn = document.getElementById('gallery-btn');
+            var cameraInput = document.getElementById('camera-input');
+            var galleryInput = document.getElementById('gallery-input');
+            var previews = document.getElementById('previews');
+            var countLabel = document.getElementById('count-label');
+            var submitBtn = document.getElementById('submit-btn');
+            var progressWrap = document.getElementById('progress-wrap');
+            var progressBar = document.getElementById('progress-bar');
+            var progressLabel = document.getElementById('progress-label');
+
+            var selectedFiles = [];
+
+            function render() {
+                previews.innerHTML = '';
+                selectedFiles.forEach(function (file, index) {
+                    var thumb = document.createElement('div');
+                    thumb.className = 'thumb';
+
+                    var img = document.createElement('img');
+                    img.src = URL.createObjectURL(file);
+                    thumb.appendChild(img);
+
+                    var remove = document.createElement('button');
+                    remove.type = 'button';
+                    remove.className = 'remove';
+                    remove.textContent = '×';
+                    remove.addEventListener('click', function () {
+                        selectedFiles.splice(index, 1);
+                        render();
+                    });
+                    thumb.appendChild(remove);
+
+                    previews.appendChild(thumb);
+                });
+
+                countLabel.textContent = selectedFiles.length === 0
+                    ? 'No photos selected yet'
+                    : selectedFiles.length + ' photo' + (selectedFiles.length === 1 ? '' : 's') + ' selected';
+                submitBtn.disabled = selectedFiles.length === 0;
+            }
+
+            cameraBtn.addEventListener('click', function () { cameraInput.click(); });
+            galleryBtn.addEventListener('click', function () { galleryInput.click(); });
+
+            cameraInput.addEventListener('change', function () {
+                if (cameraInput.files.length) {
+                    selectedFiles.push(cameraInput.files[0]);
+                    render();
+                }
+                cameraInput.value = '';
+            });
+
+            galleryInput.addEventListener('change', function () {
+                Array.prototype.forEach.call(galleryInput.files, function (file) {
+                    selectedFiles.push(file);
+                });
+                galleryInput.value = '';
+                render();
+            });
+
+            form.addEventListener('submit', function (event) {
+                event.preventDefault();
+                if (!selectedFiles.length) return;
+
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Uploading…';
+                progressWrap.style.display = 'block';
+
+                var formData = new FormData();
+                formData.append('_token', form.querySelector('input[name="_token"]').value);
+                formData.append('run_name', form.querySelector('#run_name').value);
+                selectedFiles.forEach(function (file) {
+                    formData.append('files[]', file);
+                });
+
+                var xhr = new XMLHttpRequest();
+                xhr.open('POST', form.action);
+                xhr.setRequestHeader('Accept', 'text/html');
+
+                xhr.upload.onprogress = function (e) {
+                    if (!e.lengthComputable) return;
+                    var pct = Math.round((e.loaded / e.total) * 100);
+                    progressBar.style.width = pct + '%';
+                    progressLabel.textContent = pct + '%';
+                };
+
+                xhr.onload = function () {
+                    document.open();
+                    document.write(xhr.responseText);
+                    document.close();
+                };
+
+                xhr.onerror = function () {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Upload';
+                    progressLabel.textContent = 'Upload failed — check your connection and try again.';
+                };
+
+                xhr.send(formData);
+            });
+        })();
+    </script>
+</body>
+</html>

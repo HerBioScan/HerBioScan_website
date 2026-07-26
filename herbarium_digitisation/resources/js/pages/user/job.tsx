@@ -1,3 +1,4 @@
+import { Link, usePage } from '@inertiajs/react';
 import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { Link, usePage } from '@inertiajs/react';
@@ -26,7 +27,32 @@ import {
     typography,
 } from '@/styles/shared';
 
-type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
+function resolveCsrfToken(): string {
+    const metaToken = document
+        .querySelector('meta[name="csrf-token"]')
+        ?.getAttribute('content')
+        ?.trim();
+
+    if (metaToken) {
+        return metaToken;
+    }
+
+    const xsrfCookie = document.cookie
+        .split('; ')
+        .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
+        ?.split('=')
+        .slice(1)
+        .join('=');
+
+    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
+}
+
+type FilterKey =
+    | 'all'
+    | 'awaitingStart'
+    | 'successful'
+    | 'processing'
+    | 'failed';
 
 type JobSummaryItem = {
     job_id: string;
@@ -45,6 +71,7 @@ type JobSummaryItem = {
     created_at: string | null;
     updated_at: string | null;
     is_active: boolean;
+    awaiting_start: boolean;
     preview_url: string | null;
     preview_rotation: number | null;
 };
@@ -63,12 +90,14 @@ const POLL_INTERVAL_MS = 4000;
 
 const FILTERS: { key: FilterKey; label: string }[] = [
     { key: 'all', label: 'All' },
+    { key: 'awaitingStart', label: 'Pending Start' },
     { key: 'successful', label: 'Completed' },
     { key: 'processing', label: 'In Progress' },
     { key: 'failed', label: 'Failed' },
 ];
 
 const SECTIONS: { key: Exclude<FilterKey, 'all'>; label: string }[] = [
+    { key: 'awaitingStart', label: 'Pending Start' },
     { key: 'successful', label: 'Completed' },
     { key: 'processing', label: 'In Progress' },
     { key: 'failed', label: 'Failed' },
@@ -188,6 +217,8 @@ function normalizeRotationDegrees(value: number | null | undefined): number {
 }
 
 function getJobCategory(item: JobSummaryItem): Exclude<FilterKey, 'all'> {
+    if (item.awaiting_start) return 'awaitingStart';
+
     const wf = buildMainWorkflowProgress({
         hasUploadedImages: item.uploaded_images_count > 0,
         iqcStatus: item.iqc_status,
@@ -201,7 +232,57 @@ function getJobCategory(item: JobSummaryItem): Exclude<FilterKey, 'all'> {
     return 'processing';
 }
 
-function JobCard({ item }: { item: JobSummaryItem }) {
+function JobCard({
+    item,
+    onStart,
+    starting,
+}: {
+    item: JobSummaryItem;
+    onStart: (jobId: string) => void;
+    starting: boolean;
+}) {
+    if (item.awaiting_start) {
+        return (
+            <HistoryCard key={item.job_id}>
+                <StatusBadge $tone="info">Pending Start</StatusBadge>
+
+                <CardTitleArea>
+                    <div className="species-label">Run Name</div>
+                    <h3>{item.run_name || `Job ${item.job_id.slice(0, 8)}`}</h3>
+                </CardTitleArea>
+
+                <CardImageStage $height="400px">
+                    {item.preview_url ? (
+                        <CardImagePreview
+                            src={item.preview_url}
+                            alt={item.run_name || item.job_id}
+                            $rotation={normalizeRotationDegrees(
+                                item.preview_rotation,
+                            )}
+                        />
+                    ) : (
+                        <EmptyImageText>No preview</EmptyImageText>
+                    )}
+                </CardImageStage>
+
+                <ProgressFooter $gap="8px">
+                    <InlineMeta>
+                        {item.uploaded_images_count} photo
+                        {item.uploaded_images_count === 1 ? '' : 's'} uploaded
+                        — not started yet
+                    </InlineMeta>
+                    <PrimaryButton
+                        type="button"
+                        disabled={starting}
+                        onClick={() => onStart(item.job_id)}
+                    >
+                        {starting ? 'Starting…' : 'Start Job'}
+                    </PrimaryButton>
+                </ProgressFooter>
+            </HistoryCard>
+        );
+    }
+
     const ocrProgress = serviceProgressPercent(
         item.ocr_status,
         item.ocr_progress_step,
@@ -339,6 +420,40 @@ export default function HistoryPage() {
     const userId = (usePage().props as any).auth?.user?.id as
         | number
         | undefined;
+    const [startingJobId, setStartingJobId] = useState<string | null>(null);
+
+    const handleStart = async (jobId: string) => {
+        setStartingJobId(jobId);
+        try {
+            await fetch(
+                `/api/digitisation/jobs/${encodeURIComponent(jobId)}/start`,
+                {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': resolveCsrfToken(),
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    credentials: 'same-origin',
+                },
+            );
+
+            const response = await fetch(
+                '/api/digitisation/jobs?per_page=24',
+                {
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    credentials: 'same-origin',
+                },
+            );
+            const payload = (await response.json()) as JobsSummaryResponse;
+            if (Array.isArray(payload.data)) setJobs(payload.data);
+        } finally {
+            setStartingJobId(null);
+        }
+    };
 
     useEffect(() => {
         if (!window.Echo || !userId) return;
@@ -441,6 +556,7 @@ export default function HistoryPage() {
     }, []);
 
     const counts: Record<Exclude<FilterKey, 'all'>, number> = {
+        awaitingStart: 0,
         successful: 0,
         processing: 0,
         failed: 0,
@@ -524,6 +640,11 @@ export default function HistoryPage() {
                                                         <JobCard
                                                             key={item.job_id}
                                                             item={item}
+                                                            onStart={handleStart}
+                                                            starting={
+                                                                startingJobId ===
+                                                                item.job_id
+                                                            }
                                                         />
                                                     ))}
                                                 </HistoryGrid>
@@ -537,6 +658,10 @@ export default function HistoryPage() {
                                         <JobCard
                                             key={item.job_id}
                                             item={item}
+                                            onStart={handleStart}
+                                            starting={
+                                                startingJobId === item.job_id
+                                            }
                                         />
                                     ))}
                                 </HistoryGrid>

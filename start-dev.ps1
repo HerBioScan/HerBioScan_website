@@ -5,14 +5,14 @@
 #   -SkipOcr      Skip OCR pipeline (port 8002)
 #   -SkipQwen     Skip Qwen OCR variant (port 8003) - requires GPU
 #   -SkipLm2      Skip LeafMachine2 (port 9000)
-#   -Lm2Path      Path to LeafMachine2 repo (default: D:\Github\LeafMachine2)
+#   -HerbascanPath Path to HerbaScan/LeafMachine2 repo (default: D:\Github\Herbascan)
 
 param(
     [switch]$SkipOllama,
     [switch]$SkipOcr,
     [switch]$SkipQwen,
     [switch]$SkipLm2,
-    [string]$Lm2Path = "D:\Github\LeafMachine2"
+    [string]$HerbascanPath = "D:/Github/Herbascan"
 )
 
 $Root = $PSScriptRoot
@@ -33,13 +33,13 @@ Write-Host "=== Herbarium Digitisation - Dev Stack ===" -ForegroundColor Cyan
 Write-Host ""
 
 # 1. Laravel backend
-Write-Host "[1/8] Laravel backend (port 8000)" -ForegroundColor Yellow
+Write-Host "[1/9] Laravel backend (port 8000)" -ForegroundColor Yellow
 Start-Service -Name "Laravel" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "php artisan serve --host 0.0.0.0 --port 8000"
 
 # 2. Vite / React frontend
-Write-Host "[2/8] Vite + React frontend (port 5173)" -ForegroundColor Yellow
+Write-Host "[2/9] Vite + React frontend (port 5173)" -ForegroundColor Yellow
 Start-Service -Name "Vite" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "npm run dev"
@@ -107,19 +107,22 @@ if (-not $SkipQwen) {
 
 # LeafMachine2 (separate repo)
 if (-not $SkipLm2) {
-    Write-Host "[opt]  LeafMachine2 (port 9000)" -ForegroundColor DarkYellow
-    if (Test-Path $Lm2Path) {
-        $choice = Read-Host "  Start LeafMachine2? (y/N)"
+    Write-Host "[opt]  HerbaScan backend (port 9000)" -ForegroundColor DarkYellow
+    if (Test-Path $HerbascanPath) {
+        $choice = Read-Host "  Start HerbaScan (LeafMachine2)? (y/N)"
         if ($choice -eq 'y') {
-            Start-Service -Name "LeafMachine2" `
-                -WorkDir $Lm2Path `
-                -Command ".\.venv\Scripts\Activate.ps1; uvicorn api.main:app --reload --port 9000"
+            Start-Service -Name "HerbaScan" `
+                -WorkDir $HerbascanPath `
+                -Command ".\.venv\Scripts\Activate.ps1; uvicorn herbascan.api.main:app --reload --port 9000"
         }
     } else {
-        Write-Host "  Lm2Path not found: $Lm2Path (pass -Lm2Path to override)" -ForegroundColor Red
+        Write-Host "  HerbascanPath not found: $HerbascanPath (pass -HerbascanPath to override)" -ForegroundColor Red
     }
 }
 
 Write-Host ""
 Write-Host "All services launched. Check individual windows for errors." -ForegroundColor Green
+Write-Host ""
+Write-Host "Note: mobile QR scan needs APP_URL set to your LAN IP (not localhost)" -ForegroundColor DarkGray
+Write-Host "  and an inbound firewall rule for port 8000. See README 'Mobile Phone-Scan Upload'." -ForegroundColor DarkGray
 Write-Host ""

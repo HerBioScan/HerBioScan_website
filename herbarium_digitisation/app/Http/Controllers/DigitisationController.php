@@ -86,7 +86,8 @@ class DigitisationController extends Controller
                         $statusQuery->whereNotNull('ocr_status')
                             ->where('ocr_status', '!=', 'pending');
                     })
-                    ->orWhere('progress_step', 'like', '%submitted%');
+                    ->orWhere('progress_step', 'like', '%submitted%')
+                    ->orWhere('progress_step', 'awaiting_start');
             })
             ->orderByRaw("
                 CASE
@@ -127,7 +128,8 @@ class DigitisationController extends Controller
                 'rejected_images_count' => (int) ($job->rejected_images_count ?? 0),
                 'created_at' => $job->created_at?->toIso8601String(),
                 'updated_at' => $job->updated_at?->toIso8601String(),
-                'is_active' => !($leafmachineTerminal && $ocrTerminal),
+                'is_active' => !($herbascanTerminal && $ocrTerminal),
+                'awaiting_start' => $job->progress_step === 'awaiting_start',
                 'preview_url' => $previewImage
                     ? ($previewImage->thumbnail_path
                         ? Storage::disk('public')->url($previewImage->thumbnail_path)
@@ -280,6 +282,34 @@ class DigitisationController extends Controller
                 'user_override_decision' => $image->user_override_decision,
                 'effective_rotation' => $image->effectiveRotation(),
             ])->values(),
+        ]);
+    }
+
+    /**
+     * Start quality-check processing for a job that was ingested but not
+     * yet started (e.g. a phone/QR upload waiting for user confirmation).
+     */
+    public function startJob(string $externalJobId): JsonResponse
+    {
+        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+
+        if (!$job) {
+            return response()->json([
+                'message' => 'Digitisation job not found.',
+            ], 404);
+        }
+
+        if ($job->progress_step !== 'awaiting_start') {
+            return response()->json([
+                'message' => 'This job is not awaiting start.',
+            ], 422);
+        }
+
+        $this->ingestion->startQualityCheck($job);
+
+        return response()->json([
+            'message' => 'Quality check started.',
+            'job_id'  => $job->external_job_id,
         ]);
     }
 
