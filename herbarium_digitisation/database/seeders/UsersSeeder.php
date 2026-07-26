@@ -18,6 +18,16 @@ class UsersSeeder extends Seeder
             ]
         );
 
+        User::firstOrCreate(
+            ['email' => 'admin123@gmail.com'],
+            [
+                'name'     => 'Admin',
+                'password' => Hash::make('Admin123!'),
+                'role'     => 'admin',
+                'status'   => 'active',
+            ]
+        );
+
         User::factory()->count(2)->create();
     }
 }
