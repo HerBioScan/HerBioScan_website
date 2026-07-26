@@ -6,6 +6,7 @@ use App\Http\Requests\SubmitDigitisationJobRequest;
 use App\Jobs\DispatchImageQualityCheckJob;
 use App\Models\ExtractJob;
 use App\Models\ExtractJobArtifact;
+use App\Services\DigitisationIngestionService;
 use App\Services\LeafMachine2Service;
 use App\Services\OcrPipelineService;
 use App\Services\UploadStorageService;
@@ -27,6 +28,7 @@ class DigitisationController extends Controller
         private readonly UploadStorageService $uploadStorage,
         private readonly LeafMachine2Service $lm2,
         private readonly OcrPipelineService $ocr,
+        private readonly DigitisationIngestionService $ingestion,
     ) {
     }
 
@@ -128,7 +130,7 @@ class DigitisationController extends Controller
                 'rejected_images_count' => (int) ($job->rejected_images_count ?? 0),
                 'created_at' => $job->created_at?->toIso8601String(),
                 'updated_at' => $job->updated_at?->toIso8601String(),
-                'is_active' => !($herbascanTerminal && $ocrTerminal),
+                'is_active' => !($leafmachineTerminal && $ocrTerminal),
                 'awaiting_start' => $job->progress_step === 'awaiting_start',
                 'preview_url' => $previewImage
                     ? ($previewImage->thumbnail_path
