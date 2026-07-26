@@ -13,9 +13,15 @@ replicates is the **method**: an ensemble of GLM + gradient-boosted trees +
 random forest, weighted by AUC, applied to this project's own data.
 
 **This is a data-science deliverable, not a platform feature.** It produces
-suitability rasters and evaluation metrics as file outputs. It is not wired
-into the Laravel app, any microservice, or the frontend map — that
-integration decision is explicitly deferred.
+suitability rasters and evaluation metrics as file outputs. The pipeline
+itself is not wired into the Laravel app or any microservice — stage 09
+(below) only exports web-consumable metadata (bounds/species/metrics JSON)
+into each species' `outputs/<slug>/web/` folder; the website renders the
+analytical `.tif` rasters directly (client-side GeoTIFF) rather than a
+separately-generated image, so no colorized asset needs to be exported here.
+A separate Laravel `sdm:publish` command (in `herbarium_digitisation/`) reads
+that metadata plus the `.tif` files and uploads them to S3/the database.
+This pipeline never talks to Laravel or S3 directly.
 
 ## Prerequisites
 
@@ -180,7 +186,11 @@ balance. This is a deliberate, stated substitution — not an oversight.
 
 - Future/projected climate scenarios (current climate only).
 - Species beyond the 5-species proof-of-concept set.
-- Any Laravel/React/API/microservice integration — this is scripts +
+- Live Laravel/microservice coupling — the pipeline still runs standalone
+  and offline; only its finished outputs (analytical `.tif` rasters plus
+  stage 09's metadata) get published into the website, by a separate
+  command on the Laravel side.
+- Any React/frontend rendering code — this is scripts +
   file outputs only.
 - Hydrological or solar radiation variables.
 - `sabinaNSDM`'s nested two-scale architecture (see above for why).

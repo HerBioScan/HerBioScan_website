@@ -32,3 +32,12 @@ append_log_row <- function(log_path, row_df) {
   write.table(row_df, log_path, sep = ",", row.names = FALSE,
               col.names = write_header, append = !write_header, quote = TRUE)
 }
+
+# ---- Shared web-export helper (used by 09_export_web_assets.R) ----
+
+WEB_RASTER_LAYERS <- list(
+  continuous = "suitability_continuous.tif",
+  binary_tss = "suitability_binary_tss.tif",
+  binary_roc = "suitability_binary_roc.tif",
+  uncertainty = "suitability_uncertainty.tif"
+)
