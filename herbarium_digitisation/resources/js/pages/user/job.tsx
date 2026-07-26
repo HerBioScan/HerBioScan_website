@@ -1,5 +1,5 @@
-import { Link, usePage } from '@inertiajs/react';
-import React, { useEffect, useState } from 'react';
+import { Link, router, usePage } from '@inertiajs/react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
@@ -23,36 +23,14 @@ import {
     BarBg,
     BarFill,
     ProgressFooter,
-    typography,
+    GlassCard,
     PrimaryButton,
+    typography,
 } from '@/styles/shared';
 
-function resolveCsrfToken(): string {
-    const metaToken = document
-        .querySelector('meta[name="csrf-token"]')
-        ?.getAttribute('content')
-        ?.trim();
+// ─── Types ────────────────────────────────────────────────────────────────────
 
-    if (metaToken) {
-        return metaToken;
-    }
-
-    const xsrfCookie = document.cookie
-        .split('; ')
-        .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-        ?.split('=')
-        .slice(1)
-        .join('=');
-
-    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
-}
-
-type FilterKey =
-    | 'all'
-    | 'awaitingStart'
-    | 'successful'
-    | 'processing'
-    | 'failed';
+type FilterKey = 'all' | 'pending_review' | 'successful' | 'processing' | 'failed';
 
 type JobSummaryItem = {
     job_id: string;
@@ -71,37 +49,89 @@ type JobSummaryItem = {
     created_at: string | null;
     updated_at: string | null;
     is_active: boolean;
-    awaiting_start: boolean;
+    pending_review: boolean;
     preview_url: string | null;
     preview_rotation: number | null;
 };
 
+type ReviewImage = {
+    image_id: number;
+    original_filename: string | null;
+    iqc_status: string | null;
+    iqc_decision: string | null;
+    accepted_for_submission: boolean;
+    iqc_reasons: Array<{ code?: string | null; message?: string | null }>;
+    user_override_decision: string | null;
+    effective_rotation: number;
+};
+
+type JobStatusDetail = {
+    job_id: string;
+    iqc_status: string;
+    accepted_images_count: number;
+    images: ReviewImage[];
+};
+
 type JobsSummaryResponse = {
     data: JobSummaryItem[];
-    meta?: {
-        current_page?: number;
-        last_page?: number;
-        per_page?: number;
-        total?: number;
-    };
+    meta?: { current_page?: number; last_page?: number; per_page?: number; total?: number };
 };
+
+// ─── Constants ────────────────────────────────────────────────────────────────
 
 const POLL_INTERVAL_MS = 4000;
 
 const FILTERS: { key: FilterKey; label: string }[] = [
     { key: 'all', label: 'All' },
-    { key: 'awaitingStart', label: 'Pending Start' },
+    { key: 'pending_review', label: 'Pending Review' },
     { key: 'successful', label: 'Completed' },
     { key: 'processing', label: 'In Progress' },
     { key: 'failed', label: 'Failed' },
 ];
 
 const SECTIONS: { key: Exclude<FilterKey, 'all'>; label: string }[] = [
-    { key: 'awaitingStart', label: 'Pending Start' },
+    { key: 'pending_review', label: 'Pending Review' },
     { key: 'successful', label: 'Completed' },
     { key: 'processing', label: 'In Progress' },
     { key: 'failed', label: 'Failed' },
 ];
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function resolveCsrfToken(): string {
+    const metaToken = document
+        .querySelector('meta[name="csrf-token"]')
+        ?.getAttribute('content')
+        ?.trim();
+    if (metaToken) return metaToken;
+    const xsrfCookie = document.cookie
+        .split('; ')
+        .find((c) => c.startsWith('XSRF-TOKEN='))
+        ?.split('=').slice(1).join('=');
+    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
+}
+
+function normalizeRotationDegrees(value: number | null | undefined): number {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+    return ((Math.round(value) % 360) + 360) % 360;
+}
+
+function getJobCategory(item: JobSummaryItem): Exclude<FilterKey, 'all'> {
+    if (item.pending_review) return 'pending_review';
+    const wf = buildMainWorkflowProgress({
+        hasUploadedImages: item.uploaded_images_count > 0,
+        iqcStatus: item.iqc_status,
+        ocrStatus: item.ocr_status,
+        leafmachineStatus: item.leafmachine_status,
+        ocrProgressStep: item.ocr_progress_step,
+        leafmachineProgressStep: item.leafmachine_progress_step,
+    });
+    if (wf.isCompleted) return 'successful';
+    if (wf.isFailed) return 'failed';
+    return 'processing';
+}
+
+// ─── Styled components ────────────────────────────────────────────────────────
 
 const SectionBlock = styled.div`
     margin-bottom: 2.5rem;
@@ -208,89 +238,423 @@ const Banner = styled.div<{ $tone: 'error' | 'info' }>`
     font-weight: 700;
 `;
 
-function normalizeRotationDegrees(value: number | null | undefined): number {
-    if (typeof value !== 'number' || !Number.isFinite(value)) {
-        return 0;
-    }
+const ReviewCardButton = styled.button`
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+`;
 
-    return ((Math.round(value) % 360) + 360) % 360;
-}
+// ─── Review Modal ─────────────────────────────────────────────────────────────
 
-function getJobCategory(item: JobSummaryItem): Exclude<FilterKey, 'all'> {
-    if (item.awaiting_start) return 'awaitingStart';
+const ModalOverlay = styled.div`
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+`;
 
-    const wf = buildMainWorkflowProgress({
-        hasUploadedImages: item.uploaded_images_count > 0,
-        iqcStatus: item.iqc_status,
-        ocrStatus: item.ocr_status,
-        leafmachineStatus: item.leafmachine_status,
-        ocrProgressStep: item.ocr_progress_step,
-        leafmachineProgressStep: item.leafmachine_progress_step,
-    });
-    if (wf.isCompleted) return 'successful';
-    if (wf.isFailed) return 'failed';
-    return 'processing';
-}
+const ModalBox = styled(GlassCard)`
+    width: 100%;
+    max-width: 900px;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+`;
 
-function JobCard({
-    item,
-    onStart,
-    starting,
-}: {
-    item: JobSummaryItem;
-    onStart: (jobId: string) => void;
-    starting: boolean;
+const ModalHeader = styled.div`
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+`;
+
+const ModalTitle = styled.h2`
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 800;
+`;
+
+const CloseBtn = styled.button`
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: ${(p) => p.theme.mutedText};
+    line-height: 1;
+    padding: 0 0.25rem;
+    &:hover { color: ${(p) => p.theme.text}; }
+`;
+
+const ImgGrid = styled.div`
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 1rem;
+`;
+
+const ImgCard = styled.div`
+    border: 1px solid ${(p) => p.theme.mutedText}40;
+    border-radius: 0.75rem;
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    background: ${(p) => p.theme.background};
+`;
+
+const ImgThumb = styled.img<{ $rotation: number }>`
+    width: 100%;
+    height: 160px;
+    object-fit: contain;
+    border-radius: 0.5rem;
+    background: ${(p) => p.theme.background};
+    transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
+    transform-origin: center;
+    transition: transform 0.25s ease;
+`;
+
+const ImgName = styled.div`
+    font-size: 0.75rem;
+    font-weight: 700;
+    word-break: break-all;
+    color: ${(p) => p.theme.text};
+`;
+
+const ImgStatus = styled.div<{ $accepted: boolean }>`
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: ${({ $accepted }) => ($accepted ? '#166534' : '#991b1b')};
+`;
+
+const IqcReasons = styled.div`
+    font-size: 0.7rem;
+    color: ${(p) => p.theme.mutedText};
+    line-height: 1.4;
+`;
+
+const ImgActions = styled.div`
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+`;
+
+const SmallBtn = styled.button<{ $variant?: 'danger' | 'success' | 'neutral' }>`
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.3rem 0.6rem;
+    border-radius: 0.5rem;
+    border: none;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    background: ${({ $variant }) =>
+        $variant === 'danger'
+            ? '#fee2e2'
+            : $variant === 'success'
+              ? '#dcfce7'
+              : '#e0e7ff'};
+    color: ${({ $variant }) =>
+        $variant === 'danger'
+            ? '#991b1b'
+            : $variant === 'success'
+              ? '#166534'
+              : '#3730a3'};
+    &:hover { opacity: 0.8; }
+    &:disabled { opacity: 0.4; cursor: default; }
+`;
+
+const ModalFooter = styled.div`
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 1rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid ${(p) => p.theme.mutedText}40;
+`;
+
+const FooterNote = styled.div`
+    font-size: 0.8rem;
+    color: ${(p) => p.theme.mutedText};
+`;
+
+// ─── Review Modal Component ───────────────────────────────────────────────────
+
+function ReviewModal({ jobId, runName, onClose, onStarted }: {
+    jobId: string;
+    runName: string | null;
+    onClose: () => void;
+    onStarted: () => void;
 }) {
-    if (item.awaiting_start) {
-        return (
-            <HistoryCard key={item.job_id}>
-                <StatusBadge $tone="info">Pending Start</StatusBadge>
+    const [detail, setDetail] = useState<JobStatusDetail | null>(null);
+    const [submitting, setSubmitting] = useState(false);
+    const [submitError, setSubmitError] = useState<string | null>(null);
+    // ponytail: rotation state is per-image so we track in a map
+    const [rotations, setRotations] = useState<Record<number, number>>({});
+    const timerRef = useRef<number | null>(null);
 
-                <CardTitleArea>
-                    <div className="species-label">Run Name</div>
-                    <h3>{item.run_name || `Job ${item.job_id.slice(0, 8)}`}</h3>
-                </CardTitleArea>
+    const fetchDetail = useCallback(async () => {
+        const res = await fetch(
+            `/api/digitisation/jobs/${encodeURIComponent(jobId)}/status`,
+            { headers: { Accept: 'application/json' }, credentials: 'same-origin' },
+        );
+        if (res.ok) {
+            const data: JobStatusDetail = await res.json();
+            setDetail(data);
+            // seed rotation map from server effective_rotation
+            setRotations((prev) => {
+                const next = { ...prev };
+                data.images.forEach((img) => {
+                    if (!(img.image_id in next)) {
+                        next[img.image_id] = img.effective_rotation ?? 0;
+                    }
+                });
+                return next;
+            });
+        }
+    }, [jobId]);
 
-                <CardImageStage $height="400px">
-                    {item.preview_url ? (
-                        <CardImagePreview
-                            src={item.preview_url}
-                            alt={item.run_name || item.job_id}
-                            $rotation={normalizeRotationDegrees(
-                                item.preview_rotation,
-                            )}
-                        />
-                    ) : (
-                        <EmptyImageText>No preview</EmptyImageText>
-                    )}
-                </CardImageStage>
+    useEffect(() => {
+        void fetchDetail();
+        timerRef.current = window.setInterval(() => { void fetchDetail(); }, 4000);
+        return () => { if (timerRef.current !== null) window.clearInterval(timerRef.current); };
+    }, [fetchDetail]);
 
-                <ProgressFooter $gap="8px">
-                    <InlineMeta>
-                        {item.uploaded_images_count} photo
-                        {item.uploaded_images_count === 1 ? '' : 's'} uploaded
-                        — not started yet
-                    </InlineMeta>
+    // Close on Escape
+    useEffect(() => {
+        const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+        window.addEventListener('keydown', handler);
+        return () => window.removeEventListener('keydown', handler);
+    }, [onClose]);
+
+    const patchImage = async (imageId: number, payload: Record<string, unknown>) => {
+        await fetch(
+            `/api/digitisation/jobs/${encodeURIComponent(jobId)}/images/${imageId}/correction`,
+            {
+                method: 'PATCH',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': resolveCsrfToken(),
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload),
+            },
+        );
+        void fetchDetail();
+    };
+
+    const rotateImage = (imageId: number) => {
+        const current = rotations[imageId] ?? 0;
+        const next = (current + 90) % 360;
+        setRotations((prev) => ({ ...prev, [imageId]: next }));
+        void patchImage(imageId, { rotation: next });
+    };
+
+    const overrideDecision = (imageId: number, decision: 'accept' | 'reject') => {
+        void patchImage(imageId, { override_decision: decision });
+    };
+
+    const handleStart = async () => {
+        setSubmitting(true);
+        setSubmitError(null);
+        try {
+            const res = await fetch(
+                `/api/digitisation/jobs/${encodeURIComponent(jobId)}/submit`,
+                {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': resolveCsrfToken(),
+                    },
+                    credentials: 'same-origin',
+                },
+            );
+            const payload = await res.json();
+            if (!res.ok) throw new Error(payload.message || 'Submit failed.');
+            onStarted();
+            router.visit(`/digitisation1?job_id=${encodeURIComponent(jobId)}`);
+        } catch (err) {
+            setSubmitError(err instanceof Error ? err.message : 'Submit failed.');
+            setSubmitting(false);
+        }
+    };
+
+    const iqcDone = detail?.iqc_status === 'completed';
+    const acceptedCount = detail?.images.filter((i) => {
+        if (i.user_override_decision === 'reject') return false;
+        if (i.user_override_decision === 'accept') return true;
+        return i.accepted_for_submission;
+    }).length ?? 0;
+
+    return (
+        <ModalOverlay onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+            <ModalBox>
+                <ModalHeader>
+                    <div>
+                        <ModalTitle>{runName ?? `Job ${jobId.slice(0, 8)}`}</ModalTitle>
+                        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.4rem' }}>
+                            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#6b7280' }}>
+                                IQC Status:
+                            </span>
+                            <StatusBadge $inline $tone={iqcDone ? 'ready' : 'processing'}>
+                                {detail?.iqc_status ?? 'loading…'}
+                            </StatusBadge>
+                        </div>
+                    </div>
+                    <CloseBtn onClick={onClose} aria-label="Close review">✕</CloseBtn>
+                </ModalHeader>
+
+                {!iqcDone && (
+                    <Banner $tone="info">
+                        Quality check is running — images appear as they finish. This updates automatically.
+                    </Banner>
+                )}
+
+                <ImgGrid>
+                    {detail?.images.map((image) => {
+                        const rotation = rotations[image.image_id] ?? image.effective_rotation ?? 0;
+                        const isOverrideAccepted = image.user_override_decision === 'accept';
+                        const isOverrideRejected = image.user_override_decision === 'reject';
+                        const effectivelyAccepted = isOverrideRejected
+                            ? false
+                            : isOverrideAccepted || image.accepted_for_submission;
+
+                        return (
+                            <ImgCard key={image.image_id}>
+                                <ImgThumb
+                                    src={`/api/digitisation/jobs/${encodeURIComponent(jobId)}/images/${image.image_id}/preview`}
+                                    alt={image.original_filename ?? 'specimen'}
+                                    $rotation={rotation}
+                                />
+                                <ImgName>{image.original_filename ?? `#${image.image_id}`}</ImgName>
+                                <ImgStatus $accepted={effectivelyAccepted}>
+                                    {effectivelyAccepted ? '✓ Accepted' : '✗ Rejected'}
+                                    {isOverrideAccepted && ' (manually)'}
+                                    {isOverrideRejected && ' (manually)'}
+                                </ImgStatus>
+                                {(image.iqc_reasons?.length ?? 0) > 0 && (
+                                    <IqcReasons>
+                                        {image.iqc_reasons.map((r, i) => (
+                                            <div key={i}>{r.message ?? r.code}</div>
+                                        ))}
+                                    </IqcReasons>
+                                )}
+                                <ImgActions>
+                                    <SmallBtn
+                                        $variant="neutral"
+                                        onClick={() => rotateImage(image.image_id)}
+                                        title="Rotate 90° clockwise"
+                                    >
+                                        ↻ Rotate
+                                    </SmallBtn>
+                                    {!effectivelyAccepted && (
+                                        <SmallBtn
+                                            $variant="success"
+                                            onClick={() => overrideDecision(image.image_id, 'accept')}
+                                        >
+                                            ✓ Accept
+                                        </SmallBtn>
+                                    )}
+                                    {effectivelyAccepted && (
+                                        <SmallBtn
+                                            $variant="danger"
+                                            onClick={() => overrideDecision(image.image_id, 'reject')}
+                                        >
+                                            ✗ Reject
+                                        </SmallBtn>
+                                    )}
+                                </ImgActions>
+                            </ImgCard>
+                        );
+                    })}
+                </ImgGrid>
+
+                {submitError && (
+                    <ErrorBlock>
+                        <ErrorLabel>Error</ErrorLabel>
+                        <ErrorText>{submitError}</ErrorText>
+                    </ErrorBlock>
+                )}
+
+                <ModalFooter>
+                    <FooterNote>
+                        {iqcDone
+                            ? `${acceptedCount} image${acceptedCount === 1 ? '' : 's'} will be submitted`
+                            : 'Waiting for quality check to complete…'}
+                    </FooterNote>
                     <PrimaryButton
                         type="button"
-                        disabled={starting}
-                        onClick={() => onStart(item.job_id)}
+                        disabled={!iqcDone || acceptedCount === 0 || submitting}
+                        onClick={() => { void handleStart(); }}
                     >
-                        {starting ? 'Starting…' : 'Start Job'}
+                        {submitting ? 'Starting…' : `Start Job (${acceptedCount} images)`}
                     </PrimaryButton>
-                </ProgressFooter>
-            </HistoryCard>
-        );
-    }
+                </ModalFooter>
+            </ModalBox>
+        </ModalOverlay>
+    );
+}
 
-    const ocrProgress = serviceProgressPercent(
-        item.ocr_status,
-        item.ocr_progress_step,
+// ─── Pending Review Card ───────────────────────────────────────────────────────
+
+function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () => void }) {
+    const rotation = normalizeRotationDegrees(item.preview_rotation);
+    return (
+        <HistoryCard>
+            {/* ponytail: badge tone 'warning' not in StatusTone — use processing as orange proxy */}
+            <StatusBadge $tone="processing">Pending Review</StatusBadge>
+
+            <CardTitleArea>
+                <div className="species-label">Run Name</div>
+                <h3>{item.run_name || `Job ${item.job_id.slice(0, 8)}`}</h3>
+            </CardTitleArea>
+
+            <CardImageStage $height="280px">
+                {item.preview_url ? (
+                    <CardImagePreview
+                        src={item.preview_url}
+                        alt={item.run_name ?? item.job_id}
+                        $rotation={rotation}
+                    />
+                ) : (
+                    <EmptyImageText>No preview yet</EmptyImageText>
+                )}
+            </CardImageStage>
+
+            <ProgressFooter $gap="8px">
+                <InlineMeta>
+                    {item.uploaded_images_count} image{item.uploaded_images_count === 1 ? '' : 's'} uploaded
+                    {' '}· IQC: {item.iqc_status}
+                </InlineMeta>
+
+                <ReviewCardButton type="button" onClick={onOpen}>
+                    <PrimaryButton as="span" style={{ display: 'block', textAlign: 'center', marginTop: '0.5rem' }}>
+                        Review &amp; Start Job
+                    </PrimaryButton>
+                </ReviewCardButton>
+            </ProgressFooter>
+        </HistoryCard>
     );
-    const leafmachineProgress = serviceProgressPercent(
-        item.leafmachine_status,
-        item.leafmachine_progress_step,
-    );
+}
+
+// ─── Standard Job Card ────────────────────────────────────────────────────────
+
+function JobCard({ item }: { item: JobSummaryItem }) {
+    const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
+    const leafmachineProgress = serviceProgressPercent(item.leafmachine_status, item.leafmachine_progress_step);
     const engineLabel =
         item.ocr_engine === 'qwen'
             ? 'Qwen OCR'
@@ -308,28 +672,21 @@ function JobCard({
     });
 
     const isOcrDone = normalizeWorkflowStatus(item.ocr_status) === 'completed';
-    const isLm2Done =
-        normalizeWorkflowStatus(item.leafmachine_status) === 'completed';
+    const isLm2Done = normalizeWorkflowStatus(item.leafmachine_status) === 'completed';
     const canOpenDetails =
-        item.iqc_status === 'completed' ||
-        ocrProgress > 0 ||
-        leafmachineProgress > 0;
+        item.iqc_status === 'completed' || ocrProgress > 0 || leafmachineProgress > 0;
+    const notYetSubmitted = ocrProgress === 0 && leafmachineProgress === 0;
     const detailsHref = canOpenDetails
-        ? `/digitisation1?job_id=${encodeURIComponent(item.job_id)}`
+        ? notYetSubmitted
+            ? `/digitisation/review?job_id=${encodeURIComponent(item.job_id)}`
+            : `/digitisation1?job_id=${encodeURIComponent(item.job_id)}`
         : '#';
 
     let badgeTone: 'ready' | 'processing' | 'failed' = 'processing';
-    if (workflow.isCompleted) {
-        badgeTone = 'ready';
-    } else if (workflow.isFailed) {
-        badgeTone = 'failed';
-    }
+    if (workflow.isCompleted) badgeTone = 'ready';
+    else if (workflow.isFailed) badgeTone = 'failed';
 
-    const statusText = workflow.isCompleted
-        ? 'Ready'
-        : workflow.isFailed
-          ? 'Failed'
-          : 'Processing';
+    const statusText = workflow.isCompleted ? 'Ready' : workflow.isFailed ? 'Failed' : 'Processing';
 
     return (
         <HistoryCard key={item.job_id}>
@@ -345,9 +702,7 @@ function JobCard({
                     <CardImagePreview
                         src={item.preview_url}
                         alt={item.run_name || item.job_id}
-                        $rotation={normalizeRotationDegrees(
-                            item.preview_rotation,
-                        )}
+                        $rotation={normalizeRotationDegrees(item.preview_rotation)}
                     />
                 ) : (
                     <EmptyImageText>No preview</EmptyImageText>
@@ -356,8 +711,7 @@ function JobCard({
 
             <ProgressFooter $gap="8px">
                 <InlineMeta>
-                    Accepted: {item.accepted_images_count} | Rejected:{' '}
-                    {item.rejected_images_count}
+                    Accepted: {item.accepted_images_count} | Rejected: {item.rejected_images_count}
                 </InlineMeta>
                 <InlineMeta>OCR Engine: {engineLabel}</InlineMeta>
 
@@ -365,16 +719,11 @@ function JobCard({
                     <label>
                         <span>OCR Module {(isOcrDone || workflow.isFailed) && '→'}</span>
                         <span className="action-text">
-                            {canOpenDetails
-                                ? 'VIEW DETAILS'
-                                : `${ocrProgress}%`}
+                            {canOpenDetails ? 'VIEW DETAILS' : `${ocrProgress}%`}
                         </span>
                     </label>
                     <BarBg>
-                        <BarFill
-                            $width={ocrProgress}
-                            $color={isOcrDone ? '#4a6741' : '#5d7356'}
-                        />
+                        <BarFill $width={ocrProgress} $color={isOcrDone ? '#4a6741' : '#5d7356'} />
                     </BarBg>
                 </ClickableModule>
 
@@ -382,29 +731,19 @@ function JobCard({
                     <label>
                         <span>LeafMachine Module {(isLm2Done || workflow.isFailed) && '→'}</span>
                         <span className="action-text">
-                            {canOpenDetails
-                                ? 'VIEW DETAILS'
-                                : `${leafmachineProgress}%`}
+                            {canOpenDetails ? 'VIEW DETAILS' : `${leafmachineProgress}%`}
                         </span>
                     </label>
                     <BarBg>
-                        <BarFill
-                            $width={leafmachineProgress}
-                            $color={isLm2Done ? '#4a6741' : '#5d7356'}
-                        />
+                        <BarFill $width={leafmachineProgress} $color={isLm2Done ? '#4a6741' : '#5d7356'} />
                     </BarBg>
                 </ClickableModule>
 
-                {workflow.isFailed &&
-                (item.ocr_error_message || item.error_message) ? (
+                {workflow.isFailed && (item.ocr_error_message || item.error_message) ? (
                     <ErrorBlock>
                         <ErrorLabel>Failure Reason</ErrorLabel>
-                        {item.ocr_error_message ? (
-                            <ErrorText>OCR: {item.ocr_error_message}</ErrorText>
-                        ) : null}
-                        {item.error_message ? (
-                            <ErrorText>{item.error_message}</ErrorText>
-                        ) : null}
+                        {item.ocr_error_message ? <ErrorText>OCR: {item.ocr_error_message}</ErrorText> : null}
+                        {item.error_message ? <ErrorText>{item.error_message}</ErrorText> : null}
                     </ErrorBlock>
                 ) : null}
             </ProgressFooter>
@@ -412,59 +751,23 @@ function JobCard({
     );
 }
 
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
 export default function HistoryPage() {
     const [jobs, setJobs] = useState<JobSummaryItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
-    const userId = (usePage().props as any).auth?.user?.id as
-        | number
-        | undefined;
-    const [startingJobId, setStartingJobId] = useState<string | null>(null);
+    const [reviewJobId, setReviewJobId] = useState<string | null>(null);
+    const userId = (usePage().props as any).auth?.user?.id as number | undefined;
 
-    const handleStart = async (jobId: string) => {
-        setStartingJobId(jobId);
-        try {
-            await fetch(
-                `/api/digitisation/jobs/${encodeURIComponent(jobId)}/start`,
-                {
-                    method: 'POST',
-                    headers: {
-                        Accept: 'application/json',
-                        'X-CSRF-TOKEN': resolveCsrfToken(),
-                        'X-Requested-With': 'XMLHttpRequest',
-                    },
-                    credentials: 'same-origin',
-                },
-            );
-
-            const response = await fetch(
-                '/api/digitisation/jobs?per_page=24',
-                {
-                    headers: {
-                        Accept: 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest',
-                    },
-                    credentials: 'same-origin',
-                },
-            );
-            const payload = (await response.json()) as JobsSummaryResponse;
-            if (Array.isArray(payload.data)) setJobs(payload.data);
-        } finally {
-            setStartingJobId(null);
-        }
-    };
-
+    // WebSocket live-updates
     useEffect(() => {
         if (!window.Echo || !userId) return;
-
         const channel = window.Echo.private(`digitisation.user.${userId}`);
         channel.listen('DigitisationJobStatusUpdated', () => {
             fetch('/api/digitisation/jobs?per_page=24', {
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 credentials: 'same-origin',
             })
                 .then((r) => r.json())
@@ -474,215 +777,166 @@ export default function HistoryPage() {
                 })
                 .catch(() => {});
         });
-
-        return () => {
-            window.Echo?.leave(`digitisation.user.${userId}`);
-        };
+        return () => { window.Echo?.leave(`digitisation.user.${userId}`); };
     }, [userId]);
 
+    // Polling fallback
     useEffect(() => {
         let cancelled = false;
         let timerId: number | null = null;
 
         const poll = async () => {
             try {
-                const response = await fetch(
-                    '/api/digitisation/jobs?per_page=24',
-                    {
-                        headers: {
-                            Accept: 'application/json',
-                            'X-Requested-With': 'XMLHttpRequest',
-                        },
-                        credentials: 'same-origin',
-                    },
-                );
-
+                const response = await fetch('/api/digitisation/jobs?per_page=24', {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                });
                 const payload = await response.json().catch(() => ({}));
-
                 if (!response.ok) {
-                    throw new Error(
-                        (payload as { message?: string }).message ||
-                            'Failed to load jobs.',
-                    );
+                    throw new Error((payload as { message?: string }).message || 'Failed to load jobs.');
                 }
-
-                if (cancelled) {
-                    return;
-                }
-
-                const typedPayload = payload as JobsSummaryResponse;
-                const nextJobs = Array.isArray(typedPayload.data)
-                    ? typedPayload.data
+                if (cancelled) return;
+                const nextJobs = Array.isArray((payload as JobsSummaryResponse).data)
+                    ? (payload as JobsSummaryResponse).data
                     : [];
-
                 setJobs(nextJobs);
                 setError(null);
-
-                if (
-                    nextJobs.length === 0 ||
-                    nextJobs.some((job) => job.is_active)
-                ) {
-                    timerId = window.setTimeout(() => {
-                        void poll();
-                    }, POLL_INTERVAL_MS);
+                if (nextJobs.length === 0 || nextJobs.some((j) => j.is_active || j.pending_review)) {
+                    timerId = window.setTimeout(() => { void poll(); }, POLL_INTERVAL_MS);
                 }
             } catch (err) {
                 if (!cancelled) {
-                    setError(
-                        err instanceof Error
-                            ? err.message
-                            : 'Failed to load jobs.',
-                    );
-
-                    timerId = window.setTimeout(() => {
-                        void poll();
-                    }, POLL_INTERVAL_MS);
+                    setError(err instanceof Error ? err.message : 'Failed to load jobs.');
+                    timerId = window.setTimeout(() => { void poll(); }, POLL_INTERVAL_MS);
                 }
             } finally {
-                if (!cancelled) {
-                    setLoading(false);
-                }
+                if (!cancelled) setLoading(false);
             }
         };
 
         void poll();
-
         return () => {
             cancelled = true;
-            if (timerId !== null) {
-                window.clearTimeout(timerId);
-            }
+            if (timerId !== null) window.clearTimeout(timerId);
         };
     }, []);
 
     const counts: Record<Exclude<FilterKey, 'all'>, number> = {
-        awaitingStart: 0,
+        pending_review: 0,
         successful: 0,
         processing: 0,
         failed: 0,
     };
-    jobs.forEach((j) => {
-        counts[getJobCategory(j)]++;
-    });
+    jobs.forEach((j) => { counts[getJobCategory(j)]++; });
 
     const visibleJobs =
-        activeFilter === 'all'
-            ? jobs
-            : jobs.filter((j) => getJobCategory(j) === activeFilter);
+        activeFilter === 'all' ? jobs : jobs.filter((j) => getJobCategory(j) === activeFilter);
 
-    const hasJobs = jobs.length > 0;
+    const reviewJob = reviewJobId ? jobs.find((j) => j.job_id === reviewJobId) ?? null : null;
 
     return (
         <PageContainer>
             <AppSidebar />
             <MainContent>
-                    <Header>
-                        <h1>Digitisation Job</h1>
-                        <p>Review and access specific module details</p>
-                    </Header>
+                <Header>
+                    <h1>Digitisation Job</h1>
+                    <p>Review and access specific module details</p>
+                </Header>
 
-                    {error ? <Banner $tone="error">{error}</Banner> : null}
+                {error ? <Banner $tone="error">{error}</Banner> : null}
 
-                    {loading && jobs.length === 0 ? (
-                        <Banner $tone="info">Loading job cards...</Banner>
-                    ) : null}
+                {loading && jobs.length === 0 ? (
+                    <Banner $tone="info">Loading job cards…</Banner>
+                ) : null}
 
-                    {!loading && jobs.length === 0 ? (
-                        <Banner $tone="info">
-                            No jobs yet. Submit a batch from the digitisation
-                            page to create your first card.
-                        </Banner>
-                    ) : null}
+                {!loading && jobs.length === 0 ? (
+                    <Banner $tone="info">
+                        No jobs yet. Submit a batch from the digitisation page or scan a QR code
+                        to create your first job.
+                    </Banner>
+                ) : null}
 
-                    {hasJobs ? (
-                        <>
-                            <FilterBar>
-                                {FILTERS.map(({ key, label }) => {
-                                    const count =
-                                        key === 'all'
-                                            ? jobs.length
-                                            : counts[key];
+                {jobs.length > 0 ? (
+                    <>
+                        <FilterBar>
+                            {FILTERS.map(({ key, label }) => {
+                                const count = key === 'all' ? jobs.length : counts[key];
+                                if (key !== 'all' && count === 0) return null;
+                                return (
+                                    <FilterPill
+                                        key={key}
+                                        $active={activeFilter === key}
+                                        onClick={() => setActiveFilter(key)}
+                                    >
+                                        {label}
+                                        <PillCount $active={activeFilter === key}>{count}</PillCount>
+                                    </FilterPill>
+                                );
+                            })}
+                        </FilterBar>
+
+                        {activeFilter === 'all' ? (
+                            <>
+                                {SECTIONS.map(({ key, label }) => {
+                                    const sectionJobs = jobs.filter((j) => getJobCategory(j) === key);
+                                    if (sectionJobs.length === 0) return null;
                                     return (
-                                        <FilterPill
-                                            key={key}
-                                            $active={activeFilter === key}
-                                            onClick={() => setActiveFilter(key)}
-                                        >
-                                            {label}
-                                            <PillCount
-                                                $active={activeFilter === key}
-                                            >
-                                                {count}
-                                            </PillCount>
-                                        </FilterPill>
-                                    );
-                                })}
-                            </FilterBar>
-
-                            {activeFilter === 'all' ? (
-                                <>
-                                    {SECTIONS.map(({ key, label }) => {
-                                        const sectionJobs = visibleJobs.filter(
-                                            (j) => getJobCategory(j) === key,
-                                        );
-                                        if (sectionJobs.length === 0)
-                                            return null;
-                                        return (
-                                            <SectionBlock key={key}>
-                                                <SectionHeading>
-                                                    <span>
-                                                        {label} (
-                                                        {sectionJobs.length})
-                                                    </span>
-                                                </SectionHeading>
-                                                <HistoryGrid>
-                                                    {sectionJobs.map((item) => (
-                                                        <JobCard
+                                        <SectionBlock key={key}>
+                                            <SectionHeading>
+                                                <span>{label} ({sectionJobs.length})</span>
+                                            </SectionHeading>
+                                            <HistoryGrid>
+                                                {sectionJobs.map((item) =>
+                                                    key === 'pending_review' ? (
+                                                        <PendingReviewCard
                                                             key={item.job_id}
                                                             item={item}
-                                                            onStart={handleStart}
-                                                            starting={
-                                                                startingJobId ===
-                                                                item.job_id
-                                                            }
+                                                            onOpen={() => setReviewJobId(item.job_id)}
                                                         />
-                                                    ))}
-                                                </HistoryGrid>
-                                            </SectionBlock>
-                                        );
-                                    })}
-                                </>
-                            ) : (
-                                <HistoryGrid>
-                                    {visibleJobs.map((item) => (
-                                        <JobCard
+                                                    ) : (
+                                                        <JobCard key={item.job_id} item={item} />
+                                                    )
+                                                )}
+                                            </HistoryGrid>
+                                        </SectionBlock>
+                                    );
+                                })}
+                            </>
+                        ) : (
+                            <HistoryGrid>
+                                {visibleJobs.map((item) =>
+                                    activeFilter === 'pending_review' ? (
+                                        <PendingReviewCard
                                             key={item.job_id}
                                             item={item}
-                                            onStart={handleStart}
-                                            starting={
-                                                startingJobId === item.job_id
-                                            }
+                                            onOpen={() => setReviewJobId(item.job_id)}
                                         />
-                                    ))}
-                                </HistoryGrid>
-                            )}
+                                    ) : (
+                                        <JobCard key={item.job_id} item={item} />
+                                    )
+                                )}
+                            </HistoryGrid>
+                        )}
 
-                            {activeFilter !== 'all' &&
-                            visibleJobs.length === 0 ? (
-                                <Banner $tone="info">
-                                    No{' '}
-                                    {
-                                        FILTERS.find(
-                                            (f) => f.key === activeFilter,
-                                        )?.label
-                                    }{' '}
-                                    jobs.
-                                </Banner>
-                            ) : null}
-                        </>
-                    ) : null}
+                        {activeFilter !== 'all' && visibleJobs.length === 0 ? (
+                            <Banner $tone="info">
+                                No {FILTERS.find((f) => f.key === activeFilter)?.label} jobs.
+                            </Banner>
+                        ) : null}
+                    </>
+                ) : null}
+
                 <AppFooter />
             </MainContent>
+
+            {reviewJob && (
+                <ReviewModal
+                    jobId={reviewJob.job_id}
+                    runName={reviewJob.run_name}
+                    onClose={() => setReviewJobId(null)}
+                    onStarted={() => setReviewJobId(null)}
+                />
+            )}
         </PageContainer>
     );
 }

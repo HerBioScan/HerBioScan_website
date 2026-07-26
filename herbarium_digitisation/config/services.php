@@ -47,7 +47,7 @@ return [
     |
     */
     'leafmachine2' => [
-        'url'            => env('LM2_SERVICE_URL'),
+        'url'            => env('LM2_SERVICE_URL', 'http://127.0.0.1:9000'),
         'api_key'        => env('LM2_API_KEY'),
         'callback_token' => env('LM2_CALLBACK_TOKEN'),
     ],

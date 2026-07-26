@@ -20,6 +20,7 @@ Route::middleware('auth')->group(function () {
     Route::inertia('/', 'user/dashboard')->name('dashboard');
     Route::inertia('/identification', 'user/identification')->name('identification');
     Route::inertia('/digitisation1', 'user/digitisation1')->name('digitisation1');
+    Route::inertia('/digitisation/review', 'user/job-review')->name('digitisation.review');
     Route::inertia('/map', 'user/map')->name('map');
     Route::inertia('/plantdetail', 'user/plantdetail')->name('plantdetail');
     Route::inertia('/job', 'user/job')->name('job');
@@ -98,8 +99,6 @@ Route::get('/api/digitisation/jobs/{externalJobId}/status', [DigitisationControl
     ->name('digitisation.jobs.status');
 Route::post('/api/digitisation/jobs/{externalJobId}/submit', [DigitisationController::class, 'submitAcceptedBatch'])
     ->name('digitisation.jobs.submit');
-Route::post('/api/digitisation/jobs/{externalJobId}/start', [DigitisationController::class, 'startJob'])
-    ->name('digitisation.jobs.start');
 Route::get('/api/digitisation/jobs/{externalJobId}/ocr-results', [DigitisationController::class, 'ocrResults'])
     ->name('digitisation.jobs.ocr-results');
 Route::get('/api/digitisation/jobs/{externalJobId}/outputs', [DigitisationController::class, 'outputs'])

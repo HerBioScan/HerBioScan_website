@@ -6,7 +6,6 @@ use App\Http\Requests\SubmitDigitisationJobRequest;
 use App\Jobs\DispatchImageQualityCheckJob;
 use App\Models\ExtractJob;
 use App\Models\ExtractJobArtifact;
-use App\Services\DigitisationIngestionService;
 use App\Services\LeafMachine2Service;
 use App\Services\OcrPipelineService;
 use App\Services\UploadStorageService;
@@ -28,7 +27,6 @@ class DigitisationController extends Controller
         private readonly UploadStorageService $uploadStorage,
         private readonly LeafMachine2Service $lm2,
         private readonly OcrPipelineService $ocr,
-        private readonly DigitisationIngestionService $ingestion,
     ) {
     }
 
@@ -89,7 +87,7 @@ class DigitisationController extends Controller
                             ->where('ocr_status', '!=', 'pending');
                     })
                     ->orWhere('progress_step', 'like', '%submitted%')
-                    ->orWhere('progress_step', 'awaiting_start');
+                    ->orWhere('iqc_status', '!=', 'pending');
             })
             ->orderByRaw("
                 CASE
@@ -114,6 +112,12 @@ class DigitisationController extends Controller
             $leafmachineTerminal = in_array($leafmachineStatus, ['completed', 'failed'], true);
             $ocrTerminal = in_array($ocrStatus, ['completed', 'failed'], true);
 
+            // A job is "pending review" when IQC is done but the batch has not
+            // yet been submitted to OCR/LeafMachine (no ocr_status set yet).
+            $isPendingReview = in_array($job->iqc_status, ['completed'], true)
+                && ($job->ocr_status === null || $job->ocr_status === 'pending')
+                && !str_contains((string) $job->progress_step, 'submitted');
+
             return [
                 'job_id' => $job->external_job_id,
                 'run_name' => $job->job_name,
@@ -131,7 +135,7 @@ class DigitisationController extends Controller
                 'created_at' => $job->created_at?->toIso8601String(),
                 'updated_at' => $job->updated_at?->toIso8601String(),
                 'is_active' => !($leafmachineTerminal && $ocrTerminal),
-                'awaiting_start' => $job->progress_step === 'awaiting_start',
+                'pending_review' => $isPendingReview,
                 'preview_url' => $previewImage
                     ? ($previewImage->thumbnail_path
                         ? Storage::disk('public')->url($previewImage->thumbnail_path)
@@ -284,34 +288,6 @@ class DigitisationController extends Controller
                 'user_override_decision' => $image->user_override_decision,
                 'effective_rotation' => $image->effectiveRotation(),
             ])->values(),
-        ]);
-    }
-
-    /**
-     * Start quality-check processing for a job that was ingested but not
-     * yet started (e.g. a phone/QR upload waiting for user confirmation).
-     */
-    public function startJob(string $externalJobId): JsonResponse
-    {
-        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
-
-        if (!$job) {
-            return response()->json([
-                'message' => 'Digitisation job not found.',
-            ], 404);
-        }
-
-        if ($job->progress_step !== 'awaiting_start') {
-            return response()->json([
-                'message' => 'This job is not awaiting start.',
-            ], 422);
-        }
-
-        $this->ingestion->startQualityCheck($job);
-
-        return response()->json([
-            'message' => 'Quality check started.',
-            'job_id'  => $job->external_job_id,
         ]);
     }
 
@@ -736,7 +712,7 @@ class DigitisationController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'rotation'          => ['sometimes', 'integer', 'in:0,90,180,270'],
-            'override_decision' => ['sometimes', 'string', 'in:accept'],
+            'override_decision' => ['sometimes', 'string', 'in:accept,reject'],
         ]);
 
         if ($validator->fails()) {
@@ -763,8 +739,8 @@ class DigitisationController extends Controller
             $updates['manual_rotation'] = (int) $request->input('rotation');
         }
 
-        if ($request->input('override_decision') === 'accept') {
-            $updates['user_override_decision'] = 'accept';
+        if (in_array($request->input('override_decision'), ['accept', 'reject'], true)) {
+            $updates['user_override_decision'] = $request->input('override_decision');
         }
 
         if (!empty($updates)) {

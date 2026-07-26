@@ -2,7 +2,7 @@
 
 use App\Models\ExtractJob;
 
-it('returns only jobs that were submitted to downstream services', function () {
+it('returns jobs awaiting review as well as submitted jobs', function () {
     $waitingForSubmission = ExtractJob::create([
         'external_job_id' => 'job-waiting-submission',
         'job_name' => 'Waiting Submission',
@@ -40,7 +40,24 @@ it('returns only jobs that were submitted to downstream services', function () {
 
     expect($returnedJobIds)->toContain($submitted->external_job_id);
     expect($returnedJobIds)->toContain($submitFailed->external_job_id);
-    expect($returnedJobIds)->not->toContain($waitingForSubmission->external_job_id);
+    expect($returnedJobIds)->toContain($waitingForSubmission->external_job_id);
+});
+
+it('excludes jobs still pending quality check with no progress at all', function () {
+    $freshUpload = ExtractJob::create([
+        'external_job_id' => 'job-fresh-upload',
+        'job_name' => 'Fresh Upload',
+        'status' => 'pending',
+        'iqc_status' => 'pending',
+        'progress_step' => 'upload_received',
+    ]);
+
+    $response = $this->getJson('/api/digitisation/jobs?per_page=24');
+
+    $response->assertOk();
+
+    $returnedJobIds = collect($response->json('data'))->pluck('job_id')->all();
+    expect($returnedJobIds)->not->toContain($freshUpload->external_job_id);
 });
 
 it('returns preview rotation metadata for job cards when iqc correction is available', function () {

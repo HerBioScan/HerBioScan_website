@@ -54,18 +54,19 @@ it('creates one job with multiple images from a batch submission', function () {
     ]);
 
     $response->assertOk();
-    $response->assertSee('press Start to begin processing');
+    $response->assertSee('queued for quality check');
 
     expect(ExtractJob::count())->toBe(1);
 
     $job = ExtractJob::first();
     expect($job->user_id)->toBe($user->getAuthIdentifier());
     expect($job->job_name)->toBe('Phone batch');
-    expect($job->progress_step)->toBe('awaiting_start');
-    expect($job->iqc_status)->toBe('pending');
+    expect($job->progress_step)->toBe('quality_check_queued');
+    expect($job->iqc_status)->toBe('queued');
     expect(ExtractJobImage::where('job_id', $job->job_id)->count())->toBe(2);
 
-    Queue::assertNotPushed(DispatchImageQualityCheckJob::class);
+    Queue::assertPushedOn('iqc', DispatchImageQualityCheckJob::class);
+    Queue::assertPushed(DispatchImageQualityCheckJob::class, 1);
 });
 
 it('accepts a blank batch name and falls back to a default job name', function () {
@@ -82,12 +83,12 @@ it('accepts a blank batch name and falls back to a default job name', function (
     ]);
 
     $response->assertOk();
-    $response->assertSee('press Start to begin processing');
+    $response->assertSee('queued for quality check');
 
     $job = ExtractJob::first();
     expect($job)->not->toBeNull();
     expect($job->job_name)->toStartWith('Phone scan ');
-    expect($job->progress_step)->toBe('awaiting_start');
+    expect($job->progress_step)->toBe('quality_check_queued');
 });
 
 it('rejects a file over the configured size cap', function () {

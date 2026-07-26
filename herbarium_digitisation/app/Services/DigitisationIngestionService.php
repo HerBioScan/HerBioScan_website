@@ -33,7 +33,7 @@ class DigitisationIngestionService
     /**
      * @param iterable<\Illuminate\Http\UploadedFile> $files
      */
-    public function ingestFilesIntoJob(ExtractJob $job, iterable $files, bool $autoStart = true): void
+    public function ingestFilesIntoJob(ExtractJob $job, iterable $files): void
     {
         foreach ($files as $file) {
             $originalFilename = $this->uploadStorage->sanitizeOriginalFilename($file->getClientOriginalName());
@@ -57,15 +57,6 @@ class DigitisationIngestionService
             ]);
         }
 
-        if ($autoStart) {
-            $this->startQualityCheck($job);
-        } else {
-            $job->update(['progress_step' => 'awaiting_start']);
-        }
-    }
-
-    public function startQualityCheck(ExtractJob $job): void
-    {
         DispatchImageQualityCheckJob::dispatch($job->getKey())
             ->onQueue('iqc');
 

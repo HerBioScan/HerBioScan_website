@@ -60,7 +60,7 @@ class MobileScanController extends Controller
         );
 
         try {
-            $this->ingestion->ingestFilesIntoJob($job, $request->file('files'), autoStart: false);
+            $this->ingestion->ingestFilesIntoJob($job, $request->file('files'));
         } catch (Throwable $e) {
             $job->update([
                 'status'        => 'failed',
