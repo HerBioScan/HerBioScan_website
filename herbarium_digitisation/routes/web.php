@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\DigitisationController;
 use App\Http\Controllers\MobileScanController;
 use App\Http\Controllers\PredictController;
@@ -53,7 +54,17 @@ Route::middleware('auth')->group(function () {
     Route::inertia('/stats', 'user/stats')->name('stats');
 });
 
-Route::inertia('/admin/admin_dashboard', 'admin/admin_dashboard')->name('admin_dashboard');
+Route::get('/admin/admin_dashboard', [AdminAccountController::class, 'index'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin_dashboard');
+
+Route::get('/admin/users/{user}/edit', [AdminAccountController::class, 'edit'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.edit');
+
+Route::put('/admin/users/{user}', [AdminAccountController::class, 'update'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.update');
 
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
