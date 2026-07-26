@@ -16,6 +16,9 @@ import {
     FileText,
 } from 'lucide-react';
 import { usePage } from '@inertiajs/react';
+import { MapContainer, TileLayer } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
+import SuitabilityMapLayer, { SuitabilityLegend } from '@/components/SuitabilityMapLayer';
 import {
     PageContainer,
     MainContent,
@@ -176,6 +179,23 @@ const ZoomControls = styled.div`
 `;
 
 
+const DistributionCard = styled.div`
+    background: ${(props) => props.theme.cardBg};
+    border-radius: 12px;
+    border: 1px solid ${(props) => props.theme.mutedText}20;
+    padding: 1.5rem;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+`;
+
+const DistributionMapWrapper = styled.div`
+    height: 320px;
+    border-radius: 8px;
+    overflow: hidden;
+`;
+
 const BackButton = styled.button`
     align-self: flex-start;
     display: flex;
@@ -218,7 +238,7 @@ const formatDate = (dateStr: string) => {
 };
 
 export default function PlantDetails() {
-    const { plant } = usePage().props as any;
+    const { plant, distributionModel } = usePage().props as any;
     const theme = useTheme();
     const [imageLoading, setImageLoading] = useState(true);
     const [zoomScale, setZoomScale] = useState(1);
@@ -765,6 +785,39 @@ export default function PlantDetails() {
                         </InfoGrid>
                     </DetailsContainer>
                 </SpecimenLayout>
+
+                {distributionModel && (
+                    <DistributionCard>
+                        <DetailHeader>
+                            <h2>Predicted Distribution</h2>
+                            <Trees size={20} color="#c7bebd" />
+                        </DetailHeader>
+                        <DistributionMapWrapper>
+                            <MapContainer
+                                style={{ height: '100%', width: '100%' }}
+                                bounds={[
+                                    [distributionModel.bounds.south, distributionModel.bounds.west],
+                                    [distributionModel.bounds.north, distributionModel.bounds.east],
+                                ]}
+                                scrollWheelZoom={false}
+                            >
+                                <TileLayer
+                                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
+                                    maxZoom={15}
+                                />
+                                <SuitabilityMapLayer distribution={distributionModel} layer="continuous" />
+                            </MapContainer>
+                        </DistributionMapWrapper>
+                        <SuitabilityLegend layer="continuous" />
+                        {(distributionModel.ensembleAuc || distributionModel.ensembleTss) && (
+                            <p style={{ fontSize: typography.sizes.small, color: theme.mutedText }}>
+                                Ensemble AUC: {distributionModel.ensembleAuc?.toFixed(3) ?? 'N/A'} · Ensemble TSS:{' '}
+                                {distributionModel.ensembleTss?.toFixed(3) ?? 'N/A'}
+                            </p>
+                        )}
+                    </DistributionCard>
+                )}
+
                 <AppFooter />
             </MainContent>
         </PageContainer>

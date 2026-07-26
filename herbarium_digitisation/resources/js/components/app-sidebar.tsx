@@ -11,6 +11,7 @@ import {
     PieChart,
     PanelLeftClose,
     PanelLeftOpen,
+    Trees,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
@@ -432,6 +433,18 @@ export function AppSidebar() {
                 >
                     <MapPinned size={18} />
                     <LinkText $isCollapsed={isVisuallyCollapsed}>Map</LinkText>
+                </NavLink>
+
+                <NavLink
+                    href="/species-distribution"
+                    title="Species Distribution"
+                    className={url === '/species-distribution' ? 'active' : ''}
+                    $isCollapsed={isVisuallyCollapsed}
+                >
+                    <Trees size={18} />
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        Species Distribution
+                    </LinkText>
                 </NavLink>
 
                 <NavLink
