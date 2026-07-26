@@ -1,18 +1,24 @@
 # start-dev.ps1 - Launch all herbarium digitisation services in separate windows
 # Usage: powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 # Optional flags:
-#   -SkipOllama   Skip Ollama serve
-#   -SkipOcr      Skip OCR pipeline (port 8002)
-#   -SkipQwen     Skip Qwen OCR variant (port 8003) - requires GPU
-#   -SkipLm2      Skip LeafMachine2 (port 9000)
-#   -HerbascanPath Path to HerbaScan/LeafMachine2 repo (default: D:\Github\Herbascan)
+#   -SkipOllama        Skip Ollama serve
+#   -SkipOcr           Skip OCR pipeline (port 8002)
+#   -SkipQwen          Skip Qwen OCR variant (port 8003) - requires GPU
+#   -SkipLm2           Skip LeafMachine2 (port 9000)
+#   -SkipSeaweed       Skip SeaweedFS object storage (ports 8333/8888/9333)
+#   -UsePostgresDocker Start PostgreSQL via docker/postgres (skip if using a local install - it auto-starts as a Windows service)
+#   -HerbascanPath     Path to HerbaScan/LeafMachine2 repo (default: D:\Github\Herbascan)
+#   -SeaweedPath       Folder containing weed.exe, s3.json, and a data/ dir (default: C:\seaweedfs)
 
 param(
     [switch]$SkipOllama,
     [switch]$SkipOcr,
     [switch]$SkipQwen,
     [switch]$SkipLm2,
-    [string]$HerbascanPath = "D:/Github/Herbascan"
+    [switch]$SkipSeaweed,
+    [switch]$UsePostgresDocker,
+    [string]$HerbascanPath = "D:/Github/Herbascan",
+    [string]$SeaweedPath = "C:/seaweedfs"
 )
 
 $Root = $PSScriptRoot
@@ -32,66 +38,99 @@ Write-Host ""
 Write-Host "=== Herbarium Digitisation - Dev Stack ===" -ForegroundColor Cyan
 Write-Host ""
 
+# 0. PostgreSQL (Docker option only - a local install runs as a Windows
+#    service and starts automatically, nothing to launch here)
+if ($UsePostgresDocker) {
+    Write-Host "[db]   PostgreSQL via Docker (port 5433)" -ForegroundColor Yellow
+    $postgresDir = "$Root\docker\postgres"
+    if (Test-Path $postgresDir) {
+        Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$postgresDir'; docker-compose up" -WindowStyle Normal -WorkingDirectory $postgresDir
+        Write-Host "  Started: [Postgres-Docker]"
+    } else {
+        Write-Host "  docker/postgres not found at $postgresDir - see README 'Option B - Docker'" -ForegroundColor Red
+    }
+} else {
+    Write-Host "[db]   PostgreSQL: assumed running (local install auto-starts as a Windows service)" -ForegroundColor DarkGray
+    Write-Host "         pass -UsePostgresDocker if you use the Docker option instead" -ForegroundColor DarkGray
+}
+
 # 1. Laravel backend
-Write-Host "[1/9] Laravel backend (port 8000)" -ForegroundColor Yellow
+Write-Host "[1/10] Laravel backend (port 8000)" -ForegroundColor Yellow
 Start-Service -Name "Laravel" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "php artisan serve --host 0.0.0.0 --port 8000"
 
 # 2. Vite / React frontend
-Write-Host "[2/9] Vite + React frontend (port 5173)" -ForegroundColor Yellow
+Write-Host "[2/10] Vite + React frontend (port 5173)" -ForegroundColor Yellow
 Start-Service -Name "Vite" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "npm run dev"
 
 # 3. Queue worker (IQC + default)
-Write-Host "[3/9] Queue worker (iqc + default)" -ForegroundColor Yellow
+Write-Host "[3/10] Queue worker (iqc + default)" -ForegroundColor Yellow
 Start-Service -Name "Queue" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "php artisan queue:work --queue=iqc,default"
 
 # 4. Queue worker (identification)
-Write-Host "[4/9] Queue worker (identification)" -ForegroundColor Yellow
+Write-Host "[4/10] Queue worker (identification)" -ForegroundColor Yellow
 Start-Service -Name "Queue-ID" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "php artisan queue:work identification_database --queue=identification"
 
 # 5. Reverb WebSocket server
-Write-Host "[5/9] Reverb WebSocket (port 8080)" -ForegroundColor Yellow
+Write-Host "[5/10] Reverb WebSocket (port 8080)" -ForegroundColor Yellow
 Start-Service -Name "Reverb" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "php artisan reverb:start"
 
-# 6. AI identification microservice
-Write-Host "[6/9] AI identification (port 8001)" -ForegroundColor Yellow
+# 6. SeaweedFS object storage
+if (-not $SkipSeaweed) {
+    Write-Host "[6/10] SeaweedFS object storage (S3 API :8333, filer UI :8888)" -ForegroundColor Yellow
+    $weedExe = "$SeaweedPath\weed.exe"
+    if (Test-Path $weedExe) {
+        $weedCommand = "$weedExe server -filer -s3 -s3.config=$SeaweedPath\s3.json -dir=$SeaweedPath\data -volume.port=8081 -master.port=9333 -filer.port=8888 -s3.port=8333"
+        Start-Service -Name "SeaweedFS" `
+            -WorkDir $SeaweedPath `
+            -Command $weedCommand
+    } else {
+        Write-Host "  weed.exe not found at $weedExe - see README 'SeaweedFS (Object Storage)'" -ForegroundColor Red
+        Write-Host "  (pass -SeaweedPath to override, or -SkipSeaweed if not using S3 storage locally)" -ForegroundColor Red
+    }
+} else {
+    Write-Host "[6/10] SeaweedFS skipped (-SkipSeaweed)" -ForegroundColor DarkGray
+}
+
+# 7. AI identification microservice
+Write-Host "[7/10] AI identification (port 8001)" -ForegroundColor Yellow
 Start-Service -Name "AI-ID" `
     -WorkDir "$Root\ai_service_identification" `
     -Command ".\.venv\Scripts\Activate.ps1; python -m uvicorn app.main:app --reload --port 8001"
 
-# 7. IQC microservice
-Write-Host "[7/9] Image quality check (port 9001)" -ForegroundColor Yellow
+# 8. IQC microservice
+Write-Host "[8/10] Image quality check (port 9001)" -ForegroundColor Yellow
 Start-Service -Name "IQC" `
     -WorkDir "$Root\image_quality_check" `
     -Command ".\.venv\Scripts\Activate.ps1; uvicorn app.main:app --host 0.0.0.0 --port 9001 --reload"
 
-# 8. Ollama
+# 9. Ollama
 if (-not $SkipOllama) {
-    Write-Host "[8/9] Ollama serve" -ForegroundColor Yellow
+    Write-Host "[9/10] Ollama serve" -ForegroundColor Yellow
     Start-Service -Name "Ollama" `
         -WorkDir "$Root" `
         -Command "ollama serve"
 } else {
-    Write-Host "[8/9] Ollama skipped (-SkipOllama)" -ForegroundColor DarkGray
+    Write-Host "[9/10] Ollama skipped (-SkipOllama)" -ForegroundColor DarkGray
 }
 
-# 9. OCR pipeline
+# 10. OCR pipeline
 if (-not $SkipOcr) {
-    Write-Host "[9/9] OCR pipeline - Tesseract (port 8002)" -ForegroundColor Yellow
+    Write-Host "[10/10] OCR pipeline - Tesseract (port 8002)" -ForegroundColor Yellow
     Start-Service -Name "OCR" `
         -WorkDir "$Root\digitisation_pipeline\app" `
         -Command "..\.ocr-venv\Scripts\Activate.ps1; python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
 } else {
-    Write-Host "[9/9] OCR pipeline skipped (-SkipOcr)" -ForegroundColor DarkGray
+    Write-Host "[10/10] OCR pipeline skipped (-SkipOcr)" -ForegroundColor DarkGray
 }
 
 # 7b. Qwen OCR variant (optional, GPU)
