@@ -262,7 +262,18 @@ The `/species-distribution` page, the specimen-detail map inset, and the range-o
 
 `sdm_pipeline/outputs/` (the pipeline's raster + metadata output, ~200MB+) is **not committed to git** — it's generated data, not source. To see working suitability layers, you need a copy of that folder from whoever last ran the pipeline (shared via Drive/USB/network share), plus the publish step below.
 
-### 1. Get the pipeline outputs
+### 1. Install dependencies
+
+Same as the general [Setup](#setup) above — skip this if you've already done it:
+
+```bash
+composer install
+npm install
+```
+
+The GeoTIFF layer rendering (`georaster` / `georaster-layer-for-leaflet`) is a regular `npm install` dependency, nothing extra to install for it.
+
+### 2. Get the pipeline outputs
 
 Ask a teammate for their `sdm_pipeline/outputs/` folder and place it as a sibling of `herbarium_digitisation/`:
 
@@ -279,7 +290,7 @@ COS40005_Computing_Technology_Project_A/
 
 If you put it somewhere else, point `.env` at it instead (see below).
 
-### 2. Configure `herbarium_digitisation/.env`
+### 3. Configure `herbarium_digitisation/.env`
 
 Already templated in `herbarium_digitisation/.env.example`:
 
@@ -291,7 +302,7 @@ SDM_OUTPUTS_PREFIX=sdm
 
 `SDM_OUTPUTS_DISK=local` works out of the box — no SeaweedFS/S3 setup needed for this feature. Laravel's local disk is already configured to serve short-lived signed URLs (`config/filesystems.php`'s `'serve' => true`), the same way SeaweedFS does for herbarium images.
 
-### 3. Seed the database
+### 4. Seed the database
 
 `plant_species` must already contain the matching species before publishing, or every species will come back unmatched:
 
@@ -301,7 +312,7 @@ php artisan migrate:fresh --seed
 
 (If you've already migrated without `--seed`, just run `php artisan db:seed --class=PlantSpeciesSeeder`.)
 
-### 4. Publish the pipeline outputs
+### 5. Publish the pipeline outputs
 
 ```bash
 php artisan sdm:publish --dry-run   # preview: should list all species as matched, none "[unmatched]"
@@ -310,7 +321,7 @@ php artisan sdm:publish             # uploads the .tif rasters + writes species_
 
 Re-run with `--force` to re-upload files that already exist on the target disk (e.g. after a pipeline rerun with updated rasters).
 
-### 5. View it
+### 6. View it
 
 Start the app as usual and visit `/species-distribution` — the species dropdown should list the published species, and the layer buttons (Continuous / Binary TSS / Binary ROC / Uncertainty) should render a GeoTIFF overlay aligned with the basemap. Also check the map inset on a specimen's detail page and the overlay toggle on `/map` for a specimen belonging to a published species.
 
