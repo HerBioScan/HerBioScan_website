@@ -249,6 +249,72 @@ php artisan herbarium:generate-thumbnails --force   # overwrite existing
 
 ---
 
+## Species Distribution Models (SDM)
+
+The `/species-distribution` page, the specimen-detail map inset, and the range-overlay toggle on `/map` all display habitat suitability rasters produced offline by the standalone R pipeline in `sdm_pipeline/` (sibling folder to this one). The pipeline itself never talks to Laravel — a finished pipeline run's outputs are published into this app's database/storage via a dedicated artisan command.
+
+### Why this needs a manual step
+
+`sdm_pipeline/outputs/` (the pipeline's raster + metadata output, ~200MB+) is **not committed to git** — it's generated data, not source. To see working suitability layers, you need a copy of that folder from whoever last ran the pipeline (shared via Drive/USB/network share), plus the publish step below.
+
+### 1. Get the pipeline outputs
+
+Ask a teammate for their `sdm_pipeline/outputs/` folder and place it as a sibling of `herbarium_digitisation/`:
+
+```
+COS40005_Computing_Technology_Project_A/
+├── herbarium_digitisation/
+└── sdm_pipeline/
+    └── outputs/
+        ├── Dipterocarpus_caudiferus/
+        ├── Dipterocarpus_gracilis/
+        ├── ...
+        └── summary_metrics_all_species.csv
+```
+
+If you put it somewhere else, point `.env` at it instead (see below).
+
+### 2. Configure `.env`
+
+Already templated in `.env.example`:
+
+```
+SDM_PIPELINE_OUTPUT_PATH=../sdm_pipeline/outputs
+SDM_OUTPUTS_DISK=local
+SDM_OUTPUTS_PREFIX=sdm
+```
+
+`SDM_OUTPUTS_DISK=local` works out of the box — no SeaweedFS/S3 setup needed for this feature. Laravel's local disk is already configured to serve short-lived signed URLs (`config/filesystems.php`'s `'serve' => true`), the same way SeaweedFS does for herbarium images.
+
+### 3. Seed the database
+
+`plant_species` must already contain the matching species before publishing, or every species will come back unmatched:
+
+```bash
+php artisan migrate --seed
+```
+
+(If you've already migrated without `--seed`, just run `php artisan db:seed --class=PlantSpeciesSeeder`.)
+
+### 4. Publish the pipeline outputs
+
+```bash
+php artisan sdm:publish --dry-run   # preview: should list all species as matched, none "[unmatched]"
+php artisan sdm:publish             # uploads the .tif rasters + writes species_distribution_models rows
+```
+
+Re-run with `--force` to re-upload files that already exist on the target disk (e.g. after a pipeline rerun with updated rasters).
+
+### 5. View it
+
+Start the app as usual and visit `/species-distribution` — the species dropdown should list the published species, and the layer buttons (Continuous / Binary TSS / Binary ROC / Uncertainty) should render a GeoTIFF overlay aligned with the basemap. Also check the map inset on a specimen's detail page and the overlay toggle on `/map` for a specimen belonging to a published species.
+
+### Regenerating the pipeline outputs from scratch
+
+That's a separate, much longer process (occurrence data → environmental predictors → model training → projection) — see `sdm_pipeline/README.md`. You don't need R installed just to publish an existing `outputs/` folder.
+
+---
+
 ## Viewing the Database
 
 Use the **Database Client** VS Code extension (by Weijan Chen, `cweijan.vscode-database-client2`) to browse tables directly in VS Code.
