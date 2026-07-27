@@ -279,9 +279,9 @@ COS40005_Computing_Technology_Project_A/
 
 If you put it somewhere else, point `.env` at it instead (see below).
 
-### 2. Configure `.env`
+### 2. Configure `herbarium_digitisation/.env`
 
-Already templated in `.env.example`:
+Already templated in `herbarium_digitisation/.env.example`:
 
 ```
 SDM_PIPELINE_OUTPUT_PATH=../sdm_pipeline/outputs
