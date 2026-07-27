@@ -9,8 +9,8 @@ import {
     Archive,
     History,
     PieChart,
-    PanelLeftClose,
-    PanelLeftOpen,
+    // PanelLeftClose,
+    // PanelLeftOpen,
     Trees,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
@@ -71,36 +71,36 @@ const BrandIcon = styled.div`
     }
 `;
 
-const MiniToggle = styled.button<CollapsibleProps>`
-    position: absolute;
-    right: -1rem;
-    top: 4.5rem;
-
-    width: 2rem;
-    height: 2rem;
-    border-radius: 50%;
-    background: ${(props) => props.theme.sidebar};
-    border: 1px solid ${(props) => props.theme.background};
-    color: ${(props) => props.theme.text};
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-    transition: all 0.2s ease-in-out;
-    z-index: 20;
-    padding: 0;
-
-    &:hover {
-        background: ${(props) => props.theme.accent};
-        color: white;
-    }
-
-    svg {
-        width: 1rem;
-        height: 1rem;
-    }
-`;
+// const MiniToggle = styled.button<CollapsibleProps>`
+//     position: absolute;
+//     right: -1rem;
+//     top: 4.5rem;
+//
+//     width: 2rem;
+//     height: 2rem;
+//     border-radius: 50%;
+//     background: ${(props) => props.theme.sidebar};
+//     border: 1px solid ${(props) => props.theme.background};
+//     color: ${(props) => props.theme.text};
+//     display: flex;
+//     align-items: center;
+//     justify-content: center;
+//     cursor: pointer;
+//     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+//     transition: all 0.2s ease-in-out;
+//     z-index: 20;
+//     padding: 0;
+//
+//     &:hover {
+//         background: ${(props) => props.theme.accent};
+//         color: white;
+//     }
+//
+//     svg {
+//         width: 1rem;
+//         height: 1rem;
+//     }
+// `;
 
 const BrandText = styled.div<CollapsibleProps>`
     display: flex;
@@ -122,30 +122,30 @@ const BrandText = styled.div<CollapsibleProps>`
     }
 `;
 
-const CollapseButton = styled.button<CollapsibleProps>`
-    background: ${(props) => props.theme.background};
-    border: 1px solid rgba(0, 0, 0, 0.1);
-    color: ${(props) => props.theme.text};
-    border-radius: 50%;
-    width: 1.75rem;
-    height: 1.75rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    position: absolute;
-    right: -0.875rem;
-    top: 4.5rem;
-    transform: translateY(-50%);
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.12); /* Slightly deeper shadow since it's bigger */
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    z-index: 10;
-
-    &:hover {
-        border-color: ${(props) => props.theme.accent};
-        color: ${(props) => props.theme.accent};
-    }
-`;
+// const CollapseButton = styled.button<CollapsibleProps>`
+//     background: ${(props) => props.theme.background};
+//     border: 1px solid rgba(0, 0, 0, 0.1);
+//     color: ${(props) => props.theme.text};
+//     border-radius: 50%;
+//     width: 1.75rem;
+//     height: 1.75rem;
+//     display: flex;
+//     align-items: center;
+//     justify-content: center;
+//     cursor: pointer;
+//     position: absolute;
+//     right: -0.875rem;
+//     top: 4.5rem;
+//     transform: translateY(-50%);
+//     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.12); /* Slightly deeper shadow since it's bigger */
+//     transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+//     z-index: 10;
+//
+//     &:hover {
+//         border-color: ${(props) => props.theme.accent};
+//         color: ${(props) => props.theme.accent};
+//     }
+// `;
 
 const Nav = styled.nav`
     flex: 1;
@@ -221,7 +221,9 @@ const LinkText = styled.span<CollapsibleProps>`
     max-width: ${(props) => (props.$isCollapsed ? '0' : '200px')};
     overflow: hidden;
     white-space: nowrap;
-    transition: opacity 0.2s, max-width 0.2s ease-in-out;
+    transition:
+        opacity 0.2s,
+        max-width 0.2s ease-in-out;
 `;
 
 /* Dark Mode Toggle Styles */
@@ -297,7 +299,9 @@ const Info = styled.div<CollapsibleProps>`
     max-width: ${(props) => (props.$isCollapsed ? '0' : '200px')};
     overflow: hidden;
     white-space: nowrap;
-    transition: opacity 0.2s, max-width 0.2s ease-in-out;
+    transition:
+        opacity 0.2s,
+        max-width 0.2s ease-in-out;
     p:first-child {
         font-size: ${typography.sizes.medium};
         font-weight: 700;
@@ -341,23 +345,28 @@ export function AppSidebar() {
     //   }
     // }, []);
 
-    const [isCollapsed, setIsCollapsed] = useState(() => {
-        if (typeof window !== 'undefined') {
-            const saved = localStorage.getItem('sidebar_collapsed');
-            return saved === 'true'; // If 'true' was stored, start as collapsed
-        }
-        return false;
-    });
-    const [isHoverPreview, setIsHoverPreview] = useState(false);
-    const isVisuallyCollapsed = isCollapsed && !isHoverPreview;
+    const [isHovered, setIsHovered] = useState(false);
+    const isVisuallyCollapsed = !isHovered;
 
-    const toggleCollapse = () => {
-        setIsCollapsed((prev) => {
-            const nextValue = !prev;
-            localStorage.setItem('sidebar_collapsed', String(nextValue)); // Saves true/false to browser memory
-            return nextValue;
-        });
-    };
+    // Previous click-to-pin collapse implementation, replaced by hover-only
+    // expand/collapse behaviour above:
+    // const [isCollapsed, setIsCollapsed] = useState(() => {
+    //     if (typeof window !== 'undefined') {
+    //         const saved = localStorage.getItem('sidebar_collapsed');
+    //         return saved === 'true'; // If 'true' was stored, start as collapsed
+    //     }
+    //     return false;
+    // });
+    // const [isHoverPreview, setIsHoverPreview] = useState(false);
+    // const isVisuallyCollapsed = isCollapsed && !isHoverPreview;
+    //
+    // const toggleCollapse = () => {
+    //     setIsCollapsed((prev) => {
+    //         const nextValue = !prev;
+    //         localStorage.setItem('sidebar_collapsed', String(nextValue)); // Saves true/false to browser memory
+    //         return nextValue;
+    //     });
+    // };
 
     const toggleTheme = () => {
         const html = document.documentElement;
@@ -375,10 +384,8 @@ export function AppSidebar() {
     return (
         <SidebarContainer
             $isCollapsed={isVisuallyCollapsed}
-            onMouseEnter={() => {
-                if (isCollapsed) setIsHoverPreview(true);
-            }}
-            onMouseLeave={() => setIsHoverPreview(false)}
+            onMouseEnter={() => setIsHovered(true)}
+            onMouseLeave={() => setIsHovered(false)}
         >
             {/* <MiniToggle
                 $isCollapsed={isCollapsed}

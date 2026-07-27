@@ -151,35 +151,98 @@ export default function SuitabilityMapLayer({ distribution, layer, opacity = 0.7
     return null;
 }
 
-const LegendRow = styled.div`
+// Mirrors the R pipeline's legend conventions (terra::plot's auto colorbar
+// for continuous/uncertainty rasters -- 08_generate_color_previews.R --
+// and the grey85/forestgreen categorical legend for binary rasters), so the
+// web legend reads as the same colorbar/range the QA plots show, built from
+// the exact stops colorForLayer() uses to render the raster.
+const LegendWrap = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    font-size: ${typography.sizes.small};
+    min-width: 170px;
+`;
+
+const LegendTitle = styled.span`
+    font-weight: 700;
+`;
+
+const GradientBar = styled.div<{ $background: string }>`
+    height: 10px;
+    border-radius: 4px;
+    background: ${(props) => props.$background};
+`;
+
+const TickRow = styled.div`
+    display: flex;
+    justify-content: space-between;
+    opacity: 0.75;
+    font-variant-numeric: tabular-nums;
+`;
+
+const CategoryRow = styled.div`
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    font-size: ${typography.sizes.small};
+    gap: 1rem;
 `;
 
-const LegendSwatch = styled.span<{ $background: string }>`
-    display: inline-block;
-    width: 14px;
-    height: 14px;
-    border-radius: 3px;
-    background: ${(props) => props.$background};
-    flex-shrink: 0;
+const CategoryItem = styled.span<{ $background: string }>`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+
+    &::before {
+        content: '';
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        background: ${(props) => props.$background};
+        flex-shrink: 0;
+    }
 `;
 
-const LEGEND_BY_LAYER: Record<SuitabilityLayerKey, { background: string; label: string }> = {
-    continuous: { background: 'linear-gradient(to right, #440154, #21908c, #fde725)', label: 'Low → High suitability' },
-    binaryTss: { background: 'linear-gradient(to right, #d9d9d9 50%, #228b22 50%)', label: 'Unsuitable → Suitable (TSS)' },
-    binaryRoc: { background: 'linear-gradient(to right, #d9d9d9 50%, #228b22 50%)', label: 'Unsuitable → Suitable (ROC)' },
-    uncertainty: { background: 'linear-gradient(to right, #fcffa4, #bc3754, #000004)', label: 'Low → High uncertainty' },
-};
+function gradientCss(stops: string[]): string {
+    return `linear-gradient(to right, ${stops.join(', ')})`;
+}
 
-export function SuitabilityLegend({ layer }: { layer: SuitabilityLayerKey }) {
-    const { background, label } = LEGEND_BY_LAYER[layer];
+export function SuitabilityLegend({
+    layer,
+    metrics,
+}: {
+    layer: SuitabilityLayerKey;
+    metrics?: Record<string, any> | null;
+}) {
+    const title = LAYER_LABELS[layer];
+
+    if (layer === 'binaryTss' || layer === 'binaryRoc') {
+        return (
+            <LegendWrap>
+                <LegendTitle>{title}</LegendTitle>
+                <CategoryRow>
+                    <CategoryItem $background="rgb(217,217,217)">Unsuitable</CategoryItem>
+                    <CategoryItem $background="rgb(34,139,34)">Suitable</CategoryItem>
+                </CategoryRow>
+            </LegendWrap>
+        );
+    }
+
+    const isUncertainty = layer === 'uncertainty';
+    const stops = isUncertainty ? INFERNO_STOPS_REV : VIRIDIS_STOPS;
+    // Uncertainty has no fixed range -- use this species' actual max CV from
+    // the pipeline's summary metrics, same as terra::plot's auto-scaled axis.
+    const max = isUncertainty ? metrics?.ensemble?.max_cv ?? UNCERTAINTY_DISPLAY_MAX : 1;
+
     return (
-        <LegendRow>
-            <LegendSwatch $background={background} />
-            <span>{label}</span>
-        </LegendRow>
+        <LegendWrap>
+            <LegendTitle>{title}</LegendTitle>
+            <GradientBar $background={gradientCss(stops)} />
+            <TickRow>
+                <span>0</span>
+                <span>{(max / 2).toFixed(isUncertainty ? 2 : 1)}</span>
+                <span>{max.toFixed(isUncertainty ? 2 : 1)}</span>
+            </TickRow>
+        </LegendWrap>
     );
 }

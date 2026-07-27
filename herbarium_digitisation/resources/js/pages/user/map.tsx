@@ -18,7 +18,7 @@ import { RotateCcw, Search, X, Flame, MapPin, Layers } from 'lucide-react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
 import { PageContainer, typography } from '@/styles/shared';
-import SuitabilityMapLayer, { SuitabilityDistribution } from '@/components/SuitabilityMapLayer';
+import SuitabilityMapLayer, { SuitabilityDistribution, SuitabilityLegend } from '@/components/SuitabilityMapLayer';
 
 function toBinomial(name: string): string {
     return name.trim().split(/\s+/).slice(0, 2).join(' ').toLowerCase();
@@ -96,6 +96,18 @@ const ToolbarBtn = styled.button<{ $active?: boolean }>`
         background: ${(props) =>
             props.$active ? props.theme.accent : props.theme.background};
     }
+`;
+
+const MapLegend = styled.div`
+    position: absolute;
+    top: 1.25rem;
+    right: 1.25rem;
+    z-index: 1000;
+    background: ${(props) => props.theme.sidebar};
+    border: 1px solid ${(props) => props.theme.background}80;
+    border-radius: 10px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+    padding: 0.65rem 0.9rem;
 `;
 
 const ControlPanel = styled.aside`
@@ -853,6 +865,11 @@ export default function PlantDetails() {
                                 <SuitabilityMapLayer distribution={distribution} layer="continuous" opacity={0.6} />
                             )}
                         </MapContainer>
+                        {distribution && (
+                            <MapLegend>
+                                <SuitabilityLegend layer="continuous" metrics={distribution.metrics} />
+                            </MapLegend>
+                        )}
                         <MapToolbar $align="left">
                             <ToolbarBtn onClick={handleReset}>
                                 <RotateCcw size={14} /> RESET VIEW
