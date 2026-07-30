@@ -59,7 +59,7 @@ it('persists measurements and segmented artifacts from leafmachine completion ca
     ];
 
     $headers = ['Authorization' => 'Bearer lm2-test-secret'];
-    $first = $this->postJson("/api/internal/leafmachine/jobs/{$job->external_job_id}/status", $payload, $headers);
+    $first = $this->postJson("/api/internal/herbascan/jobs/{$job->external_job_id}/status", $payload, $headers);
     $first->assertOk()->assertJsonPath('message', 'OK');
 
     $job->refresh();
@@ -75,7 +75,7 @@ it('persists measurements and segmented artifacts from leafmachine completion ca
     Storage::disk('local')->assertExists((string) $artifact->storage_path);
 
     // Replay the same callback: should stay idempotent and keep stored state.
-    $second = $this->postJson("/api/internal/leafmachine/jobs/{$job->external_job_id}/status", $payload, $headers);
+    $second = $this->postJson("/api/internal/herbascan/jobs/{$job->external_job_id}/status", $payload, $headers);
     $second->assertOk()->assertJsonPath('message', 'OK');
 
     $artifact->refresh();

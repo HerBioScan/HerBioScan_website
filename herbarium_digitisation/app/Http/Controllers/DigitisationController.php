@@ -86,7 +86,8 @@ class DigitisationController extends Controller
                         $statusQuery->whereNotNull('ocr_status')
                             ->where('ocr_status', '!=', 'pending');
                     })
-                    ->orWhere('progress_step', 'like', '%submitted%');
+                    ->orWhere('progress_step', 'like', '%submitted%')
+                    ->orWhere('iqc_status', '!=', 'pending');
             })
             ->orderByRaw("
                 CASE
@@ -111,6 +112,12 @@ class DigitisationController extends Controller
             $leafmachineTerminal = in_array($leafmachineStatus, ['completed', 'failed'], true);
             $ocrTerminal = in_array($ocrStatus, ['completed', 'failed'], true);
 
+            // A job is "pending review" when IQC is done but the batch has not
+            // yet been submitted to OCR/LeafMachine (no ocr_status set yet).
+            $isPendingReview = in_array($job->iqc_status, ['completed'], true)
+                && ($job->ocr_status === null || $job->ocr_status === 'pending')
+                && !str_contains((string) $job->progress_step, 'submitted');
+
             return [
                 'job_id' => $job->external_job_id,
                 'run_name' => $job->job_name,
@@ -128,6 +135,7 @@ class DigitisationController extends Controller
                 'created_at' => $job->created_at?->toIso8601String(),
                 'updated_at' => $job->updated_at?->toIso8601String(),
                 'is_active' => !($leafmachineTerminal && $ocrTerminal),
+                'pending_review' => $isPendingReview,
                 'preview_url' => $previewImage
                     ? ($previewImage->thumbnail_path
                         ? Storage::disk('public')->url($previewImage->thumbnail_path)
@@ -704,7 +712,7 @@ class DigitisationController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'rotation'          => ['sometimes', 'integer', 'in:0,90,180,270'],
-            'override_decision' => ['sometimes', 'string', 'in:accept'],
+            'override_decision' => ['sometimes', 'string', 'in:accept,reject'],
         ]);
 
         if ($validator->fails()) {
@@ -731,8 +739,8 @@ class DigitisationController extends Controller
             $updates['manual_rotation'] = (int) $request->input('rotation');
         }
 
-        if ($request->input('override_decision') === 'accept') {
-            $updates['user_override_decision'] = 'accept';
+        if (in_array($request->input('override_decision'), ['accept', 'reject'], true)) {
+            $updates['user_override_decision'] = $request->input('override_decision');
         }
 
         if (!empty($updates)) {

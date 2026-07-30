@@ -86,7 +86,9 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
-        return redirect()->intended('/');
+        return $user->role === 'admin'
+            ? redirect()->route('admin_dashboard')
+            : redirect()->intended('/');
     }
 
     // Show forgot password page

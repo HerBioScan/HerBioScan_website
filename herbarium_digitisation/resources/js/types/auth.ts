@@ -5,6 +5,8 @@ export type User = {
     avatar?: string;
     email_verified_at: string | null;
     two_factor_enabled?: boolean;
+    role: 'admin' | 'fds_staff';
+    status: 'active' | 'inactive';
     created_at: string;
     updated_at: string;
     [key: string]: unknown;

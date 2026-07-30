@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\DigitisationController;
+use App\Http\Controllers\MobileScanController;
 use App\Http\Controllers\PredictController;
 use App\Http\Controllers\DigitisationResultController;
 use Illuminate\Support\Facades\Route;
@@ -11,6 +13,7 @@ use App\Http\Controllers\DetailsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\UserProfileController;
+use App\Http\Controllers\SpeciesDistributionController;
 use Inertia\Inertia;
 use App\Http\Controllers\TwoFactorProfileController;
 use App\Http\Controllers\NotificationController;
@@ -23,8 +26,10 @@ Route::middleware('auth')->group(function () {
     Route::inertia('/', 'user/dashboard')->name('dashboard');
     Route::inertia('/identification', 'user/identification')->name('identification');
     Route::inertia('/digitisation1', 'user/digitisation1')->name('digitisation1');
+    Route::inertia('/digitisation/review', 'user/job-review')->name('digitisation.review');
     Route::inertia('/map', 'user/map')->name('map');
     Route::inertia('/plantdetail', 'user/plantdetail')->name('plantdetail');
+    Route::inertia('/species-distribution', 'user/speciesdistribution')->name('species-distribution');
     Route::inertia('/job', 'user/job')->name('job');
     Route::inertia('/history', 'user/history')->name('history');
     // Route::inertia('/profile', 'user/profile')->name('profile');
@@ -53,7 +58,17 @@ Route::middleware('auth')->group(function () {
     Route::inertia('/stats', 'user/stats')->name('stats');
 });
 
-Route::inertia('/admin/admin_dashboard', 'admin/admin_dashboard')->name('admin_dashboard');
+Route::get('/admin/admin_dashboard', [AdminAccountController::class, 'index'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin_dashboard');
+
+Route::get('/admin/users/{user}/edit', [AdminAccountController::class, 'edit'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.edit');
+
+Route::put('/admin/users/{user}', [AdminAccountController::class, 'update'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.update');
 
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
@@ -84,6 +99,10 @@ Route::get('/identification/{id}', function ($id) {
 Route::get('/herbarium-sheets', [MapController::class, 'getSpecimens']);
 // plant detail
 Route::get('/plant-details', [DetailsController::class, 'show']);
+
+// ─── Species Distribution ──────────────────────────────────────────────────
+Route::get('/api/species-distribution', [SpeciesDistributionController::class, 'index']);
+Route::get('/api/species-distribution/{plant}', [SpeciesDistributionController::class, 'show']);
 // home
 Route::get('/home-data', [StatsController::class, 'getDashboardData']);
 // stats
@@ -124,6 +143,20 @@ Route::get('/api/digitisation/{job}/results/json', [DigitisationResultController
     ->name('digitisation.results.show');
 Route::post('/api/digitisation/{job}/results', [DigitisationResultController::class, 'store'])
     ->name('digitisation.results.store');
+
+// ─── Mobile phone-scan upload ──────────────────────────────────────────────────
+// The link is minted for a logged-in desktop user (their id travels in the
+// signature); the phone itself never logs in, it just carries the signed URL.
+Route::middleware('auth')->group(function () {
+    Route::get('/api/mobile-scan-link', [MobileScanController::class, 'link'])
+        ->middleware('throttle:20,1')
+        ->name('mobile.scan.link');
+});
+Route::get('/scan', [MobileScanController::class, 'show'])
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('mobile.scan');
+Route::post('/scan', [MobileScanController::class, 'store'])
+    ->middleware(['signed', 'throttle:30,1']);
 
 Route::inertia('/register', 'auth/register')->name('register');
 Route::inertia('/login', 'auth/login')->name('login');

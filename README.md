@@ -1,18 +1,20 @@
 # 1. HOW TO RUN
+
 ## Initial Setup
+
 1. run `composer install` to download all available dependencies for the backend
 2. run `npm install` for all frontend dependencies such as React and other libraries
 3. run `cp .env.example .env` to get a copy of the Laravel environment file
-3.1. check and edit configuration for database connection as well as ensure that XAMPP is running the local MySQL server
+   3.1. check and edit configuration for database connection as well as ensure that XAMPP is running the local MySQL server
 4. generate an encryption key by running 'php artisan key:generate'
 
 ## AI Identification Microservice Setup and Execution Instructions
-Open two separate terminal windows to run both services and job queue simultaneously.
-> **Note:**  get the "*class_statistics_without_test.csv*" from teammate, place it under "herbarium_digitisation/storage/app/public/identification_pipeline". Otherwise identification.tsx won't render.
-  
-> **Note:** get the 3 files (*best_bioclip_last_trans.pt, class_text_features.pt, stageA_valid_final_best.pth*) from teamates, place it under "ai_service_identification/models", create the folder if not exist 
- 
 
+Open two separate terminal windows to run both services and job queue simultaneously.
+
+> **Note:** get the "_class_statistics_without_test.csv_" from teammate, place it under "herbarium_digitisation/storage/app/public/identification_pipeline". Otherwise identification.tsx won't render.
+
+> **Note:** get the 3 files (_best_bioclip_last_trans.pt, class_text_features.pt, stageA_valid_final_best.pth_) from teamates, place it under "ai_service_identification/models", create the folder if not exist
 
 ### Terminal 1: AI Identification Microservice
 
@@ -48,34 +50,40 @@ php artisan queue:work identification_database --queue=identification
 
 ---
 
-
 ---
 
 ## Leaf Measurement Microservice
-### 1. Clone the forked & modified LeafMachine2 repo: 
+
+### 1. Clone the forked & modified LeafMachine2 repo:
+
 ```
 git clone https://github.com/DamianCWQ/LeafMachine2.git
 ```
 
 ### 2. In the LeafMachine2 repo, Create and activate virtual environment
+
 ```
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 ```
 
 ### 3. Upgrade pip and install uv (fast package installer)
+
 ```
 python -m pip install --upgrade pip setuptools wheel
 python -m pip install uv
 ```
 
-### 4. Install main dependencies 
+### 4. Install main dependencies
+
 ```
 uv pip install -r requirements.txt
 ```
-*Note: Use `pip install` if you prefer not to install uv*
+
+_Note: Use `pip install` if you prefer not to install uv_
 
 ### 5. Install specific required packages
+
 ```
 uv pip install "git+https://github.com/waspinator/pycococreator.git@fba8f4098f3c7aaa05fe119dc93bbe4063afdab8#egg=pycococreatortools"
 uv pip install "pycocotools>=2.0.5"
@@ -84,11 +92,13 @@ uv pip install "vit-pytorch==0.37.1"
 ```
 
 ### 6. Install PyTorch with CUDA 12.1 support
+
 ```
 uv pip install torch==2.3.1 torchvision==0.18.1 torchaudio==2.3.1 --index-url https://download.pytorch.org/whl/cu121
 ```
 
 ### 7. Run the microservice
+
 ```
 uvicorn api.main:app --reload --port 9000
 ```
@@ -100,28 +110,33 @@ uvicorn api.main:app --reload --port 9000
 The IQC service evaluates uploaded images before downstream processing.
 
 ### 1. Go to the IQC service directory
+
 ```
 cd image_quality_check
 ```
 
 ### 2. Create and activate a virtual environment
+
 ```
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 ```
 
 ### 3. Install dependencies
+
 ```
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
 ### 4. Run the IQC service
+
 ```
 uvicorn app.main:app --host 0.0.0.0 --port 9001 --reload
 ```
 
-### 5. Run a queue worker for IQC dispatch 
+### 5. Run a queue worker for IQC dispatch
+
 ```
 cd herbarium_digitisation
 php artisan queue:work --queue=iqc,default
@@ -133,6 +148,7 @@ php artisan queue:work --queue=iqc,default
 
 The OCR service runs OCR -> NER -> LLM verification and sends async callbacks to Laravel.
 It now supports plug-and-play OCR engines via request fields:
+
 - `ocr_engine`: `tesseract` (default) or `qwen`
 - `fallback_policy`: `per_image` (default) or `none`
 
@@ -140,23 +156,27 @@ Remember to download requirements.txt, and run cuda_check.py to ensure GPU is co
 The Qwen model can be downloaded and used locally by running hf_setup.py.
 
 ### 1. Go to the OCR pipeline directory
+
 ```
 cd digitisation_pipeline
-``` 
+```
 
 ### 2. Create and activate a virtual environment
+
 ```
 python -m venv .ocr-venv
 .ocr-venv\Scripts\Activate.ps1
 ```
 
 ### 3. Install dependencies
+
 ```
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
 ### 4. Go to the app directory and install models, sanity checks
+
 ```
 cd app
 python hf_setup.py
@@ -164,31 +184,38 @@ python cuda_check.py
 ```
 
 ### 5. Run the OCR service
+
 ```
 python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 ```
 
 ### 6. Run the Qwen OCR service for `ocr_engine=qwen`
+
 ```
 python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003
 ```
 
 ### 7. Pull the LLM model and start Ollama for LLM Cross Checking
+
 ```
 ollama pull llama3:8b
 ```
+
 Then ensure Ollama is running before starting the OCR service.
 
-### Common Debug  
+### Common Debug
+
 ```
 Get-NetConnectionProfile
 Set-NetConnectionProfile -NetworkCategory Private
-```  
+```
+
 Sets connection profile to Private, which allows communication between IPs on the same subnet. This issue pops up if u are on mobile hotspot.
 
 ```
 netsh advfirewall firewall add rule name="Allow 8002" dir=in action=allow protocol=TCP localport=8002
-```  
+```
+
 This command allows firewall rules to specific ports to allow communication explicitly.
 
 DO NOT RUN QWEN_OCR WITHOUT GPU
@@ -208,21 +235,26 @@ herbarium_digitisation/storage/app/public/herbarium-sheets/
 ### First-time setup (after cloning or migrate:fresh --seed)
 
 1. **Get the original images** from a teammate (ask for the `herbarium-sheets/originals/` folder) and place them at:
+
    ```
    herbarium_digitisation/storage/app/public/herbarium-sheets/originals/
    ```
+
    **Get image_mapping.csv** from a teammate and place them at:
+
    ```
    herbarium_digitisation/app/Console/util/
    ```
 
 2. **Create the storage symlink** (only needed once per machine):
+
    ```
    cd herbarium_digitisation
    php artisan storage:link
    ```
 
 3. Next, go to php.ini in XAMPP and uncomment (remove the ;) at the package that says gd, as the package is installed but disabled by default. Then, **generate thumbnails** from the originals:
+
    ```
    php artisan herbarium:generate-thumbnails
    ```
@@ -236,12 +268,72 @@ herbarium_digitisation/storage/app/public/herbarium-sheets/
 ### Adding new images later
 
 Drop new files into `originals/`, then run (do not run if you already have thumbnails generated):
+
 ```
 php artisan herbarium:generate-thumbnails
 php artisan herbarium:link-local-images
 ```
 
 > **Note:** Without the images, the homepage gallery and recent species grid will be empty — the app still works, those sections just won't show cards.
+
+---
+
+## Species Distribution Models (SDM)
+
+The `/species-distribution` page, the specimen-detail map inset, and the range-overlay toggle on `/map` display habitat suitability rasters produced offline by the standalone R pipeline in `sdm_pipeline/`. The pipeline itself never talks to Laravel — a finished pipeline run's outputs are published into the app's database/storage via a dedicated artisan command.
+
+`sdm_pipeline/outputs/` (~200MB+) is **not committed to the repo** — it's generated data, not source.
+
+### First-time setup
+
+1. **Get the pipeline outputs** from a teammate (ask for the `sdm_pipeline/outputs/` folder) and place them as a sibling of `herbarium_digitisation/`:
+
+   ```
+   COS40005_Computing_Technology_Project_A/
+   ├── herbarium_digitisation/
+   └── sdm_pipeline/
+       └── outputs/
+           ├── Dipterocarpus_caudiferus/
+           ├── Dipterocarpus_gracilis/
+           ├── ...
+           └── summary_metrics_all_species.csv
+   ```
+
+   If you put it somewhere else, set `SDM_PIPELINE_OUTPUT_PATH` in `herbarium_digitisation/.env` instead.
+
+2. **Check `herbarium_digitisation/.env`** — already templated in `.env.example`:
+
+   ```
+   SDM_PIPELINE_OUTPUT_PATH=../sdm_pipeline/outputs
+   SDM_OUTPUTS_DISK=local
+   SDM_OUTPUTS_PREFIX=sdm
+   ```
+
+   `SDM_OUTPUTS_DISK=local` works out of the box — no SeaweedFS/S3 setup needed for this feature; Laravel's local disk already serves short-lived signed URLs.
+
+3. **Seed the database** (skip if you already ran `migrate:fresh --seed` after placing the pipeline outputs):
+
+   ```
+   cd herbarium_digitisation
+   php artisan migrate:fresh --seed
+   ```
+
+   `plant_species` must contain the matching species before publishing, or every species comes back unmatched.
+
+4. **Publish the pipeline outputs**:
+
+   ```
+   php artisan sdm:publish --dry-run   # preview: should list all species as matched, none "[unmatched]"
+   php artisan sdm:publish             # uploads the .tif rasters + writes species_distribution_models rows
+   ```
+
+   Re-run with `php artisan sdm:publish --force` to re-upload files that already exist on the target disk (e.g. after a pipeline rerun with updated rasters).
+
+5. **View it** — visit `/species-distribution`, switch between the layer buttons (Continuous / Binary TSS / Binary ROC / Uncertainty), and check the map inset on a specimen detail page plus the overlay toggle on `/map` for a specimen belonging to a published species.
+
+### Regenerating the pipeline outputs from scratch
+
+A separate, much longer process (occurrence data → environmental predictors → model training → projection) — see `sdm_pipeline/README.md`. You don't need R installed just to publish an existing `outputs/` folder.
 
 ---
 
@@ -252,11 +344,13 @@ Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/ocr/jobs`, `/
 ### Setup
 
 **1. Generate tokens** (run once, keep the output):
+
 ```powershell
 php artisan tinker --execute="echo implode(PHP_EOL, ['LM2_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32))]);"
 ```
 
 **2. Add to `herbarium_digitisation/.env`:**
+
 ```
 LM2_CALLBACK_TOKEN=<generated>
 IQC_CALLBACK_TOKEN=<generated>
@@ -264,16 +358,19 @@ OCR_CALLBACK_TOKEN=<generated>
 ```
 
 **3. Add matching token to `image_quality_check/.env`:**
+
 ```
 IQC_CALLBACK_TOKEN=<same value as above>
 ```
 
 **4. Add matching token to `digitisation_pipeline/.env`:**
+
 ```
 OCR_CALLBACK_TOKEN=<same value as above>
 ```
 
 **5. Add matching token to LeafMachine2 `.env`:**
+
 ```
 LM2_CALLBACK_TOKEN=<same value as above>
 ```
@@ -285,28 +382,29 @@ LM2_CALLBACK_TOKEN=<same value as above>
 ## Database Setup
 
 1. `php artisan migrate` creates the database schema
-2. `php artisan db:seed` runs the seeder 
+2. `php artisan db:seed` runs the seeder
 3. `php artisan migrate:fresh --seed` drops whatever schema that has been created and reruns all migrations with seed
 
-- ! please note that all migration files are ran in the order that you see in the file directory, from earliest timestamp to latest. this means that 
-you can change the order of migrations by simply changing the timestamp of the migration file !
+- ! please note that all migration files are ran in the order that you see in the file directory, from earliest timestamp to latest. this means that
+  you can change the order of migrations by simply changing the timestamp of the migration file !
 - ! tables with foreign keys need to have those foreign keys declared FIRST in ANOTHER migration before being used in that current one!
 - ! you can make new migration file with `php artisan make:migration create<table_name>`. for example, `php artisan make:migration create_inferences_table`.
 
 ## Data Analytics Setup
 
-1. run `npm install leaflet react-leaflet` 
-2. run `npm install -D @types/leaflet` 
+1. run `npm install leaflet react-leaflet`
+2. run `npm install -D @types/leaflet`
 
 # Running the Application
+
 1. `cd herbarium_digitisation` dir
-2. run `php artisan storage:link` 
+2. run `php artisan storage:link`
 3. run `php artisan serve --host 0.0.0.0 --port 8000` for the backend
 4. run `npm run dev` for the frontend
 5. change the `vite.config.ts` to server's IP address
 
-
 ## Debug
+
 - Clear cache `php artisan optimize:clear`
 
 ---

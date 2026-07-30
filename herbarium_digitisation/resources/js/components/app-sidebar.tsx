@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import {
     Home,
@@ -9,14 +9,12 @@ import {
     Archive,
     History,
     PieChart,
-    PanelLeftClose,
-    PanelLeftOpen,
-    Bell,
+    // PanelLeftClose,
+    // PanelLeftOpen,
+    Trees,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
-import { NotificationPanel } from '@/components/notification-panel';
-import type { AppNotification } from '@/types/notification';
 
 interface CollapsibleProps {
     $isCollapsed: boolean;
@@ -73,36 +71,36 @@ const BrandIcon = styled.div`
     }
 `;
 
-const MiniToggle = styled.button<CollapsibleProps>`
-    position: absolute;
-    right: -1rem;
-    top: 4.5rem;
-
-    width: 2rem;
-    height: 2rem;
-    border-radius: 50%;
-    background: ${(props) => props.theme.sidebar};
-    border: 1px solid ${(props) => props.theme.background};
-    color: ${(props) => props.theme.text};
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-    transition: all 0.2s ease-in-out;
-    z-index: 20;
-    padding: 0;
-
-    &:hover {
-        background: ${(props) => props.theme.accent};
-        color: white;
-    }
-
-    svg {
-        width: 1rem;
-        height: 1rem;
-    }
-`;
+// const MiniToggle = styled.button<CollapsibleProps>`
+//     position: absolute;
+//     right: -1rem;
+//     top: 4.5rem;
+//
+//     width: 2rem;
+//     height: 2rem;
+//     border-radius: 50%;
+//     background: ${(props) => props.theme.sidebar};
+//     border: 1px solid ${(props) => props.theme.background};
+//     color: ${(props) => props.theme.text};
+//     display: flex;
+//     align-items: center;
+//     justify-content: center;
+//     cursor: pointer;
+//     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+//     transition: all 0.2s ease-in-out;
+//     z-index: 20;
+//     padding: 0;
+//
+//     &:hover {
+//         background: ${(props) => props.theme.accent};
+//         color: white;
+//     }
+//
+//     svg {
+//         width: 1rem;
+//         height: 1rem;
+//     }
+// `;
 
 const BrandText = styled.div<CollapsibleProps>`
     display: flex;
@@ -124,30 +122,30 @@ const BrandText = styled.div<CollapsibleProps>`
     }
 `;
 
-const CollapseButton = styled.button<CollapsibleProps>`
-    background: ${(props) => props.theme.background};
-    border: 1px solid rgba(0, 0, 0, 0.1);
-    color: ${(props) => props.theme.text};
-    border-radius: 50%;
-    width: 1.75rem;
-    height: 1.75rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    position: absolute;
-    right: -0.875rem;
-    top: 4.5rem;
-    transform: translateY(-50%);
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.12); /* Slightly deeper shadow since it's bigger */
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    z-index: 10;
-
-    &:hover {
-        border-color: ${(props) => props.theme.accent};
-        color: ${(props) => props.theme.accent};
-    }
-`;
+// const CollapseButton = styled.button<CollapsibleProps>`
+//     background: ${(props) => props.theme.background};
+//     border: 1px solid rgba(0, 0, 0, 0.1);
+//     color: ${(props) => props.theme.text};
+//     border-radius: 50%;
+//     width: 1.75rem;
+//     height: 1.75rem;
+//     display: flex;
+//     align-items: center;
+//     justify-content: center;
+//     cursor: pointer;
+//     position: absolute;
+//     right: -0.875rem;
+//     top: 4.5rem;
+//     transform: translateY(-50%);
+//     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.12); /* Slightly deeper shadow since it's bigger */
+//     transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+//     z-index: 10;
+//
+//     &:hover {
+//         border-color: ${(props) => props.theme.accent};
+//         color: ${(props) => props.theme.accent};
+//     }
+// `;
 
 const Nav = styled.nav`
     flex: 1;
@@ -223,7 +221,9 @@ const LinkText = styled.span<CollapsibleProps>`
     max-width: ${(props) => (props.$isCollapsed ? '0' : '200px')};
     overflow: hidden;
     white-space: nowrap;
-    transition: opacity 0.2s, max-width 0.2s ease-in-out;
+    transition:
+        opacity 0.2s,
+        max-width 0.2s ease-in-out;
 `;
 
 /* Dark Mode Toggle Styles */
@@ -266,59 +266,6 @@ const AccountBox = styled(Link)<CollapsibleProps>`
         props.$isCollapsed ? 'center' : 'flex-start'};
 `;
 
-const BellButton = styled.button<CollapsibleProps>`
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: ${(props) => (props.$isCollapsed ? 0 : '1rem')};
-    padding: 0.8rem 1rem;
-    border-radius: 12px;
-    font-weight: 700;
-    font-size: ${typography.sizes.medium};
-    color: ${(props) => props.theme.text};
-    background: none;
-    border: none;
-    cursor: pointer;
-    white-space: nowrap;
-    justify-content: ${(props) => (props.$isCollapsed ? 'center' : 'flex-start')};
-    transition: all 0.2s ease-in-out;
-    opacity: 0.8;
-    width: 100%;
-
-    &:hover {
-        background: ${(props) => props.theme.background};
-        color: ${(props) => props.theme.accent};
-        opacity: 1;
-        svg { color: ${(props) => props.theme.accent}; }
-    }
-
-    svg {
-        width: 1.1rem;
-        height: 1.1rem;
-        color: inherit;
-        flex-shrink: 0;
-    }
-`;
-
-const BellBadge = styled.span`
-    position: absolute;
-    top: 0.45rem;
-    right: 0.6rem;
-    background: #dc2626;
-    color: white;
-    font-size: 0.6rem;
-    font-weight: 800;
-    min-width: 1rem;
-    height: 1rem;
-    border-radius: 0.5rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 0.2rem;
-    line-height: 1;
-    pointer-events: none;
-`;
-
 const Avatar = styled.div`
     width: 2.5rem;
     height: 2.5rem;
@@ -352,7 +299,9 @@ const Info = styled.div<CollapsibleProps>`
     max-width: ${(props) => (props.$isCollapsed ? '0' : '200px')};
     overflow: hidden;
     white-space: nowrap;
-    transition: opacity 0.2s, max-width 0.2s ease-in-out;
+    transition:
+        opacity 0.2s,
+        max-width 0.2s ease-in-out;
     p:first-child {
         font-size: ${typography.sizes.medium};
         font-weight: 700;
@@ -377,6 +326,7 @@ export function AppSidebar() {
     // const sharedProps = props as any;
 
     const user = props.auth?.user;
+    const homeHref = user?.role === 'admin' ? '/admin/admin_dashboard' : '/';
     const fullName =
         user?.name || sessionStorage.getItem('loggedUserName') || 'Guest';
     const email =
@@ -395,85 +345,28 @@ export function AppSidebar() {
     //   }
     // }, []);
 
-    const [isCollapsed, setIsCollapsed] = useState(() => {
-        if (typeof window !== 'undefined') {
-            const saved = localStorage.getItem('sidebar_collapsed');
-            return saved === 'true'; // If 'true' was stored, start as collapsed
-        }
-        return false;
-    });
-    const [isHoverPreview, setIsHoverPreview] = useState(false);
-    const isVisuallyCollapsed = isCollapsed && !isHoverPreview;
+    const [isHovered, setIsHovered] = useState(false);
+    const isVisuallyCollapsed = !isHovered;
 
-    // Notification state
-    const [isPanelOpen, setIsPanelOpen] = useState(false);
-    const [notifications, setNotifications] = useState<AppNotification[]>([]);
-    const [unreadCount, setUnreadCount] = useState(0);
-
-    // Sync sidebar width as CSS custom property so NotificationPanel can anchor to it
-    useEffect(() => {
-        document.documentElement.style.setProperty(
-            '--sidebar-width',
-            isVisuallyCollapsed ? '5rem' : '16rem',
-        );
-    }, [isVisuallyCollapsed]);
-
-    const fetchNotifications = useCallback(async () => {
-        if (!user) return;
-        try {
-            const res = await fetch('/api/user/notifications', {
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                credentials: 'same-origin',
-            });
-            if (res.ok) {
-                const data = await res.json();
-                setNotifications(data.notifications);
-                setUnreadCount(data.unread_count);
-            }
-        } catch {
-            // silent — network errors should not break the sidebar
-        }
-    }, [user]);
-
-    useEffect(() => {
-        fetchNotifications();
-        const interval = setInterval(fetchNotifications, 30_000);
-        return () => clearInterval(interval);
-    }, [fetchNotifications]);
-
-    const handleMarkAllRead = async () => {
-        try {
-            await fetch('/api/user/notifications/mark-read', {
-                method: 'POST',
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'X-CSRF-TOKEN':
-                        document
-                            .querySelector('meta[name="csrf-token"]')
-                            ?.getAttribute('content') ?? '',
-                },
-                credentials: 'same-origin',
-            });
-            setUnreadCount(0);
-            setNotifications((prev) =>
-                prev.map((n) => ({ ...n, read_at: new Date().toISOString() })),
-            );
-        } catch {
-            // silent
-        }
-    };
-
-    const toggleCollapse = () => {
-        setIsCollapsed((prev) => {
-            const nextValue = !prev;
-            localStorage.setItem('sidebar_collapsed', String(nextValue)); // Saves true/false to browser memory
-            return nextValue;
-        });
-    };
+    // Previous click-to-pin collapse implementation, replaced by hover-only
+    // expand/collapse behaviour above:
+    // const [isCollapsed, setIsCollapsed] = useState(() => {
+    //     if (typeof window !== 'undefined') {
+    //         const saved = localStorage.getItem('sidebar_collapsed');
+    //         return saved === 'true'; // If 'true' was stored, start as collapsed
+    //     }
+    //     return false;
+    // });
+    // const [isHoverPreview, setIsHoverPreview] = useState(false);
+    // const isVisuallyCollapsed = isCollapsed && !isHoverPreview;
+    //
+    // const toggleCollapse = () => {
+    //     setIsCollapsed((prev) => {
+    //         const nextValue = !prev;
+    //         localStorage.setItem('sidebar_collapsed', String(nextValue)); // Saves true/false to browser memory
+    //         return nextValue;
+    //     });
+    // };
 
     const toggleTheme = () => {
         const html = document.documentElement;
@@ -491,10 +384,8 @@ export function AppSidebar() {
     return (
         <SidebarContainer
             $isCollapsed={isVisuallyCollapsed}
-            onMouseEnter={() => {
-                if (isCollapsed) setIsHoverPreview(true);
-            }}
-            onMouseLeave={() => setIsHoverPreview(false)}
+            onMouseEnter={() => setIsHovered(true)}
+            onMouseLeave={() => setIsHovered(false)}
         >
             {/* <MiniToggle
                 $isCollapsed={isCollapsed}
@@ -531,11 +422,9 @@ export function AppSidebar() {
                 </NavSection>
 
                 <NavLink
-                    href="/"
+                    href={homeHref}
                     title="Home"
-                    className={
-                        url === '/' || url === '/dashboard' ? 'active' : ''
-                    }
+                    className={url === homeHref ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <Home size={18} />
@@ -550,6 +439,18 @@ export function AppSidebar() {
                 >
                     <MapPinned size={18} />
                     <LinkText $isCollapsed={isVisuallyCollapsed}>Map</LinkText>
+                </NavLink>
+
+                <NavLink
+                    href="/species-distribution"
+                    title="Species Distribution"
+                    className={url === '/species-distribution' ? 'active' : ''}
+                    $isCollapsed={isVisuallyCollapsed}
+                >
+                    <Trees size={18} />
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        Species Distribution
+                    </LinkText>
                 </NavLink>
 
                 <NavLink
@@ -620,34 +521,6 @@ export function AppSidebar() {
         {isDark ? <Sun size={16} /> : <Moon size={16} />}
         {isDark ? 'Light Mode' : 'Dark Mode'}
       </ThemeToggleBtn> */}
-
-            {/* Notification bell */}
-            {user && (
-                <BellButton
-                    $isCollapsed={isVisuallyCollapsed}
-                    onClick={() => setIsPanelOpen(true)}
-                    title="Notifications"
-                    aria-label="Open notifications"
-                >
-                    <Bell size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        Notifications
-                    </LinkText>
-                    {unreadCount > 0 && (
-                        <BellBadge>
-                            {unreadCount > 99 ? '99+' : unreadCount}
-                        </BellBadge>
-                    )}
-                </BellButton>
-            )}
-
-            <NotificationPanel
-                isOpen={isPanelOpen}
-                onClose={() => setIsPanelOpen(false)}
-                notifications={notifications}
-                unreadCount={unreadCount}
-                onMarkAllRead={handleMarkAllRead}
-            />
 
             <AccountBox
                 href={fullName === 'Guest' ? '/register' : '/profile'}

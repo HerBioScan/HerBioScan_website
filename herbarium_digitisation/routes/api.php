@@ -23,7 +23,7 @@ use App\Http\Controllers\IdentificationSpeciesController;
 */
 
 Route::middleware(VerifyCallbackToken::class)
-    ->prefix('internal/leafmachine/jobs')
+    ->prefix('internal/herbascan/jobs')
     ->group(function () {
         Route::post('{jobId}/status', [DigitisationJobCallbackController::class, 'status'])
             ->name('lm2.callback.status');

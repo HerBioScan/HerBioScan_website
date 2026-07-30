@@ -39,6 +39,7 @@ php artisan key:generate
 #### 1. Install PostgreSQL
 
 Download and install from [postgresql.org/download/windows](https://www.postgresql.org/download/windows/). During setup:
+
 - Set a password for the `postgres` superuser — remember this
 - Keep the default port `5432`
 - Install **pgAdmin 4** when offered
@@ -48,6 +49,7 @@ PostgreSQL runs as a Windows service and starts automatically on boot — no nee
 #### 2. Create the database
 
 Open **pgAdmin 4**, then in the left panel:
+
 - Expand **Servers** → right-click the **PostgreSQL** server entry → **Register > Server** if not already connected
 - Fill in the **Connection** tab: host `127.0.0.1`, port `5432`, username `postgres`, and your install password
 - Once connected, right-click **Databases** → **Create > Database**, name it `herbarium_db`
@@ -64,9 +66,11 @@ Open `C:\xampp\php\php.ini` (or wherever your PHP is installed) and find these t
 Close and reopen your terminal after saving — no Apache restart needed when using `php artisan serve`.
 
 Verify the extensions loaded:
+
 ```bash
 php -m | grep pgsql
 ```
+
 Both `pgsql` and `pdo_pgsql` should appear in the output.
 
 #### 4. Update `.env`
@@ -150,6 +154,7 @@ php artisan serve
 Visit `http://localhost:8000`
 
 To stop the database container:
+
 ```bash
 cd docker/postgres
 docker-compose down
@@ -177,18 +182,18 @@ Create `C:\seaweedfs\s3.json`:
 
 ```json
 {
-  "identities": [
-    {
-      "name": "herbarium",
-      "credentials": [
+    "identities": [
         {
-          "accessKey": "herbarium_access",
-          "secretKey": "herbarium_secret_key_change_this"
+            "name": "herbarium",
+            "credentials": [
+                {
+                    "accessKey": "herbarium_access",
+                    "secretKey": "herbarium_secret_key_change_this"
+                }
+            ],
+            "actions": ["Admin", "Read", "Write"]
         }
-      ],
-      "actions": ["Admin", "Read", "Write"]
-    }
-  ]
+    ]
 }
 ```
 
@@ -249,14 +254,20 @@ php artisan herbarium:generate-thumbnails --force   # overwrite existing
 
 ---
 
+## Species Distribution Models (SDM)
+
+See the root [`README.md`](../README.md#species-distribution-models-sdm) — "Species Distribution Models (SDM)" — for how to get the pipeline outputs from a teammate, configure `.env`, and publish/view the suitability layers on `/species-distribution`, the specimen-detail inset, and the `/map` overlay toggle.
+
+---
+
 ## Viewing the Database
 
 Use the **Database Client** VS Code extension (by Weijan Chen, `cweijan.vscode-database-client2`) to browse tables directly in VS Code.
 
-| Setting  | Local        | Docker       |
-|----------|--------------|--------------|
-| Host     | 127.0.0.1    | 127.0.0.1    |
-| Port     | 5432         | 5433         |
-| Database | herbarium_db | herbarium_db |
-| Username | postgres     | postgres     |
-| Password | *(your install password)* | secret |
+| Setting  | Local                     | Docker       |
+| -------- | ------------------------- | ------------ |
+| Host     | 127.0.0.1                 | 127.0.0.1    |
+| Port     | 5432                      | 5433         |
+| Database | herbarium_db              | herbarium_db |
+| Username | postgres                  | postgres     |
+| Password | _(your install password)_ | secret       |

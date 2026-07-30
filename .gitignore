@@ -26,6 +26,8 @@ image_quality_check/app/__pycache__
 image_quality_check/iqc-env
 image_quality_check/app/__pycache__
 
+sdm_pipeline/outputs
+
 util
 .vscode
-
+vendor

@@ -14,10 +14,15 @@ import L from 'leaflet';
 import 'leaflet.heat';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { RotateCcw, Search, X, Flame, MapPin } from 'lucide-react';
+import { RotateCcw, Search, X, Flame, MapPin, Layers } from 'lucide-react';
 import axios from 'axios';
 import { router } from '@inertiajs/react';
 import { PageContainer, typography } from '@/styles/shared';
+import SuitabilityMapLayer, { SuitabilityDistribution, SuitabilityLegend } from '@/components/SuitabilityMapLayer';
+
+function toBinomial(name: string): string {
+    return name.trim().split(/\s+/).slice(0, 2).join(' ').toLowerCase();
+}
 
 declare module 'leaflet' {
     function heatLayer(
@@ -91,6 +96,18 @@ const ToolbarBtn = styled.button<{ $active?: boolean }>`
         background: ${(props) =>
             props.$active ? props.theme.accent : props.theme.background};
     }
+`;
+
+const MapLegend = styled.div`
+    position: absolute;
+    top: 1.25rem;
+    right: 1.25rem;
+    z-index: 1000;
+    background: ${(props) => props.theme.sidebar};
+    border: 1px solid ${(props) => props.theme.background}80;
+    border-radius: 10px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+    padding: 0.65rem 0.9rem;
 `;
 
 const ControlPanel = styled.aside`
@@ -706,6 +723,34 @@ export default function PlantDetails() {
     const [isResetting, setIsResetting] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
+    const [distributionOptions, setDistributionOptions] = useState<any[]>([]);
+    const [showDistribution, setShowDistribution] = useState(false);
+    const [distribution, setDistribution] = useState<SuitabilityDistribution | null>(null);
+
+    useEffect(() => {
+        axios
+            .get('/api/species-distribution')
+            .then((res) => setDistributionOptions(res.data))
+            .catch(() => setDistributionOptions([]));
+    }, []);
+
+    const matchedDistributionOption = useMemo(() => {
+        if (!selectedSpecimen) return null;
+        const needle = toBinomial(selectedSpecimen.name);
+        return distributionOptions.find((o) => toBinomial(o.species_binomial) === needle) ?? null;
+    }, [selectedSpecimen, distributionOptions]);
+
+    useEffect(() => {
+        if (!showDistribution || !matchedDistributionOption) {
+            setDistribution(null);
+            return;
+        }
+        axios
+            .get(`/api/species-distribution/${matchedDistributionOption.plant_id}`)
+            .then((res) => setDistribution(res.data))
+            .catch(() => setDistribution(null));
+    }, [showDistribution, matchedDistributionOption]);
+
     useEffect(() => {
         function handleClickOutside(event: MouseEvent) {
             if (
@@ -816,7 +861,15 @@ export default function PlantDetails() {
                                     />
                                 ))
                             )}
+                            {distribution && (
+                                <SuitabilityMapLayer distribution={distribution} layer="continuous" opacity={0.6} />
+                            )}
                         </MapContainer>
+                        {distribution && (
+                            <MapLegend>
+                                <SuitabilityLegend layer="continuous" metrics={distribution.metrics} />
+                            </MapLegend>
+                        )}
                         <MapToolbar $align="left">
                             <ToolbarBtn onClick={handleReset}>
                                 <RotateCcw size={14} /> RESET VIEW
@@ -834,6 +887,19 @@ export default function PlantDetails() {
                                     <Flame size={14} />
                                 )}
                                 {showHeatmap ? 'PINS' : 'HEATMAP'}
+                            </ToolbarBtn>
+                            <ToolbarBtn
+                                $active={showDistribution}
+                                disabled={!matchedDistributionOption}
+                                title={
+                                    matchedDistributionOption
+                                        ? 'Toggle predicted suitability range for this species'
+                                        : 'Select a specimen whose species has a published distribution model'
+                                }
+                                onClick={() => setShowDistribution((v) => !v)}
+                                style={!matchedDistributionOption ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                            >
+                                <Layers size={14} /> RANGE
                             </ToolbarBtn>
                         </MapToolbar>
                     </MapSection>

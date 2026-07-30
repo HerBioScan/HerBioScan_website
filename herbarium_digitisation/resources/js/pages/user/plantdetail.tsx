@@ -14,8 +14,12 @@ import {
     Globe,
     Trees,
     FileText,
+    RotateCcw,
 } from 'lucide-react';
 import { usePage } from '@inertiajs/react';
+import { MapContainer, TileLayer, useMap } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
+import SuitabilityMapLayer, { SuitabilityLegend } from '@/components/SuitabilityMapLayer';
 import {
     PageContainer,
     MainContent,
@@ -176,6 +180,69 @@ const ZoomControls = styled.div`
 `;
 
 
+const DistributionCard = styled.div`
+    background: ${(props) => props.theme.cardBg};
+    border-radius: 12px;
+    border: 1px solid ${(props) => props.theme.mutedText}20;
+    padding: 2.5rem;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+`;
+
+const DistributionMapWrapper = styled.div`
+    position: relative;
+    height: 560px;
+    border-radius: 8px;
+    overflow: hidden;
+`;
+
+const DistMapToolbar = styled.div`
+    position: absolute;
+    bottom: 1.25rem;
+    left: 1.25rem;
+    z-index: 1000;
+    display: flex;
+    align-items: stretch;
+    background: ${(props) => props.theme.sidebar};
+    border: 1px solid ${(props) => props.theme.mutedText}20;
+    border-radius: 10px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+    overflow: hidden;
+`;
+
+const DistToolbarBtn = styled.button`
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.65rem 1rem;
+    background: transparent;
+    color: ${(props) => props.theme.text};
+    border: none;
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+
+    &:hover {
+        background: ${(props) => props.theme.background};
+    }
+`;
+
+const DistMapLegend = styled.div`
+    position: absolute;
+    bottom: 1.25rem;
+    right: 1.25rem;
+    z-index: 1000;
+    background: ${(props) => props.theme.sidebar};
+    border: 1px solid ${(props) => props.theme.mutedText}20;
+    border-radius: 10px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+    padding: 0.65rem 0.9rem;
+`;
+
 const BackButton = styled.button`
     align-self: flex-start;
     display: flex;
@@ -196,6 +263,30 @@ const BackButton = styled.button`
         color: ${(props) => props.theme.text};
     }
 `;
+
+function FitDistributionBounds({
+    bounds,
+    resetSignal,
+}: {
+    bounds: { west: number; south: number; east: number; north: number };
+    resetSignal: number;
+}) {
+    const map = useMap();
+
+    useEffect(() => {
+        map.fitBounds(
+            [
+                [bounds.south, bounds.west],
+                [bounds.north, bounds.east],
+            ],
+            { padding: [40, 40] },
+        );
+        // resetSignal is intentionally in the deps so clicking "Reset View"
+        // re-fits even though bounds itself hasn't changed.
+    }, [bounds, resetSignal, map]);
+
+    return null;
+}
 
 const formatDate = (dateStr: string) => {
     const [datePart] = dateStr.split(' ');
@@ -218,12 +309,13 @@ const formatDate = (dateStr: string) => {
 };
 
 export default function PlantDetails() {
-    const { plant } = usePage().props as any;
+    const { plant, distributionModel } = usePage().props as any;
     const theme = useTheme();
     const [imageLoading, setImageLoading] = useState(true);
     const [zoomScale, setZoomScale] = useState(1);
     const [position, setPosition] = useState({ x: 0, y: 0 });
     const [isDragging, setIsDragging] = useState(false);
+    const [distResetSignal, setDistResetSignal] = useState(0);
 
     useEffect(() => {
         setImageLoading(true);
@@ -765,6 +857,58 @@ export default function PlantDetails() {
                         </InfoGrid>
                     </DetailsContainer>
                 </SpecimenLayout>
+
+                {distributionModel && (
+                    <DistributionCard>
+                        <DetailHeader>
+                            <h2
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                }}
+                            >
+                                <Trees size={20} color="#c7bebd" />
+                                Predicted Distribution
+                            </h2>
+                        </DetailHeader>
+                        <DistributionMapWrapper>
+                            <MapContainer
+                                style={{ height: '100%', width: '100%' }}
+                                bounds={[
+                                    [distributionModel.bounds.south, distributionModel.bounds.west],
+                                    [distributionModel.bounds.north, distributionModel.bounds.east],
+                                ]}
+                                scrollWheelZoom
+                            >
+                                <TileLayer
+                                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
+                                    maxZoom={15}
+                                />
+                                <FitDistributionBounds
+                                    bounds={distributionModel.bounds}
+                                    resetSignal={distResetSignal}
+                                />
+                                <SuitabilityMapLayer distribution={distributionModel} layer="continuous" />
+                            </MapContainer>
+                            <DistMapToolbar>
+                                <DistToolbarBtn onClick={() => setDistResetSignal((v) => v + 1)}>
+                                    <RotateCcw size={14} /> RESET VIEW
+                                </DistToolbarBtn>
+                            </DistMapToolbar>
+                            <DistMapLegend>
+                                <SuitabilityLegend layer="continuous" metrics={distributionModel.metrics} />
+                            </DistMapLegend>
+                        </DistributionMapWrapper>
+                        {(distributionModel.ensembleAuc || distributionModel.ensembleTss) && (
+                            <p style={{ fontSize: typography.sizes.small, color: theme.mutedText }}>
+                                Ensemble AUC: {distributionModel.ensembleAuc?.toFixed(3) ?? 'N/A'} · Ensemble TSS:{' '}
+                                {distributionModel.ensembleTss?.toFixed(3) ?? 'N/A'}
+                            </p>
+                        )}
+                    </DistributionCard>
+                )}
+
                 <AppFooter />
             </MainContent>
         </PageContainer>

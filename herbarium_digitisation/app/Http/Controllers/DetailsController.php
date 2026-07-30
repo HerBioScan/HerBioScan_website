@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\SpeciesDistributionModel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -16,6 +17,7 @@ class DetailsController extends Controller
         $plant = DB::table('herbarium_sheets')
             ->join('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
             ->select([
+                'herbarium_sheets.plant_id',
                 'scientific_name',
                 'family_name',
                 'collector_name',
@@ -35,6 +37,8 @@ class DetailsController extends Controller
             ->where('herbarium_sheets.sheet_id', $sheetId)
             ->first();
 
+        $distributionModel = null;
+
         if ($plant) {
             $plant->sheet_original_path = $plant->sheet_original_path
                 ? Storage::disk('s3')->temporaryUrl($plant->sheet_original_path, now()->addMinutes(15))
@@ -43,10 +47,16 @@ class DetailsController extends Controller
             $plant->sheet_thumbnail_path = $plant->sheet_thumbnail_path
                 ? Storage::disk('s3')->temporaryUrl($plant->sheet_thumbnail_path, now()->addMinutes(15))
                 : $plant->sheet_original_path;
+
+            if ($plant->plant_id) {
+                $model = SpeciesDistributionModel::where('plant_id', $plant->plant_id)->first();
+                $distributionModel = $model?->toDistributionPayload(env('SDM_OUTPUTS_DISK', 'local'));
+            }
         }
 
         return Inertia::render('user/plantdetail', [
-            'plant' => $plant
+            'plant' => $plant,
+            'distributionModel' => $distributionModel,
         ]);
     }
 }

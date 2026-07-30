@@ -59,7 +59,9 @@ class ExtractJobImage extends Model
 
     public function effectivelyAccepted(): bool
     {
-        return $this->user_override_decision === 'accept' || (bool) $this->accepted_for_submission;
+        if ($this->user_override_decision === 'reject') return false;
+        if ($this->user_override_decision === 'accept') return true;
+        return (bool) $this->accepted_for_submission;
     }
 
     public function job(): BelongsTo
