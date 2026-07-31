@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\User;
+use Illuminate\Support\Facades\Storage;
 
 class IdentificationRequest extends Model
 {
@@ -22,6 +24,14 @@ class IdentificationRequest extends Model
         'corrected_at'
     ];
 
+    /**
+     * Include virtual URL attributes when converting model to JSON / Array
+     */
+    protected $appends = [
+        'image_url',
+        'heatmap_url',
+    ];
+
     public function predictions()
     {
         return $this->hasMany(IdentificationPrediction::class);
@@ -30,5 +40,35 @@ class IdentificationRequest extends Model
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id', 'user_id');
+    /**
+     * Accessor for full image URL from SeaweedFS
+     */
+    protected function imageUrl(): Attribute
+    {
+        return Attribute::make(
+            get: function () {
+                if (!$this->image_path) {
+                    return null;
+                }
+
+                return Storage::disk('s3')->temporaryUrl($this->image_path, now()->addMinutes(15));
+            }
+        );
+    }
+
+    /**
+     * Accessor for full heatmap URL from SeaweedFS
+     */
+    protected function heatmapUrl(): Attribute
+    {
+        return Attribute::make(
+            get: function () {
+                if (!$this->heatmap_path) {
+                    return null;
+                }
+
+                return Storage::disk('s3')->temporaryUrl($this->heatmap_path, now()->addMinutes(15));
+            }
+        );
     }
 }

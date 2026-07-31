@@ -712,12 +712,11 @@ export default function Identification() {
                     data.status === 'completed' ||
                     data.status === 'corrected'
                 ) {
-                    // 1. Use the storage link prefix for the uploaded image
-                    const imageFullUrl = `/storage/${data.image_path}`;
-                    setImageUrl(imageFullUrl);
+                    // 1. Use the fully-formed, signed image_url returned from the Laravel model accessor
+                    setImageUrl(data.image_url);
                     setCurrentFile(null);
 
-                    // 2. FIX: Use the fully-formed heatmap_url returned from your Laravel controller
+                    // 2. Use the fully-formed heatmap_url returned from your Laravel controller
                     setHeatmapUrl(data.heatmap_url);
 
                     setPredictions(
@@ -730,7 +729,7 @@ export default function Identification() {
                     setJobMeta(data);
                     setActiveTab('raw');
                 } else if (data.status === 'processing') {
-                    setImageUrl(`/storage/${data.image_path}`);
+                    setImageUrl(data.image_url);
                     setPredictionLoading(true);
                     setRequestId(data.request_id);
                 } else if (data.status === 'failed') {
