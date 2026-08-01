@@ -3,9 +3,8 @@ import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
-import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
-// OR use Inertia's usePage
-import { usePage } from '@inertiajs/react';
+import { ChevronRight, X, Maximize2, Lock, AlertCircle } from 'lucide-react';
+import { usePage, router } from '@inertiajs/react';
 import {
     Card,
     CardTitle as CardHeading,
@@ -440,6 +439,43 @@ const SkeletonCard = styled.div`
     }
 `;
 
+const ServiceErrorBanner = styled.div`
+    width: 100%;
+    padding: 0.9rem 1.25rem;
+    border-radius: 1rem;
+    background: #fef2f2;
+    border: 1px solid #fca5a5;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+
+    svg {
+        color: #dc2626;
+        flex-shrink: 0;
+        margin-top: 0.15rem;
+    }
+
+    div {
+        flex: 1;
+    }
+
+    h4 {
+        font-size: ${typography.sizes.small};
+        font-weight: 800;
+        color: #991b1b;
+        margin: 0 0 0.25rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    p {
+        font-size: ${typography.sizes.small};
+        color: #7f1d1d;
+        margin: 0;
+    }
+`;
+
 const ImageSkeleton = styled.div`
     width: 100%;
     height: 100%;
@@ -667,6 +703,9 @@ export default function Identification() {
     const [jobFailed, setJobFailed] = useState(false);
     const [jobErrorMessage, setJobErrorMessage] = useState<string | null>(null);
 
+    // Submission-level error (POST to /api/identify failed before a request_id was issued)
+    const [serviceError, setServiceError] = useState<string | null>(null);
+
     //Human in the loop:
     const [speciesOptions, setSpeciesOptions] = useState<any[]>([]);
     const [selectedSpecies, setSelectedSpecies] = useState('');
@@ -815,6 +854,46 @@ export default function Identification() {
         loadSpecies();
     }, []);
 
+    // Returns true if an error message looks like a microservice connectivity failure
+    function isConnectivityError(msg: string | null): boolean {
+        if (!msg) return false;
+        const lc = msg.toLowerCase();
+        return (
+            lc.includes('connection refused') ||
+            lc.includes('failed to connect') ||
+            lc.includes('curl error') ||
+            lc.includes('timed out') ||
+            lc.includes('service unavailable') ||
+            lc.includes('unreachable') ||
+            lc.includes('could not resolve host')
+        );
+    }
+
+    // Block navigation while a file is uploading / being submitted
+    // (before the request_id is returned). Once the job is queued the user
+    // can safely leave — they will be notified via the bell.
+    useEffect(() => {
+        const isPreSubmission = predictionloading && !requestId && !isHistoryView;
+        if (!isPreSubmission) return;
+
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = '';
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+
+        const removeInertiaGuard = router.on('before', () => {
+            return window.confirm(
+                'Your image is still being submitted. If you leave now the job will not be queued. Leave anyway?',
+            );
+        });
+
+        return () => {
+            window.removeEventListener('beforeunload', handleBeforeUnload);
+            removeInertiaGuard();
+        };
+    }, [predictionloading, requestId, isHistoryView]);
+
     // Handle file upload
     const resolveCsrfToken = (): string => {
         const metaToken = document
@@ -843,11 +922,17 @@ export default function Identification() {
         const file = event.target.files?.[0];
         if (!file) return;
 
+        // Reset all prior error / result state for the new attempt
+        setServiceError(null);
+        setJobFailed(false);
+        setJobErrorMessage(null);
+        setPredictions([]);
+        setRequestId(null);
+
         setImageUrl(URL.createObjectURL(file));
         setCurrentFile(file);
-        setHeatmapUrl(null); //reset previous heatmap
+        setHeatmapUrl(null);
         setPredictionLoading(true);
-        setPredictions([]);
 
         const formData = new FormData();
         formData.append('file', file);
@@ -858,7 +943,6 @@ export default function Identification() {
             const response = await fetch('/api/identify', {
                 method: 'POST',
                 headers: {
-                    // Only attach if a token was successfully found
                     ...(token ? { 'X-CSRF-TOKEN': token } : {}),
                 },
                 body: formData,
@@ -866,25 +950,31 @@ export default function Identification() {
             });
 
             if (!response.ok) {
-                // This prevents the "Unexpected token <" crash
                 const errorText = await response.text();
                 console.error(
-                    `Server shifted gears and errored out: ${response.status}`,
+                    `Identify endpoint returned ${response.status}`,
                     errorText,
+                );
+                setPredictionLoading(false);
+                setImageUrl(null);
+                setServiceError(
+                    response.status >= 500
+                        ? 'The identification pipeline is not responding. Please ensure the microservice is running and try again.'
+                        : `Submission failed (HTTP ${response.status}). Please try again.`,
                 );
                 return;
             }
 
-            // start polling instead of expecting results immediately
             const data = await response.json();
-            console.log('IDENTIFICATION RESPONSE:', data);
             setRequestId(data.request_id);
-            console.log('POLLING REQUEST ID:', data.request_id);
             setPredictionLoading(true);
         } catch (err) {
             console.error('Identify API error:', err);
             setPredictionLoading(false);
             setImageUrl(null);
+            setServiceError(
+                'Could not reach the server. Please check your connection and try again.',
+            );
         }
     }
 
@@ -964,6 +1054,16 @@ export default function Identification() {
                     <h1>Species Identification</h1>
                     <p>Analyze and Save Specimen Data</p>
                 </Header>
+
+                {serviceError && (
+                    <ServiceErrorBanner>
+                        <AlertCircle size={18} />
+                        <div>
+                            <h4>Service Unavailable</h4>
+                            <p>{serviceError}</p>
+                        </div>
+                    </ServiceErrorBanner>
+                )}
 
                 <ContentGrid style={!imageUrl ? { flex: 1 } : undefined}>
                     <LeftColumn>
@@ -1271,31 +1371,56 @@ export default function Identification() {
                                     </LoadingSkeleton>
                                 )}
 
-                                {/* STATE 2.5: Job failed (Stage A rejected) */}
+                                {/* STATE 2.5: Job failed */}
                                 {!predictionloading && jobFailed && (
-                                    <InvalidImageCard>
-                                        <span style={{ fontSize: typography.sizes.xlarge }}>
-                                            🌿
-                                        </span>
-                                        <h4>Not a Plant Image</h4>
-                                        <p>
-                                            This image was not recognised as a
-                                            herbarium specimen or plant photo.
-                                            Please upload a clear image of a
-                                            plant or herbarium sheet.
-                                        </p>
-                                        {jobErrorMessage && (
-                                            <p
-                                                style={{
-                                                    fontSize: typography.sizes.small,
-                                                    opacity: 0.7,
-                                                    marginTop: '0.25rem',
-                                                }}
-                                            >
-                                                {jobErrorMessage}
+                                    isConnectivityError(jobErrorMessage) ? (
+                                        <InvalidImageCard>
+                                            <span style={{ fontSize: typography.sizes.xlarge }}>
+                                                ⚠️
+                                            </span>
+                                            <h4>Identification Service Unavailable</h4>
+                                            <p>
+                                                The identification pipeline could not be
+                                                reached. Please ensure the microservice is
+                                                running and resubmit your image.
                                             </p>
-                                        )}
-                                    </InvalidImageCard>
+                                            {jobErrorMessage && (
+                                                <p
+                                                    style={{
+                                                        fontSize: typography.sizes.small,
+                                                        opacity: 0.7,
+                                                        marginTop: '0.25rem',
+                                                    }}
+                                                >
+                                                    {jobErrorMessage}
+                                                </p>
+                                            )}
+                                        </InvalidImageCard>
+                                    ) : (
+                                        <InvalidImageCard>
+                                            <span style={{ fontSize: typography.sizes.xlarge }}>
+                                                🌿
+                                            </span>
+                                            <h4>Not a Plant Image</h4>
+                                            <p>
+                                                This image was not recognised as a
+                                                herbarium specimen or plant photo.
+                                                Please upload a clear image of a
+                                                plant or herbarium sheet.
+                                            </p>
+                                            {jobErrorMessage && (
+                                                <p
+                                                    style={{
+                                                        fontSize: typography.sizes.small,
+                                                        opacity: 0.7,
+                                                        marginTop: '0.25rem',
+                                                    }}
+                                                >
+                                                    {jobErrorMessage}
+                                                </p>
+                                            )}
+                                        </InvalidImageCard>
+                                    )
                                 )}
 
                                 {/* STATE 3: Results */}
