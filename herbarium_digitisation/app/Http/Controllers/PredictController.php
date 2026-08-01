@@ -30,6 +30,14 @@ class PredictController extends Controller
             ->onConnection('identification_database')
             ->onQueue('identification');
 
+        ProcessIdentificationJob::pushNotification(
+            $identification,
+            'submitted',
+            null,
+            null,
+            0,
+        );
+
         return response()->json([
             'request_id' => $identification->id
         ]);

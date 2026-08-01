@@ -1,6 +1,6 @@
 export interface NotificationData {
     request_id: number;
-    status: 'completed' | 'failed' | 'retrying' | 'processing';
+    status: 'submitted' | 'completed' | 'failed' | 'retrying' | 'processing';
     species: string | null;
     image_path: string | null;
     error_message: string | null;

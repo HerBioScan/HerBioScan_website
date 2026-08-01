@@ -18,7 +18,9 @@ class ProcessIdentificationJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
+    public const MAX_ATTEMPTS = 3;
+
+    public int $tries = self::MAX_ATTEMPTS;
 
     public array $backoff = [30, 60, 120];
 
@@ -184,6 +186,23 @@ class ProcessIdentificationJob implements ShouldQueue
         int $attempt,
         ?string $retryingPhase = null,
     ): void {
+        self::pushNotification($request, $status, $species, $errorMessage, $attempt, self::MAX_ATTEMPTS, $retryingPhase);
+    }
+
+    /**
+     * Update-in-place (or create) the single notification row tracking a
+     * job's lifecycle. Shared by the job itself (processing/completed/failed/
+     * retrying updates) and the controller (initial "submitted" notice).
+     */
+    public static function pushNotification(
+        IdentificationRequest $request,
+        string $status,
+        ?string $species,
+        ?string $errorMessage,
+        int $attempt,
+        int $maxAttempts = self::MAX_ATTEMPTS,
+        ?string $retryingPhase = null,
+    ): void {
         if (!$request->user_id) return;
 
         $request->loadMissing('user');
@@ -197,7 +216,7 @@ class ProcessIdentificationJob implements ShouldQueue
             'image_path'     => $request->image_path,
             'error_message'  => $errorMessage,
             'attempt'        => $attempt,
-            'max_attempts'   => $this->tries,
+            'max_attempts'   => $maxAttempts,
             'retrying_phase' => $retryingPhase,
         ]);
 
@@ -223,7 +242,7 @@ class ProcessIdentificationJob implements ShouldQueue
                 imagePath:    $request->image_path,
                 errorMessage: $errorMessage,
                 attempt:      $attempt,
-                maxAttempts:  $this->tries,
+                maxAttempts:  $maxAttempts,
                 retryingPhase: $retryingPhase,
             ));
         }

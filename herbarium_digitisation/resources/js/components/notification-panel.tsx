@@ -1,6 +1,6 @@
 import React from 'react';
 import styled, { keyframes } from 'styled-components';
-import { X, CheckCircle2, XCircle, RefreshCw, Loader2, Bell } from 'lucide-react';
+import { X, CheckCircle2, XCircle, RefreshCw, Loader2, Bell, UploadCloud } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
 import type { AppNotification } from '@/types/notification';
@@ -8,6 +8,7 @@ import type { AppNotification } from '@/types/notification';
 /* ── Status config ──────────────────────────────────────────────── */
 
 const STATUS_CONFIG = {
+    submitted:  { Icon: UploadCloud,  color: '#1d4ed8', bg: '#dbeafe', label: 'Submitted' },
     completed:  { Icon: CheckCircle2, color: '#166534', bg: '#dcfce7', label: 'Completed' },
     failed:     { Icon: XCircle,      color: '#991b1b', bg: '#fee2e2', label: 'Failed' },
     retrying:   { Icon: RefreshCw,    color: '#9a3412', bg: '#fff7ed', label: 'Retrying…' },
@@ -249,7 +250,9 @@ function NotificationItem({
 
     // ── Title ──────────────────────────────────────────────────────
     let title: string;
-    if (status === 'completed') {
+    if (status === 'submitted') {
+        title = 'Job submitted — safe to navigate away';
+    } else if (status === 'completed') {
         // species can be null if the ML model returned nothing — show a safe fallback
         title = species ?? 'Identified successfully';
     } else if (status === 'failed') {
@@ -266,7 +269,9 @@ function NotificationItem({
 
     // ── Subtitle ───────────────────────────────────────────────────
     let subtitle: string;
-    if (status === 'completed') {
+    if (status === 'submitted') {
+        subtitle = `Job #${request_id} · queued for processing`;
+    } else if (status === 'completed') {
         subtitle = `Job #${request_id} · identified`;
     } else if (status === 'failed') {
         subtitle = error_message?.substring(0, 60) ?? `Job #${request_id}`;
