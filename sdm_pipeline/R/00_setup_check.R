@@ -4,10 +4,10 @@
 # =====================================================
 
 REQUIRED_PACKAGES <- c(
-  "terra", "sf", "usdm", "dplyr", "readr",
+  "terra", "sf", "dplyr", "readr",
   "CoordinateCleaner", "geodata", "rnaturalearth", "rnaturalearthdata",
-  "biomod2", "randomForest", "R.utils", "gbm",
-  "ggplot2", "covsel"
+  "biomod2", "randomForest", "R.utils", "gbm", "gam",
+  "ggplot2", "covsel", "pbapply"
 )
 
 missing_pkgs <- REQUIRED_PACKAGES[!sapply(REQUIRED_PACKAGES, requireNamespace, quietly = TRUE)]

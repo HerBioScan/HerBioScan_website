@@ -14,26 +14,35 @@ library(terra)
 library(dplyr)
 library(ggplot2)
 
-predictors_masked <- rast(file.path(DIR_ENV, "predictors_masked.tif"))
-
-# Only the 5 POC species get exported -- FALLBACK_SPECIES (crinitus) is
-# trained in stage 06 as a hedge in case a POC species drops below
-# MIN_POINTS_PER_SPECIES after QC, but is not itself a deliverable unless
-# actually substituted in. It has never been needed in practice (all 5 POC
-# species clear the QC floor), so it should never appear in outputs/.
-target_species <- POC_SPECIES
-
-REQUIRED_EXPORT_FILES <- c(
-  "suitability_continuous.tif", "suitability_binary_tss.tif",
-  "suitability_binary_roc.tif", "suitability_uncertainty.tif"
-)
-
-summarize_existing_export <- function(species_dir) {
-  csv_path <- file.path(species_dir, "evaluation_metrics.csv")
-  list(evaluation_metrics = if (file.exists(csv_path)) read.csv(csv_path) else NULL)
-}
+# Same modelable species set stage 06 trained -- see THINNING_LOG_FILE's
+# `modelable` column, written by 03b_thin_coordinates.R.
+thinning_log <- read.csv(THINNING_LOG_FILE, stringsAsFactors = FALSE)
+target_species <- thinning_log$species[thinning_log$modelable]
 
 export_one_species <- function(species) {
+  # Defined here, not at file scope: run_per_species()'s PSOCK cluster
+  # only ships the worker function itself to each fresh worker process,
+  # not the rest of this file's top-level environment -- so anything
+  # export_one_species() depends on beyond config.R/utils.R (already
+  # re-sourced per worker) has to be self-contained inside it. Same
+  # reasoning as predictors_masked below, whose SpatRaster pointer
+  # also can't cross the process boundary.
+  library(biomod2)
+  library(terra)
+  library(dplyr)
+  library(ggplot2)
+  predictors_masked <- rast(file.path(DIR_ENV, "predictors_masked.tif"))
+
+  REQUIRED_EXPORT_FILES <- c(
+    "suitability_continuous.tif", "suitability_binary_tss.tif",
+    "suitability_binary_roc.tif", "suitability_uncertainty.tif"
+  )
+
+  summarize_existing_export <- function(species_dir) {
+    csv_path <- file.path(species_dir, "evaluation_metrics.csv")
+    list(evaluation_metrics = if (file.exists(csv_path)) read.csv(csv_path) else NULL)
+  }
+
   slug <- species_to_slug(species)
   species_dir <- file.path(DIR_OUTPUTS, slug)
   models_dir <- file.path(species_dir, "models")
@@ -117,7 +126,7 @@ export_one_species <- function(species) {
   ensemble_tss <- weighted.mean(algo_summary$mean_tss, algo_summary$weight)
 
   # ---- QA plot: occurrence points over continuous suitability ----
-  occ <- read_species_csv(DIR_OCC_QC, species)
+  occ <- read_species_csv(DIR_OCC_THINNED, species)
   cont_df <- as.data.frame(ensemble_continuous, xy = TRUE)
   names(cont_df)[3] <- "Suitability"
 
@@ -158,7 +167,7 @@ export_one_species <- function(species) {
   summary_row
 }
 
-summary_rows <- lapply(target_species, export_one_species)
+summary_rows <- run_per_species(target_species, export_one_species)
 summary_df <- bind_rows(Filter(Negate(is.null), summary_rows))
 write.csv(summary_df, file.path(DIR_OUTPUTS, "summary_metrics_all_species.csv"), row.names = FALSE)
 

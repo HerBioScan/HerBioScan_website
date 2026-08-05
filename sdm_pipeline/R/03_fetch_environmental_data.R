@@ -7,8 +7,12 @@
 #     Fallback (explicit, logged, never silent): WorldClim 2.1
 #     via geodata::worldclim_global(), used only if CHELSA's
 #     remote /vsicurl/ reads fail.
-#     Optional/stretch: SoilGrids edaphic variables (pH,
-#     nitrogen, sand, organic carbon) via geodata::soil_world().
+#     Required: SoilGrids edaphic variables (pH, nitrogen, sand,
+#     organic carbon) via geodata::soil_world() -- this is exactly
+#     the variable set geoSABINA/database's own 01_soilgrids.R
+#     fetches, which has no skip-on-failure path either; retried
+#     once, and the pipeline aborts (not silently proceeds without
+#     edaphic variables) if it still fails.
 # =====================================================
 
 library(terra)
@@ -50,22 +54,35 @@ if (is.null(predictors) || nlyr(predictors) < CHELSA_N_BIOVARS) {
   source_used <- "WorldClim"
 }
 
-# ---- Optional SoilGrids edaphic variables ----
+# ---- SoilGrids edaphic variables (required -- see header comment) ----
 soil_vars <- c("phh2o", "nitrogen", "sand", "soc")
-soil_layers <- tryCatch({
+
+fetch_soilgrids <- function() {
   soil <- soil_world(var = soil_vars, depth = 5, stat = "mean", path = tempdir())
   soil_crop <- crop(soil, study_ext)
   soil_proj <- project(soil_crop, predictors)
   names(soil_proj) <- soil_vars
   soil_proj
-}, error = function(e) {
-  log_msg("03_fetch_environmental_data: SoilGrids fetch failed, skipping (non-blocking):", conditionMessage(e))
+}
+
+soil_layers <- tryCatch(fetch_soilgrids(), error = function(e) {
+  log_msg("03_fetch_environmental_data: SoilGrids fetch failed (attempt 1):",
+          conditionMessage(e), "-- retrying")
   NULL
 })
-
-if (!is.null(soil_layers)) {
-  predictors <- c(predictors, soil_layers)
+if (is.null(soil_layers)) {
+  soil_layers <- tryCatch(fetch_soilgrids(), error = function(e) {
+    log_msg("03_fetch_environmental_data: SoilGrids fetch failed (attempt 2):", conditionMessage(e))
+    NULL
+  })
 }
+if (is.null(soil_layers)) {
+  stop("03_fetch_environmental_data: SoilGrids fetch failed after retry -- edaphic ",
+       "variables are required (matching geoSABINA/database's own fetching code, ",
+       "not optional). Aborting.")
+}
+
+predictors <- c(predictors, soil_layers)
 
 predictors <- project(predictors, TARGET_CRS)
 

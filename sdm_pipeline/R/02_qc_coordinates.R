@@ -9,7 +9,7 @@ library(dplyr)
 
 ensure_dir(DIR_OCC_QC)
 
-target_species <- c(POC_SPECIES, FALLBACK_SPECIES)
+target_species <- read.csv(SPECIES_LIST_FILE, stringsAsFactors = FALSE)$species
 
 qc_flags <- data.frame(row_key = character(), species = character(),
                         gbifID = character(), decimalLatitude = numeric(),
@@ -81,15 +81,15 @@ for (sp in target_species) {
 
 write.csv(qc_flags, file.path(DIR_OCC_QC, "qc_flags.csv"), row.names = FALSE)
 
-# ---- hard-fail check ----
-below_min <- final_counts[POC_SPECIES][final_counts[POC_SPECIES] < MIN_POINTS_PER_SPECIES]
+# ---- informational floor check ----
+# Not authoritative -- thinning (03b) can reduce counts further and
+# makes the final modelable/skip decision per species (see
+# THINNING_LOG_FILE's `modelable` column). This is just an early signal.
+below_min <- final_counts[final_counts < MIN_POINTS_PER_SPECIES]
 if (length(below_min) > 0) {
-  log_msg("02_qc_coordinates: WARNING -- below MIN_POINTS_PER_SPECIES:",
-          paste(names(below_min), collapse = ", "),
-          "-- falling back to", FALLBACK_SPECIES)
-  if (final_counts[FALLBACK_SPECIES] < MIN_POINTS_PER_SPECIES) {
-    stop("02_qc_coordinates: fallback species also below MIN_POINTS_PER_SPECIES. Aborting.")
-  }
+  log_msg("02_qc_coordinates: NOTE --", length(below_min),
+          "species below MIN_POINTS_PER_SPECIES after QC (pre-thinning):",
+          paste(names(below_min), collapse = ", "))
 }
 
 log_msg("02_qc_coordinates: done.")

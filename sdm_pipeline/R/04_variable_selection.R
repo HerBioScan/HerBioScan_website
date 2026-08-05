@@ -1,22 +1,30 @@
 # =====================================================
-# 04: Two-step predictor selection, mirroring geoSABINA's actual
-#     sabinaNSDM::select_cov() logic:
-#       Step A: correlation filtering (|r| > 0.7 exclusion)
-#       Step B: embedded, model-based ranking (GLM/GAM/RF via the
-#               covsel package) capped at MAX_PREDICTORS
+# 04: Predictor selection via correlation filtering, mirroring
+#     geoSABINA's actual sabinaNSDM::select_cov() Step A --
+#     covsel::covsel.filteralgo(), run on presence+background combined
+#     data (matching how the real function is actually called, not
+#     presence-only).
+#
+#     Step B (embedded, model-based ranking capped at a fixed predictor
+#     count) has been deliberately removed: per instruction, all
+#     available environmental variables should be used for training.
+#     Step A still runs -- it only removes truly redundant/collinear
+#     duplicate variables (a numerical necessity for GLM), which isn't
+#     "not using" variables, just not double-counting near-identical
+#     ones.
 # =====================================================
 
 library(terra)
-library(usdm)
 library(dplyr)
 library(covsel)
 
 predictors_full <- rast(file.path(DIR_ENV, "predictors_full.tif"))
 
-target_species <- c(POC_SPECIES, FALLBACK_SPECIES)
+thinning_log <- read.csv(THINNING_LOG_FILE, stringsAsFactors = FALSE)
+target_species <- thinning_log$species[thinning_log$modelable]
 
 all_pts <- bind_rows(lapply(target_species, function(sp) {
-  path <- file.path(DIR_OCC_QC, paste0(species_to_slug(sp), ".csv"))
+  path <- file.path(DIR_OCC_THINNED, paste0(species_to_slug(sp), ".csv"))
   if (!file.exists(path)) return(NULL)
   df <- read.csv(path, stringsAsFactors = FALSE)
   # Only decimalLongitude/decimalLatitude are needed downstream -- selecting
@@ -26,79 +34,43 @@ all_pts <- bind_rows(lapply(target_species, function(sp) {
 }))
 
 pts_vect <- vect(all_pts, geom = c("decimalLongitude", "decimalLatitude"), crs = TARGET_CRS)
-env_samples <- as.data.frame(terra::extract(predictors_full, pts_vect, ID = FALSE))
-env_samples <- env_samples[complete.cases(env_samples), ]
 
-log_msg("04_variable_selection: sampled", nrow(env_samples),
-        "occurrence points across", ncol(env_samples), "candidate predictors")
+# ---- Background sample, generated once, shared for correlation
+# filtering (matches the real select_cov(), which is called with
+# presence+background combined, not presence-only) --------------------
+set.seed(42)
+n_background <- 5000
+bg_candidate_cells <- which(!is.na(values(predictors_full[[1]])))
+bg_cells <- sample(bg_candidate_cells, min(n_background, length(bg_candidate_cells)))
+bg_xy <- xyFromCell(predictors_full, bg_cells)
+bg_vect <- vect(bg_xy, crs = TARGET_CRS)
+bg_env <- as.data.frame(terra::extract(predictors_full, bg_vect, ID = FALSE))
+bg_env <- bg_env[complete.cases(bg_env), ]
 
-# ---- Step A: correlation filtering (matches geoSABINA's Step A;
-# covsel::covsel.filteralgo() does the same job -- vifcor, already
-# working and validated, is kept as-is rather than switched) --------
-vif_result <- vifcor(env_samples, th = CORR_THRESH)
+pres_env <- as.data.frame(terra::extract(predictors_full, pts_vect, ID = FALSE))
+pres_env <- pres_env[complete.cases(pres_env), ]
 
-excluded_corr <- vif_result@excluded
-retained_after_corr <- setdiff(names(predictors_full), excluded_corr)
+covdata_full <- rbind(pres_env, bg_env)
+pa_full <- c(rep(1, nrow(pres_env)), rep(0, nrow(bg_env)))
 
-log_msg("04_variable_selection: Step A (correlation) excluded (|r| >", CORR_THRESH, "):",
+log_msg("04_variable_selection:", nrow(pres_env), "presence +", nrow(bg_env),
+        "background points across", ncol(covdata_full), "candidate predictors")
+
+# ---- Correlation filtering: real covsel::covsel.filteralgo() call --
+# matches geoSABINA's actual select_cov() exactly ---------------------
+covdata_filtered <- covsel::covsel.filteralgo(covdata = covdata_full, pa = pa_full, corcut = CORR_THRESH)
+
+final_vars <- names(covdata_filtered)
+excluded_corr <- setdiff(names(predictors_full), final_vars)
+
+log_msg("04_variable_selection: excluded (|r| >", CORR_THRESH, "):",
         paste(excluded_corr, collapse = ", "))
-log_msg("04_variable_selection: Step A retained", length(retained_after_corr), "predictors:",
-        paste(retained_after_corr, collapse = ", "))
-
-predictors_after_corr <- predictors_full[[retained_after_corr]]
-
-# ---- Step B: embedded, model-based ranking via covsel, capped at
-# MAX_PREDICTORS (mirrors geoSABINA's actual sabinaNSDM::select_cov()
-# Step B -- GLM elastic-net + GAM + regularized RF, via the real
-# `covsel` package, not a hand-rolled approximation) -----------------
-if (length(retained_after_corr) <= MAX_PREDICTORS) {
-  log_msg("04_variable_selection: Step B skipped -- already at or below MAX_PREDICTORS (",
-          MAX_PREDICTORS, ").")
-  final_vars <- retained_after_corr
-  excluded_embed <- character(0)
-} else {
-  set.seed(42)
-  n_background <- 5000
-  bg_candidate_cells <- which(!is.na(values(predictors_after_corr[[1]])))
-  bg_cells <- sample(bg_candidate_cells, min(n_background, length(bg_candidate_cells)))
-  bg_xy <- xyFromCell(predictors_after_corr, bg_cells)
-  bg_vect <- vect(bg_xy, crs = TARGET_CRS)
-  bg_env <- as.data.frame(terra::extract(predictors_after_corr, bg_vect, ID = FALSE))
-  bg_env <- bg_env[complete.cases(bg_env), ]
-
-  pres_env <- as.data.frame(terra::extract(predictors_after_corr, pts_vect, ID = FALSE))
-  pres_env <- pres_env[complete.cases(pres_env), ]
-
-  covdata <- rbind(pres_env, bg_env)
-  pa <- c(rep(1, nrow(pres_env)), rep(0, nrow(bg_env)))
-
-  log_msg("04_variable_selection: Step B (embedded ranking) using", nrow(pres_env),
-          "presence +", nrow(bg_env), "background points, algorithms:",
-          paste(COVSEL_ALGORITHMS, collapse = "+"))
-
-  embed_result <- covsel::covsel.embed(
-    covdata = covdata,
-    pa = pa,
-    algorithms = COVSEL_ALGORITHMS,
-    maxncov = MAX_PREDICTORS,
-    nthreads = max(1, parallel::detectCores() %/% 2)
-  )
-
-  final_vars <- names(embed_result$covdata)
-  excluded_embed <- setdiff(retained_after_corr, final_vars)
-
-  log_msg("04_variable_selection: Step B dropped:", paste(excluded_embed, collapse = ", "))
-}
-
-log_msg("04_variable_selection: final", length(final_vars), "predictors:",
+log_msg("04_variable_selection: final", length(final_vars), "predictors (no cap):",
         paste(final_vars, collapse = ", "))
 
 exclusions_df <- data.frame(
   variable = names(predictors_full),
-  status = ifelse(
-    names(predictors_full) %in% excluded_corr, "excluded_correlation",
-    ifelse(names(predictors_full) %in% excluded_embed, "excluded_embedded_ranking", "retained")
-  ),
+  status = ifelse(names(predictors_full) %in% excluded_corr, "excluded_correlation", "retained"),
   stringsAsFactors = FALSE
 )
 write.csv(exclusions_df, file.path(DIR_ENV, "correlation_exclusions.csv"), row.names = FALSE)

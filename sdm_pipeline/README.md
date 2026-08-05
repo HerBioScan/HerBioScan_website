@@ -1,16 +1,22 @@
-# Dipterocarpus SDM Pipeline (Proof of Concept)
+# Dipterocarpus SDM Pipeline
 
 A standalone R pipeline that trains ensemble species distribution models
-(SDMs) for a small set of *Dipterocarpus* species, using this project's own
-GBIF occurrence data (`create_mock_data/0068426-260226173443078/occurrence.txt`)
-and newly-sourced environmental layers for Southeast Asia.
+(SDMs) for every *Dipterocarpus* species with sufficient occurrence data,
+using this project's own GBIF occurrence data
+(`create_mock_data/0068426-260226173443078/occurrence.txt`) and
+newly-sourced environmental layers for Southeast Asia.
 
 This grew out of reading the geoSABINA paper (a Spanish plant-ecology
-database built on an ensemble SDM methodology). geoSABINA's own data
-(Spanish species, Spanish climate/soil layers) can't be reused directly —
-no species or geographic overlap with Dipterocarpus. What this pipeline
-replicates is the **method**: an ensemble of GLM + gradient-boosted trees +
-random forest, weighted by AUC, applied to this project's own data.
+database built on an ensemble SDM methodology) and later the real source of
+both `geoSABINA/database` and its `sabinaNSDM` R package. geoSABINA's own
+data (Spanish species, Spanish climate/soil layers) can't be reused directly
+— no species or geographic overlap with Dipterocarpus. What this pipeline
+replicates is the **method** — an ensemble SDM approach, weighted by AUC —
+with specific choices (algorithms, thresholds, variable selection) decided
+independently for this project's own data and instructions rather than
+copied wholesale from Spain's dataset; see "Modeling engine" and
+"Methodology mapping" below for exactly which choices matched and which
+didn't, and why.
 
 **This is a data-science deliverable, not a platform feature.** It produces
 suitability rasters and evaluation metrics as file outputs. The pipeline
@@ -47,13 +53,90 @@ etc.) once `config.R` and `R/utils.R` have been sourced — useful for
 re-running a single stage without redoing an expensive raster download or
 model fit.
 
-## Species (proof-of-concept set)
+## Running on a bigger machine
 
-`Dipterocarpus gracilis`, `D. kunstleri`, `D. oblongifolius`, `D. grandiflorus`,
-`D. caudiferus` — chosen for having the most **real** (non-fallback) GBIF
-coordinates (~140-215 points each) after tier-1 extraction (see "Coordinate
-QC" below). `D. crinitus` (~132 pts) is the fallback 6th choice if any of
-the 5 drops below `MIN_POINTS_PER_SPECIES` (50) after QC.
+Training/projecting all ~65 species (vs. the original 5-species proof of
+concept) is a much longer job, so `06_train_ensemble_sdm.R` and
+`07_project_and_export.R` — the two stages that do real per-species work —
+parallelize across species via `R/parallel_utils.R`'s `run_per_species()`,
+using a `parallel::makeCluster()` PSOCK cluster sized by `config.R`'s
+`N_WORKERS <- max(1, parallel::detectCores() - 1)` (one core held back for
+the OS/interactive session).
+
+A few things worth knowing before running this on a lab/shared machine:
+
+- **GPU doesn't help here.** `biomod2`'s GLM/GAM/RF backends are all
+  CPU-only; there's no GPU codepath in this stack. What matters is CPU
+  cores and RAM.
+- **Parallelism is species-level only**, not nested into `biomod2`'s own
+  `nb.cpu` (left at its default, effectively 1, inside each worker) — with
+  ~65 species and far fewer cores on any realistic machine, species-level
+  parallelism alone saturates available cores without the complexity/risk
+  of oversubscribing by parallelizing twice.
+- **RAM, not cores, is the more likely limit.** Each worker holds one
+  species' `biomod2` model/projection objects in memory at a time. On a
+  machine with many cores but modest RAM, watch memory usage during the
+  first few species and lower `N_WORKERS` in `config.R` if it's tight —
+  `run_per_species()` also has a plain sequential fallback (used
+  automatically when `N_WORKERS <= 1`) if parallel execution isn't viable
+  at all on a given machine.
+- **PSOCK, not FORK**, since Windows doesn't support `FORK` clusters — this
+  also means each worker is a genuinely separate R process that re-sources
+  `config.R`/`R/utils.R` and reloads `predictors_masked.tif` itself (a
+  `SpatRaster`'s underlying pointer can't be shared across a PSOCK process
+  boundary), not something to "fix" if you see it happening in the logs.
+- **Progress is visible two ways at once, live in the terminal**: a
+  `pbapply`-driven progress bar tracks how many of the stage's species are
+  done, and each worker's own `log_msg()` lines (species name, AUC/TSS,
+  etc.) print live too, since the cluster is created with `outfile = ""`.
+  Because both write to the same terminal from different processes, the
+  bar can occasionally get interrupted and restart on a new line when a
+  detail line lands mid-render — a cosmetic overlap, not a bug or a sign
+  something's stuck. Stages before `06` and after `07` don't have this
+  because they aren't parallelized and just print `log_msg()` lines
+  directly, no bar.
+- **If you're running via a VS Code Remote (SSH/Tunnels) terminal to the
+  lab machine**, note that a dropped connection can take the integrated
+  terminal's shell — and any `Rscript` running directly inside it — down
+  with it, since it's a foreground child of that shell. For a run expected
+  to take hours, launch it detached instead of running it directly in the
+  terminal, e.g.:
+  ```powershell
+  Start-Process Rscript -ArgumentList "run_pipeline.R" `
+    -RedirectStandardOutput out.log -RedirectStandardError err.log -WindowStyle Hidden
+  ```
+  This keeps the job running independent of the VS Code connection; reopen
+  `out.log` after reconnecting to check progress — the same progress
+  bar/detail-line output described above lands there too, just as static
+  text rather than a live-updating bar. `07`'s existing
+  skip-if-already-exported logic (see "Outputs" below) makes it safe to
+  reconnect and simply resume either way.
+
+## Species (dynamic, full list)
+
+The species list is **derived from the data itself**, not hardcoded:
+`R/01_extract_occurrences.R` reads every distinct, non-blank `species` value
+out of `occurrence.txt` (65 distinct *Dipterocarpus* species as of writing,
+with raw record counts ranging from ~620 down to single digits) and writes
+it to `data/occurrence_extracted/species_list.csv` — the canonical list
+every downstream stage reads.
+
+Not every species has enough data to model. After QC (`02`) and spatial
+thinning (`03b`), each species' final point count is compared against
+`MIN_POINTS_PER_SPECIES` (50); species below the floor are skipped and
+logged (not a pipeline failure) via `data/occurrence_thinned/thinning_log.csv`'s
+`modelable` column — every stage from `04` onward reads exactly that
+species set. There is no more fixed 5-species list or single hardcoded
+fallback species — that design didn't generalize once every species in the
+dataset is attempted.
+
+**Known data caveat, not auto-resolved:** `Dipterocarpus caudifer` and
+`Dipterocarpus caudiferus` both appear as distinct entries in the source
+data and are likely the same taxon under a spelling/synonym variant. No
+automatic merging is performed (that would require taxonomic-authority
+lookup, out of scope here) — both are modeled independently if they clear
+the floor. Worth a manual check before treating either's results as
+authoritative.
 
 ## Coordinate extraction and QC
 
@@ -93,35 +176,69 @@ WorldClim 2.1 via `geodata::worldclim_global()`, used only if CHELSA's
 remote reads fail (no `/vsicurl/` curl driver, unreliable network). Check
 `source_used.txt` after a run to see which source was actually used.
 
-Optional/stretch: SoilGrids edaphic variables (pH, nitrogen, sand, organic
-carbon) via `geodata::soil_world()` — fetched if available, skipped
-(non-blocking) if not.
+**Required** (not optional): SoilGrids edaphic variables (pH, nitrogen,
+sand, organic carbon) via `geodata::soil_world()`. This is exactly the
+variable set `geoSABINA/database`'s own `env_variables/01_soilgrids.R`
+fetches — confirmed by reading that source directly, and it has no
+skip-on-failure path either. Retried once on failure; the pipeline aborts
+rather than silently proceeding with climate-only predictors if it still
+fails. The candidate predictor set is otherwise unchanged from before
+(19 CHELSA + 4 SoilGrids = 23) — "use all available environmental
+variables" was confirmed to mean matching `geoSABINA/database`'s actual
+fetching code exactly, and that code doesn't cover hydrological or solar
+radiation variables (those were produced via proprietary ArcGIS tooling
+outside the repo) or anything beyond these two sources.
 
-## Variable selection: two steps, mirroring geoSABINA's actual `select_cov()`
+## Spatial thinning
 
-`R/04_variable_selection.R` replicates the real two-step procedure used
-inside geoSABINA's `sabinaNSDM` package (`VarSelection.R` → `select_cov()`),
-confirmed by reading that source directly rather than just the paper's prose:
+`R/03b_thin_coordinates.R` runs after environmental data is fetched (it
+needs to know which raster resolution is actually in play — CHELSA or the
+WorldClim fallback differ) and before variable selection. For each species,
+it keeps only the first occurrence point per predictor raster cell
+(`terra::cellFromXY()` + `duplicated()`), dropping the rest — this mirrors
+`sabinaNSDM::NSDM.FormattingData()`'s actual current thinning method
+(raster-cell dedup at the covariate's native resolution, confirmed by
+reading the real source — not the `ecospat`-based approach the paper
+describes, which the package itself dropped in v1.1.0) and matches
+`geoSABINA/database`'s own `sdms_trees.R`, which explicitly calls
+`NSDM.FormattingData(..., Min.Dist.Global="resolution")` at the modeling
+stage.
 
-- **Step A — correlation filtering**: `usdm::vifcor(th=0.7)`, excluding any
-  predictor correlated above `|r|=0.7` with another. Functionally the same
-  job as their `covsel::covsel.filteralgo()`; kept as `vifcor` since it was
-  already installed and validated.
-- **Step B — embedded, model-based ranking, capped at `MAX_PREDICTORS`
-  (7)**: uses the **real `covsel` package** (`covsel::covsel.embed()`,
-  algorithms `c("glm","gam","rf")` — GLM elastic-net, GAM, and regularized
-  random forest, matching geoSABINA exactly, no algorithm dropped). Ranks
-  the Step-A survivors by combined model importance against a background
-  sample and keeps the top 7.
+This closes a real gap: without it, multiple occurrence points landing in
+the same predictor pixel would pseudo-replicate in training — a genuine
+risk for herbarium data, which commonly clusters at easily-accessible
+collection sites. Dropped points are logged (never silent) to
+`data/occurrence_thinned/thinning_flags.csv`.
 
-`MAX_PREDICTORS = 7` matches geoSABINA's **regional**-scale cap, not their
-global-scale cap of 5 — this project's single, local-resolution dataset is
-consistently treated as their "regional" scale throughout (see also
-`AUC_DISCARD_THRESH` below).
+This stage also makes the **authoritative** `MIN_POINTS_PER_SPECIES` floor
+decision (thinning is the last step that can reduce a species' point
+count): `data/occurrence_thinned/thinning_log.csv`'s `modelable` column is
+the single source every downstream stage (`04` onward) reads to know which
+species to process.
 
-`data/env/correlation_exclusions.csv` logs which predictors were dropped at
-each step (`excluded_correlation` vs. `excluded_embedded_ranking`) so the
-two-step process is auditable, not a black box.
+## Variable selection: correlation filtering only, mirroring geoSABINA's actual `select_cov()` Step A
+
+`R/04_variable_selection.R` uses the real `covsel::covsel.filteralgo()` —
+confirmed by reading `sabinaNSDM`'s actual `VarSelection.R` → `select_cov()`
+source directly, not just the paper's prose — run on presence **and**
+background points combined (5,000 background points, generated once and
+shared for this step), matching how the real function is actually called
+in every verified instance. Any predictor correlated above `|r|=0.7`
+(`corcut`, `config.R`) with another is excluded.
+
+**There is deliberately no predictor-count cap** (what `select_cov()` calls
+Step B — embedded, model-based ranking via `covsel::covsel.embed()`, capped
+at a fixed number of variables). This pipeline previously had one
+(`MAX_PREDICTORS=7`, matching `geoSABINA/database`'s regional-scale cap),
+but per instruction to train on **all available environmental variables**,
+that cap has been removed entirely — whatever survives correlation
+filtering is used, uncapped. The correlation filter itself still runs: it
+only removes truly redundant/collinear duplicate predictors (a numerical
+necessity for GLM), which isn't "not using" variables, just not
+double-counting near-identical ones.
+
+`data/env/correlation_exclusions.csv` logs every predictor's status
+(`excluded_correlation` vs. `retained`) so the process stays auditable.
 
 ## Modeling engine: `biomod2` directly, and `covsel` for selection — deliberately not the `sabinaNSDM` package itself
 
@@ -155,19 +272,29 @@ was installed directly**, since it's a genuinely standalone package —
 on `biomod2` or `sabinaNSDM`. Installed via
 `remotes::install_github("N-SDM/covsel")` (GitHub-only, not on CRAN).
 
-## Methodology mapping (vs. geoSABINA's described method)
+## Methodology mapping (vs. `geoSABINA/database`'s actual real source, and `sabinaNSDM`'s own package defaults)
 
-| geoSABINA | This pipeline |
-|---|---|
-| GLM + GBM + RF ensemble, 10 CV reps, 80/20 split, AUC+TSS eval | Same algorithms/params via `BIOMOD_Modeling()` |
-| Correlation filter + capped, embedded-importance-ranked selection (GLM+GAM+RF via `covsel`) | Same two steps, same `covsel` package, `MAX_PREDICTORS=7` (their regional-scale cap) |
-| Discard replicates with AUC < threshold, average within algorithm | `BIOMOD_EnsembleModeling(em.by="algo", metric.select.thresh=0.7)` — **0.7**, matching geoSABINA's actual regional-scale threshold (their global-scale model uses 0.8; this dataset is treated as regional throughout, consistent with the `MAX_PREDICTORS` choice above) |
-| Weight the 3 algorithms by mean AUC into final ensemble | Computed explicitly from surviving-replicate AUCs, combined via a `terra` weighted raster average (see `evaluation_metrics.csv` for the weights used) — more faithful to the paper's stated method than geoSABINA's own current code, which does a flat unweighted pool (`em.by='all'`, `EMmean`) |
-| CHELSA 19 bioclim + SoilGrids edaphic | Same sources, clipped to SE Asia instead of Spain |
-| 250m elevation-based downscaling of CHELSA | **Not done** — confirmed Spain-only infrastructure (`database/env_variables/02_climate_downscalling250m.R` hardcodes a Spain DEM + Spain UTM zone, no Southeast Asia equivalent available); CHELSA's native resolution is used directly |
-| 10,000 pseudo-absences/species | **1,000/species, 3 PA sets** — see below |
-| Continuous + TSS-binary + ROC-binary + uncertainty (`EMcv`) maps | Same 4 output types — `suitability_continuous.tif`, `suitability_binary_tss.tif`, `suitability_binary_roc.tif`, `suitability_uncertainty.tif` |
-| Current + 4 future climate scenarios | **Current only** |
+The framing below is "matches" / "independently decided" rather than
+uniformly "matches geoSABINA" — some choices deliberately follow
+`geoSABINA/database`'s specific driver-script overrides, some deliberately
+use `sabinaNSDM`'s own package defaults instead (when the Spain-specific
+override had no independent justification for this dataset), and some are
+dictated by this project's own data/instructions rather than either source.
+See "Modeling engine" above for the general framework used to decide which.
+
+| geoSABINA / sabinaNSDM (real source) | This pipeline | Why |
+|---|---|---|
+| `geoSABINA/database`'s `sdms_trees.R`: GLM + GBM + RF ensemble | **GLM + GAM + RF** | More robust to `biomod2`'s un-tuned `"bigboss"` defaults at this sample size; better ensemble diversity (3 distinct modeling paradigms vs. 2-of-3 tree-based) — an independent choice for this dataset, not a copy of either source |
+| 10 CV reps, 80/20 split, AUC+TSS eval | Same, via `BIOMOD_Modeling()` | Package default and `geoSABINA/database`'s explicit choice agree |
+| Correlation filter (Step A) + capped, embedded-importance-ranked selection (Step B, `MAX_PREDICTORS=7`) | Step A only (`covsel::covsel.filteralgo()`, presence+background combined, `corcut=0.7`) — **no cap** | Matches `select_cov()`'s real Step A exactly; Step B removed per instruction to use all available environmental variables |
+| `sabinaNSDM` package default `metric.select.thresh=0.8` (same for Global/Regional/Covariate); `geoSABINA/database`'s `sdms_trees.R` explicitly overrides Regional/Covariate to 0.7 | **0.8** (package default, uniformly) | The 0.7 override was a judgment call tied to Spain's regional dataset specifically, with no independent justification for Dipterocarpus/SE Asia — the package's own default is the more defensible choice here |
+| Weight the 3 algorithms by mean AUC into final ensemble | Computed explicitly from surviving-replicate AUCs, combined via a `terra` weighted raster average (see `evaluation_metrics.csv` for the weights used) | More faithful to the geoSABINA paper's stated AUC-weighted method than `sabinaNSDM`'s own actual current code, which does a flat unweighted pool (`em.by='all'`, `EMmean`) — confirmed by reading `GeneralModel.R` directly |
+| No thinning in `geoSABINA/database`'s occurrence scripts beyond exact-duplicate removal at the modeling stage; `NSDM.FormattingData(..., Min.Dist.Global="resolution")` thins at the covariate's native resolution | Raster-cell dedup at native resolution (`03b_thin_coordinates.R`) | Matches `sabinaNSDM`'s actual current thinning method and `geoSABINA/database`'s explicit call at the modeling stage — this was previously missing entirely, a real gap |
+| `geoSABINA/database`'s `env_variables/`: CHELSA 19 bioclim + SoilGrids (nitrogen/pH/sand/organic carbon, 4 vars) | Same sources, same variable set, clipped to SE Asia instead of Spain; SoilGrids now required not optional | Confirmed to be exactly what `geoSABINA/database`'s real fetching code covers — no hydrological/solar-radiation code exists in that repo either |
+| 250m elevation-based downscaling of CHELSA | **Not done** — CHELSA's native resolution used directly | Confirmed Spain-only infrastructure (`env_variables/02_climate_downscalling250m.R` hardcodes a Spain DEM + Spain UTM zone, no Southeast Asia equivalent available) |
+| 10,000 pseudo-absences/species | **1,000/species, 3 PA sets** | See "Pseudo-absence count" below |
+| Continuous + TSS-binary + ROC-binary + uncertainty (`EMcv`) maps | Same 4 output types — `suitability_continuous.tif`, `suitability_binary_tss.tif`, `suitability_binary_roc.tif`, `suitability_uncertainty.tif` | — |
+| Current + 4 future climate scenarios | **Current only** | — |
 
 ### Pseudo-absence count: 1,000/species, not 10,000
 
@@ -185,7 +312,13 @@ balance. This is a deliberate, stated substitution — not an oversight.
 ## Out of scope
 
 - Future/projected climate scenarios (current climate only).
-- Species beyond the 5-species proof-of-concept set.
+- Species that don't clear `MIN_POINTS_PER_SPECIES` after QC+thinning —
+  skipped and logged (`thinning_log.csv`), not modeled.
+- Taxonomic resolution of the `Dipterocarpus caudifer`/`caudiferus`
+  possible-synonym pair — documented as a caveat above, not auto-merged.
+- Populating the Laravel `plant_species` table for newly-added species —
+  `sdm:publish` requires matching entries to publish results; that's a
+  separate, downstream task on the app side, not part of this pipeline.
 - Live Laravel/microservice coupling — the pipeline still runs standalone
   and offline; only its finished outputs (analytical `.tif` rasters plus
   stage 09's metadata) get published into the website, by a separate
@@ -209,14 +342,25 @@ balance. This is a deliberate, stated substitution — not an oversight.
   predictors are used at CHELSA's native resolution.
 - SoilGrids' native Homolosine projection must be (and is) explicitly
   reprojected before use — never assume WGS84 for a fetched layer.
-- The embedded selection step (Step B) uses a background sample of 5,000
-  random points within the correlation-filtered predictor stack's non-NA
-  area for ranking purposes only — a lighter-weight sample than the full
-  modeling pseudo-absence set generated per-species in stage 06 (by design;
-  Step B only needs to characterize broad environmental variability, not
-  match the modeling PA set exactly).
-- The weakest of the 5 POC species (fewest post-QC points) will have wider
-  uncertainty in its evaluation metrics than the strongest.
+- SoilGrids is now a required fetch: if it fails twice in a row, the whole
+  pipeline aborts rather than silently proceeding with climate-only
+  predictors. This is a deliberate tradeoff (matches `geoSABINA/database`'s
+  own fetching code, which has no skip-on-failure path either) but means a
+  transient network issue can block an entire run rather than degrading
+  gracefully.
+- Species vary enormously in occurrence count (raw records from ~620 down
+  to single digits across the full list) — species with fewer post-thinning
+  points will have noticeably wider uncertainty in their evaluation metrics
+  than well-sampled ones. Species below `MIN_POINTS_PER_SPECIES` are
+  skipped entirely rather than modeled with too little data.
+- Running the full species list (potentially 40-60+ species clearing the
+  floor, vs. the original 5-species proof of concept) takes substantially
+  longer end-to-end. `07_project_and_export.R`'s existing per-species
+  skip-if-already-exported logic makes a full run safely
+  resumable/interruptible if it needs to be split across sessions.
+- `Dipterocarpus caudifer`/`Dipterocarpus caudiferus` are modeled as two
+  separate species despite likely being the same taxon under a naming
+  variant — see "Species" above.
 
 ## Outputs
 
@@ -247,18 +391,25 @@ Per species, under `outputs/<species>/`:
 ## Verification checklist
 
 **Quantitative:**
-- Per-algorithm mean CV AUC >= 0.7 (matching geoSABINA's own regional-scale
-  discard threshold — see `AUC_DISCARD_THRESH` in `config.R`) — treat lower
-  as a suspect run.
+- Per-algorithm mean CV AUC >= 0.8 (`sabinaNSDM`'s own package default —
+  see `AUC_DISCARD_THRESH` in `config.R`) — treat lower as a suspect run.
 - TSS >= 0.4 as a secondary floor.
 - `metric.select.thresh` should discard *some* but not *all* replicates per
   algorithm — all-discarded means broken data, none-discarded across every
   replicate may mean the filter isn't wired correctly.
 - `qc_flags.csv` contains the known `lon=11.8` *D. oblongifolius* record
   with the correct exclusion reason.
-- Exactly `MAX_PREDICTORS` (7) variables survive into `predictors_selected.tif`
-  (or fewer than 7 if Step A's correlation filter alone already reduced the
-  set below the cap, in which case Step B is skipped and logged as such).
+- `species_list.csv` lists every distinct, non-blank species found in
+  `occurrence.txt`.
+- `thinning_log.csv` has one row per species in `species_list.csv`, with
+  `n_after <= n_before` and a `modelable` flag — not all-`FALSE`.
+- `correlation_exclusions.csv` has only two status values
+  (`excluded_correlation`/`retained`) and `predictors_selected.tif`'s band
+  count is uncapped (whatever the correlation filter leaves, not fixed at
+  a specific number).
+- `outputs/summary_metrics_all_species.csv` has one row per species marked
+  `modelable` in `thinning_log.csv` — no fewer (silently skipped), no more
+  (a skipped species leaking through).
 
 **Spatial / ecological plausibility:**
 - QA plots: occurrence points should cluster in medium-high suitability

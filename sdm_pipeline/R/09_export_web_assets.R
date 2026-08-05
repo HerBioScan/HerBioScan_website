@@ -60,7 +60,8 @@ export_web_assets_one_species <- function(species) {
   log_msg("09_export_web_assets:", species, "-> web/ (bounds/species/metrics json)")
 }
 
-for (species in POC_SPECIES) {
+thinning_log <- read.csv(THINNING_LOG_FILE, stringsAsFactors = FALSE)
+for (species in thinning_log$species[thinning_log$modelable]) {
   export_web_assets_one_species(species)
 }
 

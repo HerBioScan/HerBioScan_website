@@ -15,26 +15,23 @@ OCCURRENCE_FILE <- normalizePath(file.path(
 
 DIR_OCC_EXTRACTED <- file.path(PIPELINE_ROOT, "data", "occurrence_extracted")
 DIR_OCC_QC        <- file.path(PIPELINE_ROOT, "data", "occurrence_qc")
+DIR_OCC_THINNED   <- file.path(PIPELINE_ROOT, "data", "occurrence_thinned")
 DIR_ENV            <- file.path(PIPELINE_ROOT, "data", "env")
 DIR_OUTPUTS         <- file.path(PIPELINE_ROOT, "outputs")
 
-# ---- Species (proof-of-concept set) ------------------------
-# Chosen for having the most real (non-fallback) GBIF coordinates
-# (~140-215 points each) after tier-1 extraction. See README.md
-# for the coordinate-precision analysis that motivated this list.
-POC_SPECIES <- c(
-  "Dipterocarpus gracilis",
-  "Dipterocarpus kunstleri",
-  "Dipterocarpus oblongifolius",
-  "Dipterocarpus grandiflorus",
-  "Dipterocarpus caudiferus"
-)
+SPECIES_LIST_FILE <- file.path(DIR_OCC_EXTRACTED, "species_list.csv")
+THINNING_LOG_FILE <- file.path(DIR_OCC_THINNED, "thinning_log.csv")
 
-# Fallback candidate if any POC species drops below MIN_POINTS_PER_SPECIES
-# after QC (relevant to D. oblongifolius, which carries the one known
-# lon=11.8 outlier record).
-FALLBACK_SPECIES <- "Dipterocarpus crinitus"
-
+# ---- Species -------------------------------------------------
+# Full species list is derived dynamically from OCCURRENCE_FILE by
+# 01_extract_occurrences.R (every distinct, non-blank `species` value,
+# written to SPECIES_LIST_FILE) rather than hardcoded here -- every
+# species present in the source data is attempted. 03b_thin_coordinates.R
+# then decides per-species whether there's enough data to model (see
+# MIN_POINTS_PER_SPECIES below and THINNING_LOG_FILE's `modelable`
+# column) -- there is no single hardcoded fallback species; species
+# below the floor are simply skipped and logged. See README.md
+# "Species" section for the full rationale.
 MIN_POINTS_PER_SPECIES <- 50
 
 # ---- Spatial extent / CRS -----------------------------------
@@ -57,16 +54,15 @@ CHELSA_BASE_URL <- "https://os.zhdk.cloud.switch.ch/chelsav2/GLOBAL/climatologie
 CHELSA_N_BIOVARS <- 19
 
 # ---- Variable selection --------------------------------------
+# Correlation filter only (matches geoSABINA's actual sabinaNSDM::
+# select_cov() Step A, via covsel::covsel.filteralgo()). There is
+# deliberately no predictor-count cap (that package's Step B) --
+# per instruction to use all available environmental variables for
+# training. The correlation filter still runs: it only removes truly
+# redundant/collinear duplicate variables, a numerical necessity for
+# GLM, not a reduction in "variables used." See README.md "Variable
+# selection" section.
 CORR_THRESH <- 0.7
-
-# Step B (embedded, model-based ranking via the covsel package -- see
-# 04_variable_selection.R) caps the final predictor count. 7 matches
-# geoSABINA's regional-scale cap (not their global-scale cap of 5) --
-# this single, local-resolution dataset is consistently treated as
-# their "regional" scale throughout this pipeline (see also
-# AUC_DISCARD_THRESH below).
-MAX_PREDICTORS <- 7
-COVSEL_ALGORITHMS <- c("glm", "gam", "rf")
 
 # ---- Pseudo-absence / CV parameters ----------------------------
 # 1,000/species (not geoSABINA's 10,000 national-scale figure) --
@@ -78,15 +74,26 @@ PA_NB_REP  <- 3
 CV_NB_REP  <- 10
 TRAIN_SPLIT <- 0.8
 
-# 0.7, matching geoSABINA's actual NSDM.Regional()/NSDM.Covariate()
-# threshold (not their NSDM.Global() value of 0.8) -- consistent with
-# treating this dataset as their "regional" scale throughout (see
-# MAX_PREDICTORS above). geoSABINA's own driver script (sdms_trees.R)
-# uses 0.8 only for the global-scale model.
-AUC_DISCARD_THRESH <- 0.7
+# 0.8, sabinaNSDM's own package default (same value for NSDM.Global(),
+# NSDM.Regional(), and NSDM.Covariate() -- there is no built-in
+# asymmetry; geoSABINA/database's driver script sdms_trees.R explicitly
+# overrides regional/covariate to 0.7, a judgment call tied to Spain's
+# specific regional dataset with no independent justification for this
+# project's data, so the package's own default is used instead).
+AUC_DISCARD_THRESH <- 0.8
 
 # ---- Models ------------------------------------------------
-SDM_ALGORITHMS <- c("GLM", "GBM", "RF")
+# GLM + GAM + RF (not geoSABINA's GLM+GBM+RF): more robust to biomod2's
+# un-tuned "bigboss" default hyperparameters at this sample size, and
+# better ensemble diversity (three distinct modeling paradigms vs. two
+# tree-based methods). See README.md "Modeling engine" section.
+SDM_ALGORITHMS <- c("GLM", "GAM", "RF")
+
+# ---- Parallelization ------------------------------------------
+# One core held back for the OS/interactive session, since this typically
+# runs on a shared/interactively-logged-in lab machine, not a dedicated
+# batch node.
+N_WORKERS <- max(1, parallel::detectCores() - 1)
 
 # ---- Helpers -------------------------------------------------
 ensure_dir <- function(path) {
