@@ -18,20 +18,52 @@
 library(terra)
 library(geodata)
 
+# GDAL's HTTP layer defaults to 0 retries -- a truncated /vsicurl/ response is
+# accepted as "successful" and can leave bad data in GDAL's byte-range cache
+# for that URL, so the R-level retries below can end up replaying already-bad
+# cached data instead of a fresh request. Retrying at the HTTP layer lets curl
+# itself catch a truncated response before GDAL ever sees it as done.
+Sys.setenv(
+  GDAL_HTTP_MAX_RETRY = "3",
+  GDAL_HTTP_RETRY_DELAY = "5",
+  GDAL_HTTP_TIMEOUT = "120"
+)
+
 ensure_dir(DIR_ENV)
 
 study_ext <- ext(STUDY_EXTENT["xmin"], STUDY_EXTENT["xmax"],
                   STUDY_EXTENT["ymin"], STUDY_EXTENT["ymax"])
 
+fetch_chelsa_band <- function(i, max_attempts = 2) {
+  url <- sprintf("%s/CHELSA_bio%d_1981-2010_V.2.1.tif", CHELSA_BASE_URL, i)
+  for (attempt in seq_len(max_attempts)) {
+    # GDAL's /vsicurl/ layer caches read results per exact URL string within
+    # this R process -- a plain retry on the same URL can replay a bad cached
+    # result instead of hitting the network again. A harmless cache-busting
+    # query param (ignored by the object store) forces a genuinely fresh read.
+    vsi_url <- paste0("/vsicurl/", url, "?_retry=", attempt, "-", as.integer(Sys.time()))
+    r_crop <- tryCatch({
+      crop(rast(vsi_url), study_ext)
+    }, error = function(e) {
+      log_msg("03_fetch_environmental_data: CHELSA bio", i, " fetch failed (attempt ",
+              attempt, "/", max_attempts, "): ", conditionMessage(e))
+      NULL
+    })
+    if (!is.null(r_crop)) return(r_crop)
+    if (attempt < max_attempts) Sys.sleep(2)
+  }
+  NULL
+}
+
 fetch_chelsa <- function() {
   layers <- vector("list", CHELSA_N_BIOVARS)
   for (i in seq_len(CHELSA_N_BIOVARS)) {
-    url <- sprintf("%s/CHELSA_bio%d_1981-2010_V.2.1.tif", CHELSA_BASE_URL, i)
-    vsi_url <- paste0("/vsicurl/", url)
-    r <- tryCatch(rast(vsi_url), error = function(e) NULL)
-    if (is.null(r)) return(NULL)
-    r_crop <- tryCatch(crop(r, study_ext), error = function(e) NULL)
-    if (is.null(r_crop)) return(NULL)
+    r_crop <- fetch_chelsa_band(i)
+    if (is.null(r_crop)) {
+      log_msg("03_fetch_environmental_data: CHELSA bio", i,
+              " failed after retries, aborting CHELSA fetch")
+      return(NULL)
+    }
     names(r_crop) <- paste0("bio", i)
     layers[[i]] <- r_crop
   }
