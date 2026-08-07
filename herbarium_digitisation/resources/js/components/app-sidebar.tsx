@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import styled from 'styled-components';
 import {
     Home,
@@ -9,12 +9,35 @@ import {
     Archive,
     History,
     PieChart,
+    Bell,
     // PanelLeftClose,
     // PanelLeftOpen,
     Trees,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
+import { NotificationPanel } from '@/components/notification-panel';
+import type { AppNotification, NotificationsResponse } from '@/types/notification';
+
+const NOTIFICATIONS_POLL_INTERVAL_MS = 10000;
+
+function resolveCsrfToken(): string {
+    const metaToken = document
+        .querySelector('meta[name="csrf-token"]')
+        ?.getAttribute('content')
+        ?.trim();
+
+    if (metaToken) return metaToken;
+
+    const xsrfCookie = document.cookie
+        .split('; ')
+        .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
+        ?.split('=')
+        .slice(1)
+        .join('=');
+
+    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
+}
 
 interface CollapsibleProps {
     $isCollapsed: boolean;
@@ -247,6 +270,50 @@ const ThemeToggleBtn = styled.button`
     }
 `;
 
+const BellButton = styled.button<CollapsibleProps>`
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: ${(props) => (props.$isCollapsed ? 0 : '0.75rem')};
+    width: 100%;
+    padding: 0.8rem 1rem;
+    margin-bottom: 0.75rem;
+    border-radius: 12px;
+    border: none;
+    background: transparent;
+    color: ${(props) => props.theme.text};
+    opacity: 0.8;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: ${typography.sizes.medium};
+    justify-content: ${(props) =>
+        props.$isCollapsed ? 'center' : 'flex-start'};
+    transition: all 0.2s ease-in-out;
+
+    &:hover {
+        background: ${(props) => props.theme.background};
+        color: ${(props) => props.theme.accent};
+        opacity: 1;
+    }
+
+    svg {
+        width: 1.1rem;
+        height: 1.1rem;
+        flex-shrink: 0;
+    }
+`;
+
+const BellUnreadDot = styled.span`
+    position: absolute;
+    top: 0.55rem;
+    left: 1.55rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: #dc2626;
+    border: 1.5px solid ${(props) => props.theme.sidebar};
+`;
+
 const AccountBox = styled(Link)<CollapsibleProps>`
     padding: 0.75rem 1rem;
     display: flex;
@@ -348,6 +415,50 @@ export function AppSidebar() {
     const [isHovered, setIsHovered] = useState(false);
     const isVisuallyCollapsed = !isHovered;
 
+    // Notifications
+    const [notifications, setNotifications] = useState<AppNotification[]>([]);
+    const [unreadCount, setUnreadCount] = useState(0);
+    const [isPanelOpen, setIsPanelOpen] = useState(false);
+
+    const fetchNotifications = useCallback(async () => {
+        try {
+            const res = await fetch('/api/user/notifications');
+            if (!res.ok) return;
+            const data: NotificationsResponse = await res.json();
+            setNotifications(data.notifications || []);
+            setUnreadCount(data.unread_count || 0);
+        } catch (err) {
+            console.error('Failed to fetch notifications:', err);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!user) return;
+
+        fetchNotifications();
+        const interval = setInterval(
+            fetchNotifications,
+            NOTIFICATIONS_POLL_INTERVAL_MS,
+        );
+        return () => clearInterval(interval);
+    }, [user, fetchNotifications]);
+
+    const handleMarkAllRead = async () => {
+        setUnreadCount(0);
+        setNotifications((prev) =>
+            prev.map((n) => ({ ...n, read_at: n.read_at ?? new Date().toISOString() })),
+        );
+        try {
+            await fetch('/api/user/notifications/mark-read', {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': resolveCsrfToken() },
+                credentials: 'include',
+            });
+        } catch (err) {
+            console.error('Failed to mark notifications as read:', err);
+        }
+    };
+
     // Previous click-to-pin collapse implementation, replaced by hover-only
     // expand/collapse behaviour above:
     // const [isCollapsed, setIsCollapsed] = useState(() => {
@@ -386,6 +497,11 @@ export function AppSidebar() {
             $isCollapsed={isVisuallyCollapsed}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
+            style={
+                {
+                    '--sidebar-width': isVisuallyCollapsed ? '5rem' : '16rem',
+                } as React.CSSProperties
+            }
         >
             {/* <MiniToggle
                 $isCollapsed={isCollapsed}
@@ -521,6 +637,29 @@ export function AppSidebar() {
         {isDark ? <Sun size={16} /> : <Moon size={16} />}
         {isDark ? 'Light Mode' : 'Dark Mode'}
       </ThemeToggleBtn> */}
+
+            {user && (
+                <BellButton
+                    type="button"
+                    title="Notifications"
+                    $isCollapsed={isVisuallyCollapsed}
+                    onClick={() => setIsPanelOpen((prev) => !prev)}
+                >
+                    <Bell size={18} />
+                    {unreadCount > 0 && <BellUnreadDot />}
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        Notifications
+                    </LinkText>
+                </BellButton>
+            )}
+
+            <NotificationPanel
+                isOpen={isPanelOpen}
+                onClose={() => setIsPanelOpen(false)}
+                notifications={notifications}
+                unreadCount={unreadCount}
+                onMarkAllRead={handleMarkAllRead}
+            />
 
             <AccountBox
                 href={fullName === 'Guest' ? '/register' : '/profile'}

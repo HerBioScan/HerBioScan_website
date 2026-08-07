@@ -21,13 +21,22 @@ class PredictController extends Controller
         $path = $request->file('file')->store('identification_pipeline/uploads', 's3');
 
         $identification = IdentificationRequest::create([
+            'user_id'    => Auth::id(),
             'image_path' => $path,
-            'status' => 'pending'
+            'status'     => 'pending',
         ]);
 
         ProcessIdentificationJob::dispatch($identification->id)
             ->onConnection('identification_database')
             ->onQueue('identification');
+
+        ProcessIdentificationJob::pushNotification(
+            $identification,
+            'submitted',
+            null,
+            null,
+            0,
+        );
 
         return response()->json([
             'request_id' => $identification->id

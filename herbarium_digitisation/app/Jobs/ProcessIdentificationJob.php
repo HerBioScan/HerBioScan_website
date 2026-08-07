@@ -4,7 +4,9 @@ namespace App\Jobs;
 
 use App\Models\IdentificationRequest;
 use App\Models\IdentificationPrediction;
+use App\Notifications\IdentificationStatusChanged;
 use Illuminate\Bus\Queueable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -16,7 +18,9 @@ class ProcessIdentificationJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
+    public const MAX_ATTEMPTS = 3;
+
+    public int $tries = self::MAX_ATTEMPTS;
 
     public array $backoff = [30, 60, 120];
 
@@ -29,9 +33,16 @@ class ProcessIdentificationJob implements ShouldQueue
 
     public function handle(): void
     {
+        /** @var IdentificationRequest|null $request */
         $request = IdentificationRequest::find($this->requestId);
 
         if (!$request) return;
+
+        // If this is a retry (attempts > 1), update the notification to show
+        // "Retrying — attempt N/3" before the work begins.
+        if ($this->attempts() > 1) {
+            $this->upsertNotification($request, 'retrying', null, null, $this->attempts(), 'running');
+        }
 
         // STEP 1: mark processing
         $request->update([
@@ -69,10 +80,12 @@ class ProcessIdentificationJob implements ShouldQueue
 
             // Stage A rejected the image as invalid — no predictions available
             if (!isset($predictionData['predictions'])) {
+                $errorMessage = $predictionData['message'] ?? 'Image classified as invalid by Stage A.';
                 $request->update([
                     'status' => 'failed',
-                    'error_message' => $predictionData['message'] ?? 'Image classified as invalid by Stage A.',
+                    'error_message' => $errorMessage,
                 ]);
+                $this->upsertNotification($request, 'failed', null, $errorMessage, $this->attempts());
                 return;
             }
 
@@ -123,8 +136,10 @@ class ProcessIdentificationJob implements ShouldQueue
                 'confidence' => isset($top['confidence'])
                     ? $top['confidence'] * 100
                     : 0,
-                'heatmap_path' => $heatmapPath, //
+                'heatmap_path' => $heatmapPath,
             ]);
+
+            $this->upsertNotification($request, 'completed', $top['species'] ?? 'unknown', null, $this->attempts());
 
             /*
             ----------------------------------------------------
@@ -148,13 +163,88 @@ class ProcessIdentificationJob implements ShouldQueue
             ----------------------------------------------------
             */
             if ($this->attempts() >= $this->tries) {
+                // All retries exhausted — mark permanently failed
                 $request->update([
                     'status' => 'failed',
                     'error_message' => $e->getMessage()
                 ]);
+                $this->upsertNotification($request, 'failed', null, $e->getMessage(), $this->attempts());
+            } else {
+                // This attempt failed; the queue will retry — mark attempt as failed
+                $this->upsertNotification($request, 'retrying', null, $e->getMessage(), $this->attempts(), 'failed');
             }
 
             throw $e;
+        }
+    }
+
+    private function upsertNotification(
+        IdentificationRequest $request,
+        string $status,
+        ?string $species,
+        ?string $errorMessage,
+        int $attempt,
+        ?string $retryingPhase = null,
+    ): void {
+        self::pushNotification($request, $status, $species, $errorMessage, $attempt, self::MAX_ATTEMPTS, $retryingPhase);
+    }
+
+    /**
+     * Update-in-place (or create) the single notification row tracking a
+     * job's lifecycle. Shared by the job itself (processing/completed/failed/
+     * retrying updates) and the controller (initial "submitted" notice).
+     */
+    public static function pushNotification(
+        IdentificationRequest $request,
+        string $status,
+        ?string $species,
+        ?string $errorMessage,
+        int $attempt,
+        int $maxAttempts = self::MAX_ATTEMPTS,
+        ?string $retryingPhase = null,
+    ): void {
+        if (!$request->user_id) return;
+
+        $request->loadMissing('user');
+        $user = $request->user;
+        if (!$user) return;
+
+        $newData = json_encode([
+            'request_id'     => $request->id,
+            'status'         => $status,
+            'species'        => $species,
+            'image_path'     => $request->image_path,
+            'error_message'  => $errorMessage,
+            'attempt'        => $attempt,
+            'max_attempts'   => $maxAttempts,
+            'retrying_phase' => $retryingPhase,
+        ]);
+
+        // Update the existing notification for this job in place (one row per job).
+        // The LIKE pattern safely matches the integer request_id followed by a comma
+        // (request_id is always the first key in our JSON so it's never the last).
+        $updated = DB::table('notifications')
+            ->where('notifiable_id', $user->getKey())
+            ->where('notifiable_type', get_class($user))
+            ->where('type', IdentificationStatusChanged::class)
+            ->where('data', 'LIKE', '%"request_id":' . $request->id . ',%')
+            ->update([
+                'data'       => $newData,
+                'read_at'    => null,
+                'updated_at' => now(),
+            ]);
+
+        if (!$updated) {
+            $user->notify(new IdentificationStatusChanged(
+                requestId:    $request->id,
+                status:       $status,
+                species:      $species,
+                imagePath:    $request->image_path,
+                errorMessage: $errorMessage,
+                attempt:      $attempt,
+                maxAttempts:  $maxAttempts,
+                retryingPhase: $retryingPhase,
+            ));
         }
     }
 }

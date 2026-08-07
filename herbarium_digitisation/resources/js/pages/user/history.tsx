@@ -224,7 +224,7 @@ function JobCard({
                 )}
                 {job.image_path ? (
                     <CardImagePreview
-                        src={`/storage/${job.image_path}`}
+                        src={`${job.image_url}`}
                         alt="specimen"
                     />
                 ) : (
