@@ -732,7 +732,7 @@ export default function Home() {
                                 <br />
                                 â€¢ Cross-Domain Identification
                                 <br />
-                                â€¢ LeafMachine2 Analysis
+                                â€¢ Herbascan Analysis
                             </span>
                         </MetaGridItem>
                     </AboutSidePanel>

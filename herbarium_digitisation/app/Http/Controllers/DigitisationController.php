@@ -115,7 +115,7 @@ class DigitisationController extends Controller
             $ocrTerminal = in_array($ocrStatus, ['completed', 'failed'], true);
 
             // A job is "pending review" when IQC is done but the batch has not
-            // yet been submitted to OCR/LeafMachine (no ocr_status set yet).
+            // yet been submitted to OCR/Herbascan (no ocr_status set yet).
             $isPendingReview = in_array($job->iqc_status, ['completed'], true)
                 && ($job->ocr_status === null || $job->ocr_status === 'pending')
                 && !str_contains((string) $job->progress_step, 'submitted');
@@ -140,7 +140,7 @@ class DigitisationController extends Controller
                 'pending_review' => $isPendingReview,
                 'preview_url' => $previewImage
                     ? ($previewImage->thumbnail_path
-                        ? Storage::disk('public')->url($previewImage->thumbnail_path)
+                        ? Storage::disk('s3')->temporaryUrl($previewImage->thumbnail_path, now()->addMinutes(15))
                         : route('digitisation.jobs.images.preview', [
                             'externalJobId' => $job->external_job_id,
                             'imageId' => $previewImage->image_id,
@@ -157,6 +157,11 @@ class DigitisationController extends Controller
                 'last_page' => $jobs->lastPage(),
                 'per_page' => $jobs->perPage(),
                 'total' => $jobs->total(),
+            ],
+            'ocr_config' => [
+                'default_engine' => $this->defaultOcrEngine(),
+                'engines' => $this->allowedOcrEngines(),
+                'fallback_policy' => $this->ocrFallbackPolicy(),
             ],
         ]);
     }
@@ -309,6 +314,11 @@ class DigitisationController extends Controller
             ->filter(fn($name) => is_string($name) && $name !== '')
             ->values()
             ->all();
+
+        $runName = trim((string) $request->input('run_name', ''));
+        if ($runName !== '') {
+            $job->update(['job_name' => $runName]);
+        }
 
         $selectedEngine = strtolower(trim((string) $request->input('ocr_engine', $this->defaultOcrEngine())));
         $allowedEngines = $this->allowedOcrEngines();

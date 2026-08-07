@@ -93,84 +93,6 @@ const ScanLinkText = styled.p`
     color: ${(props) => props.theme.mutedText};
 `;
 
-const PhoneUploadButton = styled.button`
-    margin-bottom: 1rem;
-    padding: 0.6rem 1rem;
-    border-radius: 0.75rem;
-    border: 1px solid ${(props) => props.theme.mutedText};
-    background: transparent;
-    color: ${(props) => props.theme.text};
-    font-weight: 600;
-    font-size: 0.85rem;
-    cursor: pointer;
-    width: 100%;
-
-    &:hover {
-        border-color: ${(props) => props.theme.accent};
-    }
-
-    &:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-    }
-`;
-
-const QrImage = styled.img`
-    display: block;
-    margin: 0 auto;
-    width: 220px;
-    height: 220px;
-    border-radius: 0.75rem;
-    background: #fff;
-    padding: 0.75rem;
-`;
-
-const ScanLinkText = styled.p`
-    font-size: 0.75rem;
-    word-break: break-all;
-    text-align: center;
-    color: ${(props) => props.theme.mutedText};
-`;
-
-const PhoneUploadButton = styled.button`
-    margin-bottom: 1rem;
-    padding: 0.6rem 1rem;
-    border-radius: 0.75rem;
-    border: 1px solid ${(props) => props.theme.mutedText};
-    background: transparent;
-    color: ${(props) => props.theme.text};
-    font-weight: 600;
-    font-size: 0.85rem;
-    cursor: pointer;
-    width: 100%;
-
-    &:hover {
-        border-color: ${(props) => props.theme.accent};
-    }
-
-    &:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-    }
-`;
-
-const QrImage = styled.img`
-    display: block;
-    margin: 0 auto;
-    width: 220px;
-    height: 220px;
-    border-radius: 0.75rem;
-    background: #fff;
-    padding: 0.75rem;
-`;
-
-const ScanLinkText = styled.p`
-    font-size: 0.75rem;
-    word-break: break-all;
-    text-align: center;
-    color: ${(props) => props.theme.mutedText};
-`;
-
 const SectionTitle = styled.h2`
     font-size: ${typography.sizes.small};
     font-weight: 800;
@@ -637,8 +559,71 @@ export default function Digitisation() {
     );
     const [scanUrl, setScanUrl] = useState<string | null>(null);
     const [scanQrImage, setScanQrImage] = useState<string | null>(null);
+    const [scanStatus, setScanStatus] = useState<{
+        connected: boolean;
+        photoCount: number;
+        thumbnail: string | null;
+    }>({ connected: false, photoCount: 0, thumbnail: null });
 
     const currentUser = page.props.auth?.user ?? null;
+
+    // Live connect/photo-taken pings from the phone, pushed over the same
+    // Reverb/Echo channel pattern job status updates already use.
+    useEffect(() => {
+        if (!phoneUploadOpen) return;
+        if (!window.Echo) {
+            console.error('mobile-scan: window.Echo is not initialized (check VITE_REVERB_APP_KEY / restart npm run dev)');
+            return;
+        }
+        if (!currentUser?.user_id) {
+            console.error('mobile-scan: currentUser.user_id is missing', currentUser);
+            return;
+        }
+        setScanStatus({ connected: false, photoCount: 0, thumbnail: null });
+        const channelName = `mobile-scan.user.${currentUser.user_id}`;
+        console.log('mobile-scan: subscribing to', channelName);
+        const channel = window.Echo.private(channelName);
+        channel.listen('MobileScanStatusUpdated', (e: {
+            photo_count?: number;
+            thumbnail?: string | null;
+        }) => {
+            console.log('mobile-scan: received event', e);
+            setScanStatus({
+                connected: true,
+                photoCount: e.photo_count ?? 0,
+                thumbnail: e.thumbnail ?? null,
+            });
+        });
+        channel.error((err: unknown) => {
+            console.error('mobile-scan: channel subscription error', err);
+        });
+        return () => { window.Echo?.leave(channelName); };
+    }, [phoneUploadOpen, currentUser?.user_id]);
+
+    const [captureRequesting, setCaptureRequesting] = useState(false);
+
+    const requestPhoneCapture = async () => {
+        setCaptureRequesting(true);
+        try {
+            const res = await fetch('/api/mobile-scan-link/capture', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': resolveCsrfToken(),
+                },
+            });
+            if (!res.ok) {
+                console.error('requestPhoneCapture failed', res.status, await res.text());
+            }
+        } catch (err) {
+            console.error('requestPhoneCapture network error', err);
+        } finally {
+            // Simple debounce against double-clicks; the phone picks the
+            // command up on its next ~1s poll, so there's nothing precise
+            // to wait on here.
+            setTimeout(() => setCaptureRequesting(false), 2000);
+        }
+    };
 
     const openPhoneUpload = async () => {
         setPhoneUploadOpen(true);
@@ -1754,6 +1739,38 @@ export default function Digitisation() {
                                             alt="QR code for phone upload"
                                         />
                                         <ScanLinkText>{scanUrl}</ScanLinkText>
+                                        <p style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}>
+                                            {scanStatus.connected
+                                                ? `📱 Phone connected — ${scanStatus.photoCount} photo${scanStatus.photoCount === 1 ? '' : 's'} taken`
+                                                : 'Waiting for phone to connect…'}
+                                        </p>
+                                        {scanStatus.thumbnail && (
+                                            <img
+                                                src={scanStatus.thumbnail}
+                                                alt="Live view from phone"
+                                                style={{
+                                                    width: 240,
+                                                    height: 240,
+                                                    objectFit: 'cover',
+                                                    borderRadius: 8,
+                                                    marginTop: '0.5rem',
+                                                }}
+                                            />
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={requestPhoneCapture}
+                                            disabled={
+                                                !scanStatus.connected ||
+                                                captureRequesting
+                                            }
+                                            style={{ marginTop: '0.5rem' }}
+                                        >
+                                            📸{' '}
+                                            {captureRequesting
+                                                ? 'Capturing…'
+                                                : 'Capture from here'}
+                                        </button>
                                     </>
                                 )}
                             </DialogContent>

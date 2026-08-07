@@ -28,7 +28,7 @@
 This platform allows researchers and museum staff to **digitise herbarium specimens** — dried plant samples mounted on sheets. Users upload photographs of specimen sheets; the system automatically:
 
 1. Checks image quality (blur, resolution, exposure)
-2. Passes accepted images through LeafMachine2 for plant measurement extraction
+2. Passes accepted images through Herbascan for plant measurement extraction
 3. Runs OCR (Optical Character Recognition) to extract text from label areas
 4. Uses AI/NER (Named Entity Recognition) to parse species names, collector names, localities, and dates from the raw OCR text
 5. Optionally verifies extracted data with an LLM
@@ -81,7 +81,7 @@ The system is a **monorepo** with one web application and four microservices. Al
   +---------------------+                       |
                                                 |
   +---------------------+   POST callback       |
-  | LeafMachine2 :9000  |---------------------->+
+  | Herbascan :9000     |---------------------->+
   | (separate repo)     |                       |
   +---------------------+                       |
                                                 |
@@ -114,7 +114,7 @@ COS40005_Computing_Technology_Project_A/
 └── README.md                      # Basic setup notes
 ```
 
-> **LeafMachine2** lives in a separate repository cloned alongside this one. It is not inside this monorepo.
+> **Herbascan** (fork of LeafMachine2) lives in a separate repository cloned alongside this one. It is not inside this monorepo.
 
 ### herbarium_digitisation/ (main app)
 
@@ -202,7 +202,7 @@ image_quality_check/
 ### Data Flow — Digitisation Pipeline
 
 ```
-  User        Laravel      Queue       IQC        LeafMachine2   OCR        MySQL
+  User        Laravel      Queue       IQC        Herbascan      OCR        MySQL
   (Browser)               Worker     :9001         :9000        :8002
      |            |          |          |              |           |           |
      |--POST /digitalisation (upload images)---------->|           |           |
@@ -223,7 +223,7 @@ image_quality_check/
      |--POST /digitalisation/jobs/{id}/submit (accept images)      |           |
      |            |          |          |              |           |           |
      |            |--POST images for leaf measurement-------------->|           |
-     |            |<---------POST /api/internal/leafmachine/jobs/{id}/status   |
+     |            |<---------POST /api/internal/herbascan/jobs/{id}/status     |
      |            |          |          |         (callback)       |           |
      |            |--Update job status + measurements----------------------------------->|
      |            |          |          |              |           |           |
@@ -348,7 +348,7 @@ These are **not** browser routes. Only microservices call them, using bearer tok
 
 | Method | Path | Handler | Caller |
 |--------|------|---------|--------|
-| POST | `/internal/leafmachine/jobs/{id}/status` | `DigitisationJobCallbackController@status` | LeafMachine2 |
+| POST | `/internal/herbascan/jobs/{id}/status` | `DigitisationJobCallbackController@status` | Herbascan |
 | POST | `/internal/iqc/jobs/{id}/status` | `ImageQualityCheckCallbackController@status` | IQC service |
 | POST | `/internal/ocr/jobs/{id}/status` | `OcrJobCallbackController@status` | OCR pipeline |
 
@@ -374,7 +374,7 @@ The central controller for the digitisation workflow.
 
 **Key actions:**
 - `store()` — Creates an `ExtractJob`, stores uploaded images via `UploadStorageService`, dispatches `DispatchImageQualityCheckJob`
-- `submitAcceptedBatch()` — After user confirms IQC results, forwards accepted images to LeafMachine2 and OCR pipeline
+- `submitAcceptedBatch()` — After user confirms IQC results, forwards accepted images to Herbascan and OCR pipeline
 - `status()` — Returns current job status (used by polling and initial page load)
 - `outputs()` — Returns artifact list and result JSON for completed jobs
 - `imagePreview()` — Streams an uploaded image file to the browser
@@ -401,7 +401,7 @@ Handles plant species identification.
 
 **Location:** `herbarium_digitisation/app/Http/Controllers/Api/DigitisationJobCallbackController.php`
 
-Receives LeafMachine2 callbacks. Calls `DigitisationJobStateService::transition()` to update job state and triggers downstream OCR if the job reached the `completed` step.
+Receives Herbascan callbacks. Calls `DigitisationJobStateService::transition()` to update job state and triggers downstream OCR if the job reached the `completed` step.
 
 ---
 
@@ -521,7 +521,7 @@ Stores AI plant identification results per user: `predicted_label`, `confidence_
 #### `PlantMeasurement`
 
 **Table:** `plant_measurements`  
-Extracted leaf/plant measurements from LeafMachine2, linked to an `ExtractJob`.
+Extracted leaf/plant measurements from Herbascan, linked to an `ExtractJob`.
 
 ---
 
@@ -574,11 +574,11 @@ Posts images for quality assessment. Results arrive via callback.
 
 ---
 
-#### `LeafMachine2Service`
+#### `HerbascanService`
 
-**Location:** `herbarium_digitisation/app/Services/LeafMachine2Service.php`
+**Location:** `herbarium_digitisation/app/Services/HerbascanService.php`
 
-HTTP client for the LeafMachine2 service (port 9000, separate repo). Orchestrates leaf scanning and measurement extraction.
+HTTP client for the Herbascan service (port 9000, separate repo). Orchestrates leaf scanning and measurement extraction.
 
 ---
 
@@ -648,7 +648,7 @@ Broadcast on: `PrivateChannel("digitisation.user.{user_id}")`
 
 | Class | Purpose |
 |-------|---------|
-| `VerifyCallbackToken` | Validates bearer token for LeafMachine2 callbacks |
+| `VerifyCallbackToken` | Validates bearer token for Herbascan callbacks |
 | `VerifyIqcCallbackToken` | Validates bearer token for IQC callbacks |
 | `VerifyOcrCallbackToken` | Validates bearer token for OCR callbacks |
 | `HandleAppearance` | Applies dark/light theme preference |
@@ -785,7 +785,7 @@ Images passing all hard checks are marked `accepted`. The callback to Laravel in
 | Git | Any | Version control |
 
 **Optional (for full pipeline):**
-- CUDA-capable GPU — required for Qwen OCR and LeafMachine2
+- CUDA-capable GPU — required for Qwen OCR and Herbascan
 - `cuda_check.py` verifies GPU availability
 
 ### Environment Variables
@@ -799,7 +799,7 @@ Copy `herbarium_digitisation/.env.example` to `herbarium_digitisation/.env` and 
 | `DB_DATABASE` | — | Yes — create this database in MySQL |
 | `DB_USERNAME` | — | Yes |
 | `DB_PASSWORD` | — | Yes |
-| `LM2_SERVICE_URL` | `http://127.0.0.1:9000` | If using LeafMachine2 |
+| `HERBASCAN_SERVICE_URL` | `http://127.0.0.1:9000` | If using Herbascan |
 | `IQC_SERVICE_URL` | `http://127.0.0.1:9001` | Yes |
 | `OCR_PIPELINE_URL` | `http://127.0.0.1:8002` | Yes |
 | `IDENTIFICATION_API_URL` | `http://127.0.0.1:8001` | Yes |
@@ -852,9 +852,9 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-#### 5. LeafMachine2 (separate repo)
+#### 5. Herbascan (separate repo)
 
-Clone LeafMachine2 alongside this repo and follow its own setup instructions. It should run on port 9000.
+Clone Herbascan alongside this repo and follow its own setup instructions. It should run on port 9000.
 
 ---
 
@@ -869,7 +869,7 @@ powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 
 This starts: Laravel (8000), React/Vite (5173), AI Identification (8001), IQC (9001), and the queue worker.
 
-**Note:** OCR pipeline (8002) and LeafMachine2 (9000) are commented out in `start-dev.ps1`. Start them manually if needed.
+**Note:** OCR pipeline (8002) and Herbascan (9000) are commented out in `start-dev.ps1`. Start them manually if needed.
 
 ### Manual Start (Per Service)
 
@@ -1092,7 +1092,7 @@ php artisan optimize:clear    # Clears config, route, view caches
 | **OCR** | Optical Character Recognition — software that converts text in images to machine-readable text |
 | **NER** | Named Entity Recognition — AI model that identifies specific types of information (species names, localities) within extracted text |
 | **LLM** | Large Language Model — used here to verify and correct NER output |
-| **LeafMachine2** | External tool that extracts physical measurements (leaf size, shape) from herbarium sheet images |
+| **Herbascan** | External tool (fork of LeafMachine2) that extracts physical measurements (leaf size, shape) from herbarium sheet images |
 | **CLIP** | Contrastive Language-Image Pre-training — OpenAI model used for zero-shot plant species identification |
 | **Grad-CAM++** | Gradient-weighted Class Activation Mapping — visualisation showing which image regions influenced a classification |
 | **BRISQUE** | Blind/Referenceless Image Spatial Quality Evaluator — perceptual image quality metric (lower = better) |
@@ -1118,7 +1118,7 @@ php artisan optimize:clear    # Clears config, route, view caches
 | Microservice crashes are silent | High | If IQC, OCR, or AI service goes down, users see jobs stuck in `pending`. No health dashboard exists. |
 | Queue worker death | High | If the queue worker process dies, all IQC jobs queue silently forever. Needs process supervision. |
 | Callback token rotation | Medium | Bearer tokens for microservice callbacks are static in `.env`. Rotating them requires updating `.env` on both Laravel and each microservice. |
-| LeafMachine2 tight coupling | Medium | LeafMachine2 is a separate repo with no formal contract. Updates to it can break callbacks without warning. |
+| Herbascan tight coupling | Medium | Herbascan is a separate repo with no formal contract. Updates to it can break callbacks without warning. |
 | GPU-only Qwen path | Low | Qwen OCR (port 8003) fails silently on CPU machines. `fallback_policy=per_image` falls back to Tesseract. |
 
 ### Technical Debt

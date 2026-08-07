@@ -54,13 +54,13 @@ php artisan queue:work identification_database --queue=identification
 
 ## Leaf Measurement Microservice
 
-### 1. Clone the forked & modified LeafMachine2 repo:
+### 1. Clone the Herbascan repo (fork of LeafMachine2):
 
 ```
-git clone https://github.com/DamianCWQ/LeafMachine2.git
+git clone https://github.com/DamianCWQ/HerbaScan.git
 ```
 
-### 2. In the LeafMachine2 repo, Create and activate virtual environment
+### 2. In the Herbascan repo, Create and activate virtual environment
 
 ```
 python -m venv .venv
@@ -339,20 +339,20 @@ A separate, much longer process (occurrence data → environmental predictors �
 
 ## Security — Microservice Callback Tokens
 
-Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/ocr/jobs`, `/api/internal/leafmachine/jobs`) are protected by shared secret bearer tokens. Each microservice must send its token in every callback request or Laravel returns 401.
+Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/ocr/jobs`, `/api/internal/herbascan/jobs`) are protected by shared secret bearer tokens. Each microservice must send its token in every callback request or Laravel returns 401.
 
 ### Setup
 
 **1. Generate tokens** (run once, keep the output):
 
 ```powershell
-php artisan tinker --execute="echo implode(PHP_EOL, ['LM2_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32))]);"
+php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32))]);"
 ```
 
 **2. Add to `herbarium_digitisation/.env`:**
 
 ```
-LM2_CALLBACK_TOKEN=<generated>
+HERBASCAN_CALLBACK_TOKEN=<generated>
 IQC_CALLBACK_TOKEN=<generated>
 OCR_CALLBACK_TOKEN=<generated>
 ```
@@ -369,10 +369,10 @@ IQC_CALLBACK_TOKEN=<same value as above>
 OCR_CALLBACK_TOKEN=<same value as above>
 ```
 
-**5. Add matching token to LeafMachine2 `.env`:**
+**5. Add matching token to Herbascan `.env`:**
 
 ```
-LM2_CALLBACK_TOKEN=<same value as above>
+HERBASCAN_CALLBACK_TOKEN=<same value as above>
 ```
 
 > If a token env var is missing or empty, Laravel returns 500 (misconfigured) rather than silently accepting the request.
@@ -500,7 +500,7 @@ tests/
 │   └── Services/         # DigitisationJobStateService, OcrJobStateService,
 │                         # ImageQualityCheckStateService, UploadStorageService,
 │                         # ResultProcessingService, OcrPipelineService,
-│                         # LeafMachine2Service, DigitisationOutputArtifactService,
+│                         # HerbascanService, DigitisationOutputArtifactService,
 │                         # ImageQualityCheckService
 └── Feature/              # HTTP-level integration tests
 ```

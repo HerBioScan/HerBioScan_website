@@ -2,8 +2,9 @@
 
 use Illuminate\Support\Facades\Broadcast;
 
+// User model's primary key is user_id, not id — it has no id attribute/alias.
 Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
-    return (int) $user->id === (int) $id;
+    return (int) $user->user_id === (int) $id;
 });
 
 /*
@@ -11,5 +12,13 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
  * A user may only subscribe to their own job progress updates.
  */
 Broadcast::channel('digitisation.user.{userId}', function ($user, int $userId) {
-    return (int) $user->id === $userId;
+    return (int) $user->user_id === $userId;
+});
+
+/*
+ * Private channel authorization for phone-scan connect/photo status pushes.
+ * A user may only subscribe to their own phone's live status.
+ */
+Broadcast::channel('mobile-scan.user.{userId}', function ($user, int $userId) {
+    return (int) $user->user_id === $userId;
 });

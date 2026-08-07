@@ -4,7 +4,7 @@
 #   -SkipOllama        Skip Ollama serve
 #   -SkipOcr           Skip OCR pipeline (port 8002)
 #   -SkipQwen          Skip Qwen OCR variant (port 8003) - requires GPU
-#   -SkipLm2           Skip LeafMachine2 (port 9000)
+#   -SkipHerbascan     Skip Herbascan (port 9000)
 #   -SkipSeaweed       Skip SeaweedFS object storage (ports 8333/8888/9333)
 #   -UsePostgresDocker Start PostgreSQL via docker/postgres (skip if using a local install - it auto-starts as a Windows service)
 #   -HerbascanPath     Path to HerbaScan/LeafMachine2 repo (default: D:\Github\Herbascan)
@@ -14,7 +14,7 @@ param(
     [switch]$SkipOllama,
     [switch]$SkipOcr,
     [switch]$SkipQwen,
-    [switch]$SkipLm2,
+    [switch]$SkipHerbascan,
     [switch]$SkipSeaweed,
     [switch]$UsePostgresDocker,
     [string]$HerbascanPath = "D:/Github/Herbascan",
@@ -144,11 +144,11 @@ if (-not $SkipQwen) {
     }
 }
 
-# LeafMachine2 (separate repo)
-if (-not $SkipLm2) {
+# Herbascan (separate repo)
+if (-not $SkipHerbascan) {
     Write-Host "[opt]  HerbaScan backend (port 9000)" -ForegroundColor DarkYellow
     if (Test-Path $HerbascanPath) {
-        $choice = Read-Host "  Start HerbaScan (LeafMachine2)? (y/N)"
+        $choice = Read-Host "  Start HerbaScan? (y/N)"
         if ($choice -eq 'y') {
             Start-Service -Name "HerbaScan" `
                 -WorkDir $HerbascanPath `
