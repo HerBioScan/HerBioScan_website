@@ -3,10 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\SubmitDigitisationJobRequest;
-use App\Jobs\DispatchImageQualityCheckJob;
 use App\Models\ExtractJob;
 use App\Models\ExtractJobArtifact;
-use App\Services\LeafMachine2Service;
+use App\Services\DigitisationIngestionService;
+use App\Services\DigitisationJobStateService;
+use App\Services\HerbascanService;
 use App\Services\OcrPipelineService;
 use App\Services\UploadStorageService;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +17,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -25,8 +25,10 @@ class DigitisationController extends Controller
 {
     public function __construct(
         private readonly UploadStorageService $uploadStorage,
-        private readonly LeafMachine2Service $lm2,
+        private readonly HerbascanService $herbascan,
         private readonly OcrPipelineService $ocr,
+        private readonly DigitisationJobStateService $stateService,
+        private readonly DigitisationIngestionService $ingestion,
     ) {
     }
 
@@ -107,9 +109,9 @@ class DigitisationController extends Controller
                 ? ((int) $previewImage->normalized_rotation % 360 + 360) % 360
                 : 0;
 
-            $leafmachineStatus = strtolower((string) ($job->status ?? 'pending'));
+            $herbascanStatus = strtolower((string) ($job->status ?? 'pending'));
             $ocrStatus = strtolower((string) ($job->ocr_status ?? 'pending'));
-            $leafmachineTerminal = in_array($leafmachineStatus, ['completed', 'failed'], true);
+            $herbascanTerminal = in_array($herbascanStatus, ['completed', 'failed'], true);
             $ocrTerminal = in_array($ocrStatus, ['completed', 'failed'], true);
 
             // A job is "pending review" when IQC is done but the batch has not
@@ -126,15 +128,15 @@ class DigitisationController extends Controller
                 'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
                 'ocr_progress_step' => $job->ocr_progress_step,
                 'ocr_error_message' => $job->ocr_error_message,
-                'leafmachine_status' => $job->status ?? 'pending',
-                'leafmachine_progress_step' => $job->progress_step,
+                'herbascan_status' => $job->status ?? 'pending',
+                'herbascan_progress_step' => $job->progress_step,
                 'error_message' => $job->error_message,
                 'uploaded_images_count' => $job->images->count(),
                 'accepted_images_count' => (int) ($job->accepted_images_count ?? 0),
                 'rejected_images_count' => (int) ($job->rejected_images_count ?? 0),
                 'created_at' => $job->created_at?->toIso8601String(),
                 'updated_at' => $job->updated_at?->toIso8601String(),
-                'is_active' => !($leafmachineTerminal && $ocrTerminal),
+                'is_active' => !($herbascanTerminal && $ocrTerminal),
                 'pending_review' => $isPendingReview,
                 'preview_url' => $previewImage
                     ? ($previewImage->thumbnail_path
@@ -165,51 +167,15 @@ class DigitisationController extends Controller
      */
     public function store(SubmitDigitisationJobRequest $request): RedirectResponse|JsonResponse
     {
-        $jobId = (string) Str::uuid();
-
         // Create the local record immediately so we can track IQC and downstream states.
-        $job = ExtractJob::create([
-            'user_id'          => null,
-            'external_job_id'  => $jobId,
-            'job_name'         => $request->input('run_name'),
-            'status'           => 'pending',
-            'iqc_status'       => 'pending',
-            'ocr_engine'       => $this->defaultOcrEngine(),
-            'progress_step'    => 'upload_received',
-            'config_overrides' => $request->sanitizedConfigOverrides() ?: null,
-        ]);
+        $job = $this->ingestion->createJob(
+            $request->input('run_name'),
+            $request->sanitizedConfigOverrides(),
+            $this->defaultOcrEngine(),
+        );
 
         try {
-            foreach ($request->file('files') as $file) {
-                $originalFilename = $this->uploadStorage->sanitizeOriginalFilename($file->getClientOriginalName());
-                $mimeType = $file->getMimeType();
-                $fileSize = $file->getSize();
-
-                $stored = $this->uploadStorage->storeUploadedFile($file, $jobId, (string) $request->input('run_name'));
-                $storedPath = $stored['stored_path'];
-
-                [$width, $height] = @getimagesize($stored['absolute_path']) ?: [null, null];
-
-                $job->images()->create([
-                    'original_filename'  => $originalFilename,
-                    'stored_path'        => $storedPath,
-                    'thumbnail_path'     => $stored['thumbnail_path'] ?? null,
-                    'mime_type'          => $mimeType,
-                    'file_size'          => $fileSize,
-                    'width'              => $width,
-                    'height'             => $height,
-                    'iqc_status'         => 'pending',
-                ]);
-            }
-
-            DispatchImageQualityCheckJob::dispatch($job->getKey())
-                ->onQueue('iqc');
-
-            $job->update([
-                'iqc_status'    => 'queued',
-                'iqc_started_at'=> now(),
-                'progress_step' => 'quality_check_queued',
-            ]);
+            $this->ingestion->ingestFilesIntoJob($job, $request->file('files'));
         } catch (Throwable $e) {
             $job->update([
                 'status'        => 'failed',
@@ -261,14 +227,14 @@ class DigitisationController extends Controller
         return response()->json([
             'job_id' => $job->external_job_id,
             'status' => $job->status,
-            'leafmachine_status' => $job->status,
+            'herbascan_status' => $job->status,
             'iqc_status' => $job->iqc_status,
             'ocr_status' => $job->ocr_status,
             'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
             'ocr_progress_step' => $job->ocr_progress_step,
             'ocr_error_message' => $job->ocr_error_message,
             'progress_step' => $job->progress_step,
-            'leafmachine_progress_step' => $job->progress_step,
+            'herbascan_progress_step' => $job->progress_step,
             'accepted_images_count' => $job->accepted_images_count ?? 0,
             'rejected_images_count' => $job->rejected_images_count ?? 0,
             'uploaded_images_count' => $job->images->count(),
@@ -401,14 +367,19 @@ class DigitisationController extends Controller
         }
 
         try {
-            $this->lm2->submitStoredImages(
+            $this->herbascan->submitStoredImages(
                 $job->external_job_id,
                 $job->job_name ?? 'Digitisation Run',
                 $acceptedImages,
                 $job->config_overrides ?? []
             );
+
+            // HerbaScan's 202 response is synchronous and is never echoed back as a
+            // callback — its first callback is always "running". Transition to
+            // "accepted" here so that callback lands on a legal accepted->running move.
+            $this->stateService->transition($job, 'accepted');
         } catch (Throwable $e) {
-            $errors[] = 'LeafMachine submission failed: ' . $e->getMessage();
+            $errors[] = 'HerbaScan submission failed: ' . $e->getMessage();
         }
 
         if ($errors !== []) {
@@ -424,7 +395,7 @@ class DigitisationController extends Controller
         ]);
 
         return response()->json([
-            'message' => 'Accepted images submitted to OCR and LeafMachine as one batch.',
+            'message' => 'Accepted images submitted to OCR and HerbaScan as one batch.',
             'ocr_engine' => $selectedEngine,
             'ocr_fallback_policy' => $fallbackPolicy,
             'submitted_images_count' => count($acceptedImages),
@@ -484,14 +455,14 @@ class DigitisationController extends Controller
             'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
             'ocr_progress_step' => $job->ocr_progress_step,
             'ocr_error_message' => $job->ocr_error_message,
-            'leafmachine_status' => $job->status ?? 'pending',
-            'leafmachine_progress_step' => $job->progress_step,
+            'herbascan_status' => $job->status ?? 'pending',
+            'herbascan_progress_step' => $job->progress_step,
             'uploaded_images_count' => $job->images->count(),
             'accepted_images_count' => (int) ($job->accepted_images_count ?? 0),
             'rejected_images_count' => (int) ($job->rejected_images_count ?? 0),
-            'leafmachine_started_at' => $job->started_at?->toIso8601String(),
-            'leafmachine_completed_at' => $job->completed_at?->toIso8601String(),
-            'leafmachine_failed_at' => $job->failed_at?->toIso8601String(),
+            'herbascan_started_at' => $job->started_at?->toIso8601String(),
+            'herbascan_completed_at' => $job->completed_at?->toIso8601String(),
+            'herbascan_failed_at' => $job->failed_at?->toIso8601String(),
             'images' => $images,
         ]);
     }
@@ -564,7 +535,7 @@ class DigitisationController extends Controller
 
         return response()->json([
             'job_id' => $job->external_job_id,
-            'leafmachine_status' => $job->status,
+            'herbascan_status' => $job->status,
             'results_imported_at' => $job->results_imported_at?->toIso8601String(),
             'measurements' => $measurements,
             'segmentation_artifacts' => $segmentationArtifacts,

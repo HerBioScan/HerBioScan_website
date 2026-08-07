@@ -2,7 +2,7 @@
 
 use App\Http\Controllers\DigitisationResultController;
 use App\Models\ExtractJob;
-use App\Services\LeafMachine2Service;
+use App\Services\HerbascanService;
 use App\Services\ResultProcessingService;
 
 uses(Tests\TestCase::class);
@@ -13,7 +13,7 @@ function makeResultController(): DigitisationResultController
 {
     return new DigitisationResultController(
         Mockery::mock(ResultProcessingService::class),
-        Mockery::mock(LeafMachine2Service::class),
+        Mockery::mock(HerbascanService::class),
     );
 }
 
@@ -49,8 +49,8 @@ describe('DigitisationResultController::show', function () {
         $processing = Mockery::mock(ResultProcessingService::class);
         $processing->shouldReceive('preview')->once()->with($job)->andReturn($records);
 
-        $lm2  = Mockery::mock(LeafMachine2Service::class);
-        $ctrl = new DigitisationResultController($processing, $lm2);
+        $herbascan  = Mockery::mock(HerbascanService::class);
+        $ctrl = new DigitisationResultController($processing, $herbascan);
 
         $response = $ctrl->show($job);
 

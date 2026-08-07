@@ -9,7 +9,7 @@ use RuntimeException;
 
 class ResultProcessingService
 {
-    public function __construct(private readonly LeafMachine2Service $lm2)
+    public function __construct(private readonly HerbascanService $herbascan)
     {
     }
 
@@ -99,14 +99,14 @@ class ResultProcessingService
     private function downloadCsvContents(ExtractJob $job): string
     {
         $filename = $this->selectPrimaryCsvFilename($job->result_files ?? []);
-        $response = $this->lm2->downloadResultFile($job->external_job_id, $filename);
+        $response = $this->herbascan->downloadResultFile($job->external_job_id, $filename);
         return $response->body();
     }
 
     /**
      * Determine the primary CSV filename from the job's result_files list.
      *
-     * Priority (based on LeafMachine2 output naming convention
+     * Priority (based on HerbaScan output naming convention
      * "Measurements__{run_name}__{batch_N}.csv"):
      *   1. First name matching /^Measurements__.*\.csv$/i
      *   2. First name ending in _measurements.csv
@@ -121,7 +121,7 @@ class ResultProcessingService
             throw new RuntimeException("No CSV result file found in result_files.");
         }
 
-        // Priority 1 — canonical LeafMachine2 measurement output
+        // Priority 1 — canonical HerbaScan measurement output
         foreach ($csvFiles as $f) {
             if (preg_match('/^Measurements__.*\.csv$/i', $f)) {
                 return $f;

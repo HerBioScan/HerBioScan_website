@@ -411,7 +411,9 @@ const PipelineTryButton = styled.button`
     font-size: ${typography.sizes.small};
     font-weight: 700;
     cursor: pointer;
-    transition: background 0.2s, color 0.2s;
+    transition:
+        background 0.2s,
+        color 0.2s;
 
     &:hover {
         background: ${(props) => props.theme.secondaryGreen};
@@ -490,7 +492,7 @@ export default function Home() {
                                 <ScanText size={32} />
                             </PipelineIconCircle>
                             <PipelineStepTitle>
-                                OCR + LeafMachine2
+                                OCR + HerbaScan
                             </PipelineStepTitle>
                             <PipelineStepDesc>
                                 Extracts text from plant images or labels with
@@ -719,11 +721,19 @@ export default function Home() {
 
                         <MetaGridItem>
                             <label>System Modules</label>
-                            <SystemModulesList>
-                                <li>Label Parsing Engine (OCR)</li>
-                                <li>Cross-Domain Identification</li>
-                                <li>LeafMachine2 Analysis</li>
-                            </SystemModulesList>
+                            <span
+                                style={{
+                                    fontSize: '0.9rem',
+                                    fontWeight: 500,
+                                    opacity: 0.9,
+                                }}
+                            >
+                                â€¢ Label Parsing Engine (OCR)
+                                <br />
+                                â€¢ Cross-Domain Identification
+                                <br />
+                                â€¢ LeafMachine2 Analysis
+                            </span>
                         </MetaGridItem>
                     </AboutSidePanel>
                 </AboutSection>
@@ -770,8 +780,8 @@ export default function Home() {
                         </FooterEmail>
                     </FooterRight>
                     <FooterCopyright>
-                        &copy; {new Date().getFullYear()} HerbaScan. All
-                        rights reserved.
+                        &copy; {new Date().getFullYear()} HerbaScan. All rights
+                        reserved.
                     </FooterCopyright>
                 </PageFooter>
             </DashboardMainContent>

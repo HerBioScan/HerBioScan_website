@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\DigitisationController;
-use App\Services\LeafMachine2Service;
+use App\Services\DigitisationIngestionService;
+use App\Services\DigitisationJobStateService;
+use App\Services\HerbascanService;
 use App\Services\OcrPipelineService;
 use App\Services\UploadStorageService;
 use Illuminate\Support\Facades\Config;
@@ -14,8 +16,10 @@ function makeDigitisationController(): DigitisationController
 {
     return new DigitisationController(
         Mockery::mock(UploadStorageService::class),
-        Mockery::mock(LeafMachine2Service::class),
+        Mockery::mock(HerbascanService::class),
         Mockery::mock(OcrPipelineService::class),
+        Mockery::mock(DigitisationJobStateService::class),
+        Mockery::mock(DigitisationIngestionService::class),
     );
 }
 

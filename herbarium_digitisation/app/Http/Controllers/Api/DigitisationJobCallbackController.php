@@ -21,7 +21,7 @@ class DigitisationJobCallbackController extends Controller
     }
 
     /**
-     * Receive a status callback from the LeafMachine2 microservice.
+     * Receive a status callback from the HerbaScan microservice.
      *
      * This endpoint is protected by VerifyCallbackToken middleware — no
      * session or Fortify authentication is needed or performed here.
@@ -109,7 +109,7 @@ class DigitisationJobCallbackController extends Controller
             }
 
             // When callback data is missing/truncated, fetch the authoritative CSV from
-            // LeafMachine2 and replace existing rows so DB measurements stay complete.
+            // HerbaScan and replace existing rows so DB measurements stay complete.
             if ($resultsData === [] || $resultsDataTruncated) {
                 try {
                     $records = $this->resultService->preview($job);
@@ -162,7 +162,7 @@ class DigitisationJobCallbackController extends Controller
     }
 
     /**
-     * LM2 sends result_files (flat path list) instead of result_artifacts.
+     * HerbaScan sends result_files (flat path list) instead of result_artifacts.
      * Filter to segmentation image files and convert to the artifact format
      * expected by DigitisationOutputArtifactService.
      *

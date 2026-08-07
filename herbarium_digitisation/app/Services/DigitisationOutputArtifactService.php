@@ -14,7 +14,7 @@ class DigitisationOutputArtifactService
     private string $basePrefix;
 
     public function __construct(
-        private readonly LeafMachine2Service $lm2,
+        private readonly HerbascanService $herbascan,
     ) {
         $configuredDisk = trim((string) config('services.digitisation_outputs.disk', ''));
         $this->disk = $configuredDisk !== ''
@@ -92,7 +92,7 @@ class DigitisationOutputArtifactService
             $record->save();
 
             try {
-                $response = $this->lm2->downloadResultFile($job->external_job_id, $sourcePath);
+                $response = $this->herbascan->downloadResultFile($job->external_job_id, $sourcePath);
                 $binary = $response->body();
 
                 $target = $this->nullableString($record->storage_path)

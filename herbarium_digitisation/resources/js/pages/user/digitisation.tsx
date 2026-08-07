@@ -93,6 +93,84 @@ const ScanLinkText = styled.p`
     color: ${(props) => props.theme.mutedText};
 `;
 
+const PhoneUploadButton = styled.button`
+    margin-bottom: 1rem;
+    padding: 0.6rem 1rem;
+    border-radius: 0.75rem;
+    border: 1px solid ${(props) => props.theme.mutedText};
+    background: transparent;
+    color: ${(props) => props.theme.text};
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+    width: 100%;
+
+    &:hover {
+        border-color: ${(props) => props.theme.accent};
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+`;
+
+const QrImage = styled.img`
+    display: block;
+    margin: 0 auto;
+    width: 220px;
+    height: 220px;
+    border-radius: 0.75rem;
+    background: #fff;
+    padding: 0.75rem;
+`;
+
+const ScanLinkText = styled.p`
+    font-size: 0.75rem;
+    word-break: break-all;
+    text-align: center;
+    color: ${(props) => props.theme.mutedText};
+`;
+
+const PhoneUploadButton = styled.button`
+    margin-bottom: 1rem;
+    padding: 0.6rem 1rem;
+    border-radius: 0.75rem;
+    border: 1px solid ${(props) => props.theme.mutedText};
+    background: transparent;
+    color: ${(props) => props.theme.text};
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+    width: 100%;
+
+    &:hover {
+        border-color: ${(props) => props.theme.accent};
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+`;
+
+const QrImage = styled.img`
+    display: block;
+    margin: 0 auto;
+    width: 220px;
+    height: 220px;
+    border-radius: 0.75rem;
+    background: #fff;
+    padding: 0.75rem;
+`;
+
+const ScanLinkText = styled.p`
+    font-size: 0.75rem;
+    word-break: break-all;
+    text-align: center;
+    color: ${(props) => props.theme.mutedText};
+`;
+
 const SectionTitle = styled.h2`
     font-size: ${typography.sizes.small};
     font-weight: 800;
@@ -507,12 +585,12 @@ export default function Digitisation() {
 
     type JobStatusPayload = {
         status?: string | null;
-        leafmachine_status?: string | null;
+        herbascan_status?: string | null;
         iqc_status?: string | null;
         ocr_status?: string | null;
         ocr_progress_step?: string | null;
         progress_step?: string | null;
-        leafmachine_progress_step?: string | null;
+        herbascan_progress_step?: string | null;
         error_message?: string | null;
         images?: JobImageResult[];
     };
@@ -593,7 +671,6 @@ export default function Digitisation() {
             setPhoneUploadLoading(false);
         }
     };
-
     const [slotFailureStages, setSlotFailureStages] = useState<
         Record<number, string>
     >({});
@@ -615,9 +692,9 @@ export default function Digitisation() {
     const [workflowSnapshot, setWorkflowSnapshot] = useState({
         iqcStatus: 'pending',
         ocrStatus: 'pending',
-        leafmachineStatus: 'pending',
+        herbascanStatus: 'pending',
         ocrProgressStep: null as string | null,
-        leafmachineProgressStep: null as string | null,
+        herbascanProgressStep: null as string | null,
     });
 
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -679,9 +756,9 @@ export default function Digitisation() {
         setWorkflowSnapshot({
             iqcStatus: 'pending',
             ocrStatus: 'pending',
-            leafmachineStatus: 'pending',
+            herbascanStatus: 'pending',
             ocrProgressStep: null,
-            leafmachineProgressStep: null,
+            herbascanProgressStep: null,
         });
     };
 
@@ -866,14 +943,14 @@ export default function Digitisation() {
                     ocrStatus: (
                         typedPayload.ocr_status ?? 'pending'
                     ).toLowerCase(),
-                    leafmachineStatus: (
-                        typedPayload.leafmachine_status ??
+                    herbascanStatus: (
+                        typedPayload.herbascan_status ??
                         typedPayload.status ??
                         'pending'
                     ).toLowerCase(),
                     ocrProgressStep: typedPayload.ocr_progress_step ?? null,
-                    leafmachineProgressStep:
-                        typedPayload.leafmachine_progress_step ??
+                    herbascanProgressStep:
+                        typedPayload.herbascan_progress_step ??
                         typedPayload.progress_step ??
                         null,
                 });
@@ -1064,9 +1141,9 @@ export default function Digitisation() {
         setWorkflowSnapshot({
             iqcStatus: 'queued',
             ocrStatus: 'pending',
-            leafmachineStatus: 'pending',
+            herbascanStatus: 'pending',
             ocrProgressStep: null,
-            leafmachineProgressStep: 'upload_received',
+            herbascanProgressStep: 'upload_received',
         });
 
         try {
@@ -1176,8 +1253,8 @@ export default function Digitisation() {
             ...current,
             ocrStatus: 'queued',
             ocrProgressStep: 'ocr_queued',
-            leafmachineProgressStep:
-                current.leafmachineProgressStep ??
+            herbascanProgressStep:
+                current.herbascanProgressStep ??
                 'quality_check_pass_dual_submitted',
         }));
 
@@ -1380,9 +1457,9 @@ export default function Digitisation() {
         hasUploadedImages: files.some((file) => file !== null),
         iqcStatus: workflowSnapshot.iqcStatus,
         ocrStatus: workflowSnapshot.ocrStatus,
-        leafmachineStatus: workflowSnapshot.leafmachineStatus,
+        herbascanStatus: workflowSnapshot.herbascanStatus,
         ocrProgressStep: workflowSnapshot.ocrProgressStep,
-        leafmachineProgressStep: workflowSnapshot.leafmachineProgressStep,
+        herbascanProgressStep: workflowSnapshot.herbascanProgressStep,
     });
 
     // Reset image
@@ -1463,21 +1540,23 @@ export default function Digitisation() {
                                                 setPosition({ x: 0, y: 0 });
                                             }}
                                             title="Reset Zoom"
-                                        disabled={
+                                            disabled={
                                                 zoomScale === 1 &&
                                                 position.x === 0 &&
                                                 position.y === 0
                                             }
                                         >
-                                        RESET
-                                    </ResetZoomButton>
+                                            RESET
+                                        </ResetZoomButton>
                                         {showRotationControls && (
                                             <>
                                                 <ZoomButton
                                                     onClick={handleRotateCCW}
                                                     title="Rotate 90° counter-clockwise"
                                                     style={{
-                                                        fontSize: typography.sizes.small,
+                                                        fontSize:
+                                                            typography.sizes
+                                                                .small,
                                                     }}
                                                 >
                                                     ↺
@@ -1486,7 +1565,9 @@ export default function Digitisation() {
                                                     onClick={handleRotateCW}
                                                     title="Rotate 90° clockwise"
                                                     style={{
-                                                        fontSize: typography.sizes.small,
+                                                        fontSize:
+                                                            typography.sizes
+                                                                .small,
                                                     }}
                                                 >
                                                     ↻
@@ -1547,7 +1628,8 @@ export default function Digitisation() {
                                         <OrientationText
                                             style={{
                                                 opacity: 0.6,
-                                                fontSize: typography.sizes.small,
+                                                fontSize:
+                                                    typography.sizes.small,
                                             }}
                                         >
                                             IQC:
@@ -1653,15 +1735,13 @@ export default function Digitisation() {
                                         Scan to upload from your phone
                                     </DialogTitle>
                                     <DialogDescription>
-                                        Open your phone's camera, scan the
-                                        code, then take or choose photos
-                                        there. The link expires in 60 minutes.
+                                        Open your phone's camera, scan the code,
+                                        then take or choose photos there. The
+                                        link expires in 60 minutes.
                                     </DialogDescription>
                                 </DialogHeader>
 
-                                {phoneUploadLoading && (
-                                    <p>Generating link…</p>
-                                )}
+                                {phoneUploadLoading && <p>Generating link…</p>}
                                 {phoneUploadError && (
                                     <p style={{ color: '#c0392b' }}>
                                         {phoneUploadError}

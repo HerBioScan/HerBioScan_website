@@ -80,7 +80,7 @@
         <p class="sub">Take or choose photos below, then upload. Only the photos you submit here are sent — nothing else on your phone.</p>
 
         @if (!empty($success))
-            <div class="banner success">Uploaded. Job <strong>{{ $jobId }}</strong> is now queued for quality check — check the Job page on desktop once it completes to review and submit.</div>
+            <div class="banner success">Uploaded. Job <strong>{{ $jobId }}</strong> is now queued for quality check.</div>
         @endif
         @if (!empty($error))
             <div class="banner error">{{ $error }}</div>

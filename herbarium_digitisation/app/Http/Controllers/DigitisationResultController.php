@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ExtractJob;
-use App\Services\LeafMachine2Service;
+use App\Services\HerbascanService;
 use App\Services\ResultProcessingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
@@ -13,7 +13,7 @@ class DigitisationResultController extends Controller
 {
     public function __construct(
         private readonly ResultProcessingService $processing,
-        private readonly LeafMachine2Service $lm2,
+        private readonly HerbascanService $herbascan,
     ) {
     }
 
@@ -58,7 +58,7 @@ class DigitisationResultController extends Controller
         $allowed = $job->result_files ?? [];
         abort_unless(in_array($filename, $allowed, true), 404, 'Result file not found.');
 
-        $response = $this->lm2->downloadResultFile($job->external_job_id, $filename);
+        $response = $this->herbascan->downloadResultFile($job->external_job_id, $filename);
 
         return response()->streamDownload(
             fn() => print($response->body()),

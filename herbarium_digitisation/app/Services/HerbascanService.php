@@ -6,14 +6,14 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
-class LeafMachine2Service
+class HerbascanService
 {
     private string $baseUrl;
 
     public function __construct(
         private readonly UploadStorageService $uploadStorage,
     ) {
-        $this->baseUrl = rtrim(config('services.leafmachine2.url'), '/');
+        $this->baseUrl = rtrim(config('services.herbascan.url'), '/');
     }
 
     /**
@@ -22,7 +22,7 @@ class LeafMachine2Service
      * @param  string  $jobId          UUID that will identify this job externally
      * @param  string  $runName        Human-readable batch name
      * @param  array   $files          Uploaded file instances (Illuminate\Http\UploadedFile[])
-     * @param  array   $configOverrides Optional LeafMachine2 config overrides (admin only)
+     * @param  array   $configOverrides Optional HerbaScan config overrides (admin only)
      * @return array                   Decoded JSON response body from the microservice
      *
      * @throws RuntimeException when the microservice returns a non-2xx status
@@ -55,7 +55,7 @@ class LeafMachine2Service
 
         if (!$response->successful()) {
             throw new RuntimeException(
-                "LeafMachine2 job submission failed [{$response->status()}]: {$response->body()}"
+                "HerbaScan job submission failed [{$response->status()}]: {$response->body()}"
             );
         }
 
@@ -82,7 +82,7 @@ class LeafMachine2Service
             $absolutePath = $this->uploadStorage->absolutePath($image['stored_path']);
 
             if (!file_exists($absolutePath)) {
-                throw new RuntimeException("LeafMachine2 submission file not found: {$absolutePath}");
+                throw new RuntimeException("HerbaScan submission file not found: {$absolutePath}");
             }
 
             $request = $request->attach(
@@ -95,7 +95,7 @@ class LeafMachine2Service
         }
 
         if ($attachedCount === 0) {
-            throw new RuntimeException('LeafMachine2 submission aborted: no files were attached.');
+            throw new RuntimeException('HerbaScan submission aborted: no files were attached.');
         }
 
         $payload = ['job_id' => $jobId, 'run_name' => $runName];
@@ -108,7 +108,7 @@ class LeafMachine2Service
 
         if (!$response->successful()) {
             throw new RuntimeException(
-                "LeafMachine2 stored-image submission failed [{$response->status()}]: {$response->body()}"
+                "HerbaScan stored-image submission failed [{$response->status()}]: {$response->body()}"
             );
         }
 

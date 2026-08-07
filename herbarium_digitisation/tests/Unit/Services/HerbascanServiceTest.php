@@ -1,6 +1,6 @@
 <?php
 
-use App\Services\LeafMachine2Service;
+use App\Services\HerbascanService;
 use App\Services\UploadStorageService;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
@@ -9,28 +9,28 @@ uses(Tests\TestCase::class);
 
 afterEach(fn() => Mockery::close());
 
-describe('LeafMachine2Service', function () {
+describe('HerbascanService', function () {
     it('can be instantiated', function () {
         $storage = Mockery::mock(UploadStorageService::class);
-        Config::set('services.leafmachine2.url', 'http://lm2-service');
-        $svc = new LeafMachine2Service($storage);
-        expect($svc)->toBeInstanceOf(LeafMachine2Service::class);
+        Config::set('services.herbascan.url', 'http://herbascan-service');
+        $svc = new HerbascanService($storage);
+        expect($svc)->toBeInstanceOf(HerbascanService::class);
     });
 
     it('submitStoredImages throws RuntimeException on HTTP failure', function () {
         $storage = Mockery::mock(UploadStorageService::class);
-        $tmpFile = tempnam(sys_get_temp_dir(), 'lm2test_');
+        $tmpFile = tempnam(sys_get_temp_dir(), 'herbascantest_');
         file_put_contents($tmpFile, 'fake-image-data');
 
         $storage->shouldReceive('absolutePath')->andReturn($tmpFile);
 
-        Config::set('services.leafmachine2.url', 'http://lm2-service');
+        Config::set('services.herbascan.url', 'http://herbascan-service');
 
         Http::fake([
-            'http://lm2-service/*' => Http::response(['error' => 'server error'], 500),
+            'http://herbascan-service/*' => Http::response(['error' => 'server error'], 500),
         ]);
 
-        $svc = new LeafMachine2Service($storage);
+        $svc = new HerbascanService($storage);
 
         expect(fn() => $svc->submitStoredImages(
             'job-uuid',
@@ -43,13 +43,13 @@ describe('LeafMachine2Service', function () {
 
     it('downloadResultFile throws RuntimeException on HTTP failure', function () {
         $storage = Mockery::mock(UploadStorageService::class);
-        Config::set('services.leafmachine2.url', 'http://lm2-service');
+        Config::set('services.herbascan.url', 'http://herbascan-service');
 
         Http::fake([
-            'http://lm2-service/*' => Http::response([], 404),
+            'http://herbascan-service/*' => Http::response([], 404),
         ]);
 
-        $svc = new LeafMachine2Service($storage);
+        $svc = new HerbascanService($storage);
 
         expect(fn() => $svc->downloadResultFile('job-uuid', 'results.csv'))
             ->toThrow(\RuntimeException::class);

@@ -35,7 +35,7 @@ function createReadySubmissionJob(string $externalJobId): ExtractJob
 
 it('stores selected ocr engine and forwards it to the ocr gateway on submit', function () {
     config()->set('services.ocr_pipeline.url', 'http://ocr.test');
-    config()->set('services.leafmachine2.url', 'http://lm2.test');
+    config()->set('services.herbascan.url', 'http://herbascan.test');
     config()->set('services.ocr_pipeline.callback_base_url', 'http://laravel.test:8000/api/internal/ocr/jobs');
     config()->set('services.ocr_pipeline.default_engine', 'tesseract');
     config()->set('services.ocr_pipeline.fallback_policy', 'per_image');
@@ -43,7 +43,7 @@ it('stores selected ocr engine and forwards it to the ocr gateway on submit', fu
 
     Http::fake([
         'http://ocr.test/*' => Http::response(['status' => 'accepted'], 200),
-        'http://lm2.test/*' => Http::response(['status' => 'accepted'], 200),
+        'http://herbascan.test/*' => Http::response(['status' => 'accepted'], 200),
     ]);
 
     $job = createReadySubmissionJob('job-engine-selected-001');
@@ -73,14 +73,14 @@ it('stores selected ocr engine and forwards it to the ocr gateway on submit', fu
 
 it('uses configured default ocr engine when submit payload omits one', function () {
     config()->set('services.ocr_pipeline.url', 'http://ocr.test');
-    config()->set('services.leafmachine2.url', 'http://lm2.test');
+    config()->set('services.herbascan.url', 'http://herbascan.test');
     config()->set('services.ocr_pipeline.default_engine', 'qwen');
     config()->set('services.ocr_pipeline.fallback_policy', 'none');
     config()->set('services.ocr_pipeline.engines', ['tesseract', 'qwen']);
 
     Http::fake([
         'http://ocr.test/*' => Http::response(['status' => 'accepted'], 200),
-        'http://lm2.test/*' => Http::response(['status' => 'accepted'], 200),
+        'http://herbascan.test/*' => Http::response(['status' => 'accepted'], 200),
     ]);
 
     $job = createReadySubmissionJob('job-engine-default-001');
@@ -106,14 +106,14 @@ it('uses configured default ocr engine when submit payload omits one', function 
 
 it('rejects unsupported ocr engine values', function () {
     config()->set('services.ocr_pipeline.url', 'http://ocr.test');
-    config()->set('services.leafmachine2.url', 'http://lm2.test');
+    config()->set('services.herbascan.url', 'http://herbascan.test');
     config()->set('services.ocr_pipeline.default_engine', 'tesseract');
     config()->set('services.ocr_pipeline.fallback_policy', 'per_image');
     config()->set('services.ocr_pipeline.engines', ['tesseract', 'qwen']);
 
     Http::fake([
         'http://ocr.test/*' => Http::response(['status' => 'accepted'], 200),
-        'http://lm2.test/*' => Http::response(['status' => 'accepted'], 200),
+        'http://herbascan.test/*' => Http::response(['status' => 'accepted'], 200),
     ]);
 
     $job = createReadySubmissionJob('job-engine-invalid-001');

@@ -40,8 +40,8 @@ type JobSummaryItem = {
     ocr_engine: string | null;
     ocr_progress_step: string | null;
     ocr_error_message: string | null;
-    leafmachine_status: string;
-    leafmachine_progress_step: string | null;
+    herbascan_status: string;
+    herbascan_progress_step: string | null;
     error_message: string | null;
     uploaded_images_count: number;
     accepted_images_count: number;
@@ -238,6 +238,26 @@ const Banner = styled.div<{ $tone: 'error' | 'info' }>`
     font-weight: 700;
 `;
 
+function normalizeRotationDegrees(value: number | null | undefined): number {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        return 0;
+    }
+
+    return ((Math.round(value) % 360) + 360) % 360;
+}
+
+function getJobCategory(item: JobSummaryItem): Exclude<FilterKey, 'all'> {
+    const wf = buildMainWorkflowProgress({
+        hasUploadedImages: item.uploaded_images_count > 0,
+        iqcStatus: item.iqc_status,
+        ocrStatus: item.ocr_status,
+        herbascanStatus: item.herbascan_status,
+        ocrProgressStep: item.ocr_progress_step,
+        herbascanProgressStep: item.herbascan_progress_step,
+    });
+    if (wf.isCompleted) return 'successful';
+    if (wf.isFailed) return 'failed';
+    return 'processing';
 const ReviewCardButton = styled.button`
     width: 100%;
     text-align: left;
@@ -654,7 +674,7 @@ function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () 
 
 function JobCard({ item }: { item: JobSummaryItem }) {
     const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
-    const leafmachineProgress = serviceProgressPercent(item.leafmachine_status, item.leafmachine_progress_step);
+    const herbascanProgress = serviceProgressPercent(item.herbascan_status, item.herbascan_progress_step);
     const engineLabel =
         item.ocr_engine === 'qwen'
             ? 'Qwen OCR'
@@ -666,15 +686,15 @@ function JobCard({ item }: { item: JobSummaryItem }) {
         hasUploadedImages: item.uploaded_images_count > 0,
         iqcStatus: item.iqc_status,
         ocrStatus: item.ocr_status,
-        leafmachineStatus: item.leafmachine_status,
+        herbascanStatus: item.herbascan_status,
         ocrProgressStep: item.ocr_progress_step,
-        leafmachineProgressStep: item.leafmachine_progress_step,
+        herbascanProgressStep: item.herbascan_progress_step,
     });
 
     const isOcrDone = normalizeWorkflowStatus(item.ocr_status) === 'completed';
-    const isLm2Done = normalizeWorkflowStatus(item.leafmachine_status) === 'completed';
+    const isHerbascanDone = normalizeWorkflowStatus(item.herbascan_status) === 'completed';
     const canOpenDetails =
-        item.iqc_status === 'completed' || ocrProgress > 0 || leafmachineProgress > 0;
+        item.iqc_status === 'completed' || ocrProgress > 0 || herbascanProgress > 0;
     const notYetSubmitted = ocrProgress === 0 && leafmachineProgress === 0;
     const detailsHref = canOpenDetails
         ? notYetSubmitted
@@ -729,13 +749,13 @@ function JobCard({ item }: { item: JobSummaryItem }) {
 
                 <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
                     <label>
-                        <span>LeafMachine Module {(isLm2Done || workflow.isFailed) && '→'}</span>
+                        <span>HerbaScan Module {(isHerbascanDone || workflow.isFailed) && '→'}</span>
                         <span className="action-text">
-                            {canOpenDetails ? 'VIEW DETAILS' : `${leafmachineProgress}%`}
+                            {canOpenDetails ? 'VIEW DETAILS' : `${herbascanProgress}%`}
                         </span>
                     </label>
                     <BarBg>
-                        <BarFill $width={leafmachineProgress} $color={isLm2Done ? '#4a6741' : '#5d7356'} />
+                        <BarFill $width={herbascanProgress} $color={isHerbascanDone ? '#4a6741' : '#5d7356'} />
                     </BarBg>
                 </ClickableModule>
 
