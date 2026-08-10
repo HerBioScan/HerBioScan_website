@@ -9,6 +9,7 @@ digitisation_pipeline/results
 digitisation_pipeline/results_debug
 digitisation_pipeline/app/gbif_vector_db
 digitisation_pipeline/app/gbif_vector_db.zip
+digitisation_pipeline/app/categorization_guide_db
 digitisation_pipeline/app/debug_results
 digitisation_pipeline/models
 digitisation_pipeline/hf_cache

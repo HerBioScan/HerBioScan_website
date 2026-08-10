@@ -12,28 +12,23 @@ load_dotenv(Path(__file__).parent.parent / ".env")
 from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, HTTPException
 
 try:
-    from .ner_engine import NEREngine
     from .ocr_engine import OCREngine
     from .llm_check import LLMVerifier
 except ImportError:
     # Allow running from inside the app directory (legacy local workflow).
-    from ner_engine import NEREngine
     from ocr_engine import OCREngine
     from llm_check import LLMVerifier
 
 class HerbariumOrchestrator:
     """
-    Orchestrates the herbarium OCR -> NER -> LLM verification pipeline.
+    Orchestrates the herbarium OCR -> LLM categorization pipeline.
     """
 
-    def __init__(self, llm_verifier: LLMVerifier, ner_model_path, taxonomy_path, ocr_debug=True):
+    def __init__(self, llm_verifier: LLMVerifier, ocr_debug=True):
         # Instantiate OCR engine once
         self.ocr_engine = OCREngine(debug=ocr_debug)
 
-        # Instantiate NER engine once
-        self.ner_engine = NEREngine(ner_model_path, taxonomy_path)
-
-        # LLM verifier
+        # LLM verifier (extraction + categorization + verification, RAG-guided)
         self.verifier = llm_verifier
 
         # Results folder
@@ -60,13 +55,11 @@ class HerbariumOrchestrator:
             ocr_text = ocr_results[0]["text"] if ocr_results else ""
             print(f"OCR text extracted ({len(ocr_text)} chars)")
 
-            # 2️⃣ NER
-            ner_result = self.ner_engine.run(ocr_text)
-            print(f"NER output: {ner_result}")
-
-            # 3️⃣ LLM verification
-            print("Starting LLM verification...")
-            verified_result = self.verifier.verify(ocr_text, ner_result)
+            # 2️⃣ LLM categorization (extraction + verification in one pass)
+            print("Starting LLM categorization...")
+            categorized = self.verifier.categorize(ocr_text)
+            ner_result = categorized["ner_output"]
+            verified_result = categorized["llm_verified"]
             print(f"LLM verified output: {verified_result}")
 
             # Save JSON
@@ -148,29 +141,6 @@ def _env_int(name: str, default: int, aliases: Optional[list[str]] = None) -> in
     return default
 
 
-def _resolve_ner_model_source(pipeline_root: str) -> str:
-    configured_path = (os.getenv("NER_MODEL_PATH") or "").strip()
-    configured_id = (os.getenv("NER_MODEL_ID") or "").strip()
-    default_local = os.path.join(pipeline_root, "ner-models", "herbarium_ner_model-darwincore-gbif2")
-
-    if configured_path:
-        candidate = configured_path
-    else:
-        candidate = default_local
-
-    if os.path.isdir(candidate):
-        return candidate
-
-    if configured_id:
-        return configured_id
-
-    raise RuntimeError(
-        "NER model directory was not found. "
-        f"Tried local path: {candidate!r}. "
-        "Set NER_MODEL_PATH to a valid local folder or set NER_MODEL_ID to a Hugging Face repo id."
-    )
-
-
 _load_local_env()
 
 # Initialise pipeline ONCE
@@ -180,13 +150,8 @@ llm = LLMVerifier(
     timeout_seconds=int(os.getenv("LLM_TIMEOUT_SECONDS", "180")),
 )
 
-ner_model_path = _resolve_ner_model_source(PIPELINE_ROOT)
-taxonomy_path = os.path.join(PIPELINE_ROOT, "resources", "gbif_records_database.json")
-
 orchestrator = HerbariumOrchestrator(
     llm,
-    ner_model_path,
-    taxonomy_path,
     ocr_debug=True
 )
 
