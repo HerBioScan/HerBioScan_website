@@ -34,18 +34,37 @@ ensure_dir(DIR_ENV)
 study_ext <- ext(STUDY_EXTENT["xmin"], STUDY_EXTENT["xmax"],
                   STUDY_EXTENT["ymin"], STUDY_EXTENT["ymax"])
 
-fetch_chelsa_band <- function(i, max_attempts = 2) {
-  url <- sprintf("%s/CHELSA_bio%d_1981-2010_V.2.1.tif", CHELSA_BASE_URL, i)
+# Splits a bounding-box vector (named xmin/xmax/ymin/ymax, e.g. STUDY_EXTENT)
+# into an n_cols x n_rows grid of terra extents.
+split_extent <- function(bounds, n_cols, n_rows) {
+  xseq <- seq(bounds["xmin"], bounds["xmax"], length.out = n_cols + 1)
+  yseq <- seq(bounds["ymin"], bounds["ymax"], length.out = n_rows + 1)
+  tiles <- vector("list", n_cols * n_rows)
+  k <- 1
+  for (r in seq_len(n_rows)) {
+    for (c in seq_len(n_cols)) {
+      tiles[[k]] <- ext(xseq[c], xseq[c + 1], yseq[r], yseq[r + 1])
+      k <- k + 1
+    }
+  }
+  tiles
+}
+
+fetch_chelsa_subtile <- function(url, sub_ext, tile_index, tile_label, max_attempts = 2) {
   for (attempt in seq_len(max_attempts)) {
     # GDAL's /vsicurl/ layer caches read results per exact URL string within
     # this R process -- a plain retry on the same URL can replay a bad cached
     # result instead of hitting the network again. A harmless cache-busting
     # query param (ignored by the object store) forces a genuinely fresh read.
-    vsi_url <- paste0("/vsicurl/", url, "?_retry=", attempt, "-", as.integer(Sys.time()))
+    # Must be built from URL-safe characters only: tile_label (used for logs)
+    # contains "[", "]", "/" which GDAL's URL parsing doesn't handle unencoded
+    # and previously caused an instant "file does not exist" instead of a
+    # real request -- use the plain numeric tile_index here instead.
+    vsi_url <- paste0("/vsicurl/", url, "?_retry=", tile_index, "-", attempt, "-", as.integer(Sys.time()))
     r_crop <- tryCatch({
-      crop(rast(vsi_url), study_ext)
+      crop(rast(vsi_url), sub_ext)
     }, error = function(e) {
-      log_msg("03_fetch_environmental_data: CHELSA bio", i, " fetch failed (attempt ",
+      log_msg("03_fetch_environmental_data: CHELSA ", tile_label, " fetch failed (attempt ",
               attempt, "/", max_attempts, "): ", conditionMessage(e))
       NULL
     })
@@ -53,6 +72,30 @@ fetch_chelsa_band <- function(i, max_attempts = 2) {
     if (attempt < max_attempts) Sys.sleep(2)
   }
   NULL
+}
+
+# Fetches one CHELSA band as a grid of smaller sub-tiles (CHELSA_TILE_GRID)
+# rather than one huge windowed read -- a mid-transfer blip on a slow/
+# unstable connection then only costs one sub-tile's time to retry, not the
+# whole band's (which was taking 30-70+ minutes end to end in practice).
+fetch_chelsa_band <- function(i, max_attempts = 2) {
+  url <- sprintf("%s/CHELSA_bio%d_1981-2010_V.2.1.tif", CHELSA_BASE_URL, i)
+  sub_exts <- split_extent(STUDY_EXTENT, CHELSA_TILE_GRID[1], CHELSA_TILE_GRID[2])
+  n_tiles <- length(sub_exts)
+
+  tiles <- vector("list", n_tiles)
+  for (t in seq_len(n_tiles)) {
+    tile_label <- sprintf("bio%d[tile %d/%d]", i, t, n_tiles)
+    tiles[[t]] <- fetch_chelsa_subtile(url, sub_exts[[t]], t, tile_label, max_attempts)
+    if (is.null(tiles[[t]])) {
+      log_msg("03_fetch_environmental_data: CHELSA bio", i, " tile ", t, "/", n_tiles,
+              " failed after retries")
+      return(NULL)
+    }
+    log_msg("03_fetch_environmental_data: CHELSA bio", i, " tile ", t, "/", n_tiles, " done")
+  }
+
+  if (n_tiles == 1) tiles[[1]] else do.call(terra::merge, tiles)
 }
 
 fetch_chelsa <- function() {

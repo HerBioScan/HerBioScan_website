@@ -53,6 +53,14 @@ STUDY_COUNTRIES_ISO3 <- c(
 CHELSA_BASE_URL <- "https://os.zhdk.cloud.switch.ch/chelsav2/GLOBAL/climatologies/1981-2010/bio"
 CHELSA_N_BIOVARS <- 19
 
+# A single windowed /vsicurl/ read for the full study extent (~44.7M cells)
+# takes 30-70+ minutes on a slow/unstable connection, and any mid-transfer
+# blip loses all of that progress on retry. Splitting each band's fetch into
+# a grid of smaller sub-extents (mosaicked back together after) means a blip
+# only costs one sub-tile's time, not the whole band -- see
+# 03_fetch_environmental_data.R. c(cols, rows) = 9 sub-tiles per band.
+CHELSA_TILE_GRID <- c(3, 3)
+
 # ---- Variable selection --------------------------------------
 # Correlation filter only (matches geoSABINA's actual sabinaNSDM::
 # select_cov() Step A, via covsel::covsel.filteralgo()). There is
@@ -90,10 +98,21 @@ AUC_DISCARD_THRESH <- 0.8
 SDM_ALGORITHMS <- c("GLM", "GAM", "RF")
 
 # ---- Parallelization ------------------------------------------
-# One core held back for the OS/interactive session, since this typically
-# runs on a shared/interactively-logged-in lab machine, not a dedicated
-# batch node.
-N_WORKERS <- max(1, parallel::detectCores() - 1)
+# cores-1 over-committed RAM in practice: each worker holds its own copy
+# of predictors_masked.tif plus biomod2's per-algorithm CV/PA model
+# objects, and a worker OOM-crashing takes the whole cluster's socket
+# connection down with it (run_per_species() in R/parallel_utils.R now
+# recovers from that, but it's still wasted work). Half the cores is a
+# safer default; override with the SDM_N_WORKERS env var on a machine
+# known to have RAM to spare.
+N_WORKERS <- {
+  override <- Sys.getenv("SDM_N_WORKERS", unset = NA)
+  if (!is.na(override)) {
+    max(1, as.integer(override))
+  } else {
+    max(1, parallel::detectCores() %/% 2)
+  }
+}
 
 # ---- Helpers -------------------------------------------------
 ensure_dir <- function(path) {

@@ -12,7 +12,7 @@
 # itself, not receive it as a captured variable.
 # =====================================================
 
-run_per_species <- function(target_species, worker_fun) {
+run_per_species <- function(target_species, worker_fun, max_cluster_restarts = 3) {
   wrapped <- function(sp) {
     tryCatch(worker_fun(sp), error = function(e) {
       log_msg("run_per_species:", sp, "-- FAILED:", conditionMessage(e))
@@ -24,20 +24,46 @@ run_per_species <- function(target_species, worker_fun) {
     return(pbapply::pblapply(target_species, wrapped))
   }
 
-  # outfile = "" makes each worker's stdout/stderr inherit this console
-  # session's own streams (instead of being discarded), so per-species
-  # log_msg() lines print live in the same terminal -- this can visually
-  # interleave with pbapply's progress bar below (both write to the same
-  # terminal from different processes/frames), an accepted cosmetic
-  # tradeoff in exchange for both being visible live.
-  cl <- parallel::makeCluster(N_WORKERS, outfile = "")
-  on.exit(parallel::stopCluster(cl), add = TRUE)
+  # A worker process dying mid-batch (e.g. OOM, seen in practice reading
+  # predictors_masked.tif) breaks that worker's PSOCK socket, which
+  # surfaces as a serialize/unserialize connection error from pblapply
+  # itself -- one level above wrapped()'s tryCatch, so it can't be caught
+  # per-species. Instead, catch it around the whole batch, stand up a
+  # fresh cluster, and retry the batch: worker_fun is expected to be
+  # resumable (skip species with outputs already on disk, same convention
+  # as 07_project_and_export.R) so a retry doesn't redo finished work.
+  new_cluster <- function() {
+    # outfile = "" makes each worker's stdout/stderr inherit this console
+    # session's own streams (instead of being discarded), so per-species
+    # log_msg() lines print live in the same terminal -- this can visually
+    # interleave with pbapply's progress bar below (both write to the same
+    # terminal from different processes/frames), an accepted cosmetic
+    # tradeoff in exchange for both being visible live.
+    cl <- parallel::makeCluster(N_WORKERS, outfile = "")
+    parallel::clusterEvalQ(cl, {
+      source("config.R")
+      source("R/utils.R")
+    })
+    parallel::clusterExport(cl, "worker_fun", envir = environment())
+    cl
+  }
 
-  parallel::clusterEvalQ(cl, {
-    source("config.R")
-    source("R/utils.R")
-  })
-  parallel::clusterExport(cl, "worker_fun", envir = environment())
+  for (attempt in seq_len(max_cluster_restarts + 1)) {
+    cl <- new_cluster()
+    result <- tryCatch(
+      pbapply::pblapply(target_species, wrapped, cl = cl),
+      error = function(e) {
+        log_msg("run_per_species: cluster died mid-batch (", conditionMessage(e),
+                 ") -- restarting cluster and retrying (attempt ", attempt, "/",
+                 max_cluster_restarts + 1, ")")
+        NULL
+      }
+    )
+    parallel::stopCluster(cl)
+    if (!is.null(result)) return(result)
+  }
 
-  pbapply::pblapply(target_species, wrapped, cl = cl)
+  stop("run_per_species: cluster died on every attempt (", max_cluster_restarts + 1,
+       ") -- giving up. Check for an underlying resource issue (e.g. RAM) rather ",
+       "than retrying again.")
 }

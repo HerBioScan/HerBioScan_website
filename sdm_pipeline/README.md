@@ -60,8 +60,12 @@ concept) is a much longer job, so `06_train_ensemble_sdm.R` and
 `07_project_and_export.R` — the two stages that do real per-species work —
 parallelize across species via `R/parallel_utils.R`'s `run_per_species()`,
 using a `parallel::makeCluster()` PSOCK cluster sized by `config.R`'s
-`N_WORKERS <- max(1, parallel::detectCores() - 1)` (one core held back for
-the OS/interactive session).
+`N_WORKERS` — defaults to half the machine's cores (`parallel::detectCores()
+%/% 2`), since running a worker per core-minus-one over-committed RAM in
+practice (each worker holds its own copy of `predictors_masked.tif` plus
+`biomod2`'s per-algorithm CV/PA model objects). Override with the
+`SDM_N_WORKERS` env var on a machine known to have RAM to spare, e.g.
+`$env:SDM_N_WORKERS = "6"` before `Rscript run_pipeline.R` in PowerShell.
 
 A few things worth knowing before running this on a lab/shared machine:
 
@@ -76,10 +80,21 @@ A few things worth knowing before running this on a lab/shared machine:
 - **RAM, not cores, is the more likely limit.** Each worker holds one
   species' `biomod2` model/projection objects in memory at a time. On a
   machine with many cores but modest RAM, watch memory usage during the
-  first few species and lower `N_WORKERS` in `config.R` if it's tight —
+  first few species and lower `SDM_N_WORKERS` if it's tight —
   `run_per_species()` also has a plain sequential fallback (used
   automatically when `N_WORKERS <= 1`) if parallel execution isn't viable
   at all on a given machine.
+- **A worker dying (e.g. OOM) doesn't kill the whole run.** This happened in
+  practice: a worker ran out of memory reading `predictors_masked.tif`,
+  which broke its PSOCK socket and used to halt the entire batch outright
+  (that failure is at the `pblapply`/socket level, above the per-species
+  `tryCatch` that only catches errors inside a worker's own R code).
+  `run_per_species()` now catches that, tears down and restarts the
+  cluster, and retries — both `06_train_ensemble_sdm.R` and
+  `07_project_and_export.R`'s worker functions skip species whose outputs
+  already exist on disk, so a retry only redoes the species that hadn't
+  finished, not the whole batch. After 3 restart attempts it gives up and
+  errors out for real, rather than retrying forever.
 - **PSOCK, not FORK**, since Windows doesn't support `FORK` clusters — this
   also means each worker is a genuinely separate R process that re-sources
   `config.R`/`R/utils.R` and reloads `predictors_masked.tif` itself (a

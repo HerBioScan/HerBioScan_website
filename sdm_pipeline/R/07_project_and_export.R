@@ -25,13 +25,12 @@ export_one_species <- function(species) {
   # not the rest of this file's top-level environment -- so anything
   # export_one_species() depends on beyond config.R/utils.R (already
   # re-sourced per worker) has to be self-contained inside it. Same
-  # reasoning as predictors_masked below, whose SpatRaster pointer
+  # reasoning as predictors_masked further down, whose SpatRaster pointer
   # also can't cross the process boundary.
   library(biomod2)
   library(terra)
   library(dplyr)
   library(ggplot2)
-  predictors_masked <- rast(file.path(DIR_ENV, "predictors_masked.tif"))
 
   REQUIRED_EXPORT_FILES <- c(
     "suitability_continuous.tif", "suitability_binary_tss.tif",
@@ -60,6 +59,13 @@ export_one_species <- function(species) {
     log_msg("07_project_and_export: skipping", species, "-- no trained model found")
     return(invisible(NULL))
   }
+
+  # Loaded here, not earlier: every worker that reaches this point actually
+  # needs it below, unlike the two skip paths above -- this file is large
+  # (hundreds of MB with real CHELSA data) and loading it unconditionally in
+  # every worker regardless of whether there's anything to do was needless
+  # per-worker memory pressure across a whole batch of skipped species.
+  predictors_masked <- rast(file.path(DIR_ENV, "predictors_masked.tif"))
 
   bm_mod <- readRDS(file.path(models_dir, "bm_mod.rds"))
   bm_em <- readRDS(file.path(models_dir, "bm_em.rds"))
