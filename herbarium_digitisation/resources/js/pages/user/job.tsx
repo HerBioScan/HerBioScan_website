@@ -49,6 +49,7 @@ type JobSummaryItem = {
     created_at: string | null;
     updated_at: string | null;
     is_active: boolean;
+    is_stuck: boolean;
     pending_review: boolean;
     preview_url: string | null;
     preview_rotation: number | null;
@@ -747,7 +748,15 @@ function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () 
 
 // ─── Standard Job Card ────────────────────────────────────────────────────────
 
-function JobCard({ item }: { item: JobSummaryItem }) {
+function JobCard({
+    item,
+    onRetry,
+    retrying,
+}: {
+    item: JobSummaryItem;
+    onRetry: (jobId: string) => void;
+    retrying: boolean;
+}) {
     const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
     const herbascanProgress = serviceProgressPercent(item.herbascan_status, item.herbascan_progress_step);
     const engineLabel =
@@ -841,6 +850,24 @@ function JobCard({ item }: { item: JobSummaryItem }) {
                         {item.error_message ? <ErrorText>{item.error_message}</ErrorText> : null}
                     </ErrorBlock>
                 ) : null}
+
+                {!workflow.isFailed && item.is_stuck ? (
+                    <ErrorBlock>
+                        <ErrorLabel>No Progress</ErrorLabel>
+                        <ErrorText>This job hasn&apos;t updated in a while and may be stuck.</ErrorText>
+                    </ErrorBlock>
+                ) : null}
+
+                {workflow.isFailed || item.is_stuck ? (
+                    <SmallBtn
+                        $variant="neutral"
+                        disabled={retrying}
+                        onClick={() => onRetry(item.job_id)}
+                        style={{ width: '100%', textAlign: 'center', marginTop: '0.4rem' }}
+                    >
+                        {retrying ? 'Retrying…' : '↻ Retry Job'}
+                    </SmallBtn>
+                ) : null}
             </ProgressFooter>
         </HistoryCard>
     );
@@ -855,6 +882,7 @@ export default function HistoryPage() {
     const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
     const [reviewJobId, setReviewJobId] = useState<string | null>(null);
     const [ocrConfig, setOcrConfig] = useState<OcrConfig | null>(null);
+    const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
     const userId = (usePage().props as any).auth?.user?.user_id as number | undefined;
 
     // WebSocket live-updates
@@ -919,6 +947,28 @@ export default function HistoryPage() {
             cancelled = true;
             if (timerId !== null) window.clearTimeout(timerId);
         };
+    }, []);
+
+    const handleRetry = useCallback(async (jobId: string) => {
+        setRetryingJobId(jobId);
+        setError(null);
+        try {
+            const res = await fetch(`/api/digitisation/jobs/${encodeURIComponent(jobId)}/retry`, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': resolveCsrfToken(),
+                },
+                credentials: 'same-origin',
+            });
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(payload.message || 'Retry failed.');
+            router.visit(`/digitisation1?job_id=${encodeURIComponent(jobId)}`);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Retry failed.');
+            setRetryingJobId(null);
+        }
     }, []);
 
     const counts: Record<Exclude<FilterKey, 'all'>, number> = {
@@ -994,7 +1044,12 @@ export default function HistoryPage() {
                                                             onOpen={() => setReviewJobId(item.job_id)}
                                                         />
                                                     ) : (
-                                                        <JobCard key={item.job_id} item={item} />
+                                                        <JobCard
+                                                            key={item.job_id}
+                                                            item={item}
+                                                            onRetry={handleRetry}
+                                                            retrying={retryingJobId === item.job_id}
+                                                        />
                                                     )
                                                 )}
                                             </HistoryGrid>
@@ -1012,7 +1067,12 @@ export default function HistoryPage() {
                                             onOpen={() => setReviewJobId(item.job_id)}
                                         />
                                     ) : (
-                                        <JobCard key={item.job_id} item={item} />
+                                        <JobCard
+                                            key={item.job_id}
+                                            item={item}
+                                            onRetry={handleRetry}
+                                            retrying={retryingJobId === item.job_id}
+                                        />
                                     )
                                 )}
                             </HistoryGrid>

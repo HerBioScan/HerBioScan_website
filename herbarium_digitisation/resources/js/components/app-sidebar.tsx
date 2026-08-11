@@ -53,20 +53,21 @@ const SidebarContainer = styled.aside<CollapsibleProps>`
     left: 0;
     display: flex;
     flex-direction: column;
-    padding: 1rem 0.75rem;
+    padding: clamp(0.4rem, 2vh, 1rem) 0.75rem;
     box-sizing: border-box;
+    overflow: hidden;
     transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     border-right: 1px solid ${(props) => props.theme.background};
     z-index: 1000;
 `;
 
 const Brand = styled.div<CollapsibleProps>`
-    padding: 1.5rem 1rem;
+    padding: clamp(0.4rem, 2.5vh, 1.5rem) 1rem;
     display: flex;
     align-items: center;
-    justify-content: ${(props) =>
-        props.$isCollapsed ? 'center' : 'flex-start'};
-    gap: ${(props) => (props.$isCollapsed ? 0 : '0.75rem')};
+    justify-content: flex-start;
+    gap: 0.75rem;
+    align-self: center;
     position: relative;
 `;
 
@@ -172,10 +173,11 @@ const BrandText = styled.div<CollapsibleProps>`
 
 const Nav = styled.nav`
     flex: 1;
-    margin-top: 2rem;
+    min-height: 0;
+    margin-top: clamp(0.4rem, 2.5vh, 2rem);
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: clamp(0.1rem, 0.6vh, 0.5rem);
 `;
 
 const NavSection = styled.p<CollapsibleProps>`
@@ -184,7 +186,7 @@ const NavSection = styled.p<CollapsibleProps>`
     color: ${(props) => props.theme.text};
     opacity: ${(props) => (props.$isCollapsed ? 0 : 0.5)};
     padding: 0 1rem;
-    margin-bottom: 0.5rem;
+    margin-bottom: clamp(0.15rem, 0.6vh, 0.5rem);
     text-transform: uppercase;
     letter-spacing: 0.05em;
     white-space: nowrap;
@@ -194,8 +196,8 @@ const NavSection = styled.p<CollapsibleProps>`
 const NavLink = styled(Link)<CollapsibleProps>`
     display: flex;
     align-items: center;
-    gap: ${(props) => (props.$isCollapsed ? 0 : '1rem')};
-    padding: 0.8rem 1rem;
+    gap: 1rem;
+    padding: clamp(0.3rem, 1.4vh, 0.8rem) 1rem;
     border-radius: 12px;
     font-weight: 700;
     font-size: ${typography.sizes.medium};
@@ -204,8 +206,7 @@ const NavLink = styled(Link)<CollapsibleProps>`
     opacity: 0.8;
     transition: all 0.2s ease-in-out;
     white-space: nowrap;
-    justify-content: ${(props) =>
-        props.$isCollapsed ? 'center' : 'flex-start'};
+    justify-content: flex-start;
 
     &:hover {
         background: ${(props) => props.theme.background};
@@ -274,10 +275,10 @@ const BellButton = styled.button<CollapsibleProps>`
     position: relative;
     display: flex;
     align-items: center;
-    gap: ${(props) => (props.$isCollapsed ? 0 : '0.75rem')};
+    gap: 0.75rem;
     width: 100%;
-    padding: 0.8rem 1rem;
-    margin-bottom: 0.75rem;
+    padding: clamp(0.3rem, 1.4vh, 0.8rem) 1rem;
+    margin-bottom: clamp(0.25rem, 1vh, 0.75rem);
     border-radius: 12px;
     border: none;
     background: transparent;
@@ -286,8 +287,7 @@ const BellButton = styled.button<CollapsibleProps>`
     cursor: pointer;
     font-weight: 700;
     font-size: ${typography.sizes.medium};
-    justify-content: ${(props) =>
-        props.$isCollapsed ? 'center' : 'flex-start'};
+    justify-content: flex-start;
     transition: all 0.2s ease-in-out;
 
     &:hover {
@@ -315,22 +315,23 @@ const BellUnreadDot = styled.span`
 `;
 
 const AccountBox = styled(Link)<CollapsibleProps>`
-    padding: 0.75rem 1rem;
+    padding: clamp(0.3rem, 1.4vh, 0.75rem) 1rem;
     display: flex;
     align-items: center;
-    gap: ${(props) => (props.$isCollapsed ? 0 : '0.75rem')};
+    gap: 0.75rem;
     border-radius: 1.25rem;
     background: ${(props) => props.theme.background};
     cursor: pointer;
     margin-top: auto;
-    margin-bottom: 1rem;
+    margin-bottom: clamp(0.4rem, 1.5vh, 1rem);
     text-decoration: none;
     box-sizing: border-box;
     overflow: hidden;
-    width: ${(props) => (props.$isCollapsed ? '3.5rem' : 'auto')};
-    min-height: 3.5rem;
-    justify-content: ${(props) =>
-        props.$isCollapsed ? 'center' : 'flex-start'};
+    width: auto;
+    align-self: center;
+    min-height: clamp(2.5rem, 6vh, 3.5rem);
+    justify-content: flex-start;
+    transition: width 0.2s ease-in-out;
 `;
 
 const Avatar = styled.div`

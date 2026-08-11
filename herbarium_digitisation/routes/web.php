@@ -120,6 +120,8 @@ Route::get('/api/digitisation/jobs/{externalJobId}/status', [DigitisationControl
     ->name('digitisation.jobs.status');
 Route::post('/api/digitisation/jobs/{externalJobId}/submit', [DigitisationController::class, 'submitAcceptedBatch'])
     ->name('digitisation.jobs.submit');
+Route::post('/api/digitisation/jobs/{externalJobId}/retry', [DigitisationController::class, 'retryFailedJob'])
+    ->name('digitisation.jobs.retry');
 Route::get('/api/digitisation/jobs/{externalJobId}/ocr-results', [DigitisationController::class, 'ocrResults'])
     ->name('digitisation.jobs.ocr-results');
 Route::get('/api/digitisation/jobs/{externalJobId}/outputs', [DigitisationController::class, 'outputs'])

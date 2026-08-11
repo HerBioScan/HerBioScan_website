@@ -23,6 +23,9 @@ use Throwable;
 
 class DigitisationController extends Controller
 {
+    // No callback received while actively submitted for this long → treat as stuck.
+    private const STUCK_AFTER_MINUTES = 15;
+
     public function __construct(
         private readonly UploadStorageService $uploadStorage,
         private readonly HerbascanService $herbascan,
@@ -137,6 +140,7 @@ class DigitisationController extends Controller
                 'created_at' => $job->created_at?->toIso8601String(),
                 'updated_at' => $job->updated_at?->toIso8601String(),
                 'is_active' => !($herbascanTerminal && $ocrTerminal),
+                'is_stuck' => $this->isJobStuck($job),
                 'pending_review' => $isPendingReview,
                 'preview_url' => $previewImage
                     ? ($previewImage->thumbnail_path
@@ -265,8 +269,101 @@ class DigitisationController extends Controller
     /**
      * Submit only accepted IQC images to downstream services as one batch.
      */
-    public function submitAcceptedBatch(string $externalJobId, Request $request): JsonResponse
+    /**
+     * A job is "stuck" when it was submitted to OCR or HerbaScan but neither
+     * service has reported a terminal status, and nothing has updated the row
+     * in a while — e.g. the microservice process died without ever posting a
+     * failure callback (see HerbaScan OOM-kill: dies silently, mid-batch).
+     */
+    private function isJobStuck(ExtractJob $job): bool
     {
+        return $this->isOcrStuck($job) || $this->isHerbascanStuck($job);
+    }
+
+    private function isOcrStuck(ExtractJob $job): bool
+    {
+        if (!in_array($job->ocr_status, ['queued', 'running'], true)) {
+            return false;
+        }
+
+        return $job->updated_at !== null
+            && $job->updated_at->lt(now()->subMinutes(self::STUCK_AFTER_MINUTES));
+    }
+
+    private function isHerbascanStuck(ExtractJob $job): bool
+    {
+        if (!in_array($job->status, ['accepted', 'running'], true)) {
+            return false;
+        }
+
+        return $job->updated_at !== null
+            && $job->updated_at->lt(now()->subMinutes(self::STUCK_AFTER_MINUTES));
+    }
+
+    /**
+     * Reset a failed job's OCR/HerbaScan state and resubmit its already-accepted
+     * images. Reuses submitAcceptedBatch — the images and IQC decisions are
+     * untouched, only the downstream processing state is cleared.
+     */
+    public function retryFailedJob(string $externalJobId, Request $request): JsonResponse
+    {
+        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+
+        if (!$job) {
+            return response()->json([
+                'message' => 'Digitisation job not found.',
+            ], 404);
+        }
+
+        $retryOcr = $job->ocr_status === 'failed' || $this->isOcrStuck($job);
+        $retryHerbascan = $job->status === 'failed' || $this->isHerbascanStuck($job);
+
+        if (!$retryOcr && !$retryHerbascan) {
+            return response()->json([
+                'message' => 'Only failed or stuck jobs can be retried.',
+            ], 422);
+        }
+
+        // progress_step is the shared "batch submitted" marker checked by
+        // submitAcceptedBatch's already-submitted guard — always clear it so a
+        // partial retry (only one side failed) isn't blocked by the side that
+        // already succeeded. It's rewritten before this request returns.
+        $updates = ['progress_step' => null];
+
+        if ($retryOcr) {
+            $updates += [
+                'ocr_status' => null,
+                'ocr_progress_step' => null,
+                'ocr_error_message' => null,
+                'ocr_started_at' => null,
+                'ocr_completed_at' => null,
+                'ocr_failed_at' => null,
+            ];
+        }
+
+        if ($retryHerbascan) {
+            $updates += [
+                'status' => 'pending',
+                'error_message' => null,
+                'success' => null,
+                'accepted_at' => null,
+                'started_at' => null,
+                'completed_at' => null,
+                'failed_at' => null,
+            ];
+        }
+
+        $job->update($updates);
+
+        return $this->submitAcceptedBatch($externalJobId, $request, $retryOcr, $retryHerbascan);
+    }
+
+    public function submitAcceptedBatch(
+        string $externalJobId,
+        Request $request,
+        bool $submitOcr = true,
+        bool $submitHerbascan = true,
+    ): JsonResponse {
         set_time_limit(300);
 
         $job = ExtractJob::with('images')
@@ -349,47 +446,51 @@ class DigitisationController extends Controller
         $errors = [];
         $callbackBaseUrl = $this->resolveOcrCallbackBaseUrl($request);
 
-        try {
-            $this->ocr->submitStoredImages(
-                $job->external_job_id,
-                $acceptedImages,
-                $selectedEngine,
-                $fallbackPolicy,
-                $callbackBaseUrl,
-            );
+        if ($submitOcr) {
+            try {
+                $this->ocr->submitStoredImages(
+                    $job->external_job_id,
+                    $acceptedImages,
+                    $selectedEngine,
+                    $fallbackPolicy,
+                    $callbackBaseUrl,
+                );
 
-            $job->update([
-                'ocr_status' => 'queued',
-                'ocr_engine' => $selectedEngine,
-                'ocr_progress_step' => 'ocr_queued',
-                'ocr_error_message' => null,
-                'ocr_started_at' => $job->ocr_started_at ?? now(),
-            ]);
-        } catch (Throwable $e) {
-            $errors[] = 'OCR submission failed: ' . $e->getMessage();
+                $job->update([
+                    'ocr_status' => 'queued',
+                    'ocr_engine' => $selectedEngine,
+                    'ocr_progress_step' => 'ocr_queued',
+                    'ocr_error_message' => null,
+                    'ocr_started_at' => $job->ocr_started_at ?? now(),
+                ]);
+            } catch (Throwable $e) {
+                $errors[] = 'OCR submission failed: ' . $e->getMessage();
 
-            $job->update([
-                'ocr_status' => 'failed',
-                'ocr_progress_step' => 'ocr_submission_failed',
-                'ocr_error_message' => $e->getMessage(),
-                'ocr_failed_at' => now(),
-            ]);
+                $job->update([
+                    'ocr_status' => 'failed',
+                    'ocr_progress_step' => 'ocr_submission_failed',
+                    'ocr_error_message' => $e->getMessage(),
+                    'ocr_failed_at' => now(),
+                ]);
+            }
         }
 
-        try {
-            $this->herbascan->submitStoredImages(
-                $job->external_job_id,
-                $job->job_name ?? 'Digitisation Run',
-                $acceptedImages,
-                $job->config_overrides ?? []
-            );
+        if ($submitHerbascan) {
+            try {
+                $this->herbascan->submitStoredImages(
+                    $job->external_job_id,
+                    $job->job_name ?? 'Digitisation Run',
+                    $acceptedImages,
+                    $job->config_overrides ?? []
+                );
 
-            // HerbaScan's 202 response is synchronous and is never echoed back as a
-            // callback — its first callback is always "running". Transition to
-            // "accepted" here so that callback lands on a legal accepted->running move.
-            $this->stateService->transition($job, 'accepted');
-        } catch (Throwable $e) {
-            $errors[] = 'HerbaScan submission failed: ' . $e->getMessage();
+                // HerbaScan's 202 response is synchronous and is never echoed back as a
+                // callback — its first callback is always "running". Transition to
+                // "accepted" here so that callback lands on a legal accepted->running move.
+                $this->stateService->transition($job, 'accepted');
+            } catch (Throwable $e) {
+                $errors[] = 'HerbaScan submission failed: ' . $e->getMessage();
+            }
         }
 
         if ($errors !== []) {
@@ -404,8 +505,13 @@ class DigitisationController extends Controller
                 : 'quality_check_pass_dual_submitted',
         ]);
 
+        $submittedTo = implode(' and ', array_filter([
+            $submitOcr ? 'OCR' : null,
+            $submitHerbascan ? 'HerbaScan' : null,
+        ]));
+
         return response()->json([
-            'message' => 'Accepted images submitted to OCR and HerbaScan as one batch.',
+            'message' => "Accepted images submitted to {$submittedTo}.",
             'ocr_engine' => $selectedEngine,
             'ocr_fallback_policy' => $fallbackPolicy,
             'submitted_images_count' => count($acceptedImages),
