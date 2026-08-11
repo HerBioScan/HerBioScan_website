@@ -28,6 +28,8 @@ image_quality_check/iqc-env
 image_quality_check/app/__pycache__
 
 sdm_pipeline/outputs
+sdm_pipeline/data
+sdm_pipeline/Dipterocarpus.*
 
 util
 .vscode
