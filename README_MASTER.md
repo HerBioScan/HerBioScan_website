@@ -269,25 +269,109 @@ ollama pull llama3:8b
 
 ### 7.4 Leaf Measurement / Herbascan (port 9000, separate repo)
 
-```powershell
+Lives outside this monorepo — clone as a sibling directory (`start-dev.ps1` defaults to
+`D:/Github/Herbascan`, override with `-HerbascanPath` if yours is elsewhere). Full detail
+(Docker, optional Detectron2 backend, phenology/censoring config) lives in the HerbaScan
+repo's own `README.md` — this is the condensed path to a working `port 9000` service.
+
+**0. Prerequisites** — Python ≥ 3.10, git, and (Windows) MSVC C++ Build Tools — needed to
+compile SAM2/Detectron2 native ops.
+
+**1. Clone**
+
+```bash
 git clone https://github.com/DamianCWQ/HerbaScan.git
 cd HerbaScan
-
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-
-python -m pip install --upgrade pip setuptools wheel
-python -m pip install uv        # or skip and use plain `pip install` below
-
-uv pip install -r requirements.txt
-uv pip install "git+https://github.com/waspinator/pycococreator.git@fba8f4098f3c7aaa05fe119dc93bbe4063afdab8#egg=pycococreatortools"
-uv pip install "pycocotools>=2.0.5"
-uv pip install "opencv-contrib-python-headless==4.7.0.72"
-uv pip install "vit-pytorch==0.37.1"
-uv pip install torch==2.3.1 torchvision==0.18.1 torchaudio==2.3.1 --index-url https://download.pytorch.org/whl/cu121
-
-uvicorn api.main:app --reload --port 9000
 ```
+
+**2. Core package** — pick **one** of `cpu` / `gpu` (both provide `onnxruntime`;
+installing both in the same venv clobbers each other's files):
+
+```bash
+pip install -e ".[dev,cpu]"   # or: pip install -e ".[dev,gpu]"
+```
+
+Switching `cpu` → `gpu` later in the same venv doesn't reliably replace the CPU
+`onnxruntime` wheel — `pip uninstall -y onnxruntime` first, then reinstall. Verify:
+`python -c "import onnxruntime; print(onnxruntime.get_available_providers())"` must list
+`CUDAExecutionProvider`.
+
+**3. GPU torch** (only if `gpu` above — plain `pip install torch` is always the CPU wheel):
+
+```bash
+pip uninstall torch torchvision torchaudio
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
+```
+
+(swap `cu128` for the series matching `nvidia-smi`'s driver). Verify:
+`python -c "import torch; print(torch.cuda.is_available())"`.
+
+> **Windows laptop GPU: pipeline dies silently mid-run, no traceback.** Windows' GPU
+> driver timeout (TDR, 2s default) can kill a CUDA kernel outright on WDDM-driver GPUs —
+> SAM2's attention-kernel fallback is a common trigger. Symptom: process just vanishes,
+> `nvidia-smi` shows nothing after. Fix (elevated PowerShell, then **reboot**):
+> ```powershell
+> New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" -Name "TdrDelay" -Value 30 -PropertyType DWord -Force
+> New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" -Name "TdrDdiDelay" -Value 30 -PropertyType DWord -Force
+> ```
+> A **different** silent-death cause on the same symptom: system RAM exhaustion (no GPU
+> involved) — see the batch-size note at the end of this section.
+
+**4. SAM2** (vendored, required — shipped config has `plantsam.enabled: true`):
+
+```bash
+pip install -e sam2/
+```
+
+**5. Reference ruler matcher** (required — shipped config has
+`ruler.reference_match_enabled: true`; not on PyPI, separate extra):
+
+```bash
+pip install -e ".[ruler_match]"
+```
+
+Also needs reference data — download from
+[kymillev/herbarium-rulers](https://github.com/kymillev/herbarium-rulers) into
+`weights/herbarium_rulers/` (`clip_image_features.h5` + `ruler_crops_normalized/`).
+Missing this silently falls back to tick-counting (~54% mean error vs ~1.9% with the
+matcher) — no crash, just a warning.
+
+**6. Model weights** — download and place under `weights/` per the layout in HerbaScan's
+own `README.md` → [Model Weights](https://github.com/DamianCWQ/HerbaScan#model-weights),
+then verify:
+
+```bash
+herbascan --check-weights
+```
+
+**7. `.env`** — copy `herbascan/api/.env.example` → `herbascan/api/.env`:
+
+```
+HERBASCAN_UPLOAD_DIR=D:\Github\Herbascan\data\uploads
+HERBASCAN_OUTPUT_DIR=D:\Github\Herbascan\data\outputs
+PORT=9000
+LARAVEL_CALLBACK_URL=http://<your-lan-ip>:8000/api/internal/herbascan/jobs
+LARAVEL_CALLBACK_TOKEN=<same value as HERBASCAN_CALLBACK_TOKEN — see §8>
+```
+The service refuses to start without `HERBASCAN_UPLOAD_DIR`/`HERBASCAN_OUTPUT_DIR` set.
+Use your machine's actual LAN IP in `LARAVEL_CALLBACK_URL`, not `localhost` — the phone/QR
+upload path needs Laravel reachable off-box (see §11), and Herbascan's callbacks run
+through the same `APP_URL`.
+
+**8. Run:**
+
+```powershell
+uvicorn herbascan.api.main:app --reload --port 9000
+```
+
+> **Memory:** on ≤16GB machines, the shipped `project.batch_size: 50` can get the process
+> **silently OOM-killed mid-run — no traceback, no crash message** (same "process just
+> disappears" symptom as the TDR issue above, different cause). Lower `batch_size` to 8-12
+> in `configs/HerbaScan.yaml`. Don't run this alongside another heavy local model (e.g.
+> Ollama for §7.3's LLM step) unless you're confident there's RAM/VRAM headroom for both
+> at once — see [`digitisation_pipeline`'s Ollama note](#73-ocr-pipeline-port-8002--8003).
 
 ---
 
