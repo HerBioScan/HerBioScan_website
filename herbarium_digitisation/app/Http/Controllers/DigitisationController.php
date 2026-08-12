@@ -865,28 +865,15 @@ class DigitisationController extends Controller
 
     private function isSegmentedArtifact(ExtractJobArtifact $artifact): bool
     {
-        // "Leaf Components" is meant to show only actual segmented leaf crops
-        // (HerbaScan writes those to Segmentation/Leaves/<stem>__leaf_N.jpg,
-        // one per record.segmentation_leaves entry) — not every image artifact
-        // the job produced (archival crops of rulers/labels/barcodes, full-page
-        // overlays/censored images, or non-leaf plant parts like flowers/seeds/
-        // wood/roots under Crops/Plant). Those never have a matching measurement
-        // row, since measurements are leaf landmark results.
-        $isImage = false;
+        // Every artifact persisted by DigitisationOutputArtifactService is
+        // already image-only (see shouldPersistAsSegmentedImage) — display all of them.
         $mediaType = strtolower((string) ($artifact->media_type ?? ''));
         if ($mediaType !== '') {
-            $isImage = str_starts_with($mediaType, 'image');
-        } else {
-            $ext = strtolower((string) ($artifact->extension ?? ''));
-            $isImage = in_array($ext, ['png', 'jpg', 'jpeg'], true);
+            return str_starts_with($mediaType, 'image');
         }
 
-        if (!$isImage) {
-            return false;
-        }
-
-        $normalizedPath = str_replace('\\', '/', (string) ($artifact->source_path ?? ''));
-        return str_contains(strtolower($normalizedPath), 'segmentation/leaves');
+        $ext = strtolower((string) ($artifact->extension ?? ''));
+        return in_array($ext, ['png', 'jpg', 'jpeg'], true);
     }
 
     private function extractEditableDetails(array $llmVerified): array
