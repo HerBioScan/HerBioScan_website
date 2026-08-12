@@ -865,18 +865,15 @@ class DigitisationController extends Controller
 
     private function isSegmentedArtifact(ExtractJobArtifact $artifact): bool
     {
-        $kind = strtolower((string) ($artifact->kind ?? ''));
-        $path = strtolower((string) ($artifact->source_path ?? ''));
-
-        $isSegmentation = str_starts_with($kind, 'segmentation')
-            || str_contains($path, 'segmentation')
-            || str_contains($path, 'individual_leaves_white_background');
-        if (!$isSegmentation) {
-            return false;
+        // Every artifact persisted by DigitisationOutputArtifactService is
+        // already image-only (see shouldPersistAsSegmentedImage) — display all of them.
+        $mediaType = strtolower((string) ($artifact->media_type ?? ''));
+        if ($mediaType !== '') {
+            return str_starts_with($mediaType, 'image');
         }
 
-        $mediaType = strtolower((string) ($artifact->media_type ?? ''));
-        return $mediaType === '' || str_starts_with($mediaType, 'image');
+        $ext = strtolower((string) ($artifact->extension ?? ''));
+        return in_array($ext, ['png', 'jpg', 'jpeg'], true);
     }
 
     private function extractEditableDetails(array $llmVerified): array

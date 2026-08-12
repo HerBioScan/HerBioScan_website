@@ -163,8 +163,9 @@ class DigitisationJobCallbackController extends Controller
 
     /**
      * HerbaScan sends result_files (flat path list) instead of result_artifacts.
-     * Filter to segmentation image files and convert to the artifact format
-     * expected by DigitisationOutputArtifactService.
+     * Filter to image files (segmentation crops, Overlays/, etc. — any output
+     * image, not just paths containing "segmentation") and convert to the
+     * artifact format expected by DigitisationOutputArtifactService.
      *
      * @param  string[]  $resultFiles
      * @return array<int, array<string, mixed>>
@@ -186,11 +187,6 @@ class DigitisationJobCallbackController extends Controller
 
             $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
             if (!isset($mimeByExt[$ext])) {
-                continue;
-            }
-
-            $normalizedFile = strtolower(str_replace('\\', '/', $file));
-            if (!str_contains($normalizedFile, 'segmentation') && !str_contains($normalizedFile, 'individual_leaves_white_background')) {
                 continue;
             }
 
