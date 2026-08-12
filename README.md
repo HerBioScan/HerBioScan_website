@@ -54,13 +54,13 @@ php artisan queue:work identification_database --queue=identification
 
 ## Leaf Measurement Microservice
 
-### 1. Clone the forked & modified LeafMachine2 repo:
+### 1. Clone the Herbascan repo (fork of LeafMachine2):
 
 ```
-git clone https://github.com/DamianCWQ/LeafMachine2.git
+git clone https://github.com/DamianCWQ/HerbaScan.git
 ```
 
-### 2. In the LeafMachine2 repo, Create and activate virtual environment
+### 2. In the Herbascan repo, Create and activate virtual environment
 
 ```
 python -m venv .venv
@@ -339,20 +339,20 @@ A separate, much longer process (occurrence data → environmental predictors �
 
 ## Security — Microservice Callback Tokens
 
-Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/ocr/jobs`, `/api/internal/leafmachine/jobs`) are protected by shared secret bearer tokens. Each microservice must send its token in every callback request or Laravel returns 401.
+Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/ocr/jobs`, `/api/internal/herbascan/jobs`) are protected by shared secret bearer tokens. Each microservice must send its token in every callback request or Laravel returns 401.
 
 ### Setup
 
 **1. Generate tokens** (run once, keep the output):
 
 ```powershell
-php artisan tinker --execute="echo implode(PHP_EOL, ['LM2_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32))]);"
+php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32))]);"
 ```
 
 **2. Add to `herbarium_digitisation/.env`:**
 
 ```
-LM2_CALLBACK_TOKEN=<generated>
+HERBASCAN_CALLBACK_TOKEN=<generated>
 IQC_CALLBACK_TOKEN=<generated>
 OCR_CALLBACK_TOKEN=<generated>
 ```
@@ -369,10 +369,10 @@ IQC_CALLBACK_TOKEN=<same value as above>
 OCR_CALLBACK_TOKEN=<same value as above>
 ```
 
-**5. Add matching token to LeafMachine2 `.env`:**
+**5. Add matching token to Herbascan `.env`:**
 
 ```
-LM2_CALLBACK_TOKEN=<same value as above>
+HERBASCAN_CALLBACK_TOKEN=<same value as above>
 ```
 
 > If a token env var is missing or empty, Laravel returns 500 (misconfigured) rather than silently accepting the request.
@@ -406,6 +406,33 @@ LM2_CALLBACK_TOKEN=<same value as above>
 ## Debug
 
 - Clear cache `php artisan optimize:clear`
+
+---
+
+## Mobile Phone-Scan Upload
+
+Lets a logged-in user scan a QR code with their phone to upload specimen photos directly, without installing anything or logging in on the phone. The QR encodes a Laravel signed URL (`/scan`) valid for 60 minutes, scoped to the desktop user's account.
+
+### Requirements to actually use it
+
+1. **You must be logged in** on the desktop — the "Upload from phone" button (on `/digitalisation`) is hidden/disabled otherwise, since the link-minting endpoint (`/api/mobile-scan-link`) requires an authenticated session.
+2. **Phone must be on the same Wi-Fi/LAN** as the machine running `php artisan serve`. Find your machine's LAN IP with `ipconfig` (Windows) and make sure `APP_URL` in `.env` uses that IP, not `localhost` — e.g. `APP_URL=http://192.168.x.x:8000`. If `APP_URL` still says `localhost`, the signed link generated for the phone will be unreachable from it.
+3. **Windows Firewall must allow inbound TCP on port 8000** (and 5173 for Vite, if the desktop page itself is being loaded over LAN too). By default Windows blocks unsolicited inbound connections from other LAN devices even when `php artisan serve --host 0.0.0.0` is bound and working fine for the local machine. Run in an **elevated** PowerShell:
+   ```powershell
+   New-NetFirewallRule -DisplayName "Laravel Dev Server (8000)" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
+   ```
+   Same `Set-NetConnectionProfile -NetworkCategory Private` note from the OCR debug section above applies here too if you're on a mobile hotspot.
+4. **Windows Firewall + network profile also apply** — see `Get-NetConnectionProfile` / `Set-NetConnectionProfile -NetworkCategory Private` above if the phone can't reach the server at all.
+
+### Accepted photos
+
+`jpg`, `jpeg`, `png`, `tiff`, `tif`, `heic`, `heif`, `webp` — up to 100MB per file, multiple photos per batch (camera shots accumulate one at a time via repeated "Take Photo" taps; "Choose from Gallery" supports multi-select in one go). Originals are stored as-is — no resizing/recompression, only a separate thumbnail is generated.
+
+### Troubleshooting
+
+- **QR/link stopped working after a while** — links expire 60 minutes after being minted; re-open the "Upload from phone" dialog on desktop to get a fresh one.
+- **Page loads but Upload silently does nothing / reloads blank** — a validation error occurred (e.g. unsupported file type) and got flashed to session; the page now displays it as a red banner, so check that first.
+- **Nothing happens on the phone at all, no error page** — almost always the firewall rule (step 3) or `APP_URL` (step 2) above.
 
 ---
 
@@ -473,7 +500,7 @@ tests/
 │   └── Services/         # DigitisationJobStateService, OcrJobStateService,
 │                         # ImageQualityCheckStateService, UploadStorageService,
 │                         # ResultProcessingService, OcrPipelineService,
-│                         # LeafMachine2Service, DigitisationOutputArtifactService,
+│                         # HerbascanService, DigitisationOutputArtifactService,
 │                         # ImageQualityCheckService
 └── Feature/              # HTTP-level integration tests
 ```

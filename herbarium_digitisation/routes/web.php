@@ -120,6 +120,8 @@ Route::get('/api/digitisation/jobs/{externalJobId}/status', [DigitisationControl
     ->name('digitisation.jobs.status');
 Route::post('/api/digitisation/jobs/{externalJobId}/submit', [DigitisationController::class, 'submitAcceptedBatch'])
     ->name('digitisation.jobs.submit');
+Route::post('/api/digitisation/jobs/{externalJobId}/retry', [DigitisationController::class, 'retryFailedJob'])
+    ->name('digitisation.jobs.retry');
 Route::get('/api/digitisation/jobs/{externalJobId}/ocr-results', [DigitisationController::class, 'ocrResults'])
     ->name('digitisation.jobs.ocr-results');
 Route::get('/api/digitisation/jobs/{externalJobId}/outputs', [DigitisationController::class, 'outputs'])
@@ -151,12 +153,20 @@ Route::middleware('auth')->group(function () {
     Route::get('/api/mobile-scan-link', [MobileScanController::class, 'link'])
         ->middleware('throttle:20,1')
         ->name('mobile.scan.link');
+    Route::post('/api/mobile-scan-link/capture', [MobileScanController::class, 'requestCapture'])
+        ->middleware('throttle:60,1')
+        ->name('mobile.scan.capture');
 });
 Route::get('/scan', [MobileScanController::class, 'show'])
     ->middleware(['signed', 'throttle:30,1'])
     ->name('mobile.scan');
 Route::post('/scan', [MobileScanController::class, 'store'])
     ->middleware(['signed', 'throttle:30,1']);
+// Live connect/photo-taken pings for the desktop-side status view — higher
+// throttle since it fires once per photo, not just once per batch.
+Route::post('/scan/status', [MobileScanController::class, 'status'])
+    ->middleware(['signed', 'throttle:60,1'])
+    ->name('mobile.scan.status');
 
 Route::inertia('/register', 'auth/register')->name('register');
 Route::inertia('/login', 'auth/login')->name('login');

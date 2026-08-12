@@ -40,8 +40,8 @@ type JobSummaryItem = {
     ocr_engine: string | null;
     ocr_progress_step: string | null;
     ocr_error_message: string | null;
-    leafmachine_status: string;
-    leafmachine_progress_step: string | null;
+    herbascan_status: string;
+    herbascan_progress_step: string | null;
     error_message: string | null;
     uploaded_images_count: number;
     accepted_images_count: number;
@@ -49,6 +49,7 @@ type JobSummaryItem = {
     created_at: string | null;
     updated_at: string | null;
     is_active: boolean;
+    is_stuck: boolean;
     pending_review: boolean;
     preview_url: string | null;
     preview_rotation: number | null;
@@ -72,9 +73,16 @@ type JobStatusDetail = {
     images: ReviewImage[];
 };
 
+type OcrConfig = {
+    default_engine: string;
+    engines: string[];
+    fallback_policy: string;
+};
+
 type JobsSummaryResponse = {
     data: JobSummaryItem[];
     meta?: { current_page?: number; last_page?: number; per_page?: number; total?: number };
+    ocr_config?: OcrConfig;
 };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -122,9 +130,9 @@ function getJobCategory(item: JobSummaryItem): Exclude<FilterKey, 'all'> {
         hasUploadedImages: item.uploaded_images_count > 0,
         iqcStatus: item.iqc_status,
         ocrStatus: item.ocr_status,
-        leafmachineStatus: item.leafmachine_status,
+        herbascanStatus: item.herbascan_status,
         ocrProgressStep: item.ocr_progress_step,
-        leafmachineProgressStep: item.leafmachine_progress_step,
+        herbascanProgressStep: item.herbascan_progress_step,
     });
     if (wf.isCompleted) return 'successful';
     if (wf.isFailed) return 'failed';
@@ -390,11 +398,58 @@ const FooterNote = styled.div`
     color: ${(p) => p.theme.mutedText};
 `;
 
+const FieldLabel = styled.label`
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 800;
+    color: ${(p) => p.theme.mutedText};
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.35rem;
+`;
+
+const RunNameInput = styled.input`
+    width: 100%;
+    padding: 0.65rem 0.9rem;
+    border-radius: 0.6rem;
+    border: 1.5px solid ${(p) => p.theme.mutedText}40;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: ${(p) => p.theme.text};
+    outline: none;
+    box-sizing: border-box;
+    background: ${(p) => p.theme.cardBg};
+
+    &:focus { border-color: ${(p) => p.theme.accent}; }
+`;
+
+const OcrEngineSelect = styled.select`
+    width: 100%;
+    padding: 0.65rem 0.9rem;
+    border-radius: 0.6rem;
+    border: 1.5px solid ${(p) => p.theme.mutedText}40;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: ${(p) => p.theme.text};
+    outline: none;
+    box-sizing: border-box;
+    background: ${(p) => p.theme.cardBg};
+
+    &:focus { border-color: ${(p) => p.theme.accent}; }
+`;
+
+const ModalFields = styled.div`
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+`;
+
 // ─── Review Modal Component ───────────────────────────────────────────────────
 
-function ReviewModal({ jobId, runName, onClose, onStarted }: {
+function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
     jobId: string;
     runName: string | null;
+    ocrConfig: OcrConfig | null;
     onClose: () => void;
     onStarted: () => void;
 }) {
@@ -403,7 +458,12 @@ function ReviewModal({ jobId, runName, onClose, onStarted }: {
     const [submitError, setSubmitError] = useState<string | null>(null);
     // ponytail: rotation state is per-image so we track in a map
     const [rotations, setRotations] = useState<Record<number, number>>({});
+    const [runNameInput, setRunNameInput] = useState(runName ?? '');
+    const [selectedEngine, setSelectedEngine] = useState(
+        ocrConfig?.default_engine ?? 'tesseract',
+    );
     const timerRef = useRef<number | null>(null);
+    const engineOptions = ocrConfig?.engines?.length ? ocrConfig.engines : ['tesseract'];
 
     const fetchDetail = useCallback(async () => {
         const res = await fetch(
@@ -477,9 +537,14 @@ function ReviewModal({ jobId, runName, onClose, onStarted }: {
                     method: 'POST',
                     headers: {
                         Accept: 'application/json',
+                        'Content-Type': 'application/json',
                         'X-CSRF-TOKEN': resolveCsrfToken(),
                     },
                     credentials: 'same-origin',
+                    body: JSON.stringify({
+                        run_name: runNameInput.trim(),
+                        ocr_engine: selectedEngine,
+                    }),
                 },
             );
             const payload = await res.json();
@@ -504,7 +569,7 @@ function ReviewModal({ jobId, runName, onClose, onStarted }: {
             <ModalBox>
                 <ModalHeader>
                     <div>
-                        <ModalTitle>{runName ?? `Job ${jobId.slice(0, 8)}`}</ModalTitle>
+                        <ModalTitle>{runNameInput || `Job ${jobId.slice(0, 8)}`}</ModalTitle>
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.4rem' }}>
                             <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#6b7280' }}>
                                 IQC Status:
@@ -516,6 +581,37 @@ function ReviewModal({ jobId, runName, onClose, onStarted }: {
                     </div>
                     <CloseBtn onClick={onClose} aria-label="Close review">✕</CloseBtn>
                 </ModalHeader>
+
+                <ModalFields>
+                    <div>
+                        <FieldLabel htmlFor="review-run-name">Run Name</FieldLabel>
+                        <RunNameInput
+                            id="review-run-name"
+                            type="text"
+                            placeholder="Run name"
+                            value={runNameInput}
+                            onChange={(e) => setRunNameInput(e.target.value)}
+                        />
+                    </div>
+                    <div>
+                        <FieldLabel htmlFor="review-ocr-engine">OCR Engine</FieldLabel>
+                        <OcrEngineSelect
+                            id="review-ocr-engine"
+                            value={selectedEngine}
+                            onChange={(e) => setSelectedEngine(e.target.value)}
+                        >
+                            {engineOptions.map((engine) => (
+                                <option key={engine} value={engine}>
+                                    {engine === 'qwen'
+                                        ? 'Qwen OCR'
+                                        : engine === 'tesseract'
+                                          ? 'Tesseract OCR'
+                                          : engine}
+                                </option>
+                            ))}
+                        </OcrEngineSelect>
+                    </div>
+                </ModalFields>
 
                 {!iqcDone && (
                     <Banner $tone="info">
@@ -652,9 +748,17 @@ function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () 
 
 // ─── Standard Job Card ────────────────────────────────────────────────────────
 
-function JobCard({ item }: { item: JobSummaryItem }) {
+function JobCard({
+    item,
+    onRetry,
+    retrying,
+}: {
+    item: JobSummaryItem;
+    onRetry: (jobId: string) => void;
+    retrying: boolean;
+}) {
     const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
-    const leafmachineProgress = serviceProgressPercent(item.leafmachine_status, item.leafmachine_progress_step);
+    const herbascanProgress = serviceProgressPercent(item.herbascan_status, item.herbascan_progress_step);
     const engineLabel =
         item.ocr_engine === 'qwen'
             ? 'Qwen OCR'
@@ -666,16 +770,16 @@ function JobCard({ item }: { item: JobSummaryItem }) {
         hasUploadedImages: item.uploaded_images_count > 0,
         iqcStatus: item.iqc_status,
         ocrStatus: item.ocr_status,
-        leafmachineStatus: item.leafmachine_status,
+        herbascanStatus: item.herbascan_status,
         ocrProgressStep: item.ocr_progress_step,
-        leafmachineProgressStep: item.leafmachine_progress_step,
+        herbascanProgressStep: item.herbascan_progress_step,
     });
 
     const isOcrDone = normalizeWorkflowStatus(item.ocr_status) === 'completed';
-    const isLm2Done = normalizeWorkflowStatus(item.leafmachine_status) === 'completed';
+    const isHerbascanDone = normalizeWorkflowStatus(item.herbascan_status) === 'completed';
     const canOpenDetails =
-        item.iqc_status === 'completed' || ocrProgress > 0 || leafmachineProgress > 0;
-    const notYetSubmitted = ocrProgress === 0 && leafmachineProgress === 0;
+        item.iqc_status === 'completed' || ocrProgress > 0 || herbascanProgress > 0;
+    const notYetSubmitted = ocrProgress === 0 && herbascanProgress === 0;
     const detailsHref = canOpenDetails
         ? notYetSubmitted
             ? `/digitisation/review?job_id=${encodeURIComponent(item.job_id)}`
@@ -729,13 +833,13 @@ function JobCard({ item }: { item: JobSummaryItem }) {
 
                 <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
                     <label>
-                        <span>LeafMachine Module {(isLm2Done || workflow.isFailed) && '→'}</span>
+                        <span>HerbaScan Module {(isHerbascanDone || workflow.isFailed) && '→'}</span>
                         <span className="action-text">
-                            {canOpenDetails ? 'VIEW DETAILS' : `${leafmachineProgress}%`}
+                            {canOpenDetails ? 'VIEW DETAILS' : `${herbascanProgress}%`}
                         </span>
                     </label>
                     <BarBg>
-                        <BarFill $width={leafmachineProgress} $color={isLm2Done ? '#4a6741' : '#5d7356'} />
+                        <BarFill $width={herbascanProgress} $color={isHerbascanDone ? '#4a6741' : '#5d7356'} />
                     </BarBg>
                 </ClickableModule>
 
@@ -745,6 +849,24 @@ function JobCard({ item }: { item: JobSummaryItem }) {
                         {item.ocr_error_message ? <ErrorText>OCR: {item.ocr_error_message}</ErrorText> : null}
                         {item.error_message ? <ErrorText>{item.error_message}</ErrorText> : null}
                     </ErrorBlock>
+                ) : null}
+
+                {!workflow.isFailed && item.is_stuck ? (
+                    <ErrorBlock>
+                        <ErrorLabel>No Progress</ErrorLabel>
+                        <ErrorText>This job hasn&apos;t updated in a while and may be stuck.</ErrorText>
+                    </ErrorBlock>
+                ) : null}
+
+                {workflow.isFailed || item.is_stuck ? (
+                    <SmallBtn
+                        $variant="neutral"
+                        disabled={retrying}
+                        onClick={() => onRetry(item.job_id)}
+                        style={{ width: '100%', textAlign: 'center', marginTop: '0.4rem' }}
+                    >
+                        {retrying ? 'Retrying…' : '↻ Retry Job'}
+                    </SmallBtn>
                 ) : null}
             </ProgressFooter>
         </HistoryCard>
@@ -759,7 +881,9 @@ export default function HistoryPage() {
     const [error, setError] = useState<string | null>(null);
     const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
     const [reviewJobId, setReviewJobId] = useState<string | null>(null);
-    const userId = (usePage().props as any).auth?.user?.id as number | undefined;
+    const [ocrConfig, setOcrConfig] = useState<OcrConfig | null>(null);
+    const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
+    const userId = (usePage().props as any).auth?.user?.user_id as number | undefined;
 
     // WebSocket live-updates
     useEffect(() => {
@@ -774,6 +898,8 @@ export default function HistoryPage() {
                 .then((payload: unknown) => {
                     const data = (payload as JobsSummaryResponse).data;
                     if (Array.isArray(data)) setJobs(data);
+                    const config = (payload as JobsSummaryResponse).ocr_config;
+                    if (config) setOcrConfig(config);
                 })
                 .catch(() => {});
         });
@@ -801,6 +927,8 @@ export default function HistoryPage() {
                     : [];
                 setJobs(nextJobs);
                 setError(null);
+                const config = (payload as JobsSummaryResponse).ocr_config;
+                if (config) setOcrConfig(config);
                 if (nextJobs.length === 0 || nextJobs.some((j) => j.is_active || j.pending_review)) {
                     timerId = window.setTimeout(() => { void poll(); }, POLL_INTERVAL_MS);
                 }
@@ -819,6 +947,28 @@ export default function HistoryPage() {
             cancelled = true;
             if (timerId !== null) window.clearTimeout(timerId);
         };
+    }, []);
+
+    const handleRetry = useCallback(async (jobId: string) => {
+        setRetryingJobId(jobId);
+        setError(null);
+        try {
+            const res = await fetch(`/api/digitisation/jobs/${encodeURIComponent(jobId)}/retry`, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': resolveCsrfToken(),
+                },
+                credentials: 'same-origin',
+            });
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(payload.message || 'Retry failed.');
+            router.visit(`/digitisation1?job_id=${encodeURIComponent(jobId)}`);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Retry failed.');
+            setRetryingJobId(null);
+        }
     }, []);
 
     const counts: Record<Exclude<FilterKey, 'all'>, number> = {
@@ -894,7 +1044,12 @@ export default function HistoryPage() {
                                                             onOpen={() => setReviewJobId(item.job_id)}
                                                         />
                                                     ) : (
-                                                        <JobCard key={item.job_id} item={item} />
+                                                        <JobCard
+                                                            key={item.job_id}
+                                                            item={item}
+                                                            onRetry={handleRetry}
+                                                            retrying={retryingJobId === item.job_id}
+                                                        />
                                                     )
                                                 )}
                                             </HistoryGrid>
@@ -912,7 +1067,12 @@ export default function HistoryPage() {
                                             onOpen={() => setReviewJobId(item.job_id)}
                                         />
                                     ) : (
-                                        <JobCard key={item.job_id} item={item} />
+                                        <JobCard
+                                            key={item.job_id}
+                                            item={item}
+                                            onRetry={handleRetry}
+                                            retrying={retryingJobId === item.job_id}
+                                        />
                                     )
                                 )}
                             </HistoryGrid>
@@ -933,6 +1093,7 @@ export default function HistoryPage() {
                 <ReviewModal
                     jobId={reviewJob.job_id}
                     runName={reviewJob.run_name}
+                    ocrConfig={ocrConfig}
                     onClose={() => setReviewJobId(null)}
                     onStarted={() => setReviewJobId(null)}
                 />

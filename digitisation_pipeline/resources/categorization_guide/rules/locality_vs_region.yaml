@@ -1,0 +1,11 @@
+id: locality_vs_region
+field: locality
+title: "Locality vs Region"
+source: "https://dwc.tdwg.org/terms/#dwc:locality"
+rule: |
+  `region` = the broad administrative unit (state/province), a short proper noun
+  matching a known administrative boundary.
+  `locality` = the specific place description within that region: nearby town,
+  landmark, trail, or verbal site description. Usually longer/more descriptive.
+example_good: "region: 'Minas Gerais' | locality: 'Serra do Ibitipoca, Paredão do Rio Salto'"
+example_bad: "Putting the whole phrase 'Minas Gerais; Mun. Lima Duarte' into locality — split out the state name into region."

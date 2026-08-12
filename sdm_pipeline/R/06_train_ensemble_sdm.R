@@ -14,23 +14,45 @@ library(biomod2)
 library(terra)
 library(dplyr)
 
-predictors_masked <- rast(file.path(DIR_ENV, "predictors_masked.tif"))
-
-# Only the 5 POC species are trained -- FALLBACK_SPECIES (crinitus) is a
-# documented next candidate to manually swap in and rerun if a POC species
-# ever drops below MIN_POINTS_PER_SPECIES after QC, not a pre-trained
-# hedge. It has never been needed in practice, and the original pipeline
-# never created an outputs/Dipterocarpus_crinitus/ folder at all.
-target_species <- POC_SPECIES
+# Every species that cleared MIN_POINTS_PER_SPECIES after spatial
+# thinning (see THINNING_LOG_FILE's `modelable` column, written by
+# 03b_thin_coordinates.R) is trained -- there is no fixed species list
+# or fallback swap; species without enough data are simply absent here.
+thinning_log <- read.csv(THINNING_LOG_FILE, stringsAsFactors = FALSE)
+target_species <- thinning_log$species[thinning_log$modelable]
 
 train_one_species <- function(species) {
   slug <- species_to_slug(species)
-  models_dir <- file.path(DIR_OUTPUTS, slug, "models")
+  species_dir <- file.path(DIR_OUTPUTS, slug)
+  models_dir <- file.path(species_dir, "models")
   ensure_dir(models_dir)
 
-  occ <- read_species_csv(DIR_OCC_QC, species)
+  # Resumable, same convention as 07_project_and_export.R: if a worker
+  # crashes (e.g. OOM) mid-batch, run_per_species() retries the whole
+  # remaining species list against a fresh cluster -- checked before
+  # predictors_masked is loaded below so a retry doesn't pay that (large,
+  # memory-heavy) load again for species that already finished.
+  required_train_files <- c(
+    file.path(models_dir, "bm_mod.rds"), file.path(models_dir, "bm_em.rds"),
+    file.path(species_dir, "evaluation_metrics.csv"),
+    file.path(species_dir, "variable_importance.csv")
+  )
+  if (all(file.exists(required_train_files))) {
+    log_msg("06_train_ensemble_sdm:", species, "-- already trained, skipping")
+    return(invisible(NULL))
+  }
+
+  # Loaded here, not at file scope: under run_per_species()'s PSOCK
+  # cluster, each worker is a fresh process, and a SpatRaster's C++
+  # pointer doesn't survive being captured from the parent process.
+  library(biomod2)
+  library(terra)
+  library(dplyr)
+  predictors_masked <- rast(file.path(DIR_ENV, "predictors_masked.tif"))
+
+  occ <- read_species_csv(DIR_OCC_THINNED, species)
   if (is.null(occ) || nrow(occ) < MIN_POINTS_PER_SPECIES) {
-    log_msg("06_train_ensemble_sdm: skipping", species, "-- insufficient QC'd points")
+    log_msg("06_train_ensemble_sdm: skipping", species, "-- insufficient thinned points")
     return(invisible(NULL))
   }
 
@@ -117,8 +139,6 @@ train_one_species <- function(species) {
           "algorithms x", CV_NB_REP, "CV reps x", PA_NB_REP, "PA sets")
 }
 
-for (sp in target_species) {
-  train_one_species(sp)
-}
+invisible(run_per_species(target_species, train_one_species))
 
 log_msg("06_train_ensemble_sdm: done.")

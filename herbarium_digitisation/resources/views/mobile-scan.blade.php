@@ -55,6 +55,8 @@
         }
         .progress-bar { height: 100%; width: 0%; background: #1b1b18; transition: width 0.15s linear; }
         .progress-label { font-size: 0.8rem; color: #6b6b64; margin-top: 0.35rem; text-align: center; }
+        .camera-view { margin-bottom: 1rem; }
+        .camera-view video { width: 100%; border-radius: 8px; background: #000; margin-bottom: 0.5rem; }
         .banner {
             padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem;
         }
@@ -80,7 +82,7 @@
         <p class="sub">Take or choose photos below, then upload. Only the photos you submit here are sent — nothing else on your phone.</p>
 
         @if (!empty($success))
-            <div class="banner success">Uploaded. Job <strong>{{ $jobId }}</strong> is now queued for quality check — check the Job page on desktop once it completes to review and submit.</div>
+            <div class="banner success">Uploaded. Job <strong>{{ $jobId }}</strong> is now queued for quality check.</div>
         @endif
         @if (!empty($error))
             <div class="banner error">{{ $error }}</div>
@@ -101,6 +103,14 @@
                 <button type="button" id="camera-btn">📷 Take Photo</button>
                 <button type="button" id="gallery-btn">🖼️ Choose from Gallery</button>
             </div>
+            <div class="camera-view" id="camera-view" style="display:none;">
+                <video id="camera-video" autoplay playsinline muted></video>
+                <div class="capture-row">
+                    <button type="button" id="shutter-btn">⬤ Capture</button>
+                    <button type="button" id="camera-close-btn">Close</button>
+                </div>
+            </div>
+            <!-- Fallback only: used when getUserMedia is unsupported or permission is denied. -->
             <input type="file" id="camera-input" accept="image/*" capture="environment" hidden>
             <input type="file" id="gallery-input" accept="image/*" multiple hidden>
 
@@ -123,14 +133,187 @@
             var galleryBtn = document.getElementById('gallery-btn');
             var cameraInput = document.getElementById('camera-input');
             var galleryInput = document.getElementById('gallery-input');
+            var cameraView = document.getElementById('camera-view');
+            var cameraVideo = document.getElementById('camera-video');
+            var shutterBtn = document.getElementById('shutter-btn');
+            var cameraCloseBtn = document.getElementById('camera-close-btn');
+            var cameraStream = null;
+            var liveLoopTimer = null;
             var previews = document.getElementById('previews');
             var countLabel = document.getElementById('count-label');
             var submitBtn = document.getElementById('submit-btn');
             var progressWrap = document.getElementById('progress-wrap');
             var progressBar = document.getElementById('progress-bar');
             var progressLabel = document.getElementById('progress-label');
+            var statusUrl = @json($statusUrl ?? null);
 
             var selectedFiles = [];
+
+            function csrfToken() {
+                return form.querySelector('input[name="_token"]').value;
+            }
+
+            // ponytail: fire-and-forget status pings, desktop view is a nice-to-have
+            function postStatus(status, count, thumbnailBlob) {
+                if (!statusUrl) return;
+                var fd = new FormData();
+                fd.append('_token', csrfToken());
+                fd.append('status', status);
+                fd.append('photo_count', count);
+                if (thumbnailBlob) fd.append('thumbnail', thumbnailBlob, 'thumb.jpg');
+                fetch(statusUrl, { method: 'POST', body: fd, headers: { Accept: 'application/json' } })
+                    .then(function (res) {
+                        if (!res.ok) res.text().then(function (t) { console.error('postStatus failed', res.status, t); });
+                    })
+                    .catch(function (err) { console.error('postStatus network error', err); });
+            }
+
+            // Downscales to a small square JPEG — doubles as both the post-shutter
+            // confirmation thumbnail and (via frameTick below) the live-view image,
+            // so it needs to be big enough to actually see the specimen by.
+            function generateThumbnail(file, callback) {
+                var img = new Image();
+                var url = URL.createObjectURL(file);
+                img.onload = function () {
+                    var size = 240;
+                    var canvas = document.createElement('canvas');
+                    canvas.width = size;
+                    canvas.height = size;
+                    var ctx = canvas.getContext('2d');
+                    var scale = Math.max(size / img.width, size / img.height);
+                    var w = img.width * scale, h = img.height * scale;
+                    ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+                    URL.revokeObjectURL(url);
+                    canvas.toBlob(function (blob) { callback(blob); }, 'image/jpeg', 0.6);
+                };
+                img.src = url;
+            }
+
+            function showSaveStep(jobId) {
+                form.style.display = 'none';
+                var box = document.createElement('div');
+                box.innerHTML =
+                    '<div class="banner success">Uploaded. Job <strong>' + jobId + '</strong> is now queued for quality check.</div>' +
+                    '<p class="sub">Save copies of these photos to this phone before you go?</p>' +
+                    '<div class="capture-row"><button type="button" id="save-btn">Save to phone</button><button type="button" id="skip-btn">Skip</button></div>';
+                document.querySelector('.card').appendChild(box);
+
+                box.querySelector('#save-btn').addEventListener('click', function () {
+                    selectedFiles.forEach(function (file, index) {
+                        var a = document.createElement('a');
+                        a.href = URL.createObjectURL(file);
+                        a.download = file.name || ('specimen-' + (index + 1) + '.jpg');
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(a.href);
+                    });
+                    box.querySelector('.capture-row').outerHTML =
+                        '<div class="count-label">Saved ' + selectedFiles.length + ' photo(s) to your phone.</div>';
+                });
+
+                box.querySelector('#skip-btn').addEventListener('click', function () {
+                    box.querySelector('.capture-row').remove();
+                });
+            }
+
+            // In-page camera so the shutter goes straight to RAM — no OS
+            // camera app confirm/retake screen in the way.
+            function openLiveCamera() {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    cameraInput.click();
+                    return;
+                }
+                navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+                    .then(function (stream) {
+                        cameraStream = stream;
+                        cameraVideo.srcObject = stream;
+                        cameraView.style.display = 'block';
+                        frameTick();
+                    })
+                    .catch(function (err) {
+                        console.error('getUserMedia failed, falling back to OS camera', err);
+                        cameraInput.click();
+                    });
+            }
+
+            function closeLiveCamera() {
+                if (cameraStream) {
+                    cameraStream.getTracks().forEach(function (track) { track.stop(); });
+                    cameraStream = null;
+                }
+                if (liveLoopTimer) {
+                    clearTimeout(liveLoopTimer);
+                    liveLoopTimer = null;
+                }
+                cameraView.style.display = 'none';
+            }
+
+            // Shared by the manual shutter button and a remote capture request
+            // from the desktop, so both paths behave identically.
+            function capturePhoto() {
+                var canvas = document.createElement('canvas');
+                canvas.width = cameraVideo.videoWidth;
+                canvas.height = cameraVideo.videoHeight;
+                canvas.getContext('2d').drawImage(cameraVideo, 0, 0);
+                canvas.toBlob(function (blob) {
+                    if (!blob) return;
+                    var file = new File([blob], 'capture-' + Date.now() + '.jpg', { type: 'image/jpeg' });
+                    selectedFiles.push(file);
+                    render();
+                    generateThumbnail(file, function (thumb) { postStatus('photo', selectedFiles.length, thumb); });
+                }, 'image/jpeg', 0.9);
+            }
+
+            // Near-live view: pushes a downscaled frame to the desktop roughly
+            // once a second while the camera is open, and piggybacks the
+            // desktop's "capture now" command on that same response — no
+            // separate channel needed. Stops itself once the camera closes.
+            function frameTick() {
+                if (!cameraStream) return;
+
+                var canvas = document.createElement('canvas');
+                var size = 240;
+                var scale = Math.max(size / cameraVideo.videoWidth, size / cameraVideo.videoHeight);
+                var w = cameraVideo.videoWidth * scale, h = cameraVideo.videoHeight * scale;
+                canvas.width = size;
+                canvas.height = size;
+                canvas.getContext('2d').drawImage(cameraVideo, (size - w) / 2, (size - h) / 2, w, h);
+
+                canvas.toBlob(function (blob) {
+                    if (!statusUrl || !blob) {
+                        liveLoopTimer = setTimeout(frameTick, 800);
+                        return;
+                    }
+                    var fd = new FormData();
+                    fd.append('_token', csrfToken());
+                    fd.append('status', 'frame');
+                    fd.append('photo_count', selectedFiles.length);
+                    fd.append('thumbnail', blob, 'frame.jpg');
+                    fetch(statusUrl, { method: 'POST', body: fd, headers: { Accept: 'application/json' } })
+                        .then(function (res) {
+                            if (!res.ok) {
+                                return res.text().then(function (t) {
+                                    console.error('frameTick failed', res.status, t);
+                                    return null;
+                                });
+                            }
+                            return res.json();
+                        })
+                        .then(function (data) {
+                            if (data && data.capture_requested) capturePhoto();
+                        })
+                        .catch(function (err) { console.error('frameTick network error', err); })
+                        .then(function () {
+                            liveLoopTimer = setTimeout(frameTick, 800);
+                        });
+                }, 'image/jpeg', 0.5);
+            }
+
+            shutterBtn.addEventListener('click', capturePhoto);
+            cameraCloseBtn.addEventListener('click', closeLiveCamera);
+
+            postStatus('connected', 0, null);
 
             function render() {
                 previews.innerHTML = '';
@@ -161,13 +344,15 @@
                 submitBtn.disabled = selectedFiles.length === 0;
             }
 
-            cameraBtn.addEventListener('click', function () { cameraInput.click(); });
+            cameraBtn.addEventListener('click', openLiveCamera);
             galleryBtn.addEventListener('click', function () { galleryInput.click(); });
 
             cameraInput.addEventListener('change', function () {
                 if (cameraInput.files.length) {
-                    selectedFiles.push(cameraInput.files[0]);
+                    var file = cameraInput.files[0];
+                    selectedFiles.push(file);
                     render();
+                    generateThumbnail(file, function (blob) { postStatus('photo', selectedFiles.length, blob); });
                 }
                 cameraInput.value = '';
             });
@@ -178,12 +363,17 @@
                 });
                 galleryInput.value = '';
                 render();
+                var lastFile = selectedFiles[selectedFiles.length - 1];
+                if (lastFile) {
+                    generateThumbnail(lastFile, function (blob) { postStatus('photo', selectedFiles.length, blob); });
+                }
             });
 
             form.addEventListener('submit', function (event) {
                 event.preventDefault();
                 if (!selectedFiles.length) return;
 
+                closeLiveCamera();
                 submitBtn.disabled = true;
                 submitBtn.textContent = 'Uploading…';
                 progressWrap.style.display = 'block';
@@ -197,7 +387,7 @@
 
                 var xhr = new XMLHttpRequest();
                 xhr.open('POST', form.action);
-                xhr.setRequestHeader('Accept', 'text/html');
+                xhr.setRequestHeader('Accept', 'application/json');
 
                 xhr.upload.onprogress = function (e) {
                     if (!e.lengthComputable) return;
@@ -207,9 +397,19 @@
                 };
 
                 xhr.onload = function () {
-                    document.open();
-                    document.write(xhr.responseText);
-                    document.close();
+                    var response = null;
+                    try { response = JSON.parse(xhr.responseText); } catch (e) {}
+
+                    if (xhr.status >= 200 && xhr.status < 300 && response && response.success) {
+                        // Keep the page (and selectedFiles) alive instead of replacing the
+                        // document, so the save-to-phone step below can still reach the files.
+                        showSaveStep(response.jobId);
+                        return;
+                    }
+
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Upload';
+                    progressLabel.textContent = (response && response.message) || 'Upload failed — check your connection and try again.';
                 };
 
                 xhr.onerror = function () {

@@ -1,5 +1,6 @@
 import requests
 import json
+from typing import Any
 try:
     import chromadb  # type: ignore[import-not-found]
     from chromadb.utils import embedding_functions  # type: ignore[import-not-found]
@@ -7,10 +8,25 @@ except Exception:
     chromadb = None
     embedding_functions = None
 
+try:
+    from .categorization_guide import CategorizationGuide
+except ImportError:
+    # Allow running from inside the app directory (legacy local workflow).
+    from categorization_guide import CategorizationGuide
+
+
 class LLMVerifier:
     """
     Local LLM verifier using Ollama for herbarium label verification.
     """
+
+    # Fields the `categorize()` extraction path guarantees in field_validation,
+    # regardless of what the model actually returns.
+    EXTRACTION_FIELDS = [
+        "species", "genus", "family", "country", "region",
+        "locality", "elevation", "coordinates", "institution",
+        "collector", "collection_date",
+    ]
 
     def __init__(self, ollama_url="http://localhost:11434/api/generate", model_name="llama3:8b", timeout_seconds=180):
         self.OLLAMA_URL = ollama_url
@@ -18,6 +34,15 @@ class LLMVerifier:
         self.TIMEOUT_SECONDS = timeout_seconds
         self._rag_status_logged = False
         self._rag_reason = "not_initialized"
+
+        # Categorization guide (field rules + worked examples) is a separate
+        # concern from the taxonomy crosscheck collection below — kept in its
+        # own Chroma collection, optional (falls back to no guidance on failure).
+        self.guide = None
+        try:
+            self.guide = CategorizationGuide()
+        except Exception as exc:
+            print(f"CategorizationGuide disabled: {exc}")
 
         # Retrieval is optional. If vector DB init fails, verifier still runs with LLM-only mode.
         self.collection = None
@@ -271,6 +296,118 @@ class LLMVerifier:
             else:
                 print("LLM verification failed:", e)
             return {}
+
+    # =============================
+    # CATEGORIZE (extraction + verification in one pass, no NER)
+    # =============================
+    def _build_categorize_prompt(self, ocr_text: str, guidance: str) -> str:
+        trimmed_ocr = self._truncate_text(ocr_text, 6000)
+        guidance_block = f"\n{guidance}\n" if guidance else ""
+
+        return f"""
+            You are a botanist extracting structured data directly from raw OCR
+            text of a herbarium label. The OCR text may contain recognition
+            errors — use context and domain knowledge to compensate.
+            {guidance_block}
+            OCR text:
+            {trimmed_ocr}
+
+            For EACH of these 11 fields — species, genus, family, country,
+            region, locality, elevation, coordinates, institution, collector,
+            collection_date — you MUST include it as a top-level key in
+            field_validation, even if it does not appear in the text (in that
+            case use correct=false, original="", suggestion="").
+
+            IMPORTANT RULES:
+            - Do NOT invent information not present in the OCR text.
+            - Do NOT nest one field's data inside another field's entry.
+            - Do NOT swap fields unless clearly incorrect.
+            - Coordinates must contain degrees (°).
+            - Elevation must contain "m" or "meters".
+            - Species must follow botanical binomial format.
+
+            Return JSON ONLY in this format:
+
+            {{
+            "field_validation": {{
+            "species": {{"correct": true/false, "original": "","suggestion": ""}},
+            "genus": {{"correct": true/false, "original": "","suggestion": ""}},
+            "family": {{"correct": true/false, "original": "","suggestion": ""}},
+            "country": {{"correct": true/false, "original": "","suggestion": ""}},
+            "region": {{"correct": true/false, "original": "","suggestion": ""}},
+            "locality": {{"correct": true/false, "original": "","suggestion": ""}},
+            "elevation": {{"correct": true/false, "original": "","suggestion": ""}},
+            "coordinates": {{"correct": true/false, "original": "","suggestion": ""}},
+            "institution": {{"correct": true/false, "original": "","suggestion": ""}},
+            "collector": {{"correct": true/false, "original": "","suggestion": ""}},
+            "collection_date": {{"correct": true/false, "original": "","suggestion": ""}}
+            }},
+            "confidence": 0-1
+            }}
+            """
+
+    def _backfill_field_validation(self, field_validation: Any) -> dict:
+        filled = dict(field_validation) if isinstance(field_validation, dict) else {}
+        for field in self.EXTRACTION_FIELDS:
+            entry = filled.get(field)
+            if not isinstance(entry, dict) or "original" not in entry:
+                filled[field] = {"correct": False, "original": "", "suggestion": ""}
+        return filled
+
+    def categorize(self, ocr_text: str) -> dict:
+        """
+        Single-pass extraction + categorization + verification directly from
+        raw OCR text, guided by the CategorizationGuide (field rules + worked
+        examples). Replaces the old NER -> verify() two-step.
+
+        Returns:
+        - dict: {"ner_output": {field: value}, "llm_verified": {"field_validation": {...}, "confidence": 0-1}}
+        """
+        guidance = ""
+        if self.guide is not None:
+            try:
+                guidance = self.guide.retrieve(ocr_text)
+            except Exception as exc:
+                print(f"CategorizationGuide retrieval failed: {exc}")
+
+        prompt = self._build_categorize_prompt(ocr_text, guidance)
+
+        result_json: dict = {}
+        try:
+            response = requests.post(
+                self.OLLAMA_URL,
+                json={
+                    "model": self.MODEL_NAME,
+                    "prompt": prompt,
+                    "stream": False,
+                    "format": "json",
+                    "options": {"temperature": 0.1},
+                },
+                timeout=self.TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            api_payload = response.json()
+            result_json = self._extract_json_payload(api_payload)
+        except Exception as e:
+            print("LLM categorization failed:", e)
+
+        field_validation = self._backfill_field_validation(result_json.get("field_validation"))
+
+        try:
+            confidence = float(result_json.get("confidence", 0))
+        except (TypeError, ValueError):
+            confidence = 0.0
+        confidence = max(0.0, min(confidence, 1.0))
+
+        ner_output = {field: entry.get("original", "") for field, entry in field_validation.items()}
+
+        return {
+            "ner_output": ner_output,
+            "llm_verified": {
+                "field_validation": field_validation,
+                "confidence": confidence,
+            },
+        }
 
 
 # Example usage (for testing)

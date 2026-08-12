@@ -1,7 +1,7 @@
 <?php
 
 use App\Services\DigitisationOutputArtifactService;
-use App\Services\LeafMachine2Service;
+use App\Services\HerbascanService;
 use Illuminate\Support\Facades\Config;
 
 uses(Tests\TestCase::class);
@@ -9,21 +9,21 @@ uses(Tests\TestCase::class);
 afterEach(fn() => Mockery::close());
 
 describe('DigitisationOutputArtifactService', function () {
-    it('can be instantiated with LeafMachine2Service', function () {
-        $lm2 = Mockery::mock(LeafMachine2Service::class);
+    it('can be instantiated with HerbascanService', function () {
+        $herbascan = Mockery::mock(HerbascanService::class);
         Config::set('services.digitisation_outputs.disk', 'local');
         Config::set('services.digitisation_outputs.base_prefix', 'digitisation-outputs');
 
-        $svc = new DigitisationOutputArtifactService($lm2);
+        $svc = new DigitisationOutputArtifactService($herbascan);
         expect($svc)->toBeInstanceOf(DigitisationOutputArtifactService::class);
     });
 
     it('persistSegmentedImagesFromCallback returns summary array with stored/failed/skipped keys', function () {
-        $lm2 = Mockery::mock(LeafMachine2Service::class);
+        $herbascan = Mockery::mock(HerbascanService::class);
         Config::set('services.digitisation_outputs.disk', 'local');
         Config::set('services.digitisation_outputs.base_prefix', 'digitisation-outputs');
 
-        $svc = new DigitisationOutputArtifactService($lm2);
+        $svc = new DigitisationOutputArtifactService($herbascan);
 
         $job = Mockery::mock(\App\Models\ExtractJob::class)->makePartial();
         $job->external_job_id = 'job-uuid';

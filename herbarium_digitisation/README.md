@@ -203,7 +203,7 @@ Create `C:\seaweedfs\s3.json`:
 C:\seaweedfs\weed.exe server -filer -s3 -s3.config=C:\seaweedfs\s3.json -dir=C:\seaweedfs\data -volume.port=8081 -master.port=9333 -filer.port=8888 -s3.port=8333
 ```
 
-> Ports 9000 and 9001 are reserved for the LM2 and IQC microservices. SeaweedFS uses 8333 (S3 API) and 8888 (filer UI).
+> Ports 9000 and 9001 are reserved for the Herbascan and IQC microservices. SeaweedFS uses 8333 (S3 API) and 8888 (filer UI).
 
 Leave this running. The filer web UI is available at `http://localhost:8888`.
 

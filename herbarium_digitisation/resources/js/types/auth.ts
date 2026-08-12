@@ -1,4 +1,6 @@
 export type User = {
+    // Model's actual primary key column — id does not exist at runtime.
+    user_id: number;
     id: number;
     name: string;
     email: string;

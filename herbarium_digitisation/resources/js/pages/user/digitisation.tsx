@@ -507,12 +507,12 @@ export default function Digitisation() {
 
     type JobStatusPayload = {
         status?: string | null;
-        leafmachine_status?: string | null;
+        herbascan_status?: string | null;
         iqc_status?: string | null;
         ocr_status?: string | null;
         ocr_progress_step?: string | null;
         progress_step?: string | null;
-        leafmachine_progress_step?: string | null;
+        herbascan_progress_step?: string | null;
         error_message?: string | null;
         images?: JobImageResult[];
     };
@@ -559,8 +559,71 @@ export default function Digitisation() {
     );
     const [scanUrl, setScanUrl] = useState<string | null>(null);
     const [scanQrImage, setScanQrImage] = useState<string | null>(null);
+    const [scanStatus, setScanStatus] = useState<{
+        connected: boolean;
+        photoCount: number;
+        thumbnail: string | null;
+    }>({ connected: false, photoCount: 0, thumbnail: null });
 
     const currentUser = page.props.auth?.user ?? null;
+
+    // Live connect/photo-taken pings from the phone, pushed over the same
+    // Reverb/Echo channel pattern job status updates already use.
+    useEffect(() => {
+        if (!phoneUploadOpen) return;
+        if (!window.Echo) {
+            console.error('mobile-scan: window.Echo is not initialized (check VITE_REVERB_APP_KEY / restart npm run dev)');
+            return;
+        }
+        if (!currentUser?.user_id) {
+            console.error('mobile-scan: currentUser.user_id is missing', currentUser);
+            return;
+        }
+        setScanStatus({ connected: false, photoCount: 0, thumbnail: null });
+        const channelName = `mobile-scan.user.${currentUser.user_id}`;
+        console.log('mobile-scan: subscribing to', channelName);
+        const channel = window.Echo.private(channelName);
+        channel.listen('MobileScanStatusUpdated', (e: {
+            photo_count?: number;
+            thumbnail?: string | null;
+        }) => {
+            console.log('mobile-scan: received event', e);
+            setScanStatus({
+                connected: true,
+                photoCount: e.photo_count ?? 0,
+                thumbnail: e.thumbnail ?? null,
+            });
+        });
+        channel.error((err: unknown) => {
+            console.error('mobile-scan: channel subscription error', err);
+        });
+        return () => { window.Echo?.leave(channelName); };
+    }, [phoneUploadOpen, currentUser?.user_id]);
+
+    const [captureRequesting, setCaptureRequesting] = useState(false);
+
+    const requestPhoneCapture = async () => {
+        setCaptureRequesting(true);
+        try {
+            const res = await fetch('/api/mobile-scan-link/capture', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': resolveCsrfToken(),
+                },
+            });
+            if (!res.ok) {
+                console.error('requestPhoneCapture failed', res.status, await res.text());
+            }
+        } catch (err) {
+            console.error('requestPhoneCapture network error', err);
+        } finally {
+            // Simple debounce against double-clicks; the phone picks the
+            // command up on its next ~1s poll, so there's nothing precise
+            // to wait on here.
+            setTimeout(() => setCaptureRequesting(false), 2000);
+        }
+    };
 
     const openPhoneUpload = async () => {
         setPhoneUploadOpen(true);
@@ -593,7 +656,6 @@ export default function Digitisation() {
             setPhoneUploadLoading(false);
         }
     };
-
     const [slotFailureStages, setSlotFailureStages] = useState<
         Record<number, string>
     >({});
@@ -615,9 +677,9 @@ export default function Digitisation() {
     const [workflowSnapshot, setWorkflowSnapshot] = useState({
         iqcStatus: 'pending',
         ocrStatus: 'pending',
-        leafmachineStatus: 'pending',
+        herbascanStatus: 'pending',
         ocrProgressStep: null as string | null,
-        leafmachineProgressStep: null as string | null,
+        herbascanProgressStep: null as string | null,
     });
 
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -679,9 +741,9 @@ export default function Digitisation() {
         setWorkflowSnapshot({
             iqcStatus: 'pending',
             ocrStatus: 'pending',
-            leafmachineStatus: 'pending',
+            herbascanStatus: 'pending',
             ocrProgressStep: null,
-            leafmachineProgressStep: null,
+            herbascanProgressStep: null,
         });
     };
 
@@ -866,14 +928,14 @@ export default function Digitisation() {
                     ocrStatus: (
                         typedPayload.ocr_status ?? 'pending'
                     ).toLowerCase(),
-                    leafmachineStatus: (
-                        typedPayload.leafmachine_status ??
+                    herbascanStatus: (
+                        typedPayload.herbascan_status ??
                         typedPayload.status ??
                         'pending'
                     ).toLowerCase(),
                     ocrProgressStep: typedPayload.ocr_progress_step ?? null,
-                    leafmachineProgressStep:
-                        typedPayload.leafmachine_progress_step ??
+                    herbascanProgressStep:
+                        typedPayload.herbascan_progress_step ??
                         typedPayload.progress_step ??
                         null,
                 });
@@ -1064,9 +1126,9 @@ export default function Digitisation() {
         setWorkflowSnapshot({
             iqcStatus: 'queued',
             ocrStatus: 'pending',
-            leafmachineStatus: 'pending',
+            herbascanStatus: 'pending',
             ocrProgressStep: null,
-            leafmachineProgressStep: 'upload_received',
+            herbascanProgressStep: 'upload_received',
         });
 
         try {
@@ -1176,8 +1238,8 @@ export default function Digitisation() {
             ...current,
             ocrStatus: 'queued',
             ocrProgressStep: 'ocr_queued',
-            leafmachineProgressStep:
-                current.leafmachineProgressStep ??
+            herbascanProgressStep:
+                current.herbascanProgressStep ??
                 'quality_check_pass_dual_submitted',
         }));
 
@@ -1380,9 +1442,9 @@ export default function Digitisation() {
         hasUploadedImages: files.some((file) => file !== null),
         iqcStatus: workflowSnapshot.iqcStatus,
         ocrStatus: workflowSnapshot.ocrStatus,
-        leafmachineStatus: workflowSnapshot.leafmachineStatus,
+        herbascanStatus: workflowSnapshot.herbascanStatus,
         ocrProgressStep: workflowSnapshot.ocrProgressStep,
-        leafmachineProgressStep: workflowSnapshot.leafmachineProgressStep,
+        herbascanProgressStep: workflowSnapshot.herbascanProgressStep,
     });
 
     // Reset image
@@ -1463,21 +1525,23 @@ export default function Digitisation() {
                                                 setPosition({ x: 0, y: 0 });
                                             }}
                                             title="Reset Zoom"
-                                        disabled={
+                                            disabled={
                                                 zoomScale === 1 &&
                                                 position.x === 0 &&
                                                 position.y === 0
                                             }
                                         >
-                                        RESET
-                                    </ResetZoomButton>
+                                            RESET
+                                        </ResetZoomButton>
                                         {showRotationControls && (
                                             <>
                                                 <ZoomButton
                                                     onClick={handleRotateCCW}
                                                     title="Rotate 90° counter-clockwise"
                                                     style={{
-                                                        fontSize: typography.sizes.small,
+                                                        fontSize:
+                                                            typography.sizes
+                                                                .small,
                                                     }}
                                                 >
                                                     ↺
@@ -1486,7 +1550,9 @@ export default function Digitisation() {
                                                     onClick={handleRotateCW}
                                                     title="Rotate 90° clockwise"
                                                     style={{
-                                                        fontSize: typography.sizes.small,
+                                                        fontSize:
+                                                            typography.sizes
+                                                                .small,
                                                     }}
                                                 >
                                                     ↻
@@ -1547,7 +1613,8 @@ export default function Digitisation() {
                                         <OrientationText
                                             style={{
                                                 opacity: 0.6,
-                                                fontSize: typography.sizes.small,
+                                                fontSize:
+                                                    typography.sizes.small,
                                             }}
                                         >
                                             IQC:
@@ -1653,15 +1720,13 @@ export default function Digitisation() {
                                         Scan to upload from your phone
                                     </DialogTitle>
                                     <DialogDescription>
-                                        Open your phone's camera, scan the
-                                        code, then take or choose photos
-                                        there. The link expires in 60 minutes.
+                                        Open your phone's camera, scan the code,
+                                        then take or choose photos there. The
+                                        link expires in 60 minutes.
                                     </DialogDescription>
                                 </DialogHeader>
 
-                                {phoneUploadLoading && (
-                                    <p>Generating link…</p>
-                                )}
+                                {phoneUploadLoading && <p>Generating link…</p>}
                                 {phoneUploadError && (
                                     <p style={{ color: '#c0392b' }}>
                                         {phoneUploadError}
@@ -1674,6 +1739,38 @@ export default function Digitisation() {
                                             alt="QR code for phone upload"
                                         />
                                         <ScanLinkText>{scanUrl}</ScanLinkText>
+                                        <p style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}>
+                                            {scanStatus.connected
+                                                ? `📱 Phone connected — ${scanStatus.photoCount} photo${scanStatus.photoCount === 1 ? '' : 's'} taken`
+                                                : 'Waiting for phone to connect…'}
+                                        </p>
+                                        {scanStatus.thumbnail && (
+                                            <img
+                                                src={scanStatus.thumbnail}
+                                                alt="Live view from phone"
+                                                style={{
+                                                    width: 240,
+                                                    height: 240,
+                                                    objectFit: 'cover',
+                                                    borderRadius: 8,
+                                                    marginTop: '0.5rem',
+                                                }}
+                                            />
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={requestPhoneCapture}
+                                            disabled={
+                                                !scanStatus.connected ||
+                                                captureRequesting
+                                            }
+                                            style={{ marginTop: '0.5rem' }}
+                                        >
+                                            📸{' '}
+                                            {captureRequesting
+                                                ? 'Capturing…'
+                                                : 'Capture from here'}
+                                        </button>
                                     </>
                                 )}
                             </DialogContent>

@@ -33,7 +33,7 @@ class ImageQualityCheckStateService
         $internalStatus = $this->normalizeStatus($payload['status']);
 
         if ($job->iqc_status === 'completed' && $internalStatus === 'completed') {
-            // Duplicate completion callback: keep state unchanged to avoid duplicate LM2 submissions.
+            // Duplicate completion callback: keep state unchanged to avoid duplicate HerbaScan submissions.
             return;
         }
 
@@ -115,7 +115,7 @@ class ImageQualityCheckStateService
         ]);
 
         if ($acceptedCount === 0) {
-            Log::warning('ImageQualityCheckStateService: no accepted images available for LeafMachine submission', [
+            Log::warning('ImageQualityCheckStateService: no accepted images available for HerbaScan submission', [
                 'job_id' => $job->external_job_id,
             ]);
 

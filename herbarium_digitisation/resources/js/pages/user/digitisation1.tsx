@@ -49,14 +49,14 @@ type OcrResultsResponse = {
     ocr_engine?: string | null;
     ocr_progress_step: string | null;
     ocr_error_message: string | null;
-    leafmachine_status: string;
-    leafmachine_progress_step: string | null;
+    herbascan_status: string;
+    herbascan_progress_step: string | null;
     uploaded_images_count: number;
     accepted_images_count: number;
     rejected_images_count: number;
-    leafmachine_started_at: string | null;
-    leafmachine_completed_at: string | null;
-    leafmachine_failed_at: string | null;
+    herbascan_started_at: string | null;
+    herbascan_completed_at: string | null;
+    herbascan_failed_at: string | null;
     images: OcrImageResult[];
 };
 
@@ -87,7 +87,7 @@ type SegmentationArtifact = {
 
 type PersistedOutputsResponse = {
     job_id: string;
-    leafmachine_status: string;
+    herbascan_status: string;
     results_imported_at: string | null;
     measurements: PersistedMeasurement[];
     segmentation_artifacts: SegmentationArtifact[];
@@ -1918,7 +1918,7 @@ export default function Digitisation1() {
                 setData(typedPayload);
                 setError(null);
                 await fetchOutputs();
-                return `${typedPayload.ocr_status}|${typedPayload.leafmachine_status}|${typedPayload.leafmachine_started_at ?? ''}`;
+                return `${typedPayload.ocr_status}|${typedPayload.herbascan_status}|${typedPayload.herbascan_started_at ?? ''}`;
             } catch (err) {
                 if (!cancelled) {
                     setError(
@@ -2003,7 +2003,7 @@ export default function Digitisation1() {
                     leafStartedAtRef.current > 0 &&
                     now - leafStartedAtRef.current > STALL_TIMEOUT_MS
                 ) {
-                    newStalled.push('LeafMachine2');
+                    newStalled.push('HerbaScan');
                 }
 
                 if (newStalled.length > 0) {
@@ -2036,16 +2036,16 @@ export default function Digitisation1() {
     const cards = data?.images ?? [];
     const statusText = data?.ocr_status ?? 'pending';
     const iqcStatus = data?.iqc_status ?? 'pending';
-    const leafmachineStatus =
-        data?.leafmachine_status ?? data?.status ?? 'pending';
-    const leafmachineTone = toneForStatus(leafmachineStatus);
+    const herbascanStatus =
+        data?.herbascan_status ?? data?.status ?? 'pending';
+    const herbascanTone = toneForStatus(herbascanStatus);
     const workflowProgress = buildMainWorkflowProgress({
         hasUploadedImages: (data?.uploaded_images_count ?? 0) > 0,
         iqcStatus,
         ocrStatus: normalizeWorkflowStatus(statusText),
-        leafmachineStatus: normalizeWorkflowStatus(leafmachineStatus),
+        herbascanStatus: normalizeWorkflowStatus(herbascanStatus),
         ocrProgressStep: data?.ocr_progress_step ?? null,
-        leafmachineProgressStep: data?.leafmachine_progress_step ?? null,
+        herbascanProgressStep: data?.herbascan_progress_step ?? null,
     });
 
     const measurements = outputs?.measurements ?? [];
@@ -2430,24 +2430,24 @@ export default function Digitisation1() {
                                 {(statusText !== '' &&
                                     statusText !== 'pending' &&
                                     statusText !== 'not_started') ||
-                                data?.leafmachine_started_at ? (
+                                data?.herbascan_started_at ? (
                                     <InfoRow>
                                         <label>Started</label>
                                         <span>
-                                            {data?.leafmachine_started_at
+                                            {data?.herbascan_started_at
                                                 ? formatDisplayDateTime(
-                                                      data.leafmachine_started_at,
+                                                      data.herbascan_started_at,
                                                   )
                                                 : '—'}
                                         </span>
                                     </InfoRow>
                                 ) : null}
-                                {data?.leafmachine_completed_at ? (
+                                {data?.herbascan_completed_at ? (
                                     <InfoRow>
                                         <label>Completed</label>
                                         <span>
                                             {formatDisplayDateTime(
-                                                data.leafmachine_completed_at,
+                                                data.herbascan_completed_at,
                                             )}
                                         </span>
                                     </InfoRow>
@@ -2471,10 +2471,10 @@ export default function Digitisation1() {
                                         OCR: {statusText}
                                     </StatusBadge>
                                     <StatusBadge
-                                        $tone={leafmachineTone}
+                                        $tone={herbascanTone}
                                         $inline
                                     >
-                                        LeafMachine: {leafmachineStatus}
+                                        HerbaScan: {herbascanStatus}
                                     </StatusBadge>
                                 </StatusBadgeRow>
 
@@ -2833,9 +2833,9 @@ export default function Digitisation1() {
                                     <EmptyOutputText>
                                         {!selectedCard
                                             ? 'Select an image to view its leaf components.'
-                                            : leafmachineStatus === 'completed'
+                                            : herbascanStatus === 'completed'
                                               ? 'No leaf components matched the selected image.'
-                                              : 'Leaf components will appear here once LeafMachine output persistence completes.'}
+                                              : 'Leaf components will appear here once HerbaScan output persistence completes.'}
                                     </EmptyOutputText>
                                 ) : (
                                     <SegmentationGroups>

@@ -1,0 +1,21 @@
+id: ex_001
+ocr_text: |
+  HERBARIUM OF IOWA STATE UNIVERSITY
+  BRAZIL
+  Chusquea aff. baculifera da Silveira
+  Minas Gerais; Mun. Lima Duarte
+  Serra do Ibitipoca, Paredao do Rio Salto
+  1300 m
+  21°42'S 43°52'W
+correct_fields:
+  species: "Chusquea aff. baculifera"
+  genus: "Chusquea"
+  family: ""
+  country: "Brazil"
+  region: "Minas Gerais"
+  locality: "Mun. Lima Duarte, Serra do Ibitipoca, Paredão do Rio Salto"
+  elevation: "1300 m"
+  coordinates: "21°42'S 43°52'W"
+  institution: "Herbarium of Iowa State University"
+  collector: ""
+  collection_date: ""

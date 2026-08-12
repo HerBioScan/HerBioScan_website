@@ -11,10 +11,10 @@ class VerifyCallbackToken
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $expected = config('services.leafmachine2.callback_token');
+        $expected = config('services.herbascan.callback_token');
 
         if (empty($expected)) {
-            Log::error('VerifyCallbackToken: LM2_CALLBACK_TOKEN not set — rejecting request.', [
+            Log::error('VerifyCallbackToken: HERBASCAN_CALLBACK_TOKEN not set — rejecting request.', [
                 'ip' => $request->ip(),
             ]);
 

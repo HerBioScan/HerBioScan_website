@@ -1,6 +1,6 @@
 <?php
 
-use App\Services\LeafMachine2Service;
+use App\Services\HerbascanService;
 use App\Services\ResultProcessingService;
 
 uses(Tests\TestCase::class);
@@ -8,14 +8,14 @@ uses(Tests\TestCase::class);
 afterEach(fn() => Mockery::close());
 
 describe('ResultProcessingService', function () {
-    it('can be instantiated with LeafMachine2Service', function () {
-        $lm2 = Mockery::mock(LeafMachine2Service::class);
-        $svc = new ResultProcessingService($lm2);
+    it('can be instantiated with HerbascanService', function () {
+        $herbascan = Mockery::mock(HerbascanService::class);
+        $svc = new ResultProcessingService($herbascan);
         expect($svc)->toBeInstanceOf(ResultProcessingService::class);
     });
 
-    it('preview calls downloadCsvContents via lm2', function () {
-        $lm2 = Mockery::mock(LeafMachine2Service::class);
+    it('preview calls downloadCsvContents via herbascan', function () {
+        $herbascan = Mockery::mock(HerbascanService::class);
 
         $csvContent = "filename,taxon_name,family\nimg.jpg,Rosa canina,Rosaceae\n";
 
@@ -23,16 +23,16 @@ describe('ResultProcessingService', function () {
         $job->external_job_id = 'abc-123';
         $job->result_files = ['results.csv'];
 
-        $lm2->shouldReceive('downloadResultFile')
+        $herbascan->shouldReceive('downloadResultFile')
             ->once()
             ->with('abc-123', Mockery::any())
             ->andReturn(Mockery::mock(\Illuminate\Http\Client\Response::class, [
                 'body' => $csvContent,
             ]));
 
-        $svc = new ResultProcessingService($lm2);
+        $svc = new ResultProcessingService($herbascan);
 
-        // preview() internally calls downloadCsvContents which calls lm2->downloadResultFile
+        // preview() internally calls downloadCsvContents which calls herbascan->downloadResultFile
         // We just verify it returns an array without throwing
         try {
             $records = $svc->preview($job);

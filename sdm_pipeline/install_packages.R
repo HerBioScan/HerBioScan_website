@@ -8,10 +8,10 @@ if (nzchar(user_lib) && !dir.exists(user_lib)) {
 }
 
 cran_pkgs <- c(
-  "terra", "sf", "usdm", "dplyr", "readr",
+  "terra", "sf", "dplyr", "readr",
   "CoordinateCleaner", "geodata", "rnaturalearth", "rnaturalearthdata",
-  "biomod2", "randomForest", "R.utils", "gbm",
-  "ggplot2", "remotes"
+  "biomod2", "randomForest", "R.utils", "gbm", "gam",
+  "ggplot2", "pbapply", "remotes"
 )
 
 installed <- rownames(installed.packages())

@@ -10,12 +10,14 @@ if (!file.exists("config.R")) {
 
 source("config.R")
 source("R/utils.R")
+source("R/parallel_utils.R")
 
 steps <- c(
   "R/00_setup_check.R",
   "R/01_extract_occurrences.R",
   "R/02_qc_coordinates.R",
   "R/03_fetch_environmental_data.R",
+  "R/03b_thin_coordinates.R",
   "R/04_variable_selection.R",
   "R/05_generate_background.R",
   "R/06_train_ensemble_sdm.R",
