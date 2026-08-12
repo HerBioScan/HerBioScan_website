@@ -869,7 +869,7 @@ export default function PlantDetails() {
                                 }}
                             >
                                 <Trees size={20} color="#c7bebd" />
-                                Predicted Distribution
+                                Predicted Habitat Suitability
                             </h2>
                         </DetailHeader>
                         <DistributionMapWrapper>
@@ -889,7 +889,7 @@ export default function PlantDetails() {
                                     bounds={distributionModel.bounds}
                                     resetSignal={distResetSignal}
                                 />
-                                <SuitabilityMapLayer distribution={distributionModel} layer="continuous" />
+                                <SuitabilityMapLayer distribution={distributionModel} />
                             </MapContainer>
                             <DistMapToolbar>
                                 <DistToolbarBtn onClick={() => setDistResetSignal((v) => v + 1)}>
@@ -897,15 +897,9 @@ export default function PlantDetails() {
                                 </DistToolbarBtn>
                             </DistMapToolbar>
                             <DistMapLegend>
-                                <SuitabilityLegend layer="continuous" metrics={distributionModel.metrics} />
+                                <SuitabilityLegend />
                             </DistMapLegend>
                         </DistributionMapWrapper>
-                        {(distributionModel.ensembleAuc || distributionModel.ensembleTss) && (
-                            <p style={{ fontSize: typography.sizes.small, color: theme.mutedText }}>
-                                Ensemble AUC: {distributionModel.ensembleAuc?.toFixed(3) ?? 'N/A'} · Ensemble TSS:{' '}
-                                {distributionModel.ensembleTss?.toFixed(3) ?? 'N/A'}
-                            </p>
-                        )}
                     </DistributionCard>
                 )}
 

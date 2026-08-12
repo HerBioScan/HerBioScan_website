@@ -1,28 +1,20 @@
-﻿import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import styled, { createGlobalStyle } from 'styled-components';
-import {
-    MapContainer,
-    TileLayer,
-    Marker,
-    ZoomControl,
-    useMap,
-    Tooltip,
-} from 'react-leaflet';
+﻿import React, { useState, useRef, useEffect, useMemo } from 'react';
+import styled from 'styled-components';
+import { MapContainer, TileLayer, ZoomControl, useMap } from 'react-leaflet';
 import { formatScientificName } from '@/lib/formatScientificName';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import 'leaflet.heat';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { RotateCcw, Search, X, Flame, MapPin, Layers } from 'lucide-react';
+import { RotateCcw, Search, X, Flame, MapPin } from 'lucide-react';
 import axios from 'axios';
-import { router } from '@inertiajs/react';
 import { PageContainer, typography } from '@/styles/shared';
-import SuitabilityMapLayer, { SuitabilityDistribution, SuitabilityLegend } from '@/components/SuitabilityMapLayer';
-
-function toBinomial(name: string): string {
-    return name.trim().split(/\s+/).slice(0, 2).join(' ').toLowerCase();
-}
+import {
+    SmartMarker,
+    SpecimenMarkerGlobalStyle,
+} from '@/components/SpecimenMarker';
+import { SpecimenDetailPanel } from '@/components/SpecimenDetailPanel';
 
 declare module 'leaflet' {
     function heatLayer(
@@ -30,9 +22,6 @@ declare module 'leaflet' {
         options?: Record<string, unknown>,
     ): L.Layer;
 }
-
-import markerIcon from 'leaflet/dist/images/marker-icon.png';
-import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 
 const MainLayout = styled(PageContainer)`
     height: 100vh;
@@ -96,18 +85,6 @@ const ToolbarBtn = styled.button<{ $active?: boolean }>`
         background: ${(props) =>
             props.$active ? props.theme.accent : props.theme.background};
     }
-`;
-
-const MapLegend = styled.div`
-    position: absolute;
-    top: 1.25rem;
-    right: 1.25rem;
-    z-index: 1000;
-    background: ${(props) => props.theme.sidebar};
-    border: 1px solid ${(props) => props.theme.background}80;
-    border-radius: 10px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-    padding: 0.65rem 0.9rem;
 `;
 
 const ControlPanel = styled.aside`
@@ -194,21 +171,6 @@ const SuggestionMeta = styled.div`
     text-overflow: ellipsis;
 `;
 
-const SpecimenCard = styled.div`
-    flex: 1;
-    background: ${(props) => props.theme.background};
-    border-radius: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: 2px dashed ${(props) => props.theme.text}20;
-    color: ${(props) => props.theme.text};
-    text-align: center;
-    padding: 1.5rem;
-    font-weight: 600;
-    font-size: ${typography.sizes.small};
-`;
-
 const SliderWrapper = styled.div`
     padding: 1rem 0;
     display: flex;
@@ -283,112 +245,6 @@ const MultiRangeInput = styled.input<{ isLeft?: boolean }>`
         cursor: pointer;
     }
 `;
-
-const TooltipGlobalStyle = createGlobalStyle`
-  .leaflet-tooltip.custom-tooltip {
-    white-space: normal !important;
-    max-width: 200px;
-  }
-  .leaflet-top.leaflet-left {
-    margin-left: 1rem;
-  }
-`;
-
-const ActionRow = styled.div`
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 8px;
-    margin-top: 20px;
-    width: 100%;
-`;
-
-const ActionButton = styled.button`
-    flex: 1;
-    min-width: 0;
-    padding: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    background: transparent;
-    color: ${(props) => props.theme.secondaryGreen};
-    border: 1.5px solid ${(props) => props.theme.secondaryGreen};
-    border-radius: 30px;
-    font-size: calc(${typography.sizes.small} - 0.125rem);
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    line-height: 1;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background 0.2s, color 0.2s;
-
-    .action-label {
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: clip;
-    }
-
-    svg {
-        width: 0.9rem;
-        height: 0.9rem;
-        flex-shrink: 0;
-    }
-
-    &:hover {
-        background: ${(props) => props.theme.secondaryGreen};
-        color: white;
-    }
-`;
-
-const ViewDetailsButton = ActionButton;
-
-const GroupItemButton = styled.button`
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    background: transparent;
-    border: 1.5px solid ${(props) => props.theme.secondaryGreen}30;
-    border-radius: 10px;
-    padding: 8px 10px;
-    cursor: pointer;
-    text-align: left;
-    width: 100%;
-    transition: background 0.2s, color 0.2s;
-
-    .group-item-meta {
-        color: #888;
-    }
-
-    &:hover {
-        background: ${(props) => props.theme.secondaryGreen};
-        border-color: ${(props) => props.theme.secondaryGreen};
-        color: white;
-    }
-    &:hover .group-item-meta {
-        color: white;
-    }
-`;
-
-const createLeafIcon = (count: number) =>
-    L.divIcon({
-        html: `
-    <div style="position: relative; width: 40px; height: 40px;">
-      <div style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0px 3px 5px rgba(0,0,0,0.3));">
-        <svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M12 2C7.58 2 4 5.58 4 10C4 15.25 12 22 12 22C12 22 20 15.25 20 10C20 5.58 16.42 2 12 2Z" fill="#4b6e40"/>
-          <circle cx="12" cy="10" r="5.5" fill="#ffffff"/>
-          <path d="M12 13V9.5M12 9.5C12 8 10.5 7.5 9.5 8.5C9 9 9.5 10.5 12 10.5M12 9.5C12 8 13.5 7.5 14.5 8.5C15 9 14.5 10.5 12 10.5" stroke="#4b6e40" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </div>
-      ${count > 1 ? `<div style="position: absolute; top: 0; right: 0; background: #c0392b; color: white; border-radius: 50%; width: ${count >= 10 ? '19px' : '17px'}; height: ${count >= 10 ? '19px' : '17px'}; font-size: ${count >= 10 ? '8px' : '10px'}; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 1.5px solid white; box-sizing: border-box;">${count}</div>` : ''}
-    </div>
-  `,
-        className: 'custom-leaf-pin',
-        iconSize: [40, 40],
-        iconAnchor: [20, 40],
-    });
 
 const SEA_BOUNDS: L.LatLngBoundsExpression = [
     [-10.0, 92.0],
@@ -493,177 +349,6 @@ function MapRecenter({ markers, reset }: { markers: any[]; reset?: boolean }) {
     return null;
 }
 
-interface SmartMarkerProps {
-    group: any[];
-    onSingleClick: (rep: any) => void;
-    onGroupClick: (group: any[]) => void;
-}
-
-function SmartMarker({ group, onSingleClick, onGroupClick }: SmartMarkerProps) {
-    const map = useMap();
-    const rep = group[0];
-    const count = group.length;
-    const markerRef = useRef<L.Marker>(null);
-    const isHoveredRef = useRef(false);
-    const [direction, setDirection] = useState<'top' | 'bottom' | 'left' | 'right'>('top');
-
-    const computeDirection = useCallback((): 'top' | 'bottom' | 'left' | 'right' => {
-        const size = map.getSize();
-        const pt = map.latLngToContainerPoint(rep.coords as [number, number]);
-        const nearTop = pt.y < 300;
-        const nearLeft = pt.x < 120;
-        const nearRight = pt.x > size.x - 120;
-        // Corner cases: near top AND near a side — pick the side so the tooltip
-        // stays clear of both the top and the side boundary.
-        if (nearTop && nearRight) return 'left';
-        if (nearTop && nearLeft) return 'right';
-        if (nearTop) return 'bottom';
-        if (nearLeft) return 'right';
-        if (nearRight) return 'left';
-        return 'top';
-    }, [map, rep.coords]);
-
-    // Keep direction current after map pan/zoom
-    useEffect(() => {
-        const update = () => setDirection(computeDirection());
-        map.on('moveend zoomend', update);
-        return () => { map.off('moveend zoomend', update); };
-    }, [map, computeDirection]);
-
-    // After Tooltip remounts (key changed), reopen it if cursor is still over the marker
-    useEffect(() => {
-        if (isHoveredRef.current) {
-            markerRef.current?.openTooltip();
-        }
-    }, [direction]);
-
-    return (
-        <Marker
-            ref={markerRef}
-            position={rep.coords as [number, number]}
-            icon={createLeafIcon(count)}
-            eventHandlers={{
-                mouseover: () => {
-                    isHoveredRef.current = true;
-                    setDirection(computeDirection());
-                },
-                mouseout: () => {
-                    isHoveredRef.current = false;
-                },
-                click: () => {
-                    if (count === 1) {
-                        onSingleClick(rep);
-                    } else {
-                        onGroupClick(group);
-                    }
-                },
-            }}
-        >
-            <Tooltip
-                key={direction}
-                direction={direction}
-                offset={[0, -20]}
-                opacity={1}
-                className="custom-tooltip"
-            >
-                <div
-                    style={{
-                        textAlign: 'center',
-                        width: '180px',
-                        maxWidth: '180px',
-                        overflowWrap: 'break-word',
-                        wordBreak: 'break-word',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        padding: '8px',
-                    }}
-                >
-                    {count === 1 ? (
-                        <>
-                            <strong
-                                style={{
-                                    fontSize: typography.sizes.small,
-                                    marginBottom: '8px',
-                                    color: '#333',
-                                    width: '100%',
-                                    wordBreak: 'break-word',
-                                    whiteSpace: 'normal',
-                                }}
-                            >
-                                {formatScientificName(rep.name)}
-                            </strong>
-                            {rep.image && (
-                                <div
-                                    style={{
-                                        width: '100%',
-                                        height: '140px',
-                                        backgroundColor: '#f9f9f9',
-                                        borderRadius: '4px',
-                                        overflow: 'hidden',
-                                        display: 'flex',
-                                        justifyContent: 'center',
-                                    }}
-                                >
-                                    <img
-                                        src={rep.image}
-                                        alt={rep.name}
-                                        style={{
-                                            maxHeight: '100%',
-                                            maxWidth: '100%',
-                                            objectFit: 'contain',
-                                        }}
-                                    />
-                                </div>
-                            )}
-                        </>
-                    ) : (
-                        <>
-                            <strong
-                                style={{
-                                    fontSize: typography.sizes.small,
-                                    marginBottom: '6px',
-                                    color: '#333',
-                                }}
-                            >
-                                {count} specimens at this location
-                            </strong>
-                            <div style={{ width: '100%', textAlign: 'left' }}>
-                                {group.slice(0, 4).map((s) => (
-                                    <div
-                                        key={s.id}
-                                        style={{
-                                            fontSize: typography.sizes.small,
-                                            color: '#555',
-                                            padding: '3px 0',
-                                            borderBottom: '1px solid #eee',
-                                            wordBreak: 'break-word',
-                                            overflowWrap: 'break-word',
-                                        }}
-                                    >
-                                        {formatScientificName(s.name)}
-                                    </div>
-                                ))}
-                                {count > 4 && (
-                                    <div
-                                        style={{
-                                            fontSize: typography.sizes.small,
-                                            color: '#999',
-                                            marginTop: '4px',
-                                        }}
-                                    >
-                                        +{count - 4} more
-                                    </div>
-                                )}
-                            </div>
-                        </>
-                    )}
-                </div>
-            </Tooltip>
-        </Marker>
-    );
-}
-
 export default function PlantDetails() {
     // const theme = useTheme() as any;
     const [allSpecies, setAllSpecies] = useState<any[]>([]);
@@ -722,34 +407,6 @@ export default function PlantDetails() {
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [isResetting, setIsResetting] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
-
-    const [distributionOptions, setDistributionOptions] = useState<any[]>([]);
-    const [showDistribution, setShowDistribution] = useState(false);
-    const [distribution, setDistribution] = useState<SuitabilityDistribution | null>(null);
-
-    useEffect(() => {
-        axios
-            .get('/api/species-distribution')
-            .then((res) => setDistributionOptions(res.data))
-            .catch(() => setDistributionOptions([]));
-    }, []);
-
-    const matchedDistributionOption = useMemo(() => {
-        if (!selectedSpecimen) return null;
-        const needle = toBinomial(selectedSpecimen.name);
-        return distributionOptions.find((o) => toBinomial(o.species_binomial) === needle) ?? null;
-    }, [selectedSpecimen, distributionOptions]);
-
-    useEffect(() => {
-        if (!showDistribution || !matchedDistributionOption) {
-            setDistribution(null);
-            return;
-        }
-        axios
-            .get(`/api/species-distribution/${matchedDistributionOption.plant_id}`)
-            .then((res) => setDistribution(res.data))
-            .catch(() => setDistribution(null));
-    }, [showDistribution, matchedDistributionOption]);
 
     useEffect(() => {
         function handleClickOutside(event: MouseEvent) {
@@ -810,7 +467,7 @@ export default function PlantDetails() {
 
     return (
         <>
-            <TooltipGlobalStyle />
+            <SpecimenMarkerGlobalStyle />
             <MainLayout>
                 <AppSidebar />
                 <ContentArea>
@@ -852,7 +509,10 @@ export default function PlantDetails() {
                                         onSingleClick={(rep) => {
                                             setSelectedGroup(null);
                                             setSelectedSpecimen(null);
-                                            setTimeout(() => setSelectedSpecimen(rep), 10);
+                                            setTimeout(
+                                                () => setSelectedSpecimen(rep),
+                                                10,
+                                            );
                                         }}
                                         onGroupClick={(g) => {
                                             setSelectedSpecimen(null);
@@ -861,15 +521,7 @@ export default function PlantDetails() {
                                     />
                                 ))
                             )}
-                            {distribution && (
-                                <SuitabilityMapLayer distribution={distribution} layer="continuous" opacity={0.6} />
-                            )}
                         </MapContainer>
-                        {distribution && (
-                            <MapLegend>
-                                <SuitabilityLegend layer="continuous" metrics={distribution.metrics} />
-                            </MapLegend>
-                        )}
                         <MapToolbar $align="left">
                             <ToolbarBtn onClick={handleReset}>
                                 <RotateCcw size={14} /> RESET VIEW
@@ -887,19 +539,6 @@ export default function PlantDetails() {
                                     <Flame size={14} />
                                 )}
                                 {showHeatmap ? 'PINS' : 'HEATMAP'}
-                            </ToolbarBtn>
-                            <ToolbarBtn
-                                $active={showDistribution}
-                                disabled={!matchedDistributionOption}
-                                title={
-                                    matchedDistributionOption
-                                        ? 'Toggle predicted suitability range for this species'
-                                        : 'Select a specimen whose species has a published distribution model'
-                                }
-                                onClick={() => setShowDistribution((v) => !v)}
-                                style={!matchedDistributionOption ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
-                            >
-                                <Layers size={14} /> RANGE
                             </ToolbarBtn>
                         </MapToolbar>
                     </MapSection>
@@ -967,7 +606,7 @@ export default function PlantDetails() {
                                                         s.location,
                                                     ]
                                                         .filter(Boolean)
-                                                        .join(' Â· ')}
+                                                        .join(' · ')}
                                                 </SuggestionMeta>
                                             </SuggestionItem>
                                         ))}
@@ -975,276 +614,12 @@ export default function PlantDetails() {
                             )}
                         </PanelSection>
 
-                        <SpecimenCard
-                            style={{
-                                opacity:
-                                    selectedSpecimen || selectedGroup ? 1 : 0.5,
-                                borderStyle:
-                                    selectedSpecimen || selectedGroup
-                                        ? 'solid'
-                                        : 'dashed',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                height: 'auto',
-                            }}
-                        >
-                            {selectedGroup && !selectedSpecimen ? (
-                                <div
-                                    style={{ textAlign: 'left', width: '100%' }}
-                                >
-                                    <div
-                                        style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '8px',
-                                            marginBottom: '12px',
-                                        }}
-                                    >
-                                        <div
-                                            style={{
-                                                width: '8px',
-                                                height: '8px',
-                                                borderRadius: '50%',
-                                                background: '#c0392b',
-                                                flexShrink: 0,
-                                            }}
-                                        />
-                                        <span
-                                            style={{
-                                                fontSize: typography.sizes.small,
-                                                fontWeight: 800,
-                                                textTransform: 'uppercase',
-                                                letterSpacing: '0.05em',
-                                                color: '#555',
-                                            }}
-                                        >
-                                            {selectedGroup.length} specimens at
-                                            this location
-                                        </span>
-                                    </div>
-                                    <div
-                                        style={{
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            gap: '8px',
-                                            maxHeight: '320px',
-                                            overflowY: 'auto',
-                                            paddingRight: '4px',
-                                        }}
-                                    >
-                                        {selectedGroup.map((s) => (
-                                            <GroupItemButton
-                                                key={s.id}
-                                                onClick={() =>
-                                                    setSelectedSpecimen(s)
-                                                }
-                                            >
-                                                {s.image ? (
-                                                    <img
-                                                        src={s.image}
-                                                        alt={s.name}
-                                                        style={{
-                                                            width: '40px',
-                                                            height: '40px',
-                                                            objectFit: 'cover',
-                                                            borderRadius: '6px',
-                                                            flexShrink: 0,
-                                                        }}
-                                                    />
-                                                ) : (
-                                                    <div
-                                                        style={{
-                                                            width: '40px',
-                                                            height: '40px',
-                                                            background:
-                                                                '#f0f0f0',
-                                                            borderRadius: '6px',
-                                                            flexShrink: 0,
-                                                        }}
-                                                    />
-                                                )}
-                                                <div>
-                                                    <div
-                                                        style={{
-                                                            fontSize: typography.sizes.small,
-                                                            fontWeight: 600,
-                                                        }}
-                                                    >
-                                                        {formatScientificName(
-                                                            s.name,
-                                                        )}
-                                                    </div>
-                                                    <div
-                                                        className="group-item-meta"
-                                                        style={{
-                                                            fontSize: typography.sizes.small,
-                                                            marginTop: '2px',
-                                                        }}
-                                                    >
-                                                        {s.family !== 'N/A'
-                                                            ? s.family
-                                                            : ''}
-                                                    </div>
-                                                </div>
-                                            </GroupItemButton>
-                                        ))}
-                                    </div>
-                                </div>
-                            ) : selectedSpecimen ? (
-                                <div
-                                    style={{ textAlign: 'left', width: '100%' }}
-                                >
-                                    {/* 1. Direct HTTPS Image Rendering */}
-                                    {selectedSpecimen.image ? (
-                                        <img
-                                            key={selectedSpecimen.id}
-                                            src={selectedSpecimen.image}
-                                            alt={selectedSpecimen.name}
-                                            style={{
-                                                width: '100%',
-                                                height: '200px',
-                                                objectFit: 'contain',
-                                                borderRadius: '8px',
-                                                marginBottom: '12px',
-                                                backgroundColor: '#f8f9fa',
-                                            }}
-                                            onError={(e) => {
-                                                (
-                                                    e.target as HTMLImageElement
-                                                ).src =
-                                                    'https://via.placeholder.com/300x400?text=Image+Not+Found';
-                                            }}
-                                        />
-                                    ) : (
-                                        <div
-                                            style={{
-                                                height: '200px',
-                                                background: '#f0f0f0',
-                                                borderRadius: '8px',
-                                                marginBottom: '12px',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                fontSize: typography.sizes.small,
-                                            }}
-                                        >
-                                            No Image Available
-                                        </div>
-                                    )}
-
-                                    {/* 2. Details Section */}
-                                    <h4
-                                        style={{
-                                            margin: '0 0 4px 0',
-                                            color: 'inherit',
-                                            fontSize: typography.sizes.medium,
-                                        }}
-                                    >
-                                        {formatScientificName(
-                                            selectedSpecimen.name,
-                                        )}
-                                    </h4>
-                                    <p
-                                        style={{
-                                            fontSize: typography.sizes.small,
-                                            fontWeight: 'bold',
-                                            color: '#666',
-                                            marginBottom: '8px',
-                                        }}
-                                    >
-                                        {selectedSpecimen.family}
-                                    </p>
-
-                                    <div
-                                        style={{
-                                            fontSize: typography.sizes.small,
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            gap: '5px',
-                                        }}
-                                    >
-                                        <p>
-                                            <b>Collector:</b>{' '}
-                                            {selectedSpecimen.collector}
-                                        </p>
-                                        <p>
-                                            <b>Locality:</b>{' '}
-                                            {selectedSpecimen.location},{' '}
-                                            {selectedSpecimen.country}
-                                        </p>
-                                        <p>
-                                            <b>Collection Date:</b>{' '}
-                                            {selectedSpecimen.full_date}
-                                        </p>
-                                    </div>
-                                    <ActionRow>
-                                        {selectedGroup && (
-                                            <ActionButton
-                                                onClick={() =>
-                                                    setSelectedSpecimen(null)
-                                                }
-                                            >
-                                                <svg
-                                                    width="16"
-                                                    height="16"
-                                                    viewBox="0 0 24 24"
-                                                    fill="none"
-                                                    stroke="currentColor"
-                                                    strokeWidth="2.5"
-                                                    strokeLinecap="round"
-                                                    strokeLinejoin="round"
-                                                >
-                                                    <line
-                                                        x1="19"
-                                                        y1="12"
-                                                        x2="5"
-                                                        y2="12"
-                                                    ></line>
-                                                    <polyline points="12 19 5 12 12 5"></polyline>
-                                                </svg>
-                                                <span className="action-label">
-                                                    Specimen List
-                                                </span>
-                                            </ActionButton>
-                                        )}
-                                        <ViewDetailsButton
-                                            onClick={() => {
-                                                router.get('/plant-details', {
-                                                    sheet_id:
-                                                        selectedSpecimen.id,
-                                                });
-                                            }}
-                                        >
-                                            <span className="action-label">
-                                                View Details
-                                            </span>
-                                            <svg
-                                                width="16"
-                                                height="16"
-                                                viewBox="0 0 24 24"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                strokeWidth="2.5"
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                            >
-                                                <line
-                                                    x1="5"
-                                                    y1="12"
-                                                    x2="19"
-                                                    y2="12"
-                                                ></line>
-                                                <polyline points="12 5 19 12 12 19"></polyline>
-                                            </svg>
-                                        </ViewDetailsButton>
-                                    </ActionRow>
-                                </div>
-                            ) : (
-                                <div style={{ padding: '20px' }}>
-                                    Click a marker to view specimen details
-                                </div>
-                            )}
-                        </SpecimenCard>
+                        <SpecimenDetailPanel
+                            selectedSpecimen={selectedSpecimen}
+                            selectedGroup={selectedGroup}
+                            onSelectFromGroup={setSelectedSpecimen}
+                            onBackToGroup={() => setSelectedSpecimen(null)}
+                        />
 
                         <SliderWrapper>
                             <label>
@@ -1319,7 +694,8 @@ export default function PlantDetails() {
                                         />
                                         <span
                                             style={{
-                                                fontSize: typography.sizes.small,
+                                                fontSize:
+                                                    typography.sizes.small,
                                                 color: '#365533',
                                                 fontWeight: 700,
                                             }}
@@ -1337,7 +713,8 @@ export default function PlantDetails() {
                                     >
                                         <span
                                             style={{
-                                                fontSize: typography.sizes.small,
+                                                fontSize:
+                                                    typography.sizes.small,
                                                 color: '#c48b32',
                                                 fontWeight: 700,
                                             }}
