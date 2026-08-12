@@ -35,7 +35,7 @@ class StatsController extends Controller
         })->count();
 
         $byCollectionYear = $base()
-            ->selectRaw('YEAR(collection_date) as year, COUNT(*) as count')
+            ->selectRaw('EXTRACT(YEAR FROM collection_date) as year, COUNT(*) as count')
             ->whereNotNull('collection_date')
             ->groupBy('year')
             ->orderBy('year')

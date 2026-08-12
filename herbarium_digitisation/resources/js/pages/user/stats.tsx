@@ -526,15 +526,21 @@ export default function StatsPage() {
         if (selectedCountry) params.country = selectedCountry;
         if (coordsFilter !== 'all') params.has_coords = coordsFilter;
 
-        axios.get('/stats-data', { params }).then((res) => {
-            setData(res.data);
-            // Only store the countries list from the first fetch; it's always
-            // unfiltered on the backend so there's no point re-setting it.
-            setAllCountries((prev) =>
-                prev.length > 0 ? prev : (res.data.all_countries ?? []),
-            );
-            setLoading(false);
-        });
+        axios
+            .get('/stats-data', { params })
+            .then((res) => {
+                setData(res.data);
+                // Only store the countries list from the first fetch; it's always
+                // unfiltered on the backend so there's no point re-setting it.
+                setAllCountries((prev) =>
+                    prev.length > 0 ? prev : (res.data.all_countries ?? []),
+                );
+                setLoading(false);
+            })
+            .catch((err) => {
+                console.error('Failed to load stats data', err);
+                setLoading(false);
+            });
         // Re-fetch whenever either filter changes
         // Re-fetch whenever either filter changes
     }, [selectedCountry, coordsFilter]);
@@ -545,12 +551,18 @@ export default function StatsPage() {
         if (selectedCountry) params.country = selectedCountry;
         if (coordsFilter !== 'all') params.has_coords = coordsFilter;
         if (sortCol) { params.sort_by = sortCol; params.sort_dir = sortDir; }
-        axios.get('/stats-records', { params }).then((res) => {
-            setTableData(res.data.records);
-            setTableTotal(res.data.total);
-            setTablePages(res.data.total_pages);
-            setTableLoading(false);
-        });
+        axios
+            .get('/stats-records', { params })
+            .then((res) => {
+                setTableData(res.data.records);
+                setTableTotal(res.data.total);
+                setTablePages(res.data.total_pages);
+                setTableLoading(false);
+            })
+            .catch((err) => {
+                console.error('Failed to load stats records', err);
+                setTableLoading(false);
+            });
     }, [selectedCountry, coordsFilter, tablePage, sortCol, sortDir]);
 
     // Reset to page 1 when filters change
@@ -654,7 +666,9 @@ export default function StatsPage() {
                         </StatIcon>
                         <StatInfo>
                             <StatValue>
-                                {loading ? '—' : data?.total.toLocaleString()}
+                                {loading
+                                    ? '—'
+                                    : (data?.total.toLocaleString() ?? '—')}
                             </StatValue>
                             <StatLabel>Total Entries</StatLabel>
                         </StatInfo>
@@ -668,7 +682,8 @@ export default function StatsPage() {
                             <StatValue>
                                 {loading
                                     ? '—'
-                                    : data?.with_coords.toLocaleString()}
+                                    : (data?.with_coords.toLocaleString() ??
+                                      '—')}
                             </StatValue>
                             <StatLabel>With Coordinates</StatLabel>
                         </StatInfo>
@@ -682,7 +697,8 @@ export default function StatsPage() {
                             <StatValue>
                                 {loading
                                     ? '—'
-                                    : data?.no_coords.toLocaleString()}
+                                    : (data?.no_coords.toLocaleString() ??
+                                      '—')}
                             </StatValue>
                             <StatLabel>Missing Coordinates</StatLabel>
                         </StatInfo>
@@ -696,7 +712,8 @@ export default function StatsPage() {
                             <StatValue>
                                 {loading
                                     ? '—'
-                                    : data?.with_images.toLocaleString()}
+                                    : (data?.with_images.toLocaleString() ??
+                                      '—')}
                             </StatValue>
                             <StatLabel>With Images</StatLabel>
                         </StatInfo>
