@@ -23,6 +23,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/confirm-identification', [PredictController::class, 'confirmIdentification']);
     Route::get('/api/user/notifications', [NotificationController::class, 'index']);
     Route::post('/api/user/notifications/mark-read', [NotificationController::class, 'markAllRead']);
+    Route::post('/api/user/notifications/{id}/mark-read', [NotificationController::class, 'markOneRead']);
     Route::inertia('/', 'user/dashboard')->name('dashboard');
     Route::inertia('/identification', 'user/identification')->name('identification');
     Route::inertia('/digitisation1', 'user/digitisation1')->name('digitisation1');

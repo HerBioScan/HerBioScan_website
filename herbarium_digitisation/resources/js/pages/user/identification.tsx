@@ -785,46 +785,52 @@ export default function Identification() {
         loadExistingRequest();
     }, [id]);
 
-    // Polling effect to check job status every 2 seconds
+    // WebSocket subscription — replaces the old setInterval polling.
+    // Listens for IdentificationStatusUpdated events; when the job reaches a
+    // terminal state (completed/failed) it does ONE fetch to retrieve full results.
     useEffect(() => {
         if (!requestId || !predictionloading) return;
 
-        const interval = setInterval(async () => {
-            try {
-                const res = await fetch(
-                    `/api/identification-status/${requestId}`,
-                );
-                const data = await res.json();
+        const userId = (props.auth as any)?.user?.user_id;
+        if (!userId || !window.Echo) return;
 
-                if (data.status === 'completed') {
-                    clearInterval(interval);
+        const channel = window.Echo.private(`identification.user.${userId}`);
 
-                    setPredictions(
-                        data.predictions.map((p: any) => ({
-                            name: p.species,
-                            score: Number(p.confidence),
-                            refs: getRefs(p.class_index),
-                        })),
-                    );
+        channel.listen('.IdentificationStatusUpdated', async (event: { request_id: number; status: string }) => {
+            if (event.request_id !== requestId) return;
 
-                    //setHeatmapUrl(`/storage/${data.heatmap_path}`);
-                    setHeatmapUrl(data.heatmap_url);
-                    setPredictionLoading(false);
-                    setJobMeta(data);
+            if (event.status === 'completed' || event.status === 'failed') {
+                try {
+                    const res = await fetch(`/api/identification-status/${requestId}`);
+                    const data = await res.json();
+
+                    if (data.status === 'completed') {
+                        setPredictions(
+                            data.predictions.map((p: any) => ({
+                                name: p.species,
+                                score: Number(p.confidence),
+                                refs: getRefs(p.class_index),
+                            })),
+                        );
+                        setHeatmapUrl(data.heatmap_url);
+                        setPredictionLoading(false);
+                        setJobMeta(data);
+                    } else if (data.status === 'failed') {
+                        setPredictionLoading(false);
+                        setJobFailed(true);
+                        setJobErrorMessage(data.error_message || null);
+                    }
+                } catch (err) {
+                    console.error(err);
                 }
 
-                if (data.status === 'failed') {
-                    clearInterval(interval);
-                    setPredictionLoading(false);
-                    setJobFailed(true);
-                    setJobErrorMessage(data.error_message || null);
-                }
-            } catch (err) {
-                console.error(err);
+                window.Echo?.leave(`identification.user.${userId}`);
             }
-        }, 2000);
+        });
 
-        return () => clearInterval(interval);
+        return () => {
+            window.Echo?.leave(`identification.user.${userId}`);
+        };
     }, [requestId, predictionloading]);
 
     // Reset zoom when image changes

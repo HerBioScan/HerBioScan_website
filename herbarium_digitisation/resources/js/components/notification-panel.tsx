@@ -234,9 +234,11 @@ const ItemMeta = styled.p`
 function NotificationItem({
     notification,
     onNavigate,
+    onMarkRead,
 }: {
     notification: AppNotification;
     onNavigate: () => void;
+    onMarkRead: (id: string) => void;
 }) {
     const { status, species, error_message, request_id } = notification.data;
     const attempt     = notification.data.attempt ?? 1;
@@ -285,8 +287,13 @@ function NotificationItem({
         subtitle = `Job #${request_id}`;
     }
 
+    const handleClick = () => {
+        onMarkRead(notification.id);
+        onNavigate();
+    };
+
     return (
-        <Item $unread={isUnread} onClick={onNavigate} title={`View job #${request_id}`}>
+        <Item $unread={isUnread} onClick={handleClick} title={`View job #${request_id}`}>
             <IconWrap $bg={bg} $color={color} $spin={isSpin}>
                 <Icon />
             </IconWrap>
@@ -307,6 +314,7 @@ interface NotificationPanelProps {
     notifications: AppNotification[];
     unreadCount: number;
     onMarkAllRead: () => void;
+    onMarkOneRead: (id: string) => void;
 }
 
 export function NotificationPanel({
@@ -315,6 +323,7 @@ export function NotificationPanel({
     notifications,
     unreadCount,
     onMarkAllRead,
+    onMarkOneRead,
 }: NotificationPanelProps) {
     return (
         <>
@@ -349,6 +358,7 @@ export function NotificationPanel({
                             <NotificationItem
                                 key={n.id}
                                 notification={n}
+                                onMarkRead={onMarkOneRead}
                                 onNavigate={() => {
                                     router.visit(`/identification/${n.data.request_id}`);
                                     onClose();
