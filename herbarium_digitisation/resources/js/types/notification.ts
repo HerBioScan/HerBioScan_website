@@ -1,4 +1,4 @@
-export interface NotificationData {
+export interface IdentificationNotificationData {
     request_id: number;
     status: 'submitted' | 'completed' | 'failed' | 'retrying' | 'processing';
     species: string | null;
@@ -9,12 +9,16 @@ export interface NotificationData {
     retrying_phase?: 'running' | 'failed';
 }
 
-export interface AppNotification {
-    id: string;
-    data: NotificationData;
-    read_at: string | null;
-    created_at: string;
+export interface DigitisationNotificationData {
+    job_id: string;
+    job_name: string | null;
+    status: 'pending' | 'completed' | 'failed';
+    error_message: string | null;
 }
+
+export type AppNotification =
+    | { id: string; kind: 'IdentificationStatusChanged'; data: IdentificationNotificationData; read_at: string | null; created_at: string }
+    | { id: string; kind: 'DigitisationStatusChanged'; data: DigitisationNotificationData; read_at: string | null; created_at: string };
 
 export interface NotificationsResponse {
     notifications: AppNotification[];

@@ -8,8 +8,10 @@ use Illuminate\Support\Str;
 
 class DigitisationIngestionService
 {
-    public function __construct(private readonly UploadStorageService $uploadStorage)
-    {
+    public function __construct(
+        private readonly UploadStorageService $uploadStorage,
+        private readonly DigitisationJobStateService $jobState,
+    ) {
     }
 
     public function createJob(
@@ -18,7 +20,7 @@ class DigitisationIngestionService
         string $defaultOcrEngine,
         ?int $userId = null,
     ): ExtractJob {
-        return ExtractJob::create([
+        $job = ExtractJob::create([
             'user_id'          => $userId,
             'external_job_id'  => (string) Str::uuid(),
             'job_name'         => $runName,
@@ -28,6 +30,10 @@ class DigitisationIngestionService
             'progress_step'    => 'upload_received',
             'config_overrides' => $configOverrides ?: null,
         ]);
+
+        $this->jobState->notifyUser($job);
+
+        return $job;
     }
 
     /**

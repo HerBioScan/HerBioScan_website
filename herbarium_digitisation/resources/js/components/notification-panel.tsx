@@ -1,6 +1,6 @@
 import React from 'react';
 import styled, { keyframes } from 'styled-components';
-import { X, CheckCircle2, XCircle, RefreshCw, Loader2, Bell, UploadCloud } from 'lucide-react';
+import { X, CheckCircle2, XCircle, RefreshCw, Loader2, Bell, UploadCloud, ScanLine } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
 import type { AppNotification } from '@/types/notification';
@@ -13,6 +13,7 @@ const STATUS_CONFIG = {
     failed:     { Icon: XCircle,      color: '#991b1b', bg: '#fee2e2', label: 'Failed' },
     retrying:   { Icon: RefreshCw,    color: '#9a3412', bg: '#fff7ed', label: 'Retrying…' },
     processing: { Icon: Loader2,      color: '#1d4ed8', bg: '#dbeafe', label: 'Processing…' },
+    pending:    { Icon: ScanLine,     color: '#1d4ed8', bg: '#dbeafe', label: 'Submitted' },
 } as const;
 
 /* ── Helpers ────────────────────────────────────────────────────── */
@@ -231,12 +232,12 @@ const ItemMeta = styled.p`
 
 /* ── Sub-components ─────────────────────────────────────────────── */
 
-function NotificationItem({
+function IdentificationNotificationItem({
     notification,
     onNavigate,
     onMarkRead,
 }: {
-    notification: AppNotification;
+    notification: Extract<AppNotification, { kind: 'IdentificationStatusChanged' }>;
     onNavigate: () => void;
     onMarkRead: (id: string) => void;
 }) {
@@ -306,6 +307,53 @@ function NotificationItem({
     );
 }
 
+function DigitisationNotificationItem({
+    notification,
+    onNavigate,
+    onMarkRead,
+}: {
+    notification: Extract<AppNotification, { kind: 'DigitisationStatusChanged' }>;
+    onNavigate: () => void;
+    onMarkRead: (id: string) => void;
+}) {
+    const { status, job_name, error_message, job_id } = notification.data;
+    const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.pending;
+    const { Icon, color, bg } = cfg;
+    const isUnread = notification.read_at === null;
+    const label = job_name ?? `Job ${job_id.slice(0, 8)}`;
+
+    let title: string;
+    let subtitle: string;
+    if (status === 'pending') {
+        title = 'Digitisation job submitted';
+        subtitle = `${label} · queued for processing`;
+    } else if (status === 'completed') {
+        title = 'Digitisation complete';
+        subtitle = label;
+    } else {
+        title = 'Digitisation failed';
+        subtitle = error_message?.substring(0, 60) ?? label;
+    }
+
+    const handleClick = () => {
+        onMarkRead(notification.id);
+        onNavigate();
+    };
+
+    return (
+        <Item $unread={isUnread} onClick={handleClick} title={`View ${label}`}>
+            <IconWrap $bg={bg} $color={color}>
+                <Icon />
+            </IconWrap>
+            <ItemBody>
+                <ItemTitle>{title}</ItemTitle>
+                <ItemMeta>{subtitle}</ItemMeta>
+                <ItemMeta>{relativeTime(notification.created_at)}</ItemMeta>
+            </ItemBody>
+        </Item>
+    );
+}
+
 /* ── Main popover ───────────────────────────────────────────────── */
 
 interface NotificationPanelProps {
@@ -354,17 +402,29 @@ export function NotificationPanel({
                             <span>No notifications yet</span>
                         </EmptyState>
                     ) : (
-                        notifications.map(n => (
-                            <NotificationItem
-                                key={n.id}
-                                notification={n}
-                                onMarkRead={onMarkOneRead}
-                                onNavigate={() => {
-                                    router.visit(`/identification/${n.data.request_id}`);
-                                    onClose();
-                                }}
-                            />
-                        ))
+                        notifications.map(n =>
+                            n.kind === 'DigitisationStatusChanged' ? (
+                                <DigitisationNotificationItem
+                                    key={n.id}
+                                    notification={n}
+                                    onMarkRead={onMarkOneRead}
+                                    onNavigate={() => {
+                                        router.visit('/job');
+                                        onClose();
+                                    }}
+                                />
+                            ) : (
+                                <IdentificationNotificationItem
+                                    key={n.id}
+                                    notification={n}
+                                    onMarkRead={onMarkOneRead}
+                                    onNavigate={() => {
+                                        router.visit(`/identification/${n.data.request_id}`);
+                                        onClose();
+                                    }}
+                                />
+                            )
+                        )
                     )}
                 </NotificationList>
             </Popover>

@@ -255,6 +255,7 @@ class ProcessIdentificationJob implements ShouldQueue
             ->orderBy('updated_at', 'desc')->limit(20)->get()
             ->map(fn ($n) => [
                 'id'         => $n->id,
+                'kind'       => class_basename($n->type),
                 'data'       => json_decode($n->data, true),
                 'read_at'    => $n->read_at,
                 'created_at' => $n->created_at,

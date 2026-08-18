@@ -16,6 +16,7 @@ class NotificationController extends Controller
             ->get()
             ->map(fn ($n) => [
                 'id'         => $n->id,
+                'kind'       => class_basename($n->type),
                 'data'       => $n->data,
                 'read_at'    => $n->read_at,
                 'created_at' => $n->created_at,
@@ -36,6 +37,7 @@ class NotificationController extends Controller
 
         $snapshot = $user->notifications()->take(20)->get()->map(fn ($n) => [
             'id'         => $n->id,
+            'kind'       => class_basename($n->type),
             'data'       => $n->data,
             'read_at'    => $n->read_at,
             'created_at' => $n->created_at,
@@ -55,6 +57,7 @@ class NotificationController extends Controller
 
         $snapshot = $user->notifications()->take(20)->get()->map(fn ($n) => [
             'id'         => $n->id,
+            'kind'       => class_basename($n->type),
             'data'       => $n->data,
             'read_at'    => $n->read_at,
             'created_at' => $n->created_at,
