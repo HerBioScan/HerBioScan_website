@@ -13,13 +13,14 @@ class PlantSpeciesSeeder extends Seeder
      */
     public function run(): void
     {
-        $file = base_path('database/data/preserved_specimen_mock_data/plant_species.json');
+        $file = base_path('database/data/mock_data/plant_species.json');
         $data = json_decode(file_get_contents($file), true);
 
         foreach ($data as $item) {
             PlantSpecies::create([
                 'scientific_name' => $item['scientific_name'],
-                'sample_image_path' => $item['sample_image_path'],
+                'sample_sheet_image_path' => $item['sample_sheet_image_path'],
+                'sample_field_photo_path' => $item['sample_field_photo_path'],
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
