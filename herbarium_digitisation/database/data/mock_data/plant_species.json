@@ -1,0 +1,386 @@
+[
+    {
+        "plant_id": 1,
+        "scientific_name": "Dipterocarpus acutangulus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_GH00014382.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 2,
+        "scientific_name": "Dipterocarpus alatus",
+        "sample_sheet_image_path": "https://bellatlas-images.s3.msi.umn.edu/MIN_Plants/01293/1293529_lg.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/187632325/original.jpeg"
+    },
+    {
+        "plant_id": 3,
+        "scientific_name": "Dipterocarpus applanatus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014368.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/268656200/original.jpeg"
+    },
+    {
+        "plant_id": 4,
+        "scientific_name": "Dipterocarpus baudii",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014346.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/458980897/original.jpeg"
+    },
+    {
+        "plant_id": 5,
+        "scientific_name": "Dipterocarpus borneensis",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/011757e9437fcda334d8e1efc97ed2f5.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/48037134/original.jpeg"
+    },
+    {
+        "plant_id": 6,
+        "scientific_name": "Dipterocarpus bourdillonii",
+        "sample_sheet_image_path": "https://api.jacq.org/v1/images/europeana/2160664?withredirect=1",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/178283348/original.jpeg"
+    },
+    {
+        "plant_id": 7,
+        "scientific_name": "Dipterocarpus caudifer",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0065/Dipterocarpaceae/full/full_A00014364.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 8,
+        "scientific_name": "Dipterocarpus chartaceus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/e8e632bae3135d29b0c90769034c097e.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/113535340/original.jpeg"
+    },
+    {
+        "plant_id": 9,
+        "scientific_name": "Dipterocarpus cinereus",
+        "sample_sheet_image_path": "https://data.brin.go.id/api/access/datafile/169619",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 10,
+        "scientific_name": "Dipterocarpus concavus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/b5ac248e8b5ccad35f4dbdf83c2d4e10.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 11,
+        "scientific_name": "Dipterocarpus condorensis",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/70cc1d37862202da38e5df1e2e3d5443.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/48516313/original.jpg"
+    },
+    {
+        "plant_id": 12,
+        "scientific_name": "Dipterocarpus confertus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014369.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/47982179/original.jpeg"
+    },
+    {
+        "plant_id": 13,
+        "scientific_name": "Dipterocarpus conformis",
+        "sample_sheet_image_path": "https://data.brin.go.id/api/access/datafile/169595",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 14,
+        "scientific_name": "Dipterocarpus coriaceus",
+        "sample_sheet_image_path": "https://data.brin.go.id/api/access/datafile/169628",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 15,
+        "scientific_name": "Dipterocarpus cornutus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/238db193943feb925529f7e9b71c7284.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/247051544/original.jpg"
+    },
+    {
+        "plant_id": 16,
+        "scientific_name": "Dipterocarpus costatus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014352.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 17,
+        "scientific_name": "Dipterocarpus costulatus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/5036a245327a487516c52125fda63d34.jpg",
+        "sample_field_photo_path": "https://bs.plantnet.org/image/o/40821b9cf1bc3321839f0c87e6870ca9e9b1c0f0"
+    },
+    {
+        "plant_id": 18,
+        "scientific_name": "Dipterocarpus crinitus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/011eeeddfda27792357a4f562bbeabe1.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/37802439/original.jpeg"
+    },
+    {
+        "plant_id": 19,
+        "scientific_name": "Dipterocarpus cuspidatus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0065/Dipterocarpaceae/full/full_A00014372.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 20,
+        "scientific_name": "Dipterocarpus dyeri",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014348.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 21,
+        "scientific_name": "Dipterocarpus elongatus",
+        "sample_sheet_image_path": "https://data.brin.go.id/api/access/datafile/169652",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 22,
+        "scientific_name": "Dipterocarpus eurhynchus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014385.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 23,
+        "scientific_name": "Dipterocarpus fagineus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/78a721114ed1fc232db1c0947b8ad02e.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 24,
+        "scientific_name": "Dipterocarpus fusiformis",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/cb1f346761014053dd3e6779e4597a54.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 25,
+        "scientific_name": "Dipterocarpus geniculatus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0065/Dipterocarpaceae/full/full_A00014373.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 26,
+        "scientific_name": "Dipterocarpus glabrigemmatus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014375.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 27,
+        "scientific_name": "Dipterocarpus glandulosus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0065/Dipterocarpaceae/full/full_GH00014350.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 28,
+        "scientific_name": "Dipterocarpus globosus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/76c3eb070e5d30e120fad198825e1629.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 29,
+        "scientific_name": "Dipterocarpus gracilis",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_GH00014376.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/257377376/original.jpg"
+    },
+    {
+        "plant_id": 30,
+        "scientific_name": "Dipterocarpus grandiflorus",
+        "sample_sheet_image_path": "https://ans-images.ansp.org/botany/Spermatophyte/Fullsize/00832/PH00832482.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/120930567/original.jpg"
+    },
+    {
+        "plant_id": 31,
+        "scientific_name": "Dipterocarpus hasseltii",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014390.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/332855421/original.jpg"
+    },
+    {
+        "plant_id": 32,
+        "scientific_name": "Dipterocarpus hispidus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/45eac699337de4264f0e4cf8c96b22f2.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 33,
+        "scientific_name": "Dipterocarpus humeratus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_GH00014377.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/621449446/original.jpg"
+    },
+    {
+        "plant_id": 34,
+        "scientific_name": "Dipterocarpus indicus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/3893d9412086398810744b5ca74e7a65.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/192854856/original.jpeg"
+    },
+    {
+        "plant_id": 35,
+        "scientific_name": "Dipterocarpus insignis",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_GH00014351.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 36,
+        "scientific_name": "Dipterocarpus intricatus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/21126b5cfdc810f83bda7a18f0199e17.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/182398281/original.jpeg"
+    },
+    {
+        "plant_id": 37,
+        "scientific_name": "Dipterocarpus kerrii",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/09c78da62a30459d4ed6c643ceaf7b53.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 38,
+        "scientific_name": "Dipterocarpus kunstleri",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/15ed0caa0cb4e963760f2d9ff1febdb7.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/258258359/original.jpg"
+    },
+    {
+        "plant_id": 39,
+        "scientific_name": "Dipterocarpus lamellatus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/fee8416637c4b66b48c1eb84510fbd34.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 40,
+        "scientific_name": "Dipterocarpus littoralis",
+        "sample_sheet_image_path": "https://medialib.naturalis.nl/file/id/L.2422035/format/large",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/322948210/original.jpeg"
+    },
+    {
+        "plant_id": 41,
+        "scientific_name": "Dipterocarpus lowii",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/c5b49f429a68af4776ef2c2246d05549.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/621444493/original.jpg"
+    },
+    {
+        "plant_id": 42,
+        "scientific_name": "Dipterocarpus megacarpus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0065/Dipterocarpaceae/full/full_A00076182.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 43,
+        "scientific_name": "Dipterocarpus mundus",
+        "sample_sheet_image_path": "https://data.brin.go.id/api/access/datafile/169602",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 44,
+        "scientific_name": "Dipterocarpus nudus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014378.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 45,
+        "scientific_name": "Dipterocarpus oblongifolius",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/3016b07ff971852f953b0c3bfcadac00.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/324948281/original.jpeg"
+    },
+    {
+        "plant_id": 46,
+        "scientific_name": "Dipterocarpus obtusifolius",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014360.jpg",
+        "sample_field_photo_path": "https://bs.plantnet.org/image/o/3a37a8d8d7d96e71049cea0e2fa6777a1a926efe"
+    },
+    {
+        "plant_id": 47,
+        "scientific_name": "Dipterocarpus ochraceus",
+        "sample_sheet_image_path": "https://medialib.naturalis.nl/file/id/L.3787735/format/large",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 48,
+        "scientific_name": "Dipterocarpus orbicularis",
+        "sample_sheet_image_path": null,
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 49,
+        "scientific_name": "Dipterocarpus pachyphyllus",
+        "sample_sheet_image_path": "https://media01.symbiota.org/media/cch2/RSA_VascularPlants/RSA0463/RSA0463262_lg.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 50,
+        "scientific_name": "Dipterocarpus palembanicus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014379.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/420420002/original.jpeg"
+    },
+    {
+        "plant_id": 51,
+        "scientific_name": "Dipterocarpus perakensis",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/64a5a45c6141c40f722edc733077aa06.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 52,
+        "scientific_name": "Dipterocarpus retusus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014383.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/456676693/original.jpeg"
+    },
+    {
+        "plant_id": 53,
+        "scientific_name": "Dipterocarpus rigidus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/07e8aae661cd8695528204e485e1884b.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/578708923/original.jpg"
+    },
+    {
+        "plant_id": 54,
+        "scientific_name": "Dipterocarpus rotundifolius",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/2e9109b708c1b3c492fa29da94599ce1.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 55,
+        "scientific_name": "Dipterocarpus sarawakensis",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/85e850358aaecffdecaecf79b620c34b.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/600489866/original.jpg"
+    },
+    {
+        "plant_id": 56,
+        "scientific_name": "Dipterocarpus semivestitus",
+        "sample_sheet_image_path": "https://data.brin.go.id/api/access/datafile/169631",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 57,
+        "scientific_name": "Dipterocarpus stellatus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/04297a385e9d5e03482f3c98037cd03a.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 58,
+        "scientific_name": "Dipterocarpus sublamellatus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/a20adf8b2f792a3080521c806bc1bc61.jpg",
+        "sample_field_photo_path": "https://bs.plantnet.org/image/o/21d515b487a7631921d33e14bbf05330ae824f4b"
+    },
+    {
+        "plant_id": 59,
+        "scientific_name": "Dipterocarpus tempehes",
+        "sample_sheet_image_path": "https://medialib.naturalis.nl/file/id/L.2419915/format/large",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/696346920/original.jpg"
+    },
+    {
+        "plant_id": 60,
+        "scientific_name": "Dipterocarpus tuberculatus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/ac84268402c4e5dfa9f083ccb0e4e37a.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/174816969/original.jpeg"
+    },
+    {
+        "plant_id": 61,
+        "scientific_name": "Dipterocarpus turbinatus",
+        "sample_sheet_image_path": "https://cdn.floridamuseum.ufl.edu/Herbarium/df84716a-d926-4b5d-a394-bfec5be6bbf6",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/114934923/original.jpeg"
+    },
+    {
+        "plant_id": 62,
+        "scientific_name": "Dipterocarpus validus",
+        "sample_sheet_image_path": "https://s3.amazonaws.com/herbaria2/GPI-Types/HUHGPI0062/Dipterocarpaceae/full/full_A00014384.jpg",
+        "sample_field_photo_path": null
+    },
+    {
+        "plant_id": 63,
+        "scientific_name": "Dipterocarpus verrucosus",
+        "sample_sheet_image_path": "https://d2jcv3kl45hlgi.cloudfront.net/09092b5d35121a124da6099ab39b8cc8.jpg",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/369182159/original.jpg"
+    },
+    {
+        "plant_id": 64,
+        "scientific_name": "Dipterocarpus zeylanicus",
+        "sample_sheet_image_path": "https://data.nhm.ac.uk/media/96ee7261-0629-4ddb-909e-5027ea0c0063",
+        "sample_field_photo_path": "https://inaturalist-open-data.s3.amazonaws.com/photos/259375684/original.jpeg"
+    }
+]
