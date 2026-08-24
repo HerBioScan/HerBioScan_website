@@ -2,9 +2,11 @@
 
 A standalone R pipeline that trains ensemble species distribution models
 (SDMs) for every *Dipterocarpus* species with sufficient occurrence data,
-using this project's own GBIF occurrence data
-(`create_mock_data/0068426-260226173443078/occurrence.txt`) and
-newly-sourced environmental layers for Southeast Asia.
+using this project's own GBIF occurrence data (combined from
+`create_mock_data/0021433-260806074905277/occurrence.txt` and
+`create_mock_data/0020069-260806074905277/occurrence.txt` -- see
+`OCCURRENCE_FILES` in `config.R`) and newly-sourced environmental
+layers for Southeast Asia.
 
 This grew out of reading the geoSABINA paper (a Spanish plant-ecology
 database built on an ensemble SDM methodology) and later the real source of

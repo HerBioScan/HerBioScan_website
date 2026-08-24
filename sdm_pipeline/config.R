@@ -8,9 +8,18 @@
 # ---- Paths -------------------------------------------------
 PIPELINE_ROOT <- normalizePath(getwd())
 
-OCCURRENCE_FILE <- normalizePath(file.path(
-  PIPELINE_ROOT, "..", "create_mock_data",
-  "0068426-260226173443078", "occurrence.txt"
+# The single combined 0068426-... GBIF download this used to point at
+# has been replaced upstream (create_mock_data/) by two separate
+# per-basis downloads -- 0021433-... (PRESERVED_SPECIMEN, feeds
+# herbarium_sheet/) and 0020069-... (HUMAN_OBSERVATION, feeds
+# field_photo/). Both are read and combined by
+# 01_extract_occurrences.R so the SDM pipeline still trains on every
+# real coordinate GBIF has, not just one basis-of-record subset.
+OCCURRENCE_FILES <- normalizePath(c(
+  file.path(PIPELINE_ROOT, "..", "create_mock_data",
+            "0021433-260806074905277", "occurrence.txt"),
+  file.path(PIPELINE_ROOT, "..", "create_mock_data",
+            "0020069-260806074905277", "occurrence.txt")
 ), mustWork = FALSE)
 
 DIR_OCC_EXTRACTED <- file.path(PIPELINE_ROOT, "data", "occurrence_extracted")
