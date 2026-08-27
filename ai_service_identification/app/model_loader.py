@@ -8,11 +8,11 @@ import pandas as pd
 from torchvision import models
 from .utils import get_metadata_map
 
-MODEL_PATH = "./models/best_bioclip_last_trans.pt"
-TEXT_FEATURES_PATH = "./models/class_text_features.pt"
+MODEL_PATH = "./models/bioclip2_latest.pth"
+TEXT_FEATURES_PATH = "./models/class_text_features_gbif.pt"
 MODEL_NAME = "hf-hub:imageomics/bioclip-2"
-SPECIES_CSV = "./data/species_label_plantclef2021.csv"
-CLASS_METADATA_CSV = "./data/class_statistics_without_test.csv"
+SPECIES_CSV = "./data/species_label_gbif.csv"
+CLASS_METADATA_CSV = "./data/class_statistics_gbif.csv"
 
 STAGE_A_MODEL_PATH = "./models/stageA_valid_final_best.pth"
 STAGE_A_THRESHOLD = float(os.environ.get("STAGE_A_THRESHOLD", "0.7"))
@@ -23,6 +23,27 @@ if torch.cuda.is_available():
 else:
     device = torch.device("cpu")
     print(" GPU not detected or not compatible. Falling back to CPU.")
+
+
+def load_bioclip_state_dict(path, device):
+    """Unwrap a training-checkpoint dict (model_state_dict/state_dict) or a raw
+    state dict, stripping common wrapper prefixes."""
+    loaded = torch.load(path, map_location=device)
+
+    if isinstance(loaded, dict):
+        state_dict = loaded.get("model_state_dict") or loaded.get("state_dict") or loaded
+    else:
+        state_dict = loaded
+
+    clean_sd = {}
+    for k, v in state_dict.items():
+        new_k = k
+        for prefix in ("module.", "model.", "backbone."):
+            if new_k.startswith(prefix):
+                new_k = new_k[len(prefix):]
+                break
+        clean_sd[new_k] = v
+    return clean_sd
 
 
 def load_stage_a_model():
@@ -73,7 +94,12 @@ def load_everything():
     unique_labels = sorted(species_df["train label"].unique())
 
     model, _, preprocess = open_clip.create_model_and_transforms(MODEL_NAME)
-    model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
+    state_dict = load_bioclip_state_dict(MODEL_PATH, device)
+    try:
+        model.load_state_dict(state_dict, strict=True)
+    except Exception as e:
+        print(f"Strict load failed ({e}); retrying with strict=False")
+        model.load_state_dict(state_dict, strict=False)
     model = model.to(device)
     model.eval()
 
