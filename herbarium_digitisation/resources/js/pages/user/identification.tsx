@@ -635,6 +635,32 @@ const CorrectedSpeciesBanner = styled.div`
     }
 `;
 
+const SpeciesInfoPanel = styled.div`
+    width: 100%;
+    padding: 0.8rem 1rem;
+    border-radius: 0.8rem;
+    background: ${(props) => props.theme.background};
+    border: 1px solid #d1d5db;
+    font-size: ${typography.sizes.small};
+    line-height: 1.5;
+    margin-top: 0.75rem;
+
+    .label {
+        font-weight: 700;
+        margin-right: 0.3rem;
+    }
+
+    .covered {
+        color: #2e7d32;
+        font-weight: 700;
+    }
+
+    .not-covered {
+        color: #b91c1c;
+        font-weight: 700;
+    }
+`;
+
 export default function Identification() {
     //Prediction type
     type Prediction = {
@@ -712,6 +738,8 @@ export default function Identification() {
     const [speciesQuery, setSpeciesQuery] = useState('');
     const [savingCorrection, setSavingCorrection] = useState(false);
     const [jobMeta, setJobMeta] = useState<any>(null);
+    const [speciesInfo, setSpeciesInfo] = useState<any>(null);
+    const [speciesInfoLoading, setSpeciesInfoLoading] = useState(false);
 
     //Custom selection list
     const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -859,6 +887,37 @@ export default function Identification() {
 
         loadSpecies();
     }, []);
+
+    // Live synonym / model-coverage lookup for whatever species name is
+    // currently typed or selected in the human-verification box.
+    useEffect(() => {
+        const name = selectedSpecies.trim();
+
+        if (!name) {
+            setSpeciesInfo(null);
+            setSpeciesInfoLoading(false);
+            return;
+        }
+
+        setSpeciesInfoLoading(true);
+
+        const handle = setTimeout(async () => {
+            try {
+                const res = await fetch(
+                    `/api/species-check?name=${encodeURIComponent(name)}`,
+                );
+                const data = await res.json();
+                setSpeciesInfo(data);
+            } catch (err) {
+                console.error('Species check failed:', err);
+                setSpeciesInfo(null);
+            } finally {
+                setSpeciesInfoLoading(false);
+            }
+        }, 400);
+
+        return () => clearTimeout(handle);
+    }, [selectedSpecies]);
 
     // Returns true if an error message looks like a microservice connectivity failure
     function isConnectivityError(msg: string | null): boolean {
@@ -1012,7 +1071,7 @@ export default function Identification() {
 
             if (!response.ok) {
                 console.error(data);
-                alert('Failed to save correction.');
+                alert(data?.error || 'Failed to save correction.');
                 return;
             }
 
@@ -1328,6 +1387,110 @@ export default function Identification() {
                                             )}
                                         </CustomSelectWrapper>
                                     </div>
+                                    {speciesInfoLoading && (
+                                        <SpeciesInfoPanel>
+                                            Checking species…
+                                        </SpeciesInfoPanel>
+                                    )}
+                                    {!speciesInfoLoading &&
+                                        speciesInfo &&
+                                        !speciesInfo.found && (
+                                            <SpeciesInfoPanel>
+                                                Not recognized in the World
+                                                Flora Online registry —
+                                                confirming this will register
+                                                it as a new species.
+                                            </SpeciesInfoPanel>
+                                        )}
+                                    {!speciesInfoLoading &&
+                                        speciesInfo?.found &&
+                                        speciesInfo.matches?.[0] &&
+                                        (() => {
+                                            const match =
+                                                speciesInfo.matches[0];
+                                            return (
+                                                <SpeciesInfoPanel>
+                                                    {match.status ===
+                                                        'SYNONYM' && (
+                                                        <div>
+                                                            <span className="label">
+                                                                Synonym of:
+                                                            </span>
+                                                            {formatScientificName(
+                                                                match
+                                                                    .accepted_name?.[0]
+                                                                    ?.scientific_name ||
+                                                                    'Unknown',
+                                                            )}{' '}
+                                                            {
+                                                                match
+                                                                    .accepted_name?.[0]
+                                                                    ?.authorship
+                                                            }
+                                                        </div>
+                                                    )}
+                                                    {match.status ===
+                                                        'ACCEPTED' && (
+                                                        <div>
+                                                            <span className="label">
+                                                                Accepted name
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                    {match.status ===
+                                                        'UNPLACED' && (
+                                                        <div>
+                                                            <span className="label">
+                                                                Recognized
+                                                                name
+                                                            </span>{' '}
+                                                            (unplaced in
+                                                            current
+                                                            classification)
+                                                        </div>
+                                                    )}
+                                                    {match.synonyms?.length >
+                                                        0 && (
+                                                        <div>
+                                                            <span className="label">
+                                                                Other
+                                                                synonyms:
+                                                            </span>
+                                                            {match.synonyms
+                                                                .map(
+                                                                    (
+                                                                        s: any,
+                                                                    ) =>
+                                                                        s.scientific_name,
+                                                                )
+                                                                .join(', ')}
+                                                        </div>
+                                                    )}
+                                                    <div>
+                                                        <span className="label">
+                                                            Model coverage:
+                                                        </span>
+                                                        {match.model_covered ? (
+                                                            <span className="covered">
+                                                                ✓ Covered
+                                                                (class{' '}
+                                                                {
+                                                                    match.model_class_id
+                                                                }
+                                                                )
+                                                            </span>
+                                                        ) : (
+                                                            <span className="not-covered">
+                                                                ✗ Not covered
+                                                                by the current
+                                                                identification
+                                                                model
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </SpeciesInfoPanel>
+                                            );
+                                        })()}
                                     <ConfirmButton
                                         onClick={handleConfirmSpecies}
                                         disabled={savingCorrection}
@@ -1514,6 +1677,18 @@ export default function Identification() {
                                                                 <RefImage
                                                                     src={url}
                                                                     alt={`Reference ${refIdx}`}
+                                                                    onError={(
+                                                                        e,
+                                                                    ) => {
+                                                                        const square =
+                                                                            e.currentTarget
+                                                                                .parentElement;
+                                                                        if (
+                                                                            square
+                                                                        )
+                                                                            square.style.display =
+                                                                                'none';
+                                                                    }}
                                                                 />
                                                                 <Maximize2
                                                                     size={16}
