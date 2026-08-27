@@ -626,6 +626,41 @@ const OutputCardTitle = styled.h4`
     color: ${(props) => props.theme.text};
 `;
 
+const MeasurementsTableWrap = styled.div`
+    overflow-x: auto;
+`;
+
+const MeasurementsTable = styled.table`
+    width: 100%;
+    border-collapse: collapse;
+    font-size: ${typography.sizes.small};
+
+    th,
+    td {
+        text-align: left;
+        padding: 0.4rem 0.6rem;
+        border-bottom: 1px solid ${(props) => props.theme.mutedText}20;
+        white-space: nowrap;
+    }
+
+    th {
+        color: ${(props) => props.theme.mutedText};
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        font-weight: 700;
+        font-size: 0.7rem;
+    }
+
+    td {
+        color: ${(props) => props.theme.text};
+        font-weight: 600;
+    }
+
+    tr:last-child td {
+        border-bottom: none;
+    }
+`;
+
 const SegmentationGroups = styled.div`
     display: grid;
     gap: 0.75rem;
@@ -2050,14 +2085,9 @@ export default function Digitisation1() {
 
     const measurements = outputs?.measurements ?? [];
     const segmentationArtifacts = outputs?.segmentation_artifacts ?? [];
-    const storedSegmentations = segmentationArtifacts.filter((artifact) => {
-        if (!artifact.preview_url) return false;
-        const normalizedPath = artifact.source_path.replace(/\\/g, '/');
-        return (
-            /individual_leaves_white_background/i.test(normalizedPath) ||
-            /segmentation_plant_components[\\/]masked_rgb/i.test(normalizedPath)
-        );
-    });
+    const storedSegmentations = segmentationArtifacts.filter(
+        (artifact) => Boolean(artifact.preview_url),
+    );
 
     useEffect(() => {
         if (cards.length === 0) {
@@ -2824,6 +2854,68 @@ export default function Digitisation1() {
                         ) : null}
 
                         <OutputsStack>
+                            <OutputCard>
+                                <OutputCardTitle>
+                                    Measurements
+                                </OutputCardTitle>
+
+                                {filteredMeasurements.length === 0 ? (
+                                    <EmptyOutputText>
+                                        {!selectedCard
+                                            ? 'Select an image to view its measurements.'
+                                            : herbascanStatus === 'completed'
+                                              ? 'No measurements matched the selected image.'
+                                              : 'Measurements will appear here once HerbaScan completes.'}
+                                    </EmptyOutputText>
+                                ) : (
+                                    <MeasurementsTableWrap>
+                                        <MeasurementsTable>
+                                            <thead>
+                                                <tr>
+                                                    <th>Type</th>
+                                                    <th>Area (cm&sup2;)</th>
+                                                    <th>Perimeter (cm)</th>
+                                                    <th>Aspect Ratio</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {filteredMeasurements.map(
+                                                    (measurement) => (
+                                                        <tr
+                                                            key={
+                                                                measurement.measurement_id
+                                                            }
+                                                        >
+                                                            <td>
+                                                                {formatMeasurementType(
+                                                                    measurement.component_type ??
+                                                                        measurement.component_name,
+                                                                )}
+                                                            </td>
+                                                            <td>
+                                                                {formatNumber(
+                                                                    measurement.area,
+                                                                )}
+                                                            </td>
+                                                            <td>
+                                                                {formatNumber(
+                                                                    measurement.perimeter,
+                                                                )}
+                                                            </td>
+                                                            <td>
+                                                                {formatAspectRatio(
+                                                                    measurement.aspect_ratio,
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    ),
+                                                )}
+                                            </tbody>
+                                        </MeasurementsTable>
+                                    </MeasurementsTableWrap>
+                                )}
+                            </OutputCard>
+
                             <OutputCard>
                                 <OutputCardTitle>
                                     Leaf Components

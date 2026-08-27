@@ -728,11 +728,11 @@ export default function Home() {
                                     opacity: 0.9,
                                 }}
                             >
-                                â€¢ Label Parsing Engine (OCR)
+                                • Label Parsing Engine (OCR)
                                 <br />
-                                â€¢ Cross-Domain Identification
+                                • Cross-Domain Identification
                                 <br />
-                                â€¢ Herbascan Analysis
+                                • Herbascan Analysis
                             </span>
                         </MetaGridItem>
                     </AboutSidePanel>

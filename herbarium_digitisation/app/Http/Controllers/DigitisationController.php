@@ -865,18 +865,28 @@ class DigitisationController extends Controller
 
     private function isSegmentedArtifact(ExtractJobArtifact $artifact): bool
     {
-        $kind = strtolower((string) ($artifact->kind ?? ''));
-        $path = strtolower((string) ($artifact->source_path ?? ''));
+        // "Leaf Components" is meant to show only actual segmented leaf crops
+        // (HerbaScan writes those to Segmentation/Leaves/<stem>__leaf_N.jpg,
+        // one per record.segmentation_leaves entry) — not every image artifact
+        // the job produced (archival crops of rulers/labels/barcodes, full-page
+        // overlays/censored images, or non-leaf plant parts like flowers/seeds/
+        // wood/roots under Crops/Plant). Those never have a matching measurement
+        // row, since measurements are leaf landmark results.
+        $isImage = false;
+        $mediaType = strtolower((string) ($artifact->media_type ?? ''));
+        if ($mediaType !== '') {
+            $isImage = str_starts_with($mediaType, 'image');
+        } else {
+            $ext = strtolower((string) ($artifact->extension ?? ''));
+            $isImage = in_array($ext, ['png', 'jpg', 'jpeg'], true);
+        }
 
-        $isSegmentation = str_starts_with($kind, 'segmentation')
-            || str_contains($path, 'segmentation')
-            || str_contains($path, 'individual_leaves_white_background');
-        if (!$isSegmentation) {
+        if (!$isImage) {
             return false;
         }
 
-        $mediaType = strtolower((string) ($artifact->media_type ?? ''));
-        return $mediaType === '' || str_starts_with($mediaType, 'image');
+        $normalizedPath = str_replace('\\', '/', (string) ($artifact->source_path ?? ''));
+        return str_contains(strtolower($normalizedPath), 'segmentation/leaves');
     }
 
     private function extractEditableDetails(array $llmVerified): array

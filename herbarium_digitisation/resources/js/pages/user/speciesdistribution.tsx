@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import styled from 'styled-components';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -7,14 +7,20 @@ import axios from 'axios';
 import { ChevronDown, RotateCcw } from 'lucide-react';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppFooter } from '@/components/app-footer';
-import { formatScientificName } from '@/lib/formatScientificName';
 import { PageContainer, typography } from '@/styles/shared';
 import SuitabilityMapLayer, {
-    LAYER_LABELS,
     SuitabilityDistribution,
     SuitabilityLegend,
-    SuitabilityLayerKey,
 } from '@/components/SuitabilityMapLayer';
+import {
+    SmartMarker,
+    SpecimenMarkerGlobalStyle,
+} from '@/components/SpecimenMarker';
+import { SpecimenDetailPanel } from '@/components/SpecimenDetailPanel';
+
+function toBinomial(name: string): string {
+    return name.trim().split(/\s+/).slice(0, 2).join(' ').toLowerCase();
+}
 
 const MainLayout = styled(PageContainer)`
     height: 100vh;
@@ -141,44 +147,6 @@ const SelectChevron = styled(ChevronDown)`
     color: ${(props) => props.theme.mutedText};
 `;
 
-const ButtonGroup = styled.div`
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-`;
-
-const ChoiceButton = styled.button<{ $active: boolean }>`
-    padding: 0.5rem 0.8rem;
-    border-radius: 8px;
-    border: 1px solid
-        ${(props) =>
-            props.$active ? props.theme.accent : `${props.theme.mutedText}40`};
-    background: ${(props) =>
-        props.$active ? props.theme.accent : 'transparent'};
-    color: ${(props) => (props.$active ? 'white' : props.theme.text)};
-    font-size: ${typography.sizes.small};
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-        background 0.2s,
-        color 0.2s;
-`;
-
-const MetricsGrid = styled.div`
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.5rem 1rem;
-    font-size: ${typography.sizes.small};
-
-    dt {
-        color: ${(props) => props.theme.mutedText};
-    }
-    dd {
-        margin: 0;
-        font-weight: 700;
-    }
-`;
-
 const EmptyState = styled.div`
     padding: 2rem;
     text-align: center;
@@ -194,8 +162,6 @@ const WORLD_BOUNDS: L.LatLngBoundsExpression = [
 interface SpeciesOption {
     plant_id: number;
     species_binomial: string;
-    ensemble_auc: number | null;
-    ensemble_tss: number | null;
 }
 
 function FitDistributionBounds({
@@ -229,9 +195,11 @@ export default function SpeciesDistribution() {
     const [selectedPlantId, setSelectedPlantId] = useState<number | null>(null);
     const [distribution, setDistribution] =
         useState<SuitabilityDistribution | null>(null);
-    const [layer, setLayer] = useState<SuitabilityLayerKey>('continuous');
     const [loading, setLoading] = useState(false);
     const [resetSignal, setResetSignal] = useState(0);
+    const [allSpecimens, setAllSpecimens] = useState<any[]>([]);
+    const [selectedSpecimen, setSelectedSpecimen] = useState<any>(null);
+    const [selectedGroup, setSelectedGroup] = useState<any[] | null>(null);
 
     useEffect(() => {
         axios.get('/api/species-distribution').then((res) => {
@@ -243,132 +211,146 @@ export default function SpeciesDistribution() {
     useEffect(() => {
         if (selectedPlantId === null) return;
         setLoading(true);
+        setSelectedSpecimen(null);
+        setSelectedGroup(null);
         axios
             .get(`/api/species-distribution/${selectedPlantId}`)
             .then((res) => setDistribution(res.data))
             .finally(() => setLoading(false));
     }, [selectedPlantId]);
 
-    const selected =
+    useEffect(() => {
+        axios
+            .get('/herbarium-sheets')
+            .then((res) => setAllSpecimens(res.data))
+            .catch(() => setAllSpecimens([]));
+    }, []);
+
+    const selectedSpecies =
         species.find((s) => s.plant_id === selectedPlantId) ?? null;
 
+    // Occurrence markers for the selected species only, grouped by coordinates
+    // the same way map.tsx groups all specimens at one location into one pin.
+    const groupedSpecimenMarkers = useMemo(() => {
+        if (!selectedSpecies) return [];
+        const needle = toBinomial(selectedSpecies.species_binomial);
+        const matches = allSpecimens.filter(
+            (s) => toBinomial(s.name) === needle,
+        );
+        const groups = new Map<string, any[]>();
+        for (const s of matches) {
+            const key = `${s.coords[0]},${s.coords[1]}`;
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key)!.push(s);
+        }
+        return Array.from(groups.values());
+    }, [selectedSpecies, allSpecimens]);
+
     return (
-        <MainLayout>
-            <AppSidebar />
-            <ContentArea>
-                <MapSection>
-                    <MapContainer
-                        zoomControl
-                        style={{ height: '100%', width: '100%' }}
-                        minZoom={2}
-                        maxBounds={WORLD_BOUNDS}
-                        maxBoundsViscosity={1.0}
-                        center={[5, 105]}
-                        zoom={4}
-                    >
-                        <TileLayer
-                            url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
-                            maxZoom={15}
-                        />
-                        {distribution && (
-                            <>
-                                <FitDistributionBounds
-                                    distribution={distribution}
-                                    resetSignal={resetSignal}
-                                />
-                                <SuitabilityMapLayer
-                                    distribution={distribution}
-                                    layer={layer}
-                                />
-                            </>
-                        )}
-                    </MapContainer>
-                    <MapToolbar>
-                        <ToolbarBtn
-                            onClick={() => setResetSignal((v) => v + 1)}
+        <>
+            <SpecimenMarkerGlobalStyle />
+            <MainLayout>
+                <AppSidebar />
+                <ContentArea>
+                    <MapSection>
+                        <MapContainer
+                            zoomControl
+                            style={{ height: '100%', width: '100%' }}
+                            minZoom={2}
+                            maxBounds={WORLD_BOUNDS}
+                            maxBoundsViscosity={1.0}
+                            center={[5, 105]}
+                            zoom={4}
                         >
-                            <RotateCcw size={14} /> RESET VIEW
-                        </ToolbarBtn>
-                    </MapToolbar>
-                    {distribution && (
-                        <MapLegend>
-                            <SuitabilityLegend
-                                layer={layer}
-                                metrics={distribution.metrics}
+                            <TileLayer
+                                url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
+                                maxZoom={15}
                             />
-                        </MapLegend>
-                    )}
-                </MapSection>
-
-                <ControlPanel>
-                    <PanelSection>
-                        <PanelLabel>Species</PanelLabel>
-                        <SelectWrapper>
-                            <Select
-                                value={selectedPlantId ?? ''}
-                                onChange={(e) =>
-                                    setSelectedPlantId(Number(e.target.value))
-                                }
-                            >
-                                {species.map((s) => (
-                                    <option key={s.plant_id} value={s.plant_id}>
-                                        {s.species_binomial}
-                                    </option>
-                                ))}
-                            </Select>
-                            <SelectChevron size={16} />
-                        </SelectWrapper>
-                        {species.length === 0 && !loading && (
-                            <EmptyState>
-                                No published distribution models yet.
-                            </EmptyState>
-                        )}
-                    </PanelSection>
-
-                    <PanelSection>
-                        <PanelLabel>Layer</PanelLabel>
-                        <ButtonGroup>
-                            {(
-                                Object.keys(
-                                    LAYER_LABELS,
-                                ) as SuitabilityLayerKey[]
-                            ).map((l) => (
-                                <ChoiceButton
-                                    key={l}
-                                    $active={layer === l}
-                                    onClick={() => setLayer(l)}
-                                >
-                                    {LAYER_LABELS[l]}
-                                </ChoiceButton>
+                            {distribution && (
+                                <>
+                                    <FitDistributionBounds
+                                        distribution={distribution}
+                                        resetSignal={resetSignal}
+                                    />
+                                    <SuitabilityMapLayer
+                                        distribution={distribution}
+                                    />
+                                </>
+                            )}
+                            {groupedSpecimenMarkers.map((group) => (
+                                <SmartMarker
+                                    key={`${group[0].coords[0]},${group[0].coords[1]}`}
+                                    group={group}
+                                    onSingleClick={(rep) => {
+                                        setSelectedGroup(null);
+                                        setSelectedSpecimen(null);
+                                        setTimeout(
+                                            () => setSelectedSpecimen(rep),
+                                            10,
+                                        );
+                                    }}
+                                    onGroupClick={(g) => {
+                                        setSelectedSpecimen(null);
+                                        setSelectedGroup(g);
+                                    }}
+                                />
                             ))}
-                        </ButtonGroup>
-                    </PanelSection>
+                        </MapContainer>
+                        <MapToolbar>
+                            <ToolbarBtn
+                                onClick={() => setResetSignal((v) => v + 1)}
+                            >
+                                <RotateCcw size={14} /> RESET VIEW
+                            </ToolbarBtn>
+                        </MapToolbar>
+                        {distribution && (
+                            <MapLegend>
+                                <SuitabilityLegend />
+                            </MapLegend>
+                        )}
+                    </MapSection>
 
-                    {selected && (
+                    <ControlPanel>
                         <PanelSection>
-                            <PanelLabel>Model Metrics</PanelLabel>
-                            <MetricsGrid as="dl">
-                                <dt>Species</dt>
-                                <dd>
-                                    {formatScientificName(
-                                        selected.species_binomial,
-                                    )}
-                                </dd>
-                                <dt>Ensemble AUC</dt>
-                                <dd>
-                                    {selected.ensemble_auc?.toFixed(3) ?? 'N/A'}
-                                </dd>
-                                <dt>Ensemble TSS</dt>
-                                <dd>
-                                    {selected.ensemble_tss?.toFixed(3) ?? 'N/A'}
-                                </dd>
-                            </MetricsGrid>
+                            <PanelLabel>Species</PanelLabel>
+                            <SelectWrapper>
+                                <Select
+                                    value={selectedPlantId ?? ''}
+                                    onChange={(e) =>
+                                        setSelectedPlantId(
+                                            Number(e.target.value),
+                                        )
+                                    }
+                                >
+                                    {species.map((s) => (
+                                        <option
+                                            key={s.plant_id}
+                                            value={s.plant_id}
+                                        >
+                                            {s.species_binomial}
+                                        </option>
+                                    ))}
+                                </Select>
+                                <SelectChevron size={16} />
+                            </SelectWrapper>
+                            {species.length === 0 && !loading && (
+                                <EmptyState>
+                                    No published distribution models yet.
+                                </EmptyState>
+                            )}
                         </PanelSection>
-                    )}
 
-                    <MapFooter />
-                </ControlPanel>
-            </ContentArea>
-        </MainLayout>
+                        <SpecimenDetailPanel
+                            selectedSpecimen={selectedSpecimen}
+                            selectedGroup={selectedGroup}
+                            onSelectFromGroup={setSelectedSpecimen}
+                            onBackToGroup={() => setSelectedSpecimen(null)}
+                        />
+
+                        <MapFooter />
+                    </ControlPanel>
+                </ContentArea>
+            </MainLayout>
+        </>
     );
 }

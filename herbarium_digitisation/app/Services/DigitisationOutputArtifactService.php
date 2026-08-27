@@ -132,20 +132,20 @@ class DigitisationOutputArtifactService
      */
     private function shouldPersistAsSegmentedImage(array $artifact): bool
     {
-        $kind = strtolower(trim((string) ($artifact['kind'] ?? '')));
         $path = strtolower(trim((string) ($artifact['path'] ?? '')));
-
-        $isSegmentation = str_starts_with($kind, 'segmentation')
-            || str_contains($path, 'segmentation')
-            || str_contains($path, 'individual_leaves_white_background');
-        if (!$isSegmentation) {
+        if ($path === '') {
             return false;
         }
 
-        // Accept "image", "image/png", "image/jpeg", etc. — also allow absent media_type
-        // when kind/path already confirm segmentation origin.
+        // Accept any output image (segmentation crops, Overlays/, etc.) — the
+        // "segmentation" naming here is legacy, not a real content filter.
         $mediaType = strtolower(trim((string) ($artifact['media_type'] ?? '')));
-        return $mediaType === '' || str_starts_with($mediaType, 'image');
+        if ($mediaType !== '') {
+            return str_starts_with($mediaType, 'image');
+        }
+
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        return in_array($ext, ['png', 'jpg', 'jpeg'], true);
     }
 
     private function buildStoragePath(ExtractJob $job, ExtractJobArtifact $artifact, string $sourcePath): string

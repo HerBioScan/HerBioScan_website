@@ -1348,7 +1348,7 @@ export default function ProfilePage() {
                                         color: '#4a6741',
                                     }}
                                 >
-                                    Password change pending â€” click Save
+                                    Password change pending — click Save
                                     Changes to apply.
                                 </p>
                             )}
