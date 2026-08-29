@@ -233,10 +233,12 @@ export default function AdminDashboard() {
             <PageTitle>Account Management</PageTitle>
             <MutedText>Manage system users and their access levels.</MutedText>
           </div>
-          <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
-            alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap' }}>
-            <UserPlus size={18} style={{ flexShrink: 0 }} /> Add New User
-          </PrimaryButton>
+          <Link href="/admin/users/create" style={{ textDecoration: 'none' }}>
+            <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
+              alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap' }}>
+              <UserPlus size={18} style={{ flexShrink: 0 }} /> Add New User
+            </PrimaryButton>
+          </Link>
         </HeaderRow>
 
         <StatsGrid>
@@ -263,7 +265,6 @@ export default function AdminDashboard() {
             </div>
             <div style={{ display: 'flex', gap: '1rem' }}>
               <ActionBtn><ShieldCheck size={20} /></ActionBtn>
-              <ActionBtn><UserCog size={20} /></ActionBtn>
             </div>
           </Toolbar>
 
