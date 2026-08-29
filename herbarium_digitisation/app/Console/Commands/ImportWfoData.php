@@ -18,7 +18,7 @@ class ImportWfoData extends Command
             'infraspecific_epithet', 'code', 'reference_id', 'published_in_year', 'link',
         ],
         'wfo_taxa' => [
-            'id', 'name_id', 'parent_id', 'according_to_id', 'scrutinizer',
+            'id', 'alternative_id', 'name_id', 'parent_id', 'according_to_id', 'scrutinizer',
             'scrutinizer_id', 'scrutinizer_date', 'reference_id', 'extinct', 'link',
         ],
         'wfo_synonyms' => ['id', 'taxon_id', 'name_id', 'according_to_id', 'reference_id', 'link'],
