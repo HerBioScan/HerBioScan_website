@@ -75,6 +75,12 @@ class AuthController extends Controller
             ]);
         }
 
+        if ($user->status === 'inactive') {
+            return back()->withErrors([
+                'email' => 'Your account has been deactivated. Please contact an administrator.',
+            ]);
+        }
+
         // ✅ This is the only change — Fortify handles 2FA redirect automatically
         Auth::login($user);
 
