@@ -7,7 +7,7 @@ REQUIRED_PACKAGES <- c(
   "terra", "sf", "dplyr", "readr",
   "CoordinateCleaner", "geodata", "rnaturalearth", "rnaturalearthdata",
   "biomod2", "randomForest", "R.utils", "gbm", "gam",
-  "ggplot2", "covsel", "pbapply"
+  "ggplot2", "covsel", "pbapply", "blockCV"
 )
 
 missing_pkgs <- REQUIRED_PACKAGES[!sapply(REQUIRED_PACKAGES, requireNamespace, quietly = TRUE)]

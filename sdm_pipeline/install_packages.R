@@ -11,7 +11,11 @@ cran_pkgs <- c(
   "terra", "sf", "dplyr", "readr",
   "CoordinateCleaner", "geodata", "rnaturalearth", "rnaturalearthdata",
   "biomod2", "randomForest", "R.utils", "gbm", "gam",
-  "ggplot2", "pbapply", "remotes"
+  "ggplot2", "pbapply", "remotes",
+  # blockCV: spatial-block cross-validation, mirroring sabinaNSDM's own
+  # spatialCV mechanism (RegionalModel.R, built on blockCV::cv_spatial) --
+  # see R/utils.R's build_spatial_cv_table().
+  "blockCV"
 )
 
 installed <- rownames(installed.packages())

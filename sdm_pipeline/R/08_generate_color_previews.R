@@ -12,7 +12,8 @@ library(terra)
 generate_species_previews <- function(species_slug) {
   species_dir <- file.path(DIR_OUTPUTS, species_slug)
   required <- c("suitability_continuous.tif", "suitability_binary_tss.tif",
-                "suitability_binary_roc.tif", "suitability_uncertainty.tif")
+                "suitability_binary_roc.tif", "suitability_binary_p10.tif",
+                "suitability_uncertainty.tif")
   if (!all(file.exists(file.path(species_dir, required)))) {
     log_msg("08_generate_color_previews: skipping", species_slug, "-- missing raster outputs")
     return(invisible(NULL))
@@ -26,6 +27,7 @@ generate_species_previews <- function(species_slug) {
   cont <- rast(file.path(species_dir, "suitability_continuous.tif"))
   tss  <- rast(file.path(species_dir, "suitability_binary_tss.tif"))
   roc  <- rast(file.path(species_dir, "suitability_binary_roc.tif"))
+  p10  <- rast(file.path(species_dir, "suitability_binary_p10.tif"))
   cv   <- rast(file.path(species_dir, "suitability_uncertainty.tif"))
 
   png(file.path(preview_dir, "suitability_continuous.png"), width = 1400, height = 1100, res = 150)
@@ -49,12 +51,17 @@ generate_species_previews <- function(species_slug) {
        main = paste(species_label, "- Binary Suitability (ROC threshold)"))
   dev.off()
 
+  png(file.path(preview_dir, "suitability_binary_p10.png"), width = 1400, height = 1100, res = 150)
+  plot(binary_cat(p10), col = c("grey85", "forestgreen"),
+       main = paste(species_label, "- Binary Suitability (P10 threshold)"))
+  dev.off()
+
   png(file.path(preview_dir, "suitability_uncertainty.png"), width = 1400, height = 1100, res = 150)
   plot(cv, col = hcl.colors(100, "Inferno", rev = TRUE),
        main = paste(species_label, "- Uncertainty (Coefficient of Variation)"))
   dev.off()
 
-  log_msg("08_generate_color_previews:", species_label, "-> 4 PNGs written to", preview_dir)
+  log_msg("08_generate_color_previews:", species_label, "-> 5 PNGs written to", preview_dir)
 }
 
 species_dirs <- list.dirs(DIR_OUTPUTS, full.names = FALSE, recursive = FALSE)

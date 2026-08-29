@@ -54,45 +54,8 @@ run_fetch <- function() {
 study_ext <- ext(STUDY_EXTENT["xmin"], STUDY_EXTENT["xmax"],
                   STUDY_EXTENT["ymin"], STUDY_EXTENT["ymax"])
 
-# Splits a bounding-box vector (named xmin/xmax/ymin/ymax, e.g. STUDY_EXTENT)
-# into an n_cols x n_rows grid of terra extents.
-split_extent <- function(bounds, n_cols, n_rows) {
-  xseq <- seq(bounds["xmin"], bounds["xmax"], length.out = n_cols + 1)
-  yseq <- seq(bounds["ymin"], bounds["ymax"], length.out = n_rows + 1)
-  tiles <- vector("list", n_cols * n_rows)
-  k <- 1
-  for (r in seq_len(n_rows)) {
-    for (c in seq_len(n_cols)) {
-      tiles[[k]] <- ext(xseq[c], xseq[c + 1], yseq[r], yseq[r + 1])
-      k <- k + 1
-    }
-  }
-  tiles
-}
-
-fetch_chelsa_subtile <- function(url, sub_ext, tile_index, tile_label, max_attempts = 2) {
-  for (attempt in seq_len(max_attempts)) {
-    # GDAL's /vsicurl/ layer caches read results per exact URL string within
-    # this R process -- a plain retry on the same URL can replay a bad cached
-    # result instead of hitting the network again. A harmless cache-busting
-    # query param (ignored by the object store) forces a genuinely fresh read.
-    # Must be built from URL-safe characters only: tile_label (used for logs)
-    # contains "[", "]", "/" which GDAL's URL parsing doesn't handle unencoded
-    # and previously caused an instant "file does not exist" instead of a
-    # real request -- use the plain numeric tile_index here instead.
-    vsi_url <- paste0("/vsicurl/", url, "?_retry=", tile_index, "-", attempt, "-", as.integer(Sys.time()))
-    r_crop <- tryCatch({
-      crop(rast(vsi_url), sub_ext)
-    }, error = function(e) {
-      log_msg("03_fetch_environmental_data: CHELSA ", tile_label, " fetch failed (attempt ",
-              attempt, "/", max_attempts, "): ", conditionMessage(e))
-      NULL
-    })
-    if (!is.null(r_crop)) return(r_crop)
-    if (attempt < max_attempts) Sys.sleep(2)
-  }
-  NULL
-}
+# split_extent() and fetch_chelsa_subtile() now live in R/utils.R, shared with
+# 03c_fetch_future_environmental_data.R -- see that file's comment for why.
 
 # Fetches one CHELSA band as a grid of smaller sub-tiles (CHELSA_TILE_GRID)
 # rather than one huge windowed read -- a mid-transfer blip on a slow/

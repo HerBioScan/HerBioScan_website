@@ -1,12 +1,16 @@
 # =====================================================
 # 07: Project the trained ensemble onto current climate,
-#     export continuous suitability, TSS/ROC binary maps,
-#     uncertainty (CV), and QA plots per species.
+#     export continuous suitability, TSS/ROC/P10 binary maps,
+#     uncertainty (95th-percentile CV), and QA plots per species.
 #
 #     Resumable: if a species' required outputs already exist,
 #     it is skipped -- this stage is the long-running one, and
 #     terra can accumulate large scratch-file volumes during
 #     projection, so being interruptible/resumable matters.
+#
+#     Loads each species' own predictor subset from
+#     05_variable_selection.R (data/env/selected/<slug>.tif), matching
+#     what that species was actually trained on in stage 06.
 # =====================================================
 
 library(biomod2)
@@ -15,9 +19,13 @@ library(dplyr)
 library(ggplot2)
 
 # Same modelable species set stage 06 trained -- see THINNING_LOG_FILE's
-# `modelable` column, written by 03b_thin_coordinates.R.
+# `modelable` column, written by 03b_thin_coordinates.R. PILOT_SPECIES
+# (config.R), if set, restricts this further -- see config.R's comment.
 thinning_log <- read.csv(THINNING_LOG_FILE, stringsAsFactors = FALSE)
 target_species <- thinning_log$species[thinning_log$modelable]
+if (!is.null(PILOT_SPECIES)) {
+  target_species <- intersect(target_species, PILOT_SPECIES)
+}
 
 export_one_species <- function(species) {
   # Defined here, not at file scope: run_per_species()'s PSOCK cluster
@@ -34,7 +42,8 @@ export_one_species <- function(species) {
 
   REQUIRED_EXPORT_FILES <- c(
     "suitability_continuous.tif", "suitability_binary_tss.tif",
-    "suitability_binary_roc.tif", "suitability_uncertainty.tif"
+    "suitability_binary_roc.tif", "suitability_binary_p10.tif",
+    "suitability_uncertainty.tif"
   )
 
   summarize_existing_export <- function(species_dir) {
@@ -65,7 +74,7 @@ export_one_species <- function(species) {
   # (hundreds of MB with real CHELSA data) and loading it unconditionally in
   # every worker regardless of whether there's anything to do was needless
   # per-worker memory pressure across a whole batch of skipped species.
-  predictors_masked <- rast(file.path(DIR_ENV, "predictors_masked.tif"))
+  predictors_selected <- rast(file.path(DIR_ENV, "selected", paste0(slug, ".tif")))
 
   bm_mod <- readRDS(file.path(models_dir, "bm_mod.rds"))
   bm_em <- readRDS(file.path(models_dir, "bm_em.rds"))
@@ -74,7 +83,7 @@ export_one_species <- function(species) {
   bm_proj_em <- BIOMOD_EnsembleForecasting(
     bm.em = bm_em,
     proj.name = "current",
-    new.env = predictors_masked,
+    new.env = predictors_selected,
     models.chosen = "all"
   )
 
@@ -114,25 +123,51 @@ export_one_species <- function(species) {
   roc_cutoff <- evals %>% filter(metric.eval == "AUCroc") %>%
     summarise(cutoff = mean(cutoff, na.rm = TRUE) / 1000) %>% pull(cutoff)
 
+  # P10 (10th-percentile training presence) threshold: the suitability
+  # value below which the lowest 10% of this species' own occurrence
+  # points fall. More robust to occurrence-coordinate outliers/noise than
+  # a max-TSS-style cutoff -- relevant here since herbarium coordinates
+  # for tropical trees are more error-prone than curated survey data.
+  # Computed alongside, not instead of, the TSS/ROC cutoffs above so the
+  # sensitivity of the suitable-area estimate to threshold choice stays
+  # visible rather than committing to one silently.
+  occ <- read_species_csv(DIR_OCC_THINNED, species)
+  presence_suitability <- terra::extract(
+    ensemble_continuous, occ[, c("decimalLongitude", "decimalLatitude")]
+  )[, 2]
+  p10_cutoff <- quantile(presence_suitability, 0.10, na.rm = TRUE)
+
   ensemble_binary_tss <- ifel(ensemble_continuous >= tss_cutoff, 1, 0)
   ensemble_binary_roc <- ifel(ensemble_continuous >= roc_cutoff, 1, 0)
+  ensemble_binary_p10 <- ifel(ensemble_continuous >= p10_cutoff, 1, 0)
 
   writeRaster(ensemble_continuous, file.path(species_dir, "suitability_continuous.tif"), overwrite = TRUE)
   writeRaster(ensemble_binary_tss, file.path(species_dir, "suitability_binary_tss.tif"), overwrite = TRUE)
   writeRaster(ensemble_binary_roc, file.path(species_dir, "suitability_binary_roc.tif"), overwrite = TRUE)
+  writeRaster(ensemble_binary_p10, file.path(species_dir, "suitability_binary_p10.tif"), overwrite = TRUE)
   writeRaster(ensemble_uncertainty, file.path(species_dir, "suitability_uncertainty.tif"), overwrite = TRUE)
 
   suitable_frac_tss <- global(ensemble_binary_tss, "sum", na.rm = TRUE)[1, 1] /
     global(!is.na(ensemble_binary_tss), "sum", na.rm = TRUE)[1, 1]
   suitable_frac_roc <- global(ensemble_binary_roc, "sum", na.rm = TRUE)[1, 1] /
     global(!is.na(ensemble_binary_roc), "sum", na.rm = TRUE)[1, 1]
+  suitable_frac_p10 <- global(ensemble_binary_p10, "sum", na.rm = TRUE)[1, 1] /
+    global(!is.na(ensemble_binary_p10), "sum", na.rm = TRUE)[1, 1]
   cv_vals <- values(ensemble_uncertainty, na.rm = TRUE)
 
   ensemble_auc <- weighted.mean(algo_summary$mean_auc_surviving, algo_summary$weight)
   ensemble_tss <- weighted.mean(algo_summary$mean_tss, algo_summary$weight)
 
+  # Per-algo BOYCE, weighted the same way as AUC/TSS above, mirrors
+  # SDM_METRICS now including BOYCE (config.R) in both BIOMOD_Modeling()
+  # and BIOMOD_EnsembleModeling() (06_train_ensemble_sdm.R).
+  boyce_summary <- evals %>% filter(metric.eval == "BOYCE") %>%
+    group_by(algo) %>% summarise(mean_boyce = mean(validation, na.rm = TRUE), .groups = "drop")
+  boyce_weights <- algo_summary$weight[match(boyce_summary$algo, algo_summary$algo)]
+  ensemble_boyce <- weighted.mean(boyce_summary$mean_boyce, boyce_weights)
+
   # ---- QA plot: occurrence points over continuous suitability ----
-  occ <- read_species_csv(DIR_OCC_THINNED, species)
+  # (occ already loaded above for the P10 threshold calculation)
   cont_df <- as.data.frame(ensemble_continuous, xy = TRUE)
   names(cont_df)[3] <- "Suitability"
 
@@ -148,19 +183,40 @@ export_one_species <- function(species) {
 
   summary_row <- data.frame(
     species = species,
+    cv_method = algo_summary$cv_method[1],
     ensemble_auc = ensemble_auc,
     ensemble_tss = ensemble_tss,
+    ensemble_boyce = ensemble_boyce,
     tss_cutoff = tss_cutoff,
     roc_cutoff = roc_cutoff,
+    p10_cutoff = p10_cutoff,
     suitable_area_fraction = suitable_frac_tss,
     suitable_area_fraction_roc = suitable_frac_roc,
-    mean_cv = mean(cv_vals),
-    max_cv = max(cv_vals)
+    suitable_area_fraction_p10 = suitable_frac_p10,
+    # max_cv used to be reported here, but for a 3-algorithm ensemble
+    # it's mathematically degenerate -- sd/mean for values {0,0,v} is
+    # always exactly sqrt(3) (~1.7320508) regardless of v, so max_cv pins
+    # to that constant whenever ANY pixel has two of three algorithms
+    # predicting exactly 0 suitability, which happens for essentially
+    # every species at the edge of its predicted range (confirmed
+    # empirically: every one of the 9 species in the pre-rebuild
+    # run_2/outputs/summary_metrics_all_species.csv has max_cv ==
+    # 1.73205077648163 with zero variation). A percentile replacement
+    # (cv_p95) was considered and dropped, not just switched to, since no
+    # literature supports percentile-summarizing ensemble uncertainty and
+    # sabinaNSDM itself never reduces its own EMcv output to a single
+    # per-species number (GeneralModel.R:342) -- it exports the raw
+    # raster only, same as suitability_uncertainty.tif here. mean_cv is
+    # kept as a plain descriptive statistic; do not reintroduce
+    # max(cv_vals) or add a percentile column here -- see the design
+    # doc's Implementation Notes section for the full reasoning.
+    mean_cv = mean(cv_vals)
   )
 
   log_msg("07_project_and_export:", species, "-- AUC:", round(ensemble_auc, 3),
           "TSS:", round(ensemble_tss, 3), "TSS cutoff:", round(tss_cutoff, 3),
-          "ROC cutoff:", round(roc_cutoff, 3), "mean CV:", round(mean(cv_vals), 3))
+          "ROC cutoff:", round(roc_cutoff, 3), "P10 cutoff:", round(p10_cutoff, 3),
+          "mean CV:", round(mean(cv_vals), 3), "cv_method:", algo_summary$cv_method[1])
 
   # Clear terra's accumulated scratch rasters now that this species' outputs
   # are safely written to their final paths -- BIOMOD_EnsembleForecasting's
