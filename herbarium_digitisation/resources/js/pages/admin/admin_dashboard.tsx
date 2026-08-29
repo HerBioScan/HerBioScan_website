@@ -3,14 +3,15 @@ import styled from "styled-components";
 import { Link, usePage, router } from '@inertiajs/react';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { 
-  UserPlus, 
-  Search, 
-  ShieldCheck, 
-  UserCog, 
-  Trash2, 
+import {
+  UserPlus,
+  Search,
+  ShieldCheck,
+  UserCog,
+  Trash2,
   Mail ,
-  X
+  X,
+  FolderInput
 } from 'lucide-react';
 import {
   MainContent,
@@ -233,12 +234,21 @@ export default function AdminDashboard() {
             <PageTitle>Account Management</PageTitle>
             <MutedText>Manage system users and their access levels.</MutedText>
           </div>
-          <Link href="/admin/users/create" style={{ textDecoration: 'none' }}>
-            <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
-              alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap' }}>
-              <UserPlus size={18} style={{ flexShrink: 0 }} /> Add New User
-            </PrimaryButton>
-          </Link>
+          <div style={{ display: 'flex', gap: '0.75rem' }}>
+            <Link href="/admin/wfo-import" style={{ textDecoration: 'none' }}>
+              <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
+                alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
+                border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
+                <FolderInput size={18} style={{ flexShrink: 0 }} /> WFO Species Data
+              </PrimaryButton>
+            </Link>
+            <Link href="/admin/users/create" style={{ textDecoration: 'none' }}>
+              <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
+                alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap' }}>
+                <UserPlus size={18} style={{ flexShrink: 0 }} /> Add New User
+              </PrimaryButton>
+            </Link>
+          </div>
         </HeaderRow>
 
         <StatsGrid>

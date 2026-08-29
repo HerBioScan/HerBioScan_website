@@ -17,6 +17,7 @@ use App\Http\Controllers\SpeciesDistributionController;
 use Inertia\Inertia;
 use App\Http\Controllers\TwoFactorProfileController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\WfoImportController;
 
 Route::middleware('auth')->group(function () {
     Route::post('/api/identify', [PredictController::class, 'identify']);
@@ -78,6 +79,14 @@ Route::get('/admin/users/create', [AdminAccountController::class, 'create'])
 Route::post('/admin/users', [AdminAccountController::class, 'store'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.users.store');
+
+Route::get('/admin/wfo-import', [WfoImportController::class, 'index'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.wfo_import');
+
+Route::post('/admin/wfo-import', [WfoImportController::class, 'store'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.wfo_import.store');
 
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
