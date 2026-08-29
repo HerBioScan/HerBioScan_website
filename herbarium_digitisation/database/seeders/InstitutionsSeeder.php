@@ -13,7 +13,7 @@ class InstitutionsSeeder extends Seeder
      */
     public function run(): void
     {
-        $file = base_path('database/data/preserved_specimen_mock_data/institutions.json');
+        $file = base_path('database/data/mock_data/institutions.json');
         $data = json_decode(file_get_contents($file), true);
 
         foreach ($data as $item) {

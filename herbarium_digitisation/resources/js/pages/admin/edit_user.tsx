@@ -35,11 +35,11 @@ type EditableUser = {
 };
 
 const ContentArea = styled.div`
-  max-width: 1100px;
   width: 100%;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+  flex: 1;
 `;
 
 const BackLink = styled(Link)`
@@ -62,8 +62,10 @@ const BackLink = styled(Link)`
 const LayoutGrid = styled.div`
   display: grid;
   grid-template-columns: 320px 1fr;
+  grid-template-rows: 1fr;
   gap: 1.5rem;
   align-items: stretch;
+  flex: 1;
 
   @media (max-width: 720px) {
     grid-template-columns: 1fr;
@@ -239,6 +241,11 @@ const Input = styled.input`
   &:focus {
     outline: none;
     border-color: ${(props) => props.theme.accent};
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 `;
 
@@ -422,7 +429,7 @@ export default function EditUserPage() {
                         <Input
                           type="email"
                           value={data.email}
-                          onChange={(e) => setData('email', e.target.value)}
+                          disabled
                           placeholder="email@example.com"
                         />
                       </FieldWrapper>
@@ -460,8 +467,8 @@ export default function EditUserPage() {
                           value={data.status}
                           onChange={(e) => setData('status', e.target.value as EditableUser['status'])}
                         >
-                          <option value="active">Active</option>
-                          <option value="inactive">Inactive</option>
+                          <option value="active">Activate</option>
+                          <option value="inactive">Deactivate</option>
                         </Select>
                       </FieldWrapper>
                       {errors.status && <FieldError>{errors.status}</FieldError>}

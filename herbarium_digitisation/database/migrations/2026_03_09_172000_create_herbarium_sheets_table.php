@@ -15,6 +15,7 @@ return new class extends Migration
             $table->id('sheet_id');
             $table->string('family_name', length:255)->nullable();
             $table->string("scientific_name", length:255)->nullable();
+            $table->string("identified_as", length:255)->nullable();
             $table->string("collector_name", length:255)->nullable();
             
             $table->text("locality")->nullable();

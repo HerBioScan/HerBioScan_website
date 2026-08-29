@@ -59,7 +59,13 @@ run_per_species <- function(target_species, worker_fun, max_cluster_restarts = 3
         NULL
       }
     )
-    parallel::stopCluster(cl)
+    # If the cluster died mid-batch above, its sockets are already broken --
+    # stopCluster() tries to write a shutdown message down each one and
+    # throws "error writing to connection", which (uncaught) would abort
+    # the whole retry loop after just one failed attempt instead of
+    # max_cluster_restarts. A cluster we're discarding anyway doesn't need
+    # a clean shutdown, so swallow that failure and move on to retrying.
+    tryCatch(parallel::stopCluster(cl), error = function(e) NULL)
     if (!is.null(result)) return(result)
   }
 

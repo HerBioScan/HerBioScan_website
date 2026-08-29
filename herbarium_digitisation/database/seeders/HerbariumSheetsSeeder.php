@@ -2,100 +2,40 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
-use Illuminate\Database\Seeder;
 use App\Models\HerbariumSheets;
-use App\Models\PlantSpecies;
 use Carbon\Carbon;
+use Database\Seeders\Concerns\SelectsQualityRecords;
+use Illuminate\Database\Seeder;
 
 class HerbariumSheetsSeeder extends Seeder
 {
+    use SelectsQualityRecords;
+
+    private const TARGET = 500;
+
     /**
      * Run the database seeds.
      */
     public function run(): void
     {
-        $file = base_path('database/data/preserved_specimen_mock_data/herbarium_sheets.json');
-        $data = json_decode(file_get_contents($file), true);
-        
-        $validSheets = [];
+        $sheets = json_decode(file_get_contents(base_path('database/data/mock_data/herbarium_sheets.json')), true);
+        $species = json_decode(file_get_contents(base_path('database/data/mock_data/plant_species.json')), true);
 
-        foreach ($data as $item) {
+        $selected = $this->selectQualityRecords(
+            records: $sheets,
+            idField: 'sheet_id',
+            hardFields: ['family_name', 'scientific_name', 'identified_as', 'locality', 'sheet_image_path'],
+            scoreFields: ['country', 'collector_name', 'habitat', 'plant_description', 'latitude', 'longitude'],
+            allSpeciesIds: array_column($species, 'plant_id'),
+            target: self::TARGET,
+        );
 
-            // ---------- Required Fields ----------
-            if (
-                empty($item['scientific_name']) ||
-                empty($item['habitat']) ||
-                empty($item['plant_description']) ||
-                empty($item['sheet_image_path']) ||
-                empty($item['latitude']) ||
-                empty($item['longitude'])
-            ) {
-                continue;
-            }
-
-            // locality OR country must exist
-            if (empty($item['locality']) && empty($item['country'])) {
-                continue;
-            }
-
-            // collection_date and modified_date must be different
-            if ($item['collection_date'] === $item['modified_date']) {
-                continue;
-            }
-
-            // ---------- English filter ----------
-            // Remove only if contains Chinese characters
-            $textToCheck = 
-                ($item['locality'] ?? '') . ' ' .
-                ($item['country'] ?? '') . ' ' .
-                ($item['plant_description'] ?? '');
-
-            if (preg_match('/[\x{4e00}-\x{9fff}]/u', $textToCheck)) {
-                continue;
-            }
-
-            $validSheets[] = $item;
-        }
-
-        // ---------- Ensure Each Species Has At Least One ----------
-        $groupedBySpecies = [];
-
-        foreach ($validSheets as $sheet) {
-            $groupedBySpecies[$sheet['plant_id']][] = $sheet;
-        }
-
-        $finalSelection = [];
-
-        // Step 1: Ensure one sheet per species
-        foreach ($groupedBySpecies as $speciesSheets) {
-            $finalSelection[] = $speciesSheets[0];
-        }
-
-        // Step 2: Fill up to 200 records
-        foreach ($validSheets as $sheet) {
-
-            if (count($finalSelection) >= 200) {
-                break;
-            }
-
-            // Prevent duplicates
-            if (!in_array($sheet, $finalSelection, true)) {
-                $finalSelection[] = $sheet;
-            }
-        }
-
-        // ---------- If still <200 (rare case), just take first 200 valid ----------
-        if (count($finalSelection) < 200) {
-            $finalSelection = array_slice($validSheets, 0, 200);
-        }
-
-        // ---------- Insert ----------
-        foreach ($finalSelection as $item) {
-
-            HerbariumSheets::create([
+        $now = now();
+        $rows = array_map(function (array $item) use ($now) {
+            return [
                 'family_name' => $item['family_name'],
                 'scientific_name' => $item['scientific_name'],
+                'identified_as' => $item['identified_as'],
                 'collector_name' => $item['collector_name'],
                 'locality' => $item['locality'],
                 'country' => $item['country'],
@@ -108,9 +48,13 @@ class HerbariumSheetsSeeder extends Seeder
                 'institution_id' => $item['institution_id'],
                 'collection_date' => Carbon::parse($item['collection_date']),
                 'modified_date' => Carbon::parse($item['modified_date']),
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }, $selected);
+
+        foreach (array_chunk($rows, 500) as $chunk) {
+            HerbariumSheets::insert($chunk);
         }
     }
 }

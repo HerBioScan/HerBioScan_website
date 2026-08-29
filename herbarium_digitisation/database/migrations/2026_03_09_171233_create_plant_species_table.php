@@ -14,7 +14,8 @@ return new class extends Migration
         Schema::create('plant_species', function (Blueprint $table) {
             $table->id("plant_id");
             $table->string("scientific_name", length:255)->nullable();
-            $table->string("sample_image_path", length:255)->nullable();
+            $table->string("sample_sheet_image_path", length:255)->nullable();
+            $table->string("sample_field_photo_path", length:255)->nullable();
 
             $table->timestamps();
         });

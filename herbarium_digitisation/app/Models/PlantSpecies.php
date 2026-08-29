@@ -12,5 +12,5 @@ class PlantSpecies extends Model
 
     protected $table ='plant_species';
     protected $primaryKey = 'plant_id';
-    protected $fillable= ['scientific_name','sample_image_path'];
+    protected $fillable= ['scientific_name','sample_sheet_image_path','sample_field_photo_path'];
 }

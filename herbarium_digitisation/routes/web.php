@@ -71,6 +71,14 @@ Route::put('/admin/users/{user}', [AdminAccountController::class, 'update'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.users.update');
 
+Route::get('/admin/users/create', [AdminAccountController::class, 'create'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.create');
+
+Route::post('/admin/users', [AdminAccountController::class, 'store'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.store');
+
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
 Route::post('/register', [AuthController::class, 'register']);
