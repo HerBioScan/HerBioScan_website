@@ -4,7 +4,8 @@ declare module 'styled-components' {
   export interface DefaultTheme {
     background: string;
     sidebar: string;
-    cardBg: string;      
+    sidebarAdmin: string;
+    cardBg: string;
     text: string;
     mutedText: string;  
     accent: string;

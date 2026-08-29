@@ -43,11 +43,15 @@ interface CollapsibleProps {
     $isCollapsed: boolean;
 }
 
-const SidebarContainer = styled.aside<CollapsibleProps>`
+interface AdminAwareProps {
+    $isAdmin?: boolean;
+}
+
+const SidebarContainer = styled.aside<CollapsibleProps & AdminAwareProps>`
     width: ${(props) => (props.$isCollapsed ? '5rem' : '16rem')};
     height: 100vh;
     /* Dynamic Background */
-    background: ${(props) => props.theme.sidebar};
+    background: ${(props) => (props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar)};
     position: sticky;
     top: 0;
     left: 0;
@@ -303,7 +307,7 @@ const BellButton = styled.button<CollapsibleProps>`
     }
 `;
 
-const BellUnreadDot = styled.span`
+const BellUnreadDot = styled.span<AdminAwareProps>`
     position: absolute;
     top: 0.55rem;
     left: 1.55rem;
@@ -311,7 +315,7 @@ const BellUnreadDot = styled.span`
     height: 0.5rem;
     border-radius: 50%;
     background: #dc2626;
-    border: 1.5px solid ${(props) => props.theme.sidebar};
+    border: 1.5px solid ${(props) => (props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar)};
 `;
 
 const AccountBox = styled(Link)<CollapsibleProps>`
@@ -394,7 +398,8 @@ export function AppSidebar() {
     // const sharedProps = props as any;
 
     const user = props.auth?.user;
-    const homeHref = user?.role === 'admin' ? '/admin/admin_dashboard' : '/';
+    const isAdmin = user?.role === 'admin';
+    const homeHref = isAdmin ? '/admin/admin_dashboard' : '/';
     const fullName =
         user?.name || sessionStorage.getItem('loggedUserName') || 'Guest';
     const email =
@@ -496,6 +501,7 @@ export function AppSidebar() {
     return (
         <SidebarContainer
             $isCollapsed={isVisuallyCollapsed}
+            $isAdmin={isAdmin}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
             style={
@@ -647,7 +653,7 @@ export function AppSidebar() {
                     onClick={() => setIsPanelOpen((prev) => !prev)}
                 >
                     <Bell size={18} />
-                    {unreadCount > 0 && <BellUnreadDot />}
+                    {unreadCount > 0 && <BellUnreadDot $isAdmin={isAdmin} />}
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
                         Notifications
                     </LinkText>
