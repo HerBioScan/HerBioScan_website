@@ -55,7 +55,7 @@ study_ext <- ext(STUDY_EXTENT["xmin"], STUDY_EXTENT["xmax"],
                   STUDY_EXTENT["ymin"], STUDY_EXTENT["ymax"])
 
 # split_extent() and fetch_chelsa_subtile() now live in R/utils.R, shared with
-# 03c_fetch_future_environmental_data.R -- see that file's comment for why.
+# 04_fetch_future_environmental_data.R -- see that file's comment for why.
 
 # Fetches one CHELSA band as a grid of smaller sub-tiles (CHELSA_TILE_GRID)
 # rather than one huge windowed read -- a mid-transfer blip on a slow/

@@ -1,5 +1,5 @@
 # =====================================================
-# 06: Train the ensemble SDM (GLM + GAM + RF) per species via
+# 07: Train the ensemble SDM (GLM + GAM + RF) per species via
 #     biomod2, using AUC-weighted combination (computed by hand
 #     from surviving-replicate AUCs, more faithful to the
 #     geoSABINA paper's stated method than sabinaNSDM's own
@@ -10,7 +10,7 @@
 #     during development -- do not revert this).
 #
 #     Loads each species' own predictor subset from
-#     05_variable_selection.R (data/env/selected/<slug>.tif) rather than
+#     06_variable_selection.R (data/env/selected/<slug>.tif) rather than
 #     one shared predictors_masked.tif -- see that file's header for why
 #     variable selection is per-species now.
 #
@@ -25,7 +25,7 @@
 #     correct: a "replicate" of drawing the whole pool is identical
 #     every time. An earlier version of this file had
 #     BIOMOD_FormatingData() draw 3 independent fresh random background
-#     sets, unrelated to what stage 05 selected variables against --
+#     sets, unrelated to what stage 06 selected variables against --
 #     fixed here so selection and modeling see the same points.
 #
 #     Cross-validation attempts spatial-block folds first
@@ -35,8 +35,8 @@
 #     construction fails (e.g. a spatial block ending up without both
 #     presences and absences, a real risk for this dataset's smaller
 #     species). Which path was used is recorded per species in
-#     evaluation_metrics.csv's cv_method column so the divergence is
-#     visible, not silent.
+#     Values/<dotname>._replica.csv's cv_method column so the divergence
+#     is visible, not silent.
 # =====================================================
 
 library(biomod2)
@@ -47,32 +47,30 @@ library(dplyr)
 # thinning (see THINNING_LOG_FILE's `modelable` column, written by
 # 03b_thin_coordinates.R) is trained -- there is no fixed species list
 # or fallback swap; species without enough data are simply absent here.
-# PILOT_SPECIES (config.R), if set, restricts this further to a chosen
-# validation subset -- see config.R's comment for why.
 thinning_log <- read.csv(THINNING_LOG_FILE, stringsAsFactors = FALSE)
 target_species <- thinning_log$species[thinning_log$modelable]
-if (!is.null(PILOT_SPECIES)) {
-  target_species <- intersect(target_species, PILOT_SPECIES)
-}
 
 train_one_species <- function(species) {
   slug <- species_to_slug(species)
+  dotname <- species_dotname(species)
   species_dir <- file.path(DIR_OUTPUTS, slug)
   models_dir <- file.path(species_dir, "models")
+  values_dir <- file.path(species_dir, "Values")
   ensure_dir(models_dir)
+  ensure_dir(values_dir)
 
-  # Resumable, same convention as 07_project_and_export.R: if a worker
+  # Resumable, same convention as 08_project_current.R: if a worker
   # crashes (e.g. OOM) mid-batch, run_per_species() retries the whole
   # remaining species list against a fresh cluster -- checked before
   # predictors_masked is loaded below so a retry doesn't pay that (large,
   # memory-heavy) load again for species that already finished.
   required_train_files <- c(
     file.path(models_dir, "bm_mod.rds"), file.path(models_dir, "bm_em.rds"),
-    file.path(species_dir, "evaluation_metrics.csv"),
-    file.path(species_dir, "variable_importance.csv")
+    file.path(values_dir, paste0(dotname, "._replica.csv")),
+    file.path(values_dir, paste0(dotname, "._indvar.csv"))
   )
   if (all(file.exists(required_train_files))) {
-    log_msg("06_train_ensemble_sdm:", species, "-- already trained, skipping")
+    log_msg("07_train_ensemble_sdm:", species, "-- already trained, skipping")
     return(invisible(NULL))
   }
 
@@ -86,14 +84,14 @@ train_one_species <- function(species) {
 
   occ <- read_species_csv(DIR_OCC_THINNED, species)
   if (is.null(occ) || nrow(occ) < MIN_POINTS_PER_SPECIES) {
-    log_msg("06_train_ensemble_sdm: skipping", species, "-- insufficient thinned points")
+    log_msg("07_train_ensemble_sdm: skipping", species, "-- insufficient thinned points")
     return(invisible(NULL))
   }
 
   background_csv <- file.path(DIR_ENV, "selected", paste0(slug, "_background.csv"))
   if (!file.exists(background_csv)) {
-    log_msg("06_train_ensemble_sdm: skipping", species,
-             "-- no background points from stage 05 (", background_csv, "not found)")
+    log_msg("07_train_ensemble_sdm: skipping", species,
+             "-- no background points from stage 06 (", background_csv, "not found)")
     return(invisible(NULL))
   }
   background_xy <- read.csv(background_csv, stringsAsFactors = FALSE)
@@ -119,9 +117,9 @@ train_one_species <- function(species) {
   # Spatial-block CV first (build_spatial_cv_table(), R/utils.R), with a
   # logged fallback to the original random CV for any species it fails
   # on -- see this file's header comment.
-  cv_table <- tryCatch(build_spatial_cv_table(bm_data), error = function(e) e)
+  cv_table <- tryCatch(build_spatial_cv_table(bm_data, predictors_selected), error = function(e) e)
   if (inherits(cv_table, "error")) {
-    log_msg("06_train_ensemble_sdm:", species, "-- spatial block CV failed (",
+    log_msg("07_train_ensemble_sdm:", species, "-- spatial block CV failed (",
              conditionMessage(cv_table), "), falling back to random CV")
     cv_method <- "random_fallback"
     bm_mod <- BIOMOD_Modeling(
@@ -170,7 +168,7 @@ train_one_species <- function(species) {
   # 0-1 (AUC) / -1..1 (TSS) scale in this biomod2 version -- no /1000
   # rescaling needed here. Only `cutoff` (a raw prediction-space threshold,
   # since biomod2 stores predictions as 0-1000 integers internally) needs
-  # that conversion -- see 07_project_and_export.R.
+  # that conversion -- see 08_project_current.R.
   # sd_auc/sd_tss capture fold-to-fold spread (4 block-CV replicates or
   # CV_NB_REP random-CV replicates, depending on cv_method) -- a point
   # estimate alone doesn't distinguish a stable AUC=0.90 from a noisy one,
@@ -199,14 +197,14 @@ train_one_species <- function(species) {
            weight = auc_for_weight / sum(auc_for_weight),
            cv_method = cv_method)
 
-  write.csv(algo_summary, file.path(DIR_OUTPUTS, slug, "evaluation_metrics.csv"), row.names = FALSE)
+  write.csv(algo_summary, file.path(values_dir, paste0(dotname, "._replica.csv")), row.names = FALSE)
   saveRDS(algo_summary, file.path(models_dir, "algo_weights.rds"))
 
   var_imp <- get_variables_importance(bm_mod) %>%
     group_by(expl.var) %>%
     summarise(mean_importance = mean(var.imp, na.rm = TRUE), .groups = "drop") %>%
     arrange(desc(mean_importance))
-  write.csv(var_imp, file.path(DIR_OUTPUTS, slug, "variable_importance.csv"), row.names = FALSE)
+  write.csv(var_imp, file.path(values_dir, paste0(dotname, "._indvar.csv")), row.names = FALSE)
 
   bm_em <- BIOMOD_EnsembleModeling(
     bm.mod = bm_mod,
@@ -222,11 +220,11 @@ train_one_species <- function(species) {
 
   saveRDS(bm_em, file.path(models_dir, "bm_em.rds"))
 
-  log_msg("06_train_ensemble_sdm:", species, "-- trained", length(SDM_ALGORITHMS),
-          "algorithms, cv_method =", cv_method, ", PA points reused from stage 05 =",
+  log_msg("07_train_ensemble_sdm:", species, "-- trained", length(SDM_ALGORITHMS),
+          "algorithms, cv_method =", cv_method, ", PA points reused from stage 06 =",
           nrow(background_xy))
 }
 
 invisible(run_per_species(target_species, train_one_species))
 
-log_msg("06_train_ensemble_sdm: done.")
+log_msg("07_train_ensemble_sdm: done.")

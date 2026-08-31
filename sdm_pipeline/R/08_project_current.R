@@ -1,5 +1,5 @@
 # =====================================================
-# 07: Project the trained ensemble onto current climate,
+# 08: Project the trained ensemble onto current climate,
 #     export continuous suitability, TSS/ROC/P10 binary maps,
 #     uncertainty (95th-percentile CV), and QA plots per species.
 #
@@ -9,8 +9,17 @@
 #     projection, so being interruptible/resumable matters.
 #
 #     Loads each species' own predictor subset from
-#     05_variable_selection.R (data/env/selected/<slug>.tif), matching
-#     what that species was actually trained on in stage 06.
+#     06_variable_selection.R (data/env/selected/<slug>.tif), matching
+#     what that species was actually trained on in stage 07.
+#
+#     Output layout mirrors geoSABINA/sabinaNSDM's own convention
+#     (RegionalModel.R:68-70, master branch), adapted for this pipeline's
+#     single-scale design (no Global/Regional split, so no extra scale
+#     folder layer): outputs/<slug>/Projections/ holds the rasters,
+#     outputs/<slug>/Values/ holds the per-species CSVs, both named with
+#     the species' dot-form name (species_dotname(), R/utils.R) followed
+#     by a suffix, e.g. Dipterocarpus.alatus.Current.tif,
+#     Dipterocarpus.alatus._ensemble.csv.
 # =====================================================
 
 library(biomod2)
@@ -18,14 +27,10 @@ library(terra)
 library(dplyr)
 library(ggplot2)
 
-# Same modelable species set stage 06 trained -- see THINNING_LOG_FILE's
-# `modelable` column, written by 03b_thin_coordinates.R. PILOT_SPECIES
-# (config.R), if set, restricts this further -- see config.R's comment.
+# Same modelable species set stage 07 trained -- see THINNING_LOG_FILE's
+# `modelable` column, written by 03b_thin_coordinates.R.
 thinning_log <- read.csv(THINNING_LOG_FILE, stringsAsFactors = FALSE)
 target_species <- thinning_log$species[thinning_log$modelable]
-if (!is.null(PILOT_SPECIES)) {
-  target_species <- intersect(target_species, PILOT_SPECIES)
-}
 
 export_one_species <- function(species) {
   # Defined here, not at file scope: run_per_species()'s PSOCK cluster
@@ -40,32 +45,49 @@ export_one_species <- function(species) {
   library(dplyr)
   library(ggplot2)
 
-  REQUIRED_EXPORT_FILES <- c(
-    "suitability_continuous.tif", "suitability_binary_tss.tif",
-    "suitability_binary_roc.tif", "suitability_binary_p10.tif",
-    "suitability_uncertainty.tif"
-  )
-
-  summarize_existing_export <- function(species_dir) {
-    csv_path <- file.path(species_dir, "evaluation_metrics.csv")
-    list(evaluation_metrics = if (file.exists(csv_path)) read.csv(csv_path) else NULL)
-  }
-
   slug <- species_to_slug(species)
+  dotname <- species_dotname(species)
   species_dir <- file.path(DIR_OUTPUTS, slug)
   models_dir <- file.path(species_dir, "models")
+  proj_dir <- file.path(species_dir, "Projections")
+  values_dir <- file.path(species_dir, "Values")
   qa_dir <- file.path(species_dir, "qa_plots")
+  ensure_dir(proj_dir)
+  ensure_dir(values_dir)
   ensure_dir(qa_dir)
 
-  already_exported <- all(file.exists(file.path(species_dir, REQUIRED_EXPORT_FILES)))
+  # <dotname>._ensemble.csv (this species' single-row species-level
+  # ensemble metrics, written below alongside the rasters) is included
+  # here so a species is only treated as "already exported" once that row
+  # exists too -- an earlier version of this check omitted it and instead
+  # re-read the per-*algorithm* _replica.csv (species/algo/weight rows) as
+  # a stand-in on skip, wrapped in an extra list layer. That produced a
+  # shape bind_rows() can't flatten to match the fresh-computed
+  # summary_row (confirmed empirically: species/cv_method/ensemble_auc/...
+  # all came back NA for skipped species, with the real values buried
+  # under nonsense column names) -- a real bug, not just a cosmetic
+  # mismatch, that silently corrupted summary_metrics_all_species.csv for
+  # every already-exported species. summarize_existing_export() now reads
+  # back the exact row summary_row wrote, unwrapped.
+  REQUIRED_EXPORT_FILES <- file.path("Projections", paste0(dotname, c(
+    ".Current.tif", ".bin.TSS.tif", ".bin.ROC.tif", ".bin.P10.tif", ".EMcv.tif"
+  )))
+  ensemble_csv <- file.path(values_dir, paste0(dotname, "._ensemble.csv"))
+
+  summarize_existing_export <- function() {
+    if (file.exists(ensemble_csv)) read.csv(ensemble_csv, stringsAsFactors = FALSE) else NULL
+  }
+
+  already_exported <- all(file.exists(file.path(species_dir, REQUIRED_EXPORT_FILES))) &&
+    file.exists(ensemble_csv)
   if (already_exported) {
-    log_msg("07_project_and_export:", species, "-- already exported, skipping")
-    return(invisible(summarize_existing_export(species_dir)))
+    log_msg("08_project_current:", species, "-- already exported, skipping")
+    return(invisible(summarize_existing_export()))
   }
 
   if (!file.exists(file.path(models_dir, "bm_mod.rds")) ||
       !file.exists(file.path(models_dir, "bm_em.rds"))) {
-    log_msg("07_project_and_export: skipping", species, "-- no trained model found")
+    log_msg("08_project_current: skipping", species, "-- no trained model found")
     return(invisible(NULL))
   }
 
@@ -141,11 +163,11 @@ export_one_species <- function(species) {
   ensemble_binary_roc <- ifel(ensemble_continuous >= roc_cutoff, 1, 0)
   ensemble_binary_p10 <- ifel(ensemble_continuous >= p10_cutoff, 1, 0)
 
-  writeRaster(ensemble_continuous, file.path(species_dir, "suitability_continuous.tif"), overwrite = TRUE)
-  writeRaster(ensemble_binary_tss, file.path(species_dir, "suitability_binary_tss.tif"), overwrite = TRUE)
-  writeRaster(ensemble_binary_roc, file.path(species_dir, "suitability_binary_roc.tif"), overwrite = TRUE)
-  writeRaster(ensemble_binary_p10, file.path(species_dir, "suitability_binary_p10.tif"), overwrite = TRUE)
-  writeRaster(ensemble_uncertainty, file.path(species_dir, "suitability_uncertainty.tif"), overwrite = TRUE)
+  writeRaster(ensemble_continuous, file.path(proj_dir, paste0(dotname, ".Current.tif")), overwrite = TRUE)
+  writeRaster(ensemble_binary_tss, file.path(proj_dir, paste0(dotname, ".bin.TSS.tif")), overwrite = TRUE)
+  writeRaster(ensemble_binary_roc, file.path(proj_dir, paste0(dotname, ".bin.ROC.tif")), overwrite = TRUE)
+  writeRaster(ensemble_binary_p10, file.path(proj_dir, paste0(dotname, ".bin.P10.tif")), overwrite = TRUE)
+  writeRaster(ensemble_uncertainty, file.path(proj_dir, paste0(dotname, ".EMcv.tif")), overwrite = TRUE)
 
   suitable_frac_tss <- global(ensemble_binary_tss, "sum", na.rm = TRUE)[1, 1] /
     global(!is.na(ensemble_binary_tss), "sum", na.rm = TRUE)[1, 1]
@@ -160,7 +182,7 @@ export_one_species <- function(species) {
 
   # Per-algo BOYCE, weighted the same way as AUC/TSS above, mirrors
   # SDM_METRICS now including BOYCE (config.R) in both BIOMOD_Modeling()
-  # and BIOMOD_EnsembleModeling() (06_train_ensemble_sdm.R).
+  # and BIOMOD_EnsembleModeling() (07_train_ensemble_sdm.R).
   boyce_summary <- evals %>% filter(metric.eval == "BOYCE") %>%
     group_by(algo) %>% summarise(mean_boyce = mean(validation, na.rm = TRUE), .groups = "drop")
   boyce_weights <- algo_summary$weight[match(boyce_summary$algo, algo_summary$algo)]
@@ -206,14 +228,22 @@ export_one_species <- function(species) {
     # literature supports percentile-summarizing ensemble uncertainty and
     # sabinaNSDM itself never reduces its own EMcv output to a single
     # per-species number (GeneralModel.R:342) -- it exports the raw
-    # raster only, same as suitability_uncertainty.tif here. mean_cv is
-    # kept as a plain descriptive statistic; do not reintroduce
-    # max(cv_vals) or add a percentile column here -- see the design
-    # doc's Implementation Notes section for the full reasoning.
+    # raster only, same as <dotname>.EMcv.tif here. mean_cv is kept as a
+    # plain descriptive statistic; do not reintroduce max(cv_vals) or add
+    # a percentile column here -- see the design doc's Implementation
+    # Notes section for the full reasoning.
     mean_cv = mean(cv_vals)
   )
 
-  log_msg("07_project_and_export:", species, "-- AUC:", round(ensemble_auc, 3),
+  # Persisted so a future run's skip-path (summarize_existing_export(),
+  # above) can read back this exact row instead of re-deriving it from a
+  # differently-shaped file -- see that function's header comment. Also
+  # read back by 09_project_future_scenarios.R for the fixed
+  # current-climate cutoffs, reused (not recomputed) across future
+  # scenarios -- mirrors sabinaNSDM's own GeneralModel.R:372-422.
+  write.csv(summary_row, ensemble_csv, row.names = FALSE)
+
+  log_msg("08_project_current:", species, "-- AUC:", round(ensemble_auc, 3),
           "TSS:", round(ensemble_tss, 3), "TSS cutoff:", round(tss_cutoff, 3),
           "ROC cutoff:", round(roc_cutoff, 3), "P10 cutoff:", round(p10_cutoff, 3),
           "mean CV:", round(mean(cv_vals), 3), "cv_method:", algo_summary$cv_method[1])
@@ -233,4 +263,4 @@ summary_rows <- run_per_species(target_species, export_one_species)
 summary_df <- bind_rows(Filter(Negate(is.null), summary_rows))
 write.csv(summary_df, file.path(DIR_OUTPUTS, "summary_metrics_all_species.csv"), row.names = FALSE)
 
-log_msg("07_project_and_export: done. See outputs/summary_metrics_all_species.csv")
+log_msg("08_project_current: done. See outputs/summary_metrics_all_species.csv")

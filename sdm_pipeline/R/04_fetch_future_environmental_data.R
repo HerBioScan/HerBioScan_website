@@ -1,41 +1,39 @@
 # =====================================================
-# 03c: Fetch future-climate (CHELSA v2.1 CMIP6) predictor layers for the
-#      SE Asia study extent -- one per (GCM, SSP, period) scenario in
-#      FUTURE_SCENARIOS (config.R), 45 scenarios by default (5 GCMs x 3
-#      SSPs x 3 periods).
+# 04: Fetch future-climate (CHELSA v2.1 CMIP6) predictor layers for the
+#     SE Asia study extent -- one per (GCM, SSP, period) scenario in
+#     FUTURE_SCENARIOS (config.R), 15 scenarios (5 GCMs x 3 SSPs x 1
+#     period, 2011-2040 only -- narrowed from all 3 CMIP6 periods per
+#     project decision).
 #
-#      Data-fetch only. The actual future-scenario projection/modeling
-#      stage (BIOMOD_EnsembleForecasting on already-trained models,
-#      mirroring sabinaNSDM's own new.env/Scenarios mechanism,
-#      GeneralModel.R:372-422) is a separate, deferred piece of work --
-#      see SDM_Design_Recommendations.docx section 8. This stage exists so
-#      that data is available if/when that projection stage is built.
+#     Data-fetch only. The actual future-scenario projection stage that
+#     consumes this data (BIOMOD_EnsembleForecasting on already-trained
+#     models, mirroring sabinaNSDM's own new.env/Scenarios mechanism,
+#     GeneralModel.R:372-422) is stage 09_project_future_scenarios.R.
 #
-#      Only runs when FETCH_FUTURE_SCENARIOS is TRUE (SDM_FETCH_FUTURE=true
-#      env var) -- see config.R's comment for why this is opt-in rather
-#      than part of every routine pipeline run: 45 scenarios x 19 bands is
-#      a genuinely large, multi-hour-to-multi-day fetch with tens of GB of
-#      output, not something a pilot-validation run needs.
+#     Only runs when FETCH_FUTURE_SCENARIOS is TRUE (SDM_FETCH_FUTURE=true
+#     env var) -- see config.R's comment for why this is opt-in rather
+#     than part of every routine pipeline run: even at 15 scenarios x 19
+#     bands this is a genuinely large, multi-hour-plus fetch with many GB
+#     of output.
 #
-#      Reuses split_extent()/fetch_chelsa_subtile() from R/utils.R --
-#      the exact same tiled /vsicurl/ retry logic 03_fetch_environmental_
-#      data.R uses for current climate, not a second copy.
+#     Reuses split_extent()/fetch_chelsa_subtile() from R/utils.R --
+#     the exact same tiled /vsicurl/ retry logic 03_fetch_environmental_
+#     data.R uses for current climate, not a second copy.
 #
-#      No WorldClim fallback: WorldClim doesn't provide equivalent CMIP6
-#      future layers. A scenario that fails after CHELSA retries is
-#      logged and skipped, not aborting the other scenarios -- with 45
-#      scenarios and multi-hour runtimes, one bad scenario shouldn't cost
-#      the whole fetch.
+#     No WorldClim fallback: WorldClim doesn't provide equivalent CMIP6
+#     future layers. A scenario that fails after CHELSA retries is
+#     logged and skipped, not aborting the other scenarios -- one bad
+#     scenario shouldn't cost the whole fetch.
 #
-#      Resumable per scenario (skip and log if that scenario's output
-#      already exists) -- given the scale, this is expected to run across
-#      multiple sessions, not complete in one sitting.
+#     Resumable per scenario (skip and log if that scenario's output
+#     already exists) -- given the scale, this is expected to run across
+#     multiple sessions, not complete in one sitting.
 # =====================================================
 
 library(terra)
 
 if (!FETCH_FUTURE_SCENARIOS) {
-  log_msg("03c_fetch_future_environmental_data: FETCH_FUTURE_SCENARIOS is FALSE",
+  log_msg("04_fetch_future_environmental_data: FETCH_FUTURE_SCENARIOS is FALSE",
           "(set SDM_FETCH_FUTURE=true to enable) -- skipping.")
 } else {
 
@@ -80,7 +78,7 @@ fetch_future_band <- function(i, gcm, ssp, period, max_attempts = 2) {
     tile_label <- sprintf("bio%d[tile %d/%d]", i, t, n_tiles)
     tiles[[t]] <- fetch_chelsa_subtile(url, sub_exts[[t]], t, tile_label, max_attempts)
     if (is.null(tiles[[t]])) {
-      log_msg("03c_fetch_future_environmental_data: bio", i, " tile ", t, "/", n_tiles,
+      log_msg("04_fetch_future_environmental_data: bio", i, " tile ", t, "/", n_tiles,
               " failed after retries")
       return(NULL)
     }
@@ -109,22 +107,22 @@ for (s in seq_len(n_scenarios)) {
   out_path <- file.path(scenario_dir, "predictors_future_full.tif")
 
   if (file.exists(out_path)) {
-    log_msg("03c_fetch_future_environmental_data: scenario", s, "of", n_scenarios,
+    log_msg("04_fetch_future_environmental_data: scenario", s, "of", n_scenarios,
             "(", scenario_name, ") -- already fetched, skipping")
     next
   }
 
-  log_msg("03c_fetch_future_environmental_data: scenario", s, "of", n_scenarios,
+  log_msg("04_fetch_future_environmental_data: scenario", s, "of", n_scenarios,
           "(", scenario_name, ") -- fetching", CHELSA_N_BIOVARS, "bio bands")
 
   bio_layers <- tryCatch(fetch_future_scenario(gcm, ssp, period), error = function(e) {
-    log_msg("03c_fetch_future_environmental_data: scenario", s, "(", scenario_name,
+    log_msg("04_fetch_future_environmental_data: scenario", s, "(", scenario_name,
             ") failed:", conditionMessage(e))
     NULL
   })
 
   if (is.null(bio_layers) || nlyr(bio_layers) < CHELSA_N_BIOVARS) {
-    log_msg("03c_fetch_future_environmental_data: scenario", s, "(", scenario_name,
+    log_msg("04_fetch_future_environmental_data: scenario", s, "(", scenario_name,
             ") incomplete after retries -- skipping this scenario, continuing with the rest")
     next
   }
@@ -135,11 +133,11 @@ for (s in seq_len(n_scenarios)) {
   ensure_dir(scenario_dir)
   writeRaster(predictors_future, out_path, overwrite = TRUE)
 
-  log_msg("03c_fetch_future_environmental_data: scenario", s, "of", n_scenarios,
+  log_msg("04_fetch_future_environmental_data: scenario", s, "of", n_scenarios,
           "(", scenario_name, ") -- done,", nlyr(predictors_future), "layers written")
 }
 
-log_msg("03c_fetch_future_environmental_data: done --", n_scenarios, "scenarios processed",
+log_msg("04_fetch_future_environmental_data: done --", n_scenarios, "scenarios processed",
         "(see individual scenario logs above for any skipped due to fetch failure).")
 
 } # FETCH_FUTURE_SCENARIOS

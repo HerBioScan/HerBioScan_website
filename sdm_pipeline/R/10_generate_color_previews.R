@@ -1,5 +1,5 @@
 # =====================================================
-# 08: Colored PNG previews of the raster outputs.
+# 10: Colored PNG previews of the raster outputs.
 #     The .tif outputs are single-band numeric rasters (0-1 continuous,
 #     0/1 binary, or CV) -- a plain image viewer renders those as
 #     grayscale since there's no color ramp stored in the file. This
@@ -11,11 +11,17 @@ library(terra)
 
 generate_species_previews <- function(species_slug) {
   species_dir <- file.path(DIR_OUTPUTS, species_slug)
-  required <- c("suitability_continuous.tif", "suitability_binary_tss.tif",
-                "suitability_binary_roc.tif", "suitability_binary_p10.tif",
-                "suitability_uncertainty.tif")
-  if (!all(file.exists(file.path(species_dir, required)))) {
-    log_msg("08_generate_color_previews: skipping", species_slug, "-- missing raster outputs")
+  proj_dir <- file.path(species_dir, "Projections")
+  # slug is underscore-form (species_to_slug()); the dot-form name used in
+  # Projections/ filenames (species_dotname()) is a straight separator
+  # swap -- only the slug is available here, not the canonical species
+  # string, so this reconstructs it directly rather than calling
+  # species_dotname() on a re-derived species name.
+  dotname <- gsub("_", ".", species_slug)
+  required <- paste0(dotname, c(".Current.tif", ".bin.TSS.tif", ".bin.ROC.tif",
+                                 ".bin.P10.tif", ".EMcv.tif"))
+  if (!all(file.exists(file.path(proj_dir, required)))) {
+    log_msg("10_generate_color_previews: skipping", species_slug, "-- missing raster outputs")
     return(invisible(NULL))
   }
 
@@ -24,11 +30,11 @@ generate_species_previews <- function(species_slug) {
 
   species_label <- gsub("_", " ", species_slug)
 
-  cont <- rast(file.path(species_dir, "suitability_continuous.tif"))
-  tss  <- rast(file.path(species_dir, "suitability_binary_tss.tif"))
-  roc  <- rast(file.path(species_dir, "suitability_binary_roc.tif"))
-  p10  <- rast(file.path(species_dir, "suitability_binary_p10.tif"))
-  cv   <- rast(file.path(species_dir, "suitability_uncertainty.tif"))
+  cont <- rast(file.path(proj_dir, paste0(dotname, ".Current.tif")))
+  tss  <- rast(file.path(proj_dir, paste0(dotname, ".bin.TSS.tif")))
+  roc  <- rast(file.path(proj_dir, paste0(dotname, ".bin.ROC.tif")))
+  p10  <- rast(file.path(proj_dir, paste0(dotname, ".bin.P10.tif")))
+  cv   <- rast(file.path(proj_dir, paste0(dotname, ".EMcv.tif")))
 
   png(file.path(preview_dir, "suitability_continuous.png"), width = 1400, height = 1100, res = 150)
   plot(cont, col = hcl.colors(100, "Viridis"), range = c(0, 1),
@@ -61,7 +67,7 @@ generate_species_previews <- function(species_slug) {
        main = paste(species_label, "- Uncertainty (Coefficient of Variation)"))
   dev.off()
 
-  log_msg("08_generate_color_previews:", species_label, "-> 5 PNGs written to", preview_dir)
+  log_msg("10_generate_color_previews:", species_label, "-> 5 PNGs written to", preview_dir)
 }
 
 species_dirs <- list.dirs(DIR_OUTPUTS, full.names = FALSE, recursive = FALSE)
@@ -69,4 +75,4 @@ for (slug in species_dirs) {
   generate_species_previews(slug)
 }
 
-log_msg("08_generate_color_previews: done.")
+log_msg("10_generate_color_previews: done.")

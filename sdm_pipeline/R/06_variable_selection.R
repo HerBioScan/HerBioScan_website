@@ -1,9 +1,9 @@
 # =====================================================
-# 05: Per-species predictor selection, mirroring geoSABINA's actual
+# 06: Per-species predictor selection, mirroring geoSABINA's actual
 #     sabinaNSDM::select_cov() -- called once per species inside
 #     database/sdms_trees.R's per-species loop (sdms_trees.R:89-95), not
 #     pooled across all species as this pipeline used to do. Runs on the
-#     SE-Asia-masked full variable stack from 04_generate_background.R
+#     SE-Asia-masked full variable stack from 05_generate_background.R
 #     (all candidate variables, unfiltered), matching select_cov() being
 #     called at the Regional scale after the study-extent mask is
 #     already applied.
@@ -21,14 +21,14 @@
 #     being copied here. See config.R's MAXNCOV comment.
 #
 #     Background (size PA_COUNT) is drawn once here and persisted to
-#     <slug>_background.csv, then reused by stage 06 for modeling --
+#     <slug>_background.csv, then reused by stage 07 for modeling --
 #     mirroring sabinaNSDM's actual mechanism traced end-to-end through
 #     live source: FormattingData.R's gen_background_pts() generates one
 #     background set per species; VarSelection.R's select_cov() (Step
 #     A/B, below) uses it; GeneralModel.R/utils.R's biomod_format()
 #     reuses the SAME object again for BIOMOD_FormatingData(), which is
 #     why the repo's PA.nb.rep=1 is a structural consequence of pool
-#     reuse, not a free hyperparameter (see R/06_train_ensemble_sdm.R).
+#     reuse, not a free hyperparameter (see R/07_train_ensemble_sdm.R).
 #     An earlier version of this file drew its own independent
 #     background and discarded it, meaning variable selection was judged
 #     against points the model never actually trained on -- fixed here.
@@ -40,12 +40,9 @@ library(covsel)
 
 thinning_log <- read.csv(THINNING_LOG_FILE, stringsAsFactors = FALSE)
 target_species <- thinning_log$species[thinning_log$modelable]
-if (!is.null(PILOT_SPECIES)) {
-  target_species <- intersect(target_species, PILOT_SPECIES)
-}
 
 select_one_species <- function(species) {
-  # Loaded here, not at file scope -- same reasoning as 06/07: under
+  # Loaded here, not at file scope -- same reasoning as 07/08: under
   # run_per_species()'s PSOCK cluster, each worker is a fresh process.
   library(terra)
   library(dplyr)
@@ -60,7 +57,7 @@ select_one_species <- function(species) {
   selected_csv <- file.path(species_dir, "selected_variables.csv")
   background_csv <- file.path(DIR_ENV, "selected", paste0(slug, "_background.csv"))
   if (file.exists(selected_tif) && file.exists(selected_csv) && file.exists(background_csv)) {
-    log_msg("05_variable_selection:", species, "-- already selected, skipping")
+    log_msg("06_variable_selection:", species, "-- already selected, skipping")
     return(invisible(NULL))
   }
 
@@ -68,7 +65,7 @@ select_one_species <- function(species) {
 
   occ <- read_species_csv(DIR_OCC_THINNED, species)
   if (is.null(occ) || nrow(occ) < MIN_POINTS_PER_SPECIES) {
-    log_msg("05_variable_selection: skipping", species, "-- insufficient thinned points")
+    log_msg("06_variable_selection: skipping", species, "-- insufficient thinned points")
     return(invisible(NULL))
   }
   pts_vect <- vect(occ[, c("decimalLongitude", "decimalLatitude")], crs = TARGET_CRS)
@@ -86,7 +83,7 @@ select_one_species <- function(species) {
   # bg_xy must be filtered by the SAME complete.cases() mask as bg_env --
   # previously bg_xy stayed at its full, unfiltered draw size while only
   # bg_env dropped NA rows, which didn't matter when bg_xy was never
-  # reused elsewhere. Now that bg_xy is persisted below for stage 06 to
+  # reused elsewhere. Now that bg_xy is persisted below for stage 07 to
   # reuse as the model's actual PA points, the two must line up exactly:
   # the model has to train on precisely the points variable selection
   # ran on, not a superset that includes NA-predictor cells.
@@ -112,7 +109,7 @@ select_one_species <- function(species) {
   } else {
     # covsel::covsel.embed() expects lowercase algorithm names (its own
     # convention, VarSelection.R:126) -- distinct from SDM_ALGORITHMS'
-    # uppercase biomod2 model names used in stage 06.
+    # uppercase biomod2 model names used in stage 07.
     covdata_embed <- covsel::covsel.embed(
       covdata = covdata_filtered, pa = pa_full,
       algorithms = tolower(SDM_ALGORITHMS), maxncov = MAXNCOV,
@@ -133,21 +130,21 @@ select_one_species <- function(species) {
   )
   write.csv(exclusions_df, selected_csv, row.names = FALSE)
 
-  # Persisted for stage 06 to reuse as-is (same points, same PA.nb.rep=1
+  # Persisted for stage 07 to reuse as-is (same points, same PA.nb.rep=1
   # reasoning as sabinaNSDM's own biomod_format() -- see this file's
-  # header and R/06_train_ensemble_sdm.R).
+  # header and R/07_train_ensemble_sdm.R).
   write.csv(bg_xy, background_csv, row.names = FALSE)
 
   predictors_selected <- predictors_masked[[final_vars]]
   writeRaster(predictors_selected, selected_tif, overwrite = TRUE)
 
-  log_msg("05_variable_selection:", species, "--", length(final_vars),
+  log_msg("06_variable_selection:", species, "--", length(final_vars),
           "of", nlyr(predictors_masked), "predictors retained,",
-          nrow(bg_xy), "background points persisted for stage 06")
+          nrow(bg_xy), "background points persisted for stage 07")
 
   invisible(NULL)
 }
 
 invisible(run_per_species(target_species, select_one_species))
 
-log_msg("05_variable_selection: done.")
+log_msg("06_variable_selection: done.")

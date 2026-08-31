@@ -87,24 +87,27 @@ CHELSA_TILE_GRID <- c(3, 3)
 # (.../climatologies/<period>/<GCM>/<ssp>/bio/CHELSA_bio<N>_<period>_
 # <gcm-lowercase>_<ssp>_V.2.1.tif) -- verified live (200 OK) against all 5
 # GCMs, all 3 SSPs, two periods, multiple bio variables before this was
-# written; see R/03c_fetch_future_environmental_data.R for the exact URL
+# written; see R/04_fetch_future_environmental_data.R for the exact URL
 # builder.
 CHELSA_FUTURE_BASE_URL <- "https://os.zhdk.cloud.switch.ch/chelsav2/GLOBAL/climatologies"
-# Data-fetch only (03c_fetch_future_environmental_data.R) -- the actual
-# future-scenario projection/modeling stage (BIOMOD_EnsembleForecasting on
-# already-trained models, mirroring sabinaNSDM's own new.env/Scenarios
-# mechanism, GeneralModel.R:372-422) stays deferred until this data exists;
-# see SDM_Design_Recommendations.docx section 8.
+# Data-fetch only (04_fetch_future_environmental_data.R) -- the actual
+# future-scenario projection stage that consumes this data
+# (BIOMOD_EnsembleForecasting on already-trained models, mirroring
+# sabinaNSDM's own new.env/Scenarios mechanism, GeneralModel.R:372-422) is
+# 09_project_future_scenarios.R.
 DIR_ENV_FUTURE <- file.path(PIPELINE_ROOT, "data", "env_future")
 
-# Full cross product, per user decision: all 5 CMIP6 GCMs sabinaNSDM/CHELSA
-# support x all 3 SSPs x all 3 time periods = 45 scenarios. Kept as
-# expand.grid() over three explicit, named vectors (not 45 hand-typed
-# tuples) so the exact fetch target list stays auditable from these three
-# lines rather than an opaque table.
+# All 5 CMIP6 GCMs sabinaNSDM/CHELSA support x all 3 SSPs x the nearest
+# CMIP6 period only (2011-2040, see FUTURE_PERIODS below) = 15 scenarios.
+# Kept as expand.grid() over three explicit, named vectors (not 15
+# hand-typed tuples) so the exact fetch target list stays auditable from
+# these three lines rather than an opaque table.
 FUTURE_GCMS <- c("GFDL-ESM4", "IPSL-CM6A-LR", "MPI-ESM1-2-HR", "MRI-ESM2-0", "UKESM1-0-LL")
 FUTURE_SSPS <- c("ssp126", "ssp370", "ssp585")
-FUTURE_PERIODS <- c("2011-2040", "2041-2070", "2071-2100")
+# Narrowed to the nearest CMIP6 period only (2011-2040) per user decision --
+# sufficient for this project's purposes and a 3x reduction in fetch/
+# projection cost versus all 3 periods (2011-2040/2041-2070/2071-2100).
+FUTURE_PERIODS <- c("2011-2040")
 FUTURE_SCENARIOS <- expand.grid(
   gcm = FUTURE_GCMS, ssp = FUTURE_SSPS, period = FUTURE_PERIODS,
   stringsAsFactors = FALSE
@@ -120,17 +123,17 @@ future_scenario_name <- function(gcm, ssp, period) {
   paste(tolower(gcm), ssp, period, sep = "_")
 }
 
-# Off by default (same opt-in pattern as PILOT_SPECIES below) -- a routine
-# pipeline run (e.g. pilot validation, which has no use for future
-# scenarios yet) shouldn't attempt a 45-scenario, many-GB fetch it doesn't
-# need. Set the SDM_FETCH_FUTURE env var to "true" to include
-# 03c_fetch_future_environmental_data.R in run_pipeline.R's steps.
+# Off by default -- a routine pipeline run has no use for future scenarios
+# unless explicitly requested, and shouldn't attempt a 15-scenario,
+# many-GB fetch it doesn't need. Set the SDM_FETCH_FUTURE env var to
+# "true" to include 04_fetch_future_environmental_data.R and
+# 09_project_future_scenarios.R in run_pipeline.R's steps.
 FETCH_FUTURE_SCENARIOS <- identical(Sys.getenv("SDM_FETCH_FUTURE", unset = "false"), "true")
 
 # ---- Variable selection --------------------------------------
 # Correlation filter (matches sabinaNSDM's actual select_cov() Step A,
 # via covsel::covsel.filteralgo()) -- runs per species as of this
-# rebuild (see R/05_variable_selection.R), not pooled across all species.
+# rebuild (see R/06_variable_selection.R), not pooled across all species.
 # The correlation filter only removes truly redundant/collinear
 # duplicate variables, a numerical necessity for GLM, not a reduction in
 # "variables used." See README.md "Variable selection" section.
@@ -138,7 +141,7 @@ CORR_THRESH <- 0.7
 
 # select_cov()'s Step B (covsel::covsel.embed(), a model-based ranking
 # that hard-caps the final variable count at maxncov) is fully wired
-# into R/05_variable_selection.R, exactly mirroring VarSelection.R's own
+# into R/06_variable_selection.R, exactly mirroring VarSelection.R's own
 # `if(maxncov=="nocorr") skip else covsel.embed(...)` structure
 # (VarSelection.R:252-260) -- but left inactive here via "nocorr", the
 # package's own general default (VarSelection.R:123-124). The only place
@@ -156,8 +159,8 @@ MAXNCOV <- "nocorr"
 # (Barbet-Massin et al. 2012: tree-based learners prefer PA counts
 # closer to presence count, not very large PA sets). This is now the
 # size of the SINGLE background set generated once per species in
-# 05_variable_selection.R and reused for both Step A/B selection and
-# modeling (06_train_ensemble_sdm.R) -- not an independent per-stage
+# 06_variable_selection.R and reused for both Step A/B selection and
+# modeling (07_train_ensemble_sdm.R) -- not an independent per-stage
 # draw size. See config.R's PA replicate note below and
 # sabinaNSDM/R/utils.R:45-65 (biomod_format()).
 PA_COUNT   <- 1000
@@ -167,9 +170,9 @@ PA_COUNT   <- 1000
 # PA.strategy="random" drawing PA.nb.absences=nrow(background_data) from
 # a background pool that IS background_data, i.e. 100% of the pool every
 # time. A "replicate" of that draw would be identical, so more than one
-# is meaningless once background is reused (see R/05_variable_selection.R
-# and R/06_train_ensemble_sdm.R). Hardcoded as PA.nb.rep=1 directly in
-# 06 rather than kept as a tunable constant here, since it isn't one.
+# is meaningless once background is reused (see R/06_variable_selection.R
+# and R/07_train_ensemble_sdm.R). Hardcoded as PA.nb.rep=1 directly in
+# 07 rather than kept as a tunable constant here, since it isn't one.
 CV_NB_REP  <- 10
 TRAIN_SPLIT <- 0.8
 
@@ -203,7 +206,7 @@ OPT_STRATEGY <- "default"
 # Full sabinaNSDM default metric.eval list (GeneralModel.R:275,308),
 # not just AUCroc/TSS/BOYCE -- KAPPA/ACCURACY/SR/MPA are computed for
 # reporting completeness only; only AUCroc/TSS drive weighting/filtering
-# in either the repo or this pipeline (see R/06_train_ensemble_sdm.R's
+# in either the repo or this pipeline (see R/07_train_ensemble_sdm.R's
 # algo_summary), so adding them is not a behavior change. Boyce
 # specifically: threshold- and prevalence-independent (Hirzel et al.
 # 2006), which matters because realized prevalence varies a lot across
@@ -211,14 +214,14 @@ OPT_STRATEGY <- "default"
 SDM_METRICS <- c("AUCroc", "TSS", "KAPPA", "ACCURACY", "SR", "BOYCE", "MPA")
 
 # Number of blockCV spatial folds (see R/utils.R's build_spatial_cv_table()
-# and R/06_train_ensemble_sdm.R). Mirrors the k parameter in sabinaNSDM's
+# and R/07_train_ensemble_sdm.R). Mirrors the k parameter in sabinaNSDM's
 # own spatialCV mechanism (RegionalModel.R:19-20, built on
 # blockCV::cv_spatial) -- neither sabinaNSDM's own default nor
 # geoSABINA/database's production runs actually activate spatialCV, so
 # there's no repo-cited k value to copy; 5 is a standard blockCV fold
 # count for a k-fold-style spatial CV. CV_NB_REP/TRAIN_SPLIT below are
 # kept for the random-CV fallback path (used when block construction
-# fails for a species -- see 06's cv_method column).
+# fails for a species -- see 07's cv_method column).
 SPATIAL_CV_K <- 5
 
 # ---- Parallelization ------------------------------------------
@@ -238,19 +241,6 @@ N_WORKERS <- {
   }
 }
 
-# ---- Pilot-run override ----------------------------------------
-# Restricts every per-species stage from 05 onward to a chosen subset,
-# without editing any stage script -- set SDM_PILOT_SPECIES to a
-# comma-separated list of binomials (matching THINNING_LOG_FILE's
-# `species` column exactly) before running the pipeline for a pilot
-# batch; unset it (or leave blank) to process every modelable species.
-# Introduced for this rebuild's validation pass, since the previous
-# 9-species run (run_1/run_2) used the pre-rebuild pipeline and isn't a
-# like-for-like comparison.
-PILOT_SPECIES <- {
-  v <- Sys.getenv("SDM_PILOT_SPECIES", unset = NA)
-  if (is.na(v) || !nzchar(v)) NULL else trimws(strsplit(v, ",")[[1]])
-}
 
 # ---- Helpers -------------------------------------------------
 ensure_dir <- function(path) {

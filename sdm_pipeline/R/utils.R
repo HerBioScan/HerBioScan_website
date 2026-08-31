@@ -14,6 +14,16 @@ species_epithet <- function(species) {
   sub("^\\S+\\s+", "", species)
 }
 
+# sabinaNSDM's own species-name convention (dot-separated, e.g.
+# "Dipterocarpus.alatus" -- matches their example data naming such as
+# Fagus.sylvatica.xy.global and biomod2's own species identifiers). Used
+# only for constructing Projections/Values output filenames -- the
+# underscore slug above remains this pipeline's own per-species directory
+# name (outputs/<slug>/), unrelated to sabinaNSDM's file-naming.
+species_dotname <- function(species) {
+  gsub(" ", ".", species)
+}
+
 read_species_csv <- function(dir, species) {
   path <- file.path(dir, paste0(species_to_slug(species), ".csv"))
   if (!file.exists(path)) return(NULL)
@@ -34,7 +44,7 @@ append_log_row <- function(log_path, row_df) {
 }
 
 # ---- Shared tiled CHELSA fetch helpers (used by 03_fetch_environmental_data.R
-# and 03c_fetch_future_environmental_data.R) ----
+# and 04_fetch_future_environmental_data.R) ----
 #
 # Moved here from 03_fetch_environmental_data.R unchanged so the future-
 # scenario fetch stage reuses the exact same tested retry/cache-busting/
@@ -90,7 +100,7 @@ WEB_RASTER_LAYERS <- list(
   uncertainty = "suitability_uncertainty.tif"
 )
 
-# ---- Spatial-block CV table builder (used by 06_train_ensemble_sdm.R) ----
+# ---- Spatial-block CV table builder (used by 07_train_ensemble_sdm.R) ----
 #
 # Builds a CV.user.table for BIOMOD_Modeling(CV.strategy="user.defined"),
 # with fold assignment coming from blockCV::cv_spatial() (autocorrelation-
@@ -113,9 +123,20 @@ WEB_RASTER_LAYERS <- list(
 # Any failure here (autocorrelation-range estimation failing, or a
 # blockCV fold ending up without both presences and absences -- the same
 # check blockCV itself documents) is raised as a condition the caller
-# (06_train_ensemble_sdm.R) catches and falls back to CV.strategy="random"
+# (07_train_ensemble_sdm.R) catches and falls back to CV.strategy="random"
 # for that species, logging which path was used.
-build_spatial_cv_table <- function(bm_data, k = SPATIAL_CV_K) {
+#
+# blockCV::cv_spatial_autocor() hard-requires a `column` argument naming
+# the response column in `x` whenever point data (rather than a raster)
+# is passed -- confirmed by inspecting the installed package's source,
+# after an earlier version of this function (passing bare coordinates
+# with no column) failed identically for every species with "When 'x' is
+# provided, 'column' must also be provided.". Building an explicit "pa"
+# column and passing it through, plus the predictor raster as `r` and a
+# `deg_to_metre` conversion (this pipeline's TARGET_CRS is always lon/lat),
+# mirrors sabinaNSDM's own call exactly -- see geoSABINA/sabinaNSDM's
+# R/GeneralModel.R:161-192 (master branch) for the source of this pattern.
+build_spatial_cv_table <- function(bm_data, predictors, k = SPATIAL_CV_K) {
   template <- biomod2::bm_CrossValidation(
     bm.format = bm_data, strategy = "random", nb.rep = k, perc = 0.8
   )
@@ -128,11 +149,24 @@ build_spatial_cv_table <- function(bm_data, k = SPATIAL_CV_K) {
          "trusted to align with bm_data's rows.")
   }
 
-  pts_sf <- sf::st_as_sf(coords, coords = seq_len(2), crs = TARGET_CRS)
-  autocor <- blockCV::cv_spatial_autocor(x = pts_sf, plot = FALSE)
+  # bm_data@data.species is 1 for presence rows, NA for the reused
+  # background pool (see 07_train_ensemble_sdm.R's resp_var construction) --
+  # replace NA with 0 to get blockCV's expected binary presence/background
+  # column, same as sabinaNSDM's `occ <- replace(myResp, is.na(myResp), 0)`.
+  pa <- ifelse(is.na(bm_data@data.species), 0, bm_data@data.species)
+  pa_df <- data.frame(x = coords[, 1], y = coords[, 2], pa = pa)
+  pts_sf <- sf::st_as_sf(pa_df, coords = c("x", "y"), crs = TARGET_CRS)
+
+  m_per_deg <- 111325 * cos(stats::median(coords[, 2], na.rm = TRUE) * pi / 180)
+
+  autocor <- blockCV::cv_spatial_autocor(
+    x = pts_sf, column = "pa", deg_to_metre = m_per_deg,
+    plot = FALSE, progress = FALSE
+  )
   blocks <- blockCV::cv_spatial(
-    x = pts_sf, k = k, size = autocor$range,
-    selection = "random", iteration = 100, plot = FALSE, progress = FALSE
+    x = pts_sf, column = "pa", r = predictors, k = k, size = autocor$range,
+    selection = "random", iteration = 100, biomod2 = TRUE,
+    deg_to_metre = m_per_deg, plot = FALSE, progress = FALSE, report = FALSE
   )
   fold_id <- blocks$folds_ids
 
