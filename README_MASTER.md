@@ -181,14 +181,22 @@ The homepage gallery, plant detail pages, and map need real specimen images — 
    ```
 2. `php artisan storage:link` (once per machine).
 3. In `php.ini`, uncomment (remove `;` from) the `gd` extension line — installed but disabled by default.
-4. **Push to SeaweedFS**: run `php artisan storage:migrate-to-s3` (see §4 step 6) to move the originals off local disk.
-5. **Seed the database.** `HerbariumSheetsSeeder`/`FieldPhotosSeeder` read `seeder_image_mapping.csv` directly and set `sheet_original_path`/`photo_original_path` on every row whose GBIF source URL is present in the mapping — no separate linking command needed. Re-run after every `migrate:fresh --seed`.
+4. **Push to SeaweedFS**: run `php artisan storage:migrate-to-s3` (see §4 step 6) to move the originals off local disk. SeaweedFS (`weed.exe`, §4) must be running for this and for every step after it.
+5. **Seed the database.** `HerbariumSheetsSeeder`/`FieldPhotosSeeder` read `seeder_image_mapping.csv` directly and set `sheet_original_path`/`photo_original_path` on every row whose GBIF source URL is present in the mapping — this happens automatically as part of seeding, no separate linking command needed.
 6. **Generate thumbnails**, which also writes `sheet_thumbnail_path`/`photo_thumbnail_path` back onto the matching DB rows:
 
    ```bash
    php artisan herbarium:generate-thumbnails
    php artisan herbarium:generate-thumbnails --force   # overwrite existing
    ```
+
+Full recreate sequence, once the originals + `seeder_image_mapping.csv` are in place and SeaweedFS is running:
+
+```bash
+php artisan storage:migrate-to-s3
+php artisan migrate:fresh --seed
+php artisan herbarium:generate-thumbnails
+```
 
 > Without images, the app still works — the homepage gallery and recent-species grid just show no cards.
 
