@@ -90,16 +90,6 @@ fetch_chelsa_subtile <- function(url, sub_ext, tile_index, tile_label, max_attem
   NULL
 }
 
-# ---- Shared web-export helper (used by 09_export_web_assets.R) ----
-
-WEB_RASTER_LAYERS <- list(
-  continuous = "suitability_continuous.tif",
-  binary_tss = "suitability_binary_tss.tif",
-  binary_roc = "suitability_binary_roc.tif",
-  binary_p10 = "suitability_binary_p10.tif",
-  uncertainty = "suitability_uncertainty.tif"
-)
-
 # ---- Spatial-block CV table builder (used by 07_train_ensemble_sdm.R) ----
 #
 # Builds a CV.user.table for BIOMOD_Modeling(CV.strategy="user.defined"),

@@ -1,10 +1,14 @@
 # =====================================================
-# 09: Web-ready export -- geographic bounds, species identity, and
-#     metrics, for consumption by the website's
-#     SpeciesDistributionController/sdm:publish command. The website
-#     renders the analytical .tif rasters directly (client-side GeoTIFF),
-#     so this stage only needs to export their metadata, not a colorized
-#     image. Additive only -- never touches the analytical .tif outputs.
+# 10: Web-ready export -- geographic bounds, species identity, metrics,
+#     and training occurrence points, for consumption by the website's
+#     SpeciesDistributionController/sdm:publish command. The website only
+#     renders the continuous-suitability raster (client-side GeoTIFF), so
+#     this stage only exports that layer's metadata, reading it straight
+#     from Projections/<dotname>.Current.tif (08_project_current.R's
+#     output layout). Occurrence points are exported alongside so the web
+#     map can overlay them on the raster the same way 08_project_current.R's
+#     QA plot does. Additive only -- never touches the analytical .tif
+#     outputs.
 # =====================================================
 
 library(terra)
@@ -12,17 +16,18 @@ library(jsonlite)
 
 export_web_assets_one_species <- function(species) {
   slug <- species_to_slug(species)
+  dotname <- species_dotname(species)
   species_dir <- file.path(DIR_OUTPUTS, slug)
-  required <- unlist(WEB_RASTER_LAYERS, use.names = FALSE)
-  if (!all(file.exists(file.path(species_dir, required)))) {
-    log_msg("09_export_web_assets: skipping", species, "-- missing raster outputs")
+  continuous_tif <- file.path(species_dir, "Projections", paste0(dotname, ".Current.tif"))
+  if (!file.exists(continuous_tif)) {
+    log_msg("10_export_web_assets: skipping", species, "-- missing continuous raster (run stage 08 first)")
     return(invisible(NULL))
   }
 
   web_dir <- file.path(species_dir, "web")
   ensure_dir(web_dir)
 
-  cont <- rast(file.path(species_dir, WEB_RASTER_LAYERS$continuous))
+  cont <- rast(continuous_tif)
 
   ext_cont <- ext(cont)
   bounds <- list(
@@ -33,6 +38,15 @@ export_web_assets_one_species <- function(species) {
 
   species_info <- list(slug = slug, binomial = gsub("_", " ", slug))
   write_json(species_info, file.path(web_dir, "species.json"), auto_unbox = TRUE)
+
+  # Training occurrence points (post-thinning, same source 08_project_current.R's
+  # QA plot reads) -- [lat, lon] pairs so the frontend can hand them straight
+  # to a Leaflet CircleMarker's `center` prop without reordering.
+  occ <- read_species_csv(DIR_OCC_THINNED, species)
+  if (!is.null(occ)) {
+    occurrence_points <- unname(as.matrix(occ[, c("decimalLatitude", "decimalLongitude")]))
+    write_json(occurrence_points, file.path(web_dir, "occurrence_points.json"), digits = 6)
+  }
 
   summary_path <- file.path(DIR_OUTPUTS, "summary_metrics_all_species.csv")
   ensemble_metrics <- NULL
@@ -57,7 +71,7 @@ export_web_assets_one_species <- function(species) {
   )
   write_json(metrics, file.path(web_dir, "metrics.json"), auto_unbox = TRUE, digits = 6, na = "null")
 
-  log_msg("09_export_web_assets:", species, "-> web/ (bounds/species/metrics json)")
+  log_msg("10_export_web_assets:", species, "-> web/ (bounds/species/metrics json)")
 }
 
 thinning_log <- read.csv(THINNING_LOG_FILE, stringsAsFactors = FALSE)
@@ -65,4 +79,4 @@ for (species in thinning_log$species[thinning_log$modelable]) {
   export_web_assets_one_species(species)
 }
 
-log_msg("09_export_web_assets: done.")
+log_msg("10_export_web_assets: done.")
