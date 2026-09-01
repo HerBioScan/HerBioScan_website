@@ -73,6 +73,22 @@ Route::put('/admin/users/{user}', [AdminAccountController::class, 'update'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.users.update');
 
+Route::get('/admin/users/create', [AdminAccountController::class, 'create'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.create');
+
+Route::post('/admin/users', [AdminAccountController::class, 'store'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.store');
+
+Route::get('/admin/wfo-import', [WfoImportController::class, 'index'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.wfo_import');
+
+Route::post('/admin/wfo-import', [WfoImportController::class, 'store'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.wfo_import.store');
+
 Route::get('/admin/manual-annotation', [AdminAnnotationController::class, 'index'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.annotation');
@@ -100,21 +116,6 @@ Route::put('/api/admin/annotations/{annotation}', [AdminAnnotationController::cl
 Route::delete('/api/admin/annotations/{annotation}', [AdminAnnotationController::class, 'destroy'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.annotations.destroy');
-Route::get('/admin/users/create', [AdminAccountController::class, 'create'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.users.create');
-
-Route::post('/admin/users', [AdminAccountController::class, 'store'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.users.store');
-
-Route::get('/admin/wfo-import', [WfoImportController::class, 'index'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.wfo_import');
-
-Route::post('/admin/wfo-import', [WfoImportController::class, 'store'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.wfo_import.store');
 
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
