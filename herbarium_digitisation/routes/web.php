@@ -15,6 +15,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\UserProfileController;
 use App\Http\Controllers\SpeciesDistributionController;
+use App\Http\Controllers\EnvironmentalConditionController;
 use Inertia\Inertia;
 use App\Http\Controllers\TwoFactorProfileController;
 use App\Http\Controllers\NotificationController;
@@ -150,6 +151,7 @@ Route::get('/plant-details', [DetailsController::class, 'show']);
 // ─── Species Distribution ──────────────────────────────────────────────────
 Route::get('/api/species-distribution', [SpeciesDistributionController::class, 'index']);
 Route::get('/api/species-distribution/{plant}', [SpeciesDistributionController::class, 'show']);
+Route::get('/api/environmental-conditions', [EnvironmentalConditionController::class, 'show']);
 // home
 Route::get('/home-data', [StatsController::class, 'getDashboardData']);
 // stats

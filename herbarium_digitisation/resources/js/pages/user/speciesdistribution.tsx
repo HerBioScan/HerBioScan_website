@@ -1,26 +1,24 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import styled from 'styled-components';
-import { MapContainer, TileLayer, useMap } from 'react-leaflet';
+import {
+    CircleMarker,
+    MapContainer,
+    TileLayer,
+    useMap,
+    useMapEvents,
+} from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import axios from 'axios';
-import { ChevronDown, RotateCcw } from 'lucide-react';
+import { ChevronDown, MapPin, RotateCcw } from 'lucide-react';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppFooter } from '@/components/app-footer';
 import { PageContainer, typography } from '@/styles/shared';
 import SuitabilityMapLayer, {
+    OccurrencePointsLayer,
     SuitabilityDistribution,
     SuitabilityLegend,
 } from '@/components/SuitabilityMapLayer';
-import {
-    SmartMarker,
-    SpecimenMarkerGlobalStyle,
-} from '@/components/SpecimenMarker';
-import { SpecimenDetailPanel } from '@/components/SpecimenDetailPanel';
-
-function toBinomial(name: string): string {
-    return name.trim().split(/\s+/).slice(0, 2).join(' ').toLowerCase();
-}
 
 const MainLayout = styled(PageContainer)`
     height: 100vh;
@@ -154,6 +152,44 @@ const EmptyState = styled.div`
     font-size: ${typography.sizes.small};
 `;
 
+const EnvVariableList = styled.dl`
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.4rem 0.75rem;
+    margin: 0;
+    font-size: ${typography.sizes.small};
+`;
+
+const EnvVariableTerm = styled.dt`
+    color: ${(props) => props.theme.mutedText};
+`;
+
+const EnvVariableValue = styled.dd`
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+    white-space: nowrap;
+`;
+
+const EnvCoords = styled.span`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    align-self: flex-start;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8em;
+    font-variant-numeric: tabular-nums;
+    color: ${(props) => props.theme.mutedText};
+    background: ${(props) => props.theme.background};
+    border-radius: 999px;
+    padding: 0.25rem 0.7rem;
+
+    svg {
+        flex: none;
+        color: #2563eb;
+    }
+`;
+
 const WORLD_BOUNDS: L.LatLngBoundsExpression = [
     [-85, -180],
     [85, 180],
@@ -190,6 +226,35 @@ function FitDistributionBounds({
     return null;
 }
 
+function EnvironmentalClickHandler({
+    onMapClick,
+}: {
+    onMapClick: (lat: number, lng: number) => void;
+}) {
+    useMapEvents({
+        click(e) {
+            onMapClick(e.latlng.lat, e.latlng.lng);
+        },
+    });
+
+    return null;
+}
+
+interface EnvVariable {
+    code: string;
+    label: string;
+    unit: string;
+    value: number | null;
+}
+
+interface EnvQuery {
+    lat: number;
+    lng: number;
+    loading: boolean;
+    variables?: EnvVariable[];
+    error?: string;
+}
+
 export default function SpeciesDistribution() {
     const [species, setSpecies] = useState<SpeciesOption[]>([]);
     const [selectedPlantId, setSelectedPlantId] = useState<number | null>(null);
@@ -197,9 +262,31 @@ export default function SpeciesDistribution() {
         useState<SuitabilityDistribution | null>(null);
     const [loading, setLoading] = useState(false);
     const [resetSignal, setResetSignal] = useState(0);
-    const [allSpecimens, setAllSpecimens] = useState<any[]>([]);
-    const [selectedSpecimen, setSelectedSpecimen] = useState<any>(null);
-    const [selectedGroup, setSelectedGroup] = useState<any[] | null>(null);
+    const [envQuery, setEnvQuery] = useState<EnvQuery | null>(null);
+
+    const handleMapClick = (lat: number, lng: number) => {
+        setEnvQuery({ lat, lng, loading: true });
+        axios
+            .get('/api/environmental-conditions', { params: { lat, lng } })
+            .then((res) =>
+                setEnvQuery({
+                    lat,
+                    lng,
+                    loading: false,
+                    variables: res.data.variables,
+                }),
+            )
+            .catch((err) =>
+                setEnvQuery({
+                    lat,
+                    lng,
+                    loading: false,
+                    error:
+                        err.response?.data?.error ??
+                        'Failed to load environmental data.',
+                }),
+            );
+    };
 
     useEffect(() => {
         axios.get('/api/species-distribution').then((res) => {
@@ -211,44 +298,15 @@ export default function SpeciesDistribution() {
     useEffect(() => {
         if (selectedPlantId === null) return;
         setLoading(true);
-        setSelectedSpecimen(null);
-        setSelectedGroup(null);
+        setEnvQuery(null);
         axios
             .get(`/api/species-distribution/${selectedPlantId}`)
             .then((res) => setDistribution(res.data))
             .finally(() => setLoading(false));
     }, [selectedPlantId]);
 
-    useEffect(() => {
-        axios
-            .get('/herbarium-sheets')
-            .then((res) => setAllSpecimens(res.data))
-            .catch(() => setAllSpecimens([]));
-    }, []);
-
-    const selectedSpecies =
-        species.find((s) => s.plant_id === selectedPlantId) ?? null;
-
-    // Occurrence markers for the selected species only, grouped by coordinates
-    // the same way map.tsx groups all specimens at one location into one pin.
-    const groupedSpecimenMarkers = useMemo(() => {
-        if (!selectedSpecies) return [];
-        const needle = toBinomial(selectedSpecies.species_binomial);
-        const matches = allSpecimens.filter(
-            (s) => toBinomial(s.name) === needle,
-        );
-        const groups = new Map<string, any[]>();
-        for (const s of matches) {
-            const key = `${s.coords[0]},${s.coords[1]}`;
-            if (!groups.has(key)) groups.set(key, []);
-            groups.get(key)!.push(s);
-        }
-        return Array.from(groups.values());
-    }, [selectedSpecies, allSpecimens]);
-
     return (
         <>
-            <SpecimenMarkerGlobalStyle />
             <MainLayout>
                 <AppSidebar />
                 <ContentArea>
@@ -275,26 +333,31 @@ export default function SpeciesDistribution() {
                                     <SuitabilityMapLayer
                                         distribution={distribution}
                                     />
+                                    {distribution.occurrencePoints && (
+                                        <OccurrencePointsLayer
+                                            points={
+                                                distribution.occurrencePoints
+                                            }
+                                        />
+                                    )}
                                 </>
                             )}
-                            {groupedSpecimenMarkers.map((group) => (
-                                <SmartMarker
-                                    key={`${group[0].coords[0]},${group[0].coords[1]}`}
-                                    group={group}
-                                    onSingleClick={(rep) => {
-                                        setSelectedGroup(null);
-                                        setSelectedSpecimen(null);
-                                        setTimeout(
-                                            () => setSelectedSpecimen(rep),
-                                            10,
-                                        );
+                            <EnvironmentalClickHandler
+                                onMapClick={handleMapClick}
+                            />
+                            {envQuery && (
+                                <CircleMarker
+                                    center={[envQuery.lat, envQuery.lng]}
+                                    radius={7}
+                                    pathOptions={{
+                                        color: '#2563eb',
+                                        weight: 2,
+                                        fillColor: '#2563eb',
+                                        fillOpacity: 0.25,
                                     }}
-                                    onGroupClick={(g) => {
-                                        setSelectedSpecimen(null);
-                                        setSelectedGroup(g);
-                                    }}
+                                    interactive={false}
                                 />
-                            ))}
+                            )}
                         </MapContainer>
                         <MapToolbar>
                             <ToolbarBtn
@@ -340,12 +403,49 @@ export default function SpeciesDistribution() {
                             )}
                         </PanelSection>
 
-                        <SpecimenDetailPanel
-                            selectedSpecimen={selectedSpecimen}
-                            selectedGroup={selectedGroup}
-                            onSelectFromGroup={setSelectedSpecimen}
-                            onBackToGroup={() => setSelectedSpecimen(null)}
-                        />
+                        <PanelSection>
+                            <PanelLabel>Environmental Conditions</PanelLabel>
+                            {!envQuery && (
+                                <EmptyState>
+                                    Click anywhere on the map to see the
+                                    climatic and edaphic conditions there.
+                                </EmptyState>
+                            )}
+                            {envQuery && (
+                                <>
+                                    <EnvCoords>
+                                        <MapPin size={12} />
+                                        Lat {envQuery.lat.toFixed(4)}, Lon{' '}
+                                        {envQuery.lng.toFixed(4)}
+                                    </EnvCoords>
+                                    {envQuery.loading ? (
+                                        <EmptyState>
+                                            Loading environmental
+                                            conditions…
+                                        </EmptyState>
+                                    ) : envQuery.error ? (
+                                        <EmptyState>
+                                            {envQuery.error}
+                                        </EmptyState>
+                                    ) : (
+                                        <EnvVariableList>
+                                            {envQuery.variables?.map((v) => (
+                                                <Fragment key={v.code}>
+                                                    <EnvVariableTerm>
+                                                        {v.label}
+                                                    </EnvVariableTerm>
+                                                    <EnvVariableValue>
+                                                        {v.value !== null
+                                                            ? `${v.value}${v.unit ? ' ' + v.unit : ''}`
+                                                            : 'N/A'}
+                                                    </EnvVariableValue>
+                                                </Fragment>
+                                            ))}
+                                        </EnvVariableList>
+                                    )}
+                                </>
+                            )}
+                        </PanelSection>
 
                         <MapFooter />
                     </ControlPanel>

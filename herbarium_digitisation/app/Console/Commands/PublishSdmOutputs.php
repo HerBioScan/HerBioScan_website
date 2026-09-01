@@ -13,9 +13,17 @@ class PublishSdmOutputs extends Command
                             {--dry-run : List what would be published without uploading or writing to the database}
                             {--force : Re-upload files that already exist on the target disk}';
 
-    protected $description = 'Publish sdm_pipeline web-export assets (stage 09 metadata + analytical .tif rasters) to storage and the database';
+    protected $description = 'Publish sdm_pipeline web-export assets (stage 10 metadata + analytical .tif rasters) to storage and the database';
 
-    private const RASTER_LAYERS = ['continuous', 'binary_tss', 'binary_roc', 'uncertainty'];
+    // Website only renders the continuous suitability layer (SuitabilityMapLayer.tsx) --
+    // the other Projections/ rasters (binary/uncertainty) aren't published to the web.
+    // Maps the web-facing layer key to 08_project_current.R's Projections/ filename suffix.
+    private const RASTER_LAYERS = ['continuous' => 'Current'];
+
+    // Bucket layout mirrors sdm_pipeline/outputs/<slug>/ exactly (same
+    // Projections/ folder, same <dotname>.<suffix>.tif filename) rather than
+    // a web-specific renaming, so the published tree can be cross-referenced
+    // 1:1 against the local pipeline output during debugging.
 
     public function handle(): int
     {
@@ -98,6 +106,7 @@ class PublishSdmOutputs extends Command
         $species = json_decode(file_get_contents($webDir.'/species.json'), true);
         $slug = $species['slug'];
         $binomial = $species['binomial'];
+        $dotname = str_replace('_', '.', $slug);
 
         $bounds = file_exists($webDir.'/bounds.json')
             ? json_decode(file_get_contents($webDir.'/bounds.json'), true)
@@ -105,17 +114,20 @@ class PublishSdmOutputs extends Command
         $metrics = file_exists($webDir.'/metrics.json')
             ? json_decode(file_get_contents($webDir.'/metrics.json'), true)
             : null;
+        $occurrencePoints = file_exists($webDir.'/occurrence_points.json')
+            ? json_decode(file_get_contents($webDir.'/occurrence_points.json'), true)
+            : null;
 
         $plant = SpeciesDistributionModel::findPlantForBinomial($binomial);
         $this->line(($plant ? '  ' : '  [unmatched] ')."{$binomial} ({$slug})".($plant ? '' : ' — no matching plant_species row'));
 
         $tifPaths = [];
 
-        foreach (self::RASTER_LAYERS as $layer) {
-            $rawTifName = 'suitability_'.$layer.'.tif';
-            $localTif = "{$speciesDir}/{$rawTifName}";
+        foreach (self::RASTER_LAYERS as $layer => $suffix) {
+            $relativePath = "Projections/{$dotname}.{$suffix}.tif";
+            $localTif = "{$speciesDir}/{$relativePath}";
             if (file_exists($localTif)) {
-                $destPath = "{$prefix}/{$slug}/raw/{$rawTifName}";
+                $destPath = "{$prefix}/{$slug}/{$relativePath}";
                 $this->uploadFile($localTif, $destPath, $disk, $dryRun, $force);
                 $tifPaths[$layer] = $destPath;
             }
@@ -128,6 +140,7 @@ class PublishSdmOutputs extends Command
                     'plant_id' => $plant?->plant_id,
                     'species_binomial' => $binomial,
                     'bounds' => $bounds,
+                    'occurrence_points' => $occurrencePoints,
                     'continuous_tif_path' => $tifPaths['continuous'] ?? null,
                     'binary_tss_tif_path' => $tifPaths['binary_tss'] ?? null,
                     'binary_roc_tif_path' => $tifPaths['binary_roc'] ?? null,
