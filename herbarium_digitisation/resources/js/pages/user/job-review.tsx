@@ -19,13 +19,32 @@ type ReviewImage = {
     accepted_for_submission: boolean;
     iqc_reasons: Array<{ code?: string | null; message?: string | null }>;
     user_override_decision: string | null;
+    cc_status: string | null;
+    cc_decision: string | null;
+    cc_reasons: Array<{ code?: string | null; message?: string | null }>;
+    corrected_path: string | null;
 };
 
 type JobStatus = {
     job_id: string;
     iqc_status: string;
+    cc_status: string | null;
     images: ReviewImage[];
 };
+
+function ccLabel(image: ReviewImage): string {
+    if (!image.accepted_for_submission) return 'Colour correction: n/a (image not accepted)';
+    switch (image.cc_decision) {
+        case 'corrected':
+            return 'Colour correction: ✓ corrected';
+        case 'skipped':
+            return 'Colour correction: skipped (no colour card detected)';
+        case 'failed':
+            return 'Colour correction: failed';
+        default:
+            return `Colour correction: ${image.cc_status ?? 'pending'}`;
+    }
+}
 
 function resolveCsrfToken(): string {
     const metaToken = document
@@ -201,6 +220,12 @@ export default function JobReview() {
                             </ReasonText>
                             {image.iqc_reasons?.map((reason, i) => (
                                 <ReasonText key={i}>
+                                    {reason.message ?? reason.code}
+                                </ReasonText>
+                            ))}
+                            <ReasonText>{ccLabel(image)}</ReasonText>
+                            {image.cc_reasons?.map((reason, i) => (
+                                <ReasonText key={`cc-${i}`}>
                                     {reason.message ?? reason.code}
                                 </ReasonText>
                             ))}

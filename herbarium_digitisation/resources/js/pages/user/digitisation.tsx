@@ -1800,7 +1800,9 @@ export default function Digitisation() {
                                         ? 'Qwen OCR'
                                         : engine === 'tesseract'
                                           ? 'Tesseract OCR'
-                                          : engine}
+                                          : engine === 'glm'
+                                            ? 'GLM OCR'
+                                            : engine}
                                 </option>
                             ))}
                         </OcrEngineSelect>

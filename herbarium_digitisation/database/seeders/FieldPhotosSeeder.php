@@ -4,12 +4,14 @@ namespace Database\Seeders;
 
 use App\Models\FieldPhoto;
 use Carbon\Carbon;
+use Database\Seeders\Concerns\MapsBucketImages;
 use Database\Seeders\Concerns\SelectsQualityRecords;
 use Illuminate\Database\Seeder;
 
 class FieldPhotosSeeder extends Seeder
 {
     use SelectsQualityRecords;
+    use MapsBucketImages;
 
     private const TARGET = 200;
 
@@ -44,6 +46,7 @@ class FieldPhotosSeeder extends Seeder
                 'habitat' => $item['habitat'],
                 'plant_description' => $item['plant_description'],
                 'photo_image_path' => $item['photo_image_path'],
+                'photo_original_path' => $this->bucketOriginalPath('photo', $item['photo_image_path']),
                 'latitude' => $item['latitude'],
                 'longitude' => $item['longitude'],
                 'plant_id' => $item['plant_id'],

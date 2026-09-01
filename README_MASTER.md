@@ -2,14 +2,15 @@
 
 Herbarium specimen digitisation monorepo. One Laravel/React main app plus four independent microservices.
 
-| Directory | Stack | Port |
-|---|---|---|
-| `herbarium_digitisation/` | Laravel 12 + React 19 (Inertia) — main app | 8000 |
-| `ai_service_identification/` | Python 3.11 / FastAPI — plant ID | 8001 |
-| `digitisation_pipeline/` | Python 3.11 / FastAPI — OCR + NER + LLM | 8002 / 8003 |
-| `image_quality_check/` | Python 3.11 / FastAPI — image quality check (IQC) | 9001 |
-| `sdm_pipeline/` | R — species distribution model pipeline (offline, standalone) | — |
-| Herbascan (separate repo, fork of LeafMachine2) | Python | 9000 |
+| Directory                                       | Stack                                                           | Port        |
+| ----------------------------------------------- | --------------------------------------------------------------- | ----------- |
+| `herbarium_digitisation/`                     | Laravel 12 + React 19 (Inertia) — main app                     | 8000        |
+| `ai_service_identification/`                  | Python 3.11 / FastAPI — plant ID                               | 8001        |
+| `digitisation_pipeline/`                      | Python 3.11 / FastAPI — OCR + NER + LLM                        | 8002 / 8003 |
+| `image_quality_check/`                        | Python 3.11 / FastAPI — image quality check (IQC)              | 9001        |
+| `colour_correction/`                          | Python 3.11 / FastAPI — colour correction (CC), runs after IQC | 9002        |
+| `sdm_pipeline/`                               | R — species distribution model pipeline (offline, standalone)  | —          |
+| Herbascan (separate repo, fork of LeafMachine2) | Python                                                          | 9000        |
 
 SeaweedFS (S3-compatible object storage) serves ports **8333** (S3 API) / **8888** (filer UI).
 
@@ -17,13 +18,13 @@ SeaweedFS (S3-compatible object storage) serves ports **8333** (S3 API) / **8888
 
 ## 1. Prerequisites
 
-- PHP 8.4+, Composer
-- Node.js 20+, npm
-- PostgreSQL (local install **or** Docker) — see [§3](#3-database-postgresql)
-- SeaweedFS — see [§4](#4-seaweedfs-object-storage)
-- Python 3.11 + `venv` (for each microservice)
-- Docker Desktop — only if using the Docker Postgres option
-- R + RTools — only if regenerating SDM pipeline outputs from scratch (see [§10](#10-sdm-pipeline-regenerating-outputs-from-scratch))
+- [ ] PHP 8.4+, Composer
+- [ ] Node.js 20+, npm
+- [ ] PostgreSQL (local install **or** Docker) — see [§3](#3-database-postgresql)
+- [ ] SeaweedFS — see [§4](#4-seaweedfs-object-storage)
+- [ ] Python 3.11 + `venv` (for each microservice)
+- [ ] Docker Desktop — only if using the Docker Postgres option
+- [ ] R + RTools — only if regenerating SDM pipeline outputs from scratch (see [§10](#10-sdm-pipeline-regenerating-outputs-from-scratch))
 
 ---
 
@@ -46,12 +47,15 @@ php artisan key:generate
 1. Install from [postgresql.org/download/windows](https://www.postgresql.org/download/windows/). During setup: set a password for the `postgres` superuser, keep default port `5432`, install **pgAdmin 4** when offered. Runs as a Windows service — starts automatically.
 2. In pgAdmin 4: **Servers** → connect → right-click **Databases** → **Create > Database**, name it `herbarium_db`.
 3. Enable PHP Postgres extensions — open `php.ini` (e.g. `C:\xampp\php\php.ini`), remove the leading `;` from:
+
    ```ini
    extension=pdo_pgsql
    extension=pgsql
    ```
+
    Close/reopen your terminal after saving. Verify: `php -m | grep pgsql` — both `pgsql` and `pdo_pgsql` should appear.
 4. `herbarium_digitisation/.env`:
+
    ```
    DB_CONNECTION=pgsql
    DB_HOST=127.0.0.1
@@ -72,6 +76,7 @@ docker-compose up -d      # runs on host port 5433 (avoids clashing with a local
 ```
 
 Same PHP extension step as Option A step 3. Then `.env`:
+
 ```
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
@@ -94,6 +99,7 @@ php artisan migrate
 ```
 
 Migration conventions:
+
 - Migrations run in file order (earliest timestamp → latest). Reorder by changing a file's timestamp.
 - A table with a foreign key must have the referenced table's migration run first.
 - New migration: `php artisan make:migration create_<table_name>_table`.
@@ -106,6 +112,7 @@ All media (herbarium sheet images, thumbnails, uploads, heatmaps, profile photos
 
 1. **Download** the Windows binary from the [SeaweedFS releases page](https://github.com/seaweedfs/seaweedfs/releases). Extract `weed.exe` to `C:\seaweedfs\`.
 2. **Create** `C:\seaweedfs\s3.json`:
+
    ```json
    {
        "identities": [
@@ -120,15 +127,20 @@ All media (herbarium sheet images, thumbnails, uploads, heatmaps, profile photos
    }
    ```
 3. **Start it** (leave running; filer UI at `http://localhost:8888`):
+
    ```powershell
    C:\seaweedfs\weed.exe server -filer -s3 -s3.config=C:\seaweedfs\s3.json -dir=C:\seaweedfs\data -volume.port=8081 -master.port=9333 -filer.port=8888 -s3.port=8333
    ```
+
    > Ports 9000/9001 are reserved for Herbascan/IQC — SeaweedFS uses 8333 (S3 API) and 8888 (filer UI).
+   >
 4. **Install the Laravel S3 package**:
+
    ```bash
    composer require league/flysystem-aws-s3-v3
    ```
 5. **Add to `.env`**:
+
    ```
    AWS_ACCESS_KEY_ID=herbarium_access
    AWS_SECRET_ACCESS_KEY=herbarium_secret_key_change_this
@@ -139,13 +151,16 @@ All media (herbarium sheet images, thumbnails, uploads, heatmaps, profile photos
    DIGITISATION_OUTPUTS_DISK=s3
    ```
 6. **Create the bucket**, then migrate any existing local files in:
+
    ```bash
    php artisan tinker
    ```
+
    ```php
    Storage::disk('s3')->getClient()->createBucket(['Bucket' => 'herbarium']);
    exit
    ```
+
    ```bash
    php artisan storage:migrate-to-s3 --dry-run   # preview first
    php artisan storage:migrate-to-s3              # then run for real
@@ -153,25 +168,25 @@ All media (herbarium sheet images, thumbnails, uploads, heatmaps, profile photos
 
 ---
 
-## 5. Herbarium Sheet Images
+## 5. Herbarium Sheet & Field Photo Images
 
-The homepage gallery and plant detail pages need real specimen images — **not committed to the repo**, set up manually.
+The homepage gallery, plant detail pages, and map need real specimen images — **not committed to the repo**, set up manually.
 
-1. **Get the originals** from a teammate (`herbarium-sheets/originals/` folder) and **`image_mapping.csv`** — place at:
+1. **Get the originals** from a teammate (`herbarium-sheets/originals/` and `field-photos/originals/` folders) and **`seeder_image_mapping.csv`** — place at:
+
    ```
    herbarium_digitisation/storage/app/public/herbarium-sheets/originals/
-   herbarium_digitisation/app/Console/util/image_mapping.csv
+   herbarium_digitisation/storage/app/public/field-photos/originals/
+   herbarium_digitisation/app/Console/util/seeder_image_mapping.csv
    ```
 2. `php artisan storage:link` (once per machine).
 3. In `php.ini`, uncomment (remove `;` from) the `gd` extension line — installed but disabled by default.
-4. Generate thumbnails, then link records to the database (re-run link step after every `migrate:fresh --seed`):
+4. **Push to SeaweedFS**: run `php artisan storage:migrate-to-s3` (see §4 step 6) to move the originals off local disk.
+5. **Seed the database.** `HerbariumSheetsSeeder`/`FieldPhotosSeeder` read `seeder_image_mapping.csv` directly and set `sheet_original_path`/`photo_original_path` on every row whose GBIF source URL is present in the mapping — no separate linking command needed. Re-run after every `migrate:fresh --seed`.
+6. **Generate thumbnails**, which also writes `sheet_thumbnail_path`/`photo_thumbnail_path` back onto the matching DB rows:
+
    ```bash
    php artisan herbarium:generate-thumbnails
-   php artisan herbarium:link-local-images
-   ```
-   Expect `Linked: 22, No local file found: 178` if all originals are present.
-5. **Push to SeaweedFS**: run `php artisan storage:migrate-to-s3` (see §4 step 6) to move the linked files off local disk. New originals added later under SeaweedFS's `herbarium-sheets/originals/` path can be re-thumbnailed with:
-   ```bash
    php artisan herbarium:generate-thumbnails --force   # overwrite existing
    ```
 
@@ -185,13 +200,15 @@ The homepage gallery and plant detail pages need real specimen images — **not 
 npm run build
 php artisan serve
 ```
+
 Visit `http://localhost:8000`.
 
 For active frontend development, run these in separate terminals instead of `npm run build`:
+
 ```powershell
 php artisan serve --host 0.0.0.0 --port 8000    # backend
 npm run dev                                       # Vite + React, hot reload
-php artisan queue:work --queue=iqc,default        # required for IQC jobs
+php artisan queue:work --queue=iqc,cc,default     # required for IQC + colour correction jobs
 php artisan reverb:start                          # WebSocket server, port 8080 — real-time job status
 ```
 
@@ -200,9 +217,11 @@ php artisan reverb:start                          # WebSocket server, port 8080 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 ```
+
 OCR pipeline and Herbascan are commented out in that script — start manually when needed.
 
 ### Debug
+
 ```bash
 php artisan optimize:clear   # clear all caches
 ```
@@ -225,6 +244,7 @@ python -m uvicorn app.main:app --reload --port 8001
 ```
 
 Needs its own queue worker + migrations:
+
 ```bash
 cd herbarium_digitisation
 php artisan migrate
@@ -241,7 +261,30 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 9001 --reload
 ```
-Requires the `queue:work --queue=iqc,default` worker from §6 running.
+
+Requires the `queue:work --queue=iqc,cc,default` worker from §6 running.
+
+### 7.2b Colour Correction / CC (port 9002)
+
+Runs automatically after IQC accepts a job's images — corrects colour against a
+reference colour card (X-Rite ColorChecker Classic 24), one enrichment step per accepted
+image. Non-blocking: if CC fails, the job's `cc_status` records the failure but digitisation
+and submission proceed as normal. Deliberately standalone from IQC's code (no shared
+classes) — see [`colour_correction/INTEGRATION_PLAN.md`](colour_correction/INTEGRATION_PLAN.md)
+for the full design notes, including how to re-point the dispatch trigger if IQC is ever
+removed.
+
+```powershell
+cd colour_correction
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+uvicorn app.main:app --host 0.0.0.0 --port 9002 --reload
+```
+
+Requires the `queue:work --queue=iqc,cc,default` worker from §6 running, and
+`weights/herbarium_region.pt` present (already committed in this repo).
 
 ### 7.3 OCR Pipeline (port 8002 / 8003)
 
@@ -258,9 +301,11 @@ python hf_setup.py       # downloads Qwen model locally
 python cuda_check.py     # verify GPU — do not run Qwen without one
 python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 ```
-Qwen engine (GPU required): `python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003`
+
+* [ ] Qwen engine (GPU required): `python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003`
 
 LLM cross-checking needs Ollama running:
+
 ```bash
 ollama pull llama3:8b
 ```
@@ -312,10 +357,12 @@ pip install torch torchvision torchaudio --index-url https://download.pytorch.or
 > driver timeout (TDR, 2s default) can kill a CUDA kernel outright on WDDM-driver GPUs —
 > SAM2's attention-kernel fallback is a common trigger. Symptom: process just vanishes,
 > `nvidia-smi` shows nothing after. Fix (elevated PowerShell, then **reboot**):
+>
 > ```powershell
 > New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" -Name "TdrDelay" -Value 30 -PropertyType DWord -Force
 > New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" -Name "TdrDdiDelay" -Value 30 -PropertyType DWord -Force
 > ```
+>
 > A **different** silent-death cause on the same symptom: system RAM exhaustion (no GPU
 > involved) — see the batch-size note at the end of this section.
 
@@ -355,6 +402,7 @@ PORT=9000
 LARAVEL_CALLBACK_URL=http://<your-lan-ip>:8000/api/internal/herbascan/jobs
 LARAVEL_CALLBACK_TOKEN=<same value as HERBASCAN_CALLBACK_TOKEN — see §8>
 ```
+
 The service refuses to start without `HERBASCAN_UPLOAD_DIR`/`HERBASCAN_OUTPUT_DIR` set.
 Use your machine's actual LAN IP in `LARAVEL_CALLBACK_URL`, not `localhost` — the phone/QR
 upload path needs Laravel reachable off-box (see §11), and Herbascan's callbacks run
@@ -371,27 +419,29 @@ uvicorn herbascan.api.main:app --reload --port 9000
 > disappears" symptom as the TDR issue above, different cause). Lower `batch_size` to 8-12
 > in `configs/HerbaScan.yaml`. Don't run this alongside another heavy local model (e.g.
 > Ollama for §7.3's LLM step) unless you're confident there's RAM/VRAM headroom for both
-> at once — see [`digitisation_pipeline`'s Ollama note](#73-ocr-pipeline-port-8002--8003).
+> at once — see [`digitisation_pipeline`&#39;s Ollama note](#73-ocr-pipeline-port-8002--8003).
 
 ---
 
 ## 8. Security — Microservice Callback Tokens
 
-Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/ocr/jobs`, `/api/internal/herbascan/jobs`) require a shared-secret bearer token per microservice, or Laravel returns 401 (500 if the env var is missing/empty — treated as misconfigured, never silently accepted).
+Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/colour-correction/jobs`, `/api/internal/ocr/jobs`, `/api/internal/herbascan/jobs`) require a shared-secret bearer token per microservice, or Laravel returns 401 (500 if the env var is missing/empty — treated as misconfigured, never silently accepted).
 
 1. **Generate** (run once, keep the output):
    ```powershell
-   php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32))]);"
+   php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32))]);"
    ```
 2. **`herbarium_digitisation/.env`**:
    ```
    HERBASCAN_CALLBACK_TOKEN=<generated>
    IQC_CALLBACK_TOKEN=<generated>
+   CC_CALLBACK_TOKEN=<generated>
    OCR_CALLBACK_TOKEN=<generated>
    ```
 3. **`image_quality_check/.env`**: `IQC_CALLBACK_TOKEN=<same value>`
-4. **`digitisation_pipeline/.env`**: `OCR_CALLBACK_TOKEN=<same value>`
-5. **Herbascan `.env`**: `HERBASCAN_CALLBACK_TOKEN=<same value>`
+4. **`colour_correction/.env`**: `CC_CALLBACK_TOKEN=<same value>`
+5. **`digitisation_pipeline/.env`**: `OCR_CALLBACK_TOKEN=<same value>`
+6. **Herbascan `.env`**: `HERBASCAN_CALLBACK_TOKEN=<same value>`
 
 ---
 
@@ -402,6 +452,7 @@ The `/species-distribution` page, specimen-detail map inset, and `/map` range-ov
 `sdm_pipeline/outputs/` (~200MB+) is **not committed** — generated data.
 
 1. **Get the outputs** from a teammate, place as a sibling of `herbarium_digitisation/`:
+
    ```
    COS40005_Computing_Technology_Project_A/
    ├── herbarium_digitisation/
@@ -411,8 +462,10 @@ The `/species-distribution` page, specimen-detail map inset, and `/map` range-ov
            ├── ...
            └── summary_metrics_all_species.csv
    ```
+
    Different location? Set `SDM_PIPELINE_OUTPUT_PATH` in `herbarium_digitisation/.env`.
 2. **Check `.env`** (already templated in `.env.example`):
+
    ```
    SDM_PIPELINE_OUTPUT_PATH=../sdm_pipeline/outputs
    SDM_OUTPUTS_DISK=local
@@ -420,6 +473,7 @@ The `/species-distribution` page, specimen-detail map inset, and `/map` range-ov
    ```
 3. **Seed the database** (skip if already run after placing outputs): `php artisan migrate:fresh --seed` — `plant_species` must contain matching species before publishing, or every species comes back unmatched.
 4. **Publish**:
+
    ```bash
    php artisan sdm:publish --dry-run   # preview: all species should be matched
    php artisan sdm:publish             # uploads .tif rasters + writes species_distribution_models rows
@@ -432,16 +486,20 @@ The `/species-distribution` page, specimen-detail map inset, and `/map` range-ov
 A much longer process (occurrence data → environmental predictors → model training → projection). You don't need R installed just to publish an existing `outputs/` folder. Full methodology, verification checklist, and known limitations: [`sdm_pipeline/README.md`](sdm_pipeline/README.md).
 
 Quick start:
+
 ```bash
 cd sdm_pipeline
 Rscript install_packages.R      # or: R -e "renv::restore()" if renv.lock is present
 Rscript run_pipeline.R
 ```
+
 Requires R + RTools:
+
 ```powershell
 winget install --id RProject.R
 winget install --id RProject.Rtools
 ```
+
 Each stage can also run independently (`Rscript R/01_extract_occurrences.R`, etc.) — useful to redo one stage without repeating an expensive raster download or model fit. Training/projecting all ~65 species parallelizes across species (`config.R`'s `N_WORKERS`); see `sdm_pipeline/README.md` for tuning on a shared/lab machine.
 
 ---
@@ -451,22 +509,32 @@ Each stage can also run independently (`Rscript R/01_extract_occurrences.R`, etc
 Logged-in users scan a QR code to upload specimen photos from their phone, no app install or phone login. QR encodes a signed `/scan` URL, valid 60 minutes, scoped to the desktop user.
 
 **Requirements:**
-1. Logged in on desktop — the "Upload from phone" button (`/digitalisation`) needs an authenticated session to mint the link.
-2. Phone on the same Wi-Fi/LAN. Find the machine's LAN IP with `ipconfig`, set `APP_URL` in `.env` to it (not `localhost`) — e.g. `APP_URL=http://192.168.x.x:8000`.
-3. Windows Firewall must allow inbound TCP 8000 (and 5173 for Vite if loading the desktop page over LAN too). Elevated PowerShell:
-   ```powershell
-   New-NetFirewallRule -DisplayName "Laravel Dev Server (8000)" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
-   ```
-4. On a mobile hotspot, the Wi-Fi profile may show as `Public`, silently dropping inbound connections even with the firewall rule and `--host 0.0.0.0` correct. Fix (elevated PowerShell):
-   ```powershell
-   Get-NetConnectionProfile
-   Set-NetConnectionProfile -InterfaceAlias 'Wi-Fi 2' -NetworkCategory Private
-   ```
-   (replace `'Wi-Fi 2'` with your actual `InterfaceAlias`)
+
+Logged in on desktop — the "Upload from phone" button (`/digitalisation`) needs an authenticated session to mint the link.
+
+Phone on the same Wi-Fi/LAN. Find the machine's LAN IP with `ipconfig`, set `APP_URL` in `.env` to it (not `localhost`) — e.g. `APP_URL=http://192.168.x.x:8000`.
+
+Windows Firewall must allow inbound TCP 8000 (and 5173 for Vite if loading the desktop page over LAN too). Elevated PowerShell:
+
+```powershell
+New-NetFirewallRule -DisplayName "Laravel Dev Server (8000)" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
+```
+
+On a mobile hotspot, the Wi-Fi profile may show as `Public`, silently dropping inbound connections even with the firewall rule and `--host 0.0.0.0` correct. Fix (elevated PowerShell):
+
+```powershell
+Get-NetConnectionProfile
+Set-NetConnectionProfile -InterfaceAlias 'Wi-Fi 2' -NetworkCategory Private
+```
+
+(replace
+
+`'Wi-Fi 2'` with your actual `InterfaceAlias`)
 
 **Accepted photos:** `jpg`, `jpeg`, `png`, `tiff`, `tif`, `heic`, `heif`, `webp` — up to 100MB/file, multiple per batch. Originals stored as-is, only a thumbnail is generated separately.
 
 **Troubleshooting:**
+
 - QR/link stopped working → expired after 60 min, re-open the dialog for a fresh one.
 - Upload silently does nothing / page reloads blank → check for a red validation-error banner (e.g. unsupported file type).
 - Nothing happens on the phone, no error page → almost always firewall (step 3) or `APP_URL` (step 2).
@@ -478,11 +546,13 @@ Logged-in users scan a QR code to upload specimen photos from their phone, no ap
 Update `herbarium_digitisation/vite.config.ts` — `server.origin` and `hmr.host` — to the machine's LAN IP (raw IP, no stray spaces, or LAN asset loading breaks silently).
 
 If Vite HMR fails, set the Windows network profile to Private:
+
 ```powershell
 Set-NetConnectionProfile -NetworkCategory Private
 ```
 
 OCR-specific firewall rule if needed:
+
 ```powershell
 netsh advfirewall firewall add rule name="Allow 8002" dir=in action=allow protocol=TCP localport=8002
 ```
@@ -493,13 +563,13 @@ netsh advfirewall firewall add rule name="Allow 8002" dir=in action=allow protoc
 
 **Database Client** VS Code extension (by Weijan Chen, `cweijan.vscode-database-client2`):
 
-| Setting | Local | Docker |
-|---|---|---|
-| Host | 127.0.0.1 | 127.0.0.1 |
-| Port | 5432 | 5433 |
-| Database | herbarium_db | herbarium_db |
-| Username | postgres | postgres |
-| Password | *(your install password)* | secret |
+| Setting  | Local                       | Docker       |
+| -------- | --------------------------- | ------------ |
+| Host     | 127.0.0.1                   | 127.0.0.1    |
+| Port     | 5432                        | 5433         |
+| Database | herbarium_db                | herbarium_db |
+| Username | postgres                    | postgres     |
+| Password | *(your install password)* | secret       |
 
 ---
 
@@ -557,6 +627,7 @@ Identification jobs run async via queue. `2026-06-26` migrations added a per-use
 Related code: `IdentificationRequest::user()` relationship, `ProcessIdentificationJob` fires notifications, `NotificationController` (`GET /api/user/notifications`, `POST /api/user/notifications/mark-read`), `POST /api/identify` moved into `auth` middleware.
 
 **Troubleshooting:**
+
 - `SQLSTATE: Cannot add foreign key` on migrate → confirm `users` table's primary key is named `user_id`, not `id` (non-standard PK name in this project).
 - Notifications not appearing → the queue worker must be running:
   ```bash

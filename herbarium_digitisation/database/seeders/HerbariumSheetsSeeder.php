@@ -4,12 +4,14 @@ namespace Database\Seeders;
 
 use App\Models\HerbariumSheets;
 use Carbon\Carbon;
+use Database\Seeders\Concerns\MapsBucketImages;
 use Database\Seeders\Concerns\SelectsQualityRecords;
 use Illuminate\Database\Seeder;
 
 class HerbariumSheetsSeeder extends Seeder
 {
     use SelectsQualityRecords;
+    use MapsBucketImages;
 
     private const TARGET = 500;
 
@@ -42,6 +44,7 @@ class HerbariumSheetsSeeder extends Seeder
                 'habitat' => $item['habitat'],
                 'plant_description' => $item['plant_description'],
                 'sheet_image_path' => $item['sheet_image_path'],
+                'sheet_original_path' => $this->bucketOriginalPath('sheet', $item['sheet_image_path']),
                 'latitude' => $item['latitude'],
                 'longitude' => $item['longitude'],
                 'plant_id' => $item['plant_id'],

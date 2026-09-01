@@ -25,7 +25,5 @@ class DatabaseSeeder extends Seeder
             ExtractJobSeeder::class,
             IdentificationRequestSeeder::class,
         ]);
-
-        $this->command->call('herbarium:link-local-images');
     }
 }

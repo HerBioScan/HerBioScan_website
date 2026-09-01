@@ -137,6 +137,10 @@ class DigitisationController extends Controller
                 'uploaded_images_count' => $job->images->count(),
                 'accepted_images_count' => (int) ($job->accepted_images_count ?? 0),
                 'rejected_images_count' => (int) ($job->rejected_images_count ?? 0),
+                'cc_status' => $job->cc_status,
+                'corrected_images_count' => (int) ($job->corrected_images_count ?? 0),
+                'skipped_images_count' => (int) ($job->skipped_images_count ?? 0),
+                'failed_images_count' => (int) ($job->failed_images_count ?? 0),
                 'created_at' => $job->created_at?->toIso8601String(),
                 'updated_at' => $job->updated_at?->toIso8601String(),
                 'is_active' => !($herbascanTerminal && $ocrTerminal),
@@ -248,6 +252,10 @@ class DigitisationController extends Controller
             'rejected_images_count' => $job->rejected_images_count ?? 0,
             'uploaded_images_count' => $job->images->count(),
             'error_message' => $job->error_message,
+            'cc_status' => $job->cc_status,
+            'corrected_images_count' => $job->corrected_images_count ?? 0,
+            'skipped_images_count' => $job->skipped_images_count ?? 0,
+            'failed_images_count' => $job->failed_images_count ?? 0,
             'images' => $job->images->map(fn($image) => [
                 'image_id' => $image->image_id,
                 'original_filename' => $image->original_filename,
@@ -262,6 +270,10 @@ class DigitisationController extends Controller
                 'manual_rotation' => $image->manual_rotation,
                 'user_override_decision' => $image->user_override_decision,
                 'effective_rotation' => $image->effectiveRotation(),
+                'cc_status' => $image->cc_status,
+                'cc_decision' => $image->cc_decision,
+                'cc_reasons' => $image->cc_reasons ?? [],
+                'corrected_path' => $image->corrected_path,
             ])->values(),
         ]);
     }
@@ -390,11 +402,15 @@ class DigitisationController extends Controller
 
         $acceptedImages = $job->images
             ->filter(fn($image) => $image->effectivelyAccepted())
-            ->map(fn($image) => [
+            ->map(fn($image) => array_filter([
                 'stored_path' => $image->stored_path,
                 'original_filename' => $image->original_filename,
                 'rotation' => $image->effectiveRotation(),
-            ])
+                // When colour correction succeeded, downstream (HerbaScan/OCR)
+                // reads this SeaweedFS-archived corrected copy instead of the
+                // original upload -- see HerbascanService/OcrPipelineService.
+                'corrected_storage_path' => $image->cc_decision === 'corrected' ? $image->corrected_path : null,
+            ], fn($value) => $value !== null))
             ->filter(fn(array $image) => $this->uploadStorage->exists($image['stored_path']))
             ->values()
             ->all();

@@ -10,6 +10,7 @@ class ImageQualityCheckStateService
 {
     public function __construct(
         private readonly UploadStorageService $uploadStorage,
+        private readonly DigitisationIngestionService $ingestion,
     ) {
     }
 
@@ -149,6 +150,8 @@ class ImageQualityCheckStateService
             'accepted_images' => $acceptedCount,
             'rejected_images' => $rejectedCount,
         ]);
+
+        $this->ingestion->dispatchColourCorrection($job);
     }
 
     /**

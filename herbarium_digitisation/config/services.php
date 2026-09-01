@@ -71,6 +71,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Colour Correction (CC) Microservice
+    |--------------------------------------------------------------------------
+    |
+    | Corrects colour using a reference colour card, run on images already
+    | accepted by IQC. Deliberately standalone: it does not import any IQC
+    | classes, so the dispatch call in ImageQualityCheckStateService is the
+    | only integration seam — if IQC is ever removed, that one call site
+    | just moves to wherever images are next considered "ready".
+    |
+    */
+    'colour_correction' => [
+        'url'            => env('CC_SERVICE_URL'),
+        'api_key'        => env('CC_API_KEY'),
+        'callback_token' => env('CC_CALLBACK_TOKEN'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | OCR Pipeline Microservice
     |--------------------------------------------------------------------------
     |

@@ -46,6 +46,10 @@ type JobSummaryItem = {
     uploaded_images_count: number;
     accepted_images_count: number;
     rejected_images_count: number;
+    cc_status: string | null;
+    corrected_images_count: number;
+    skipped_images_count: number;
+    failed_images_count: number;
     created_at: string | null;
     updated_at: string | null;
     is_active: boolean;
@@ -64,14 +68,33 @@ type ReviewImage = {
     iqc_reasons: Array<{ code?: string | null; message?: string | null }>;
     user_override_decision: string | null;
     effective_rotation: number;
+    cc_status: string | null;
+    cc_decision: string | null;
+    cc_reasons: Array<{ code?: string | null; message?: string | null }>;
+    corrected_path: string | null;
 };
 
 type JobStatusDetail = {
     job_id: string;
     iqc_status: string;
     accepted_images_count: number;
+    cc_status: string | null;
     images: ReviewImage[];
 };
+
+function ccBadgeLabel(image: ReviewImage): string | null {
+    if (!image.accepted_for_submission) return null;
+    switch (image.cc_decision) {
+        case 'corrected':
+            return '🎨 Colour corrected';
+        case 'skipped':
+            return '🎨 No colour card detected';
+        case 'failed':
+            return '🎨 Colour correction failed';
+        default:
+            return null;
+    }
+}
 
 type OcrConfig = {
     default_engine: string;
@@ -648,6 +671,9 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                                         ))}
                                     </IqcReasons>
                                 )}
+                                {ccBadgeLabel(image) && (
+                                    <IqcReasons>{ccBadgeLabel(image)}</IqcReasons>
+                                )}
                                 <ImgActions>
                                     <SmallBtn
                                         $variant="neutral"
@@ -817,6 +843,13 @@ function JobCard({
                 <InlineMeta>
                     Accepted: {item.accepted_images_count} | Rejected: {item.rejected_images_count}
                 </InlineMeta>
+                {item.accepted_images_count > 0 && (
+                    <InlineMeta>
+                        Colour corrected: {item.corrected_images_count}
+                        {item.skipped_images_count > 0 && ` · Skipped: ${item.skipped_images_count}`}
+                        {item.failed_images_count > 0 && ` · Failed: ${item.failed_images_count}`}
+                    </InlineMeta>
+                )}
                 <InlineMeta>OCR Engine: {engineLabel}</InlineMeta>
 
                 <ClickableModule href={detailsHref} $enabled={canOpenDetails}>

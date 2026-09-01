@@ -4,6 +4,7 @@ use App\Services\HerbascanService;
 use App\Services\UploadStorageService;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 
 uses(Tests\TestCase::class);
 
@@ -53,5 +54,28 @@ describe('HerbascanService', function () {
 
         expect(fn() => $svc->downloadResultFile('job-uuid', 'results.csv'))
             ->toThrow(\RuntimeException::class);
+    });
+
+    it('submits the corrected copy from SeaweedFS instead of the original when available', function () {
+        Storage::fake('s3');
+        Storage::disk('s3')->put('digitisation/corrected/job-uuid/a_corrected.jpg', 'corrected-bytes');
+
+        $storage = Mockery::mock(UploadStorageService::class);
+        $storage->shouldNotReceive('absolutePath');
+
+        Config::set('services.herbascan.url', 'http://herbascan-service');
+        Http::fake(['http://herbascan-service/*' => Http::response(['status' => 'accepted'], 200)]);
+
+        $svc = new HerbascanService($storage);
+
+        $svc->submitStoredImages('job-uuid', 'Test Run', [[
+            'stored_path' => 'some/path.jpg',
+            'original_filename' => 'a.jpg',
+            'corrected_storage_path' => 'digitisation/corrected/job-uuid/a_corrected.jpg',
+        ]]);
+
+        Http::assertSent(function ($request) {
+            return str_contains($request->body(), 'corrected-bytes');
+        });
     });
 });

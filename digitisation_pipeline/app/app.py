@@ -166,8 +166,10 @@ OCR_DEFAULT_ENGINE = os.getenv("OCR_DEFAULT_ENGINE", "tesseract")
 OCR_FALLBACK_POLICY = os.getenv("OCR_FALLBACK_POLICY", "none")
 QWEN_SERVICE_URL = os.getenv("QWEN_SERVICE_URL", "http://127.0.0.1:8003")
 QWEN_REQUEST_TIMEOUT = _env_int("QWEN_REQUEST_TIMEOUT", 180)
+GLM_SERVICE_URL = os.getenv("GLM_SERVICE_URL", "http://127.0.0.1:8004")
+GLM_REQUEST_TIMEOUT = _env_int("GLM_REQUEST_TIMEOUT", 180)
 
-SUPPORTED_OCR_ENGINES = {"tesseract", "qwen"}
+SUPPORTED_OCR_ENGINES = {"tesseract", "qwen", "glm"}
 SUPPORTED_FALLBACK_POLICIES = {"none", "per_image"}
 
 
@@ -445,6 +447,49 @@ def _run_qwen_image(absolute_path: str, filename: str) -> dict[str, Any]:
     }
 
 
+def _run_glm_image(absolute_path: str, filename: str) -> dict[str, Any]:
+    endpoint = f"{GLM_SERVICE_URL.rstrip('/')}/glm-ocr"
+
+    with open(absolute_path, "rb") as stream:
+        response = requests.post(
+            endpoint,
+            files={
+                "file": (
+                    filename or os.path.basename(absolute_path),
+                    stream,
+                    "application/octet-stream",
+                ),
+            },
+            timeout=GLM_REQUEST_TIMEOUT,
+        )
+
+    if not response.ok:
+        raise RuntimeError(f"GLM service returned {response.status_code}: {response.text}")
+
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise RuntimeError("GLM service returned invalid JSON payload.") from exc
+
+    ocr_text = payload.get("result", "") if isinstance(payload, dict) else ""
+    if not isinstance(ocr_text, str):
+        ocr_text = str(ocr_text)
+
+    if ocr_text.strip() == "":
+        raise RuntimeError("GLM service returned empty OCR result.")
+
+    # Unlike Qwen (prompted to return the field_validation JSON directly), GLM-OCR
+    # returns raw label text like Tesseract does — route it through the same
+    # RAG-guided categorization step to get ner_output/llm_verified.
+    categorized = orchestrator.verifier.categorize(ocr_text)
+
+    return {
+        "ocr_text": ocr_text,
+        "ner_output": categorized["ner_output"],
+        "llm_verified": categorized["llm_verified"],
+    }
+
+
 def _run_batch(
     job_id: str,
     image_entries: list[dict[str, str]],
@@ -481,6 +526,18 @@ def _run_batch(
                         result = _run_tesseract_image(entry["absolute_path"])
                         engine_used = "tesseract"
                         print(f"Qwen→Tesseract fallback for '{entry['original_filename']}': {qwen_error}")
+                elif selected_engine == "glm":
+                    try:
+                        result = _run_glm_image(entry["absolute_path"], entry["original_filename"])
+                    except Exception as glm_error:
+                        if selected_fallback_policy != "per_image":
+                            raise RuntimeError(
+                                f"GLM OCR failed for '{entry['original_filename']}': {glm_error}"
+                            ) from glm_error
+
+                        result = _run_tesseract_image(entry["absolute_path"])
+                        engine_used = "tesseract"
+                        print(f"GLM→Tesseract fallback for '{entry['original_filename']}': {glm_error}")
                 else:
                     result = _run_tesseract_image(entry["absolute_path"])
             except Exception as image_error:

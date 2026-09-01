@@ -13,6 +13,7 @@ import {
     // PanelLeftClose,
     // PanelLeftOpen,
     Trees,
+    PenLine,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
@@ -315,10 +316,13 @@ const BellUnreadDot = styled.span`
 `;
 
 const AccountBox = styled(Link)<CollapsibleProps>`
-    padding: clamp(0.3rem, 1.4vh, 0.75rem) 1rem;
+    padding: ${(props) =>
+        props.$isCollapsed
+            ? 'clamp(0.3rem, 1.4vh, 0.75rem)'
+            : 'clamp(0.3rem, 1.4vh, 0.75rem) 1rem'};
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: ${(props) => (props.$isCollapsed ? '0' : '0.75rem')};
     border-radius: 1.25rem;
     background: ${(props) => props.theme.background};
     cursor: pointer;
@@ -331,7 +335,7 @@ const AccountBox = styled(Link)<CollapsibleProps>`
     align-self: center;
     min-height: clamp(2.5rem, 6vh, 3.5rem);
     justify-content: flex-start;
-    transition: width 0.2s ease-in-out;
+    transition: all 0.2s ease-in-out;
 `;
 
 const Avatar = styled.div`
@@ -627,6 +631,22 @@ export function AppSidebar() {
                     <Archive size={18} />
                     <LinkText $isCollapsed={isVisuallyCollapsed}>Job</LinkText>
                 </NavLink>
+
+                {user?.role === 'admin' && (
+                    <NavLink
+                        href="/admin/manual-annotation"
+                        title="Manual Annotation"
+                        className={
+                            url === '/admin/manual-annotation' ? 'active' : ''
+                        }
+                        $isCollapsed={isVisuallyCollapsed}
+                    >
+                        <PenLine size={18} />
+                        <LinkText $isCollapsed={isVisuallyCollapsed}>
+                            Manual Annotation
+                        </LinkText>
+                    </NavLink>
+                )}
 
                 {/* <NavLink href="/digitisation1" className={url === '/digitisation1' ? 'active' : ''}>
           <FileText size={18} /> Digitisation

@@ -2,6 +2,7 @@
 import styled from 'styled-components';
 import { MapContainer, TileLayer, ZoomControl, useMap } from 'react-leaflet';
 import { formatScientificName } from '@/lib/formatScientificName';
+import { imageNotFoundPlaceholder } from '@/lib/utils';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import 'leaflet.heat';

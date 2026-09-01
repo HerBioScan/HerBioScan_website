@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\DigitisationIngestionService;
 use App\Services\ImageQualityCheckStateService;
 use App\Services\UploadStorageService;
 
@@ -10,7 +11,9 @@ afterEach(fn() => Mockery::close());
 function makeIqcService(): ImageQualityCheckStateService
 {
     $storage = Mockery::mock(UploadStorageService::class);
-    return new ImageQualityCheckStateService($storage);
+    $ingestion = Mockery::mock(DigitisationIngestionService::class);
+    $ingestion->shouldIgnoreMissing();
+    return new ImageQualityCheckStateService($storage, $ingestion);
 }
 
 describe('ImageQualityCheckStateService::normalizeStatus', function () {

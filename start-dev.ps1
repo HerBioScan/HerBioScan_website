@@ -4,6 +4,7 @@
 #   -SkipOllama        Skip Ollama serve
 #   -SkipOcr           Skip OCR pipeline (port 8002)
 #   -SkipQwen          Skip Qwen OCR variant (port 8003) - requires GPU
+#   -SkipGlm           Skip GLM-OCR variant (port 8004) - requires GPU
 #   -SkipHerbascan     Skip Herbascan (port 9000)
 #   -SkipSeaweed       Skip SeaweedFS object storage (ports 8333/8888/9333)
 #   -UsePostgresDocker Start PostgreSQL via docker/postgres (skip if using a local install - it auto-starts as a Windows service)
@@ -14,6 +15,7 @@ param(
     [switch]$SkipOllama,
     [switch]$SkipOcr,
     [switch]$SkipQwen,
+    [switch]$SkipGlm,
     [switch]$SkipHerbascan,
     [switch]$SkipSeaweed,
     [switch]$UsePostgresDocker,
@@ -66,11 +68,11 @@ Start-Service -Name "Vite" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "npm run dev"
 
-# 3. Queue worker (IQC + default)
-Write-Host "[3/10] Queue worker (iqc + default)" -ForegroundColor Yellow
+# 3. Queue worker (IQC + CC + default)
+Write-Host "[3/10] Queue worker (iqc + cc + default)" -ForegroundColor Yellow
 Start-Service -Name "Queue" `
     -WorkDir "$Root\herbarium_digitisation" `
-    -Command "php artisan queue:work --queue=iqc,default"
+    -Command "php artisan queue:work --queue=iqc,cc,default"
 
 # 4. Queue worker (identification)
 Write-Host "[4/10] Queue worker (identification)" -ForegroundColor Yellow
@@ -87,7 +89,7 @@ Start-Service -Name "Reverb" `
 # 6. SeaweedFS object storage
 if (-not $SkipSeaweed) {
     Write-Host "[6/10] SeaweedFS object storage (S3 API :8333, filer UI :8888)" -ForegroundColor Yellow
-    $weedExe = "$SeaweedPath\weed.exe"
+    $weedExe = "$SeaweedPath/weed.exe"
     if (Test-Path $weedExe) {
         $weedCommand = "$weedExe server -filer -s3 -s3.config=$SeaweedPath\s3.json -dir=$SeaweedPath\data -volume.port=8081 -master.port=9333 -filer.port=8888 -s3.port=8333"
         Start-Service -Name "SeaweedFS" `
@@ -113,6 +115,12 @@ Start-Service -Name "IQC" `
     -WorkDir "$Root\image_quality_check" `
     -Command ".\.venv\Scripts\Activate.ps1; uvicorn app.main:app --host 0.0.0.0 --port 9001 --reload"
 
+# 8b. Colour correction microservice
+Write-Host "[8b] Colour correction (port 9002)" -ForegroundColor Yellow
+Start-Service -Name "CC" `
+    -WorkDir "$Root\colour_correction" `
+    -Command ".\.venv\Scripts\Activate.ps1; uvicorn app.main:app --host 0.0.0.0 --port 9002 --reload"
+
 # 9. Ollama
 if (-not $SkipOllama) {
     Write-Host "[9/10] Ollama serve" -ForegroundColor Yellow
@@ -128,7 +136,7 @@ if (-not $SkipOcr) {
     Write-Host "[10/10] OCR pipeline - Tesseract (port 8002)" -ForegroundColor Yellow
     Start-Service -Name "OCR" `
         -WorkDir "$Root\digitisation_pipeline\app" `
-        -Command "..\.ocr-venv\Scripts\Activate.ps1; python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
+        -Command "..\ocr-env\Scripts\Activate.ps1; python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
 } else {
     Write-Host "[10/10] OCR pipeline skipped (-SkipOcr)" -ForegroundColor DarkGray
 }
@@ -140,7 +148,18 @@ if (-not $SkipQwen) {
     if ($choice -eq 'y') {
         Start-Service -Name "OCR-Qwen" `
             -WorkDir "$Root\digitisation_pipeline\app" `
-            -Command "..\.ocr-venv\Scripts\Activate.ps1; python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003"
+            -Command "..\ocr-env\Scripts\Activate.ps1; python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003"
+    }
+}
+
+# 7c. GLM-OCR variant (optional, GPU)
+if (-not $SkipGlm) {
+    Write-Host "[opt]  GLM-OCR variant (port 8004) - GPU required" -ForegroundColor DarkYellow
+    $choice = Read-Host "  Start GLM-OCR? (y/N)"
+    if ($choice -eq 'y') {
+        Start-Service -Name "OCR-GLM" `
+            -WorkDir "$Root\digitisation_pipeline\app" `
+            -Command "..\ocr-env\Scripts\Activate.ps1; python -m uvicorn glm_app:app --reload --host 0.0.0.0 --port 8004"
     }
 }
 

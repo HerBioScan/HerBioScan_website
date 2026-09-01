@@ -3,6 +3,7 @@ import styled, { keyframes, useTheme } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
+import { imageNotFoundPlaceholder } from '@/lib/utils';
 import {
     Leaf,
     Info,
@@ -397,7 +398,7 @@ export default function PlantDetails() {
                                         onError={(e) => {
                                             setImageLoading(false);
                                             (e.target as HTMLImageElement).src =
-                                                'https://via.placeholder.com/400x600?text=Specimen+Image+Not+Found';
+                                                imageNotFoundPlaceholder(400, 600, 'Specimen Image Not Found');
                                         }}
                                     />
                                 </>

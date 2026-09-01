@@ -1,0 +1,34 @@
+fastapi==0.116.1
+uvicorn[standard]==0.35.0
+httpx==0.28.1
+numpy==2.1.3
+opencv-python-headless==4.12.0.88
+Pillow==11.3.0
+python-multipart==0.0.22
+python-dotenv==1.0.1
+
+# colour_correct.py's own dependencies (card detection + colour-correction fit).
+# torch/torchvision versions are whatever's compatible on your platform --
+# these were the versions pip resolved during verification (CPU wheels). For a
+# CUDA build, follow the index-url install command at
+# https://pytorch.org/get-started/locally/ instead of installing from this file.
+torch==2.13.0
+torchvision==0.28.0
+colour-science==0.4.7
+pandas==3.0.1
+
+# Transitive requirements of torch.hub.load('ultralytics/yolov5', 'custom', ...)
+# -- not imported directly by our code, but the cached yolov5 hub module
+# (~/.cache/torch/hub/ultralytics_yolov5_master) imports all of these at load
+# time and startup fails without them.
+ultralytics==8.4.128
+gitpython==3.1.59
+matplotlib==3.11.1
+psutil==7.2.2
+PyYAML==6.0.3
+requests==2.34.2
+scipy==1.17.1
+thop==0.1.1.post2209072238
+tqdm==4.70.0
+seaborn==0.13.2
+packaging==26.3

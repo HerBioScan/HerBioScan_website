@@ -245,12 +245,14 @@ php artisan storage:migrate-to-s3              # then run for real
 
 ### Regenerating herbarium thumbnails
 
-If you add new originals to SeaweedFS under `herbarium-sheets/originals/`, regenerate thumbnails with:
+If you add new originals to SeaweedFS under `herbarium-sheets/originals/` or `field-photos/originals/`, regenerate thumbnails with:
 
 ```bash
 php artisan herbarium:generate-thumbnails
 php artisan herbarium:generate-thumbnails --force   # overwrite existing
 ```
+
+This also writes `sheet_thumbnail_path`/`photo_thumbnail_path` back onto any DB row whose `sheet_original_path`/`photo_original_path` matches a processed file — there's no separate linking command. `HerbariumSheetsSeeder`/`FieldPhotosSeeder` set the `*_original_path` columns themselves from `app/Console/util/seeder_image_mapping.csv` at seed time.
 
 ---
 

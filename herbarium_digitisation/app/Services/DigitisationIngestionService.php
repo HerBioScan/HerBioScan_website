@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\DispatchColourCorrectionJob;
 use App\Jobs\DispatchImageQualityCheckJob;
 use App\Models\ExtractJob;
 use Illuminate\Support\Str;
@@ -65,5 +66,18 @@ class DigitisationIngestionService
             'iqc_started_at' => now(),
             'progress_step'  => 'quality_check_queued',
         ]);
+    }
+
+    /**
+     * Dispatch colour correction for a job. This is the single seam between
+     * IQC and CC: today it's called from ImageQualityCheckStateService once
+     * IQC accepts a job's images. If IQC is ever removed, this is the one
+     * call site that moves (e.g. into ingestFilesIntoJob() above) -- the CC
+     * job/service/controller themselves have no IQC dependency.
+     */
+    public function dispatchColourCorrection(ExtractJob $job): void
+    {
+        DispatchColourCorrectionJob::dispatch($job->getKey())
+            ->onQueue('cc');
     }
 }

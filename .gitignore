@@ -31,6 +31,9 @@ sdm_pipeline/outputs
 sdm_pipeline/data
 sdm_pipeline/Dipterocarpus.*
 
+colour_correction/corrected_output
+colour_correction/weights
+
 util
 .vscode
 vendor

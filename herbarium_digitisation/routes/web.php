@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminAccountController;
+use App\Http\Controllers\AdminAnnotationController;
 use App\Http\Controllers\DigitisationController;
 use App\Http\Controllers\MobileScanController;
 use App\Http\Controllers\PredictController;
@@ -69,6 +70,34 @@ Route::get('/admin/users/{user}/edit', [AdminAccountController::class, 'edit'])
 Route::put('/admin/users/{user}', [AdminAccountController::class, 'update'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.users.update');
+
+Route::get('/admin/manual-annotation', [AdminAnnotationController::class, 'index'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.annotation');
+
+Route::get('/api/admin/annotations/export', [AdminAnnotationController::class, 'export'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.annotations.export');
+
+Route::get('/api/admin/annotations/{annotation}', [AdminAnnotationController::class, 'show'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.annotations.show');
+
+Route::get('/api/admin/annotations/{annotation}/export', [AdminAnnotationController::class, 'exportOne'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.annotations.export.one');
+
+Route::post('/api/admin/annotations', [AdminAnnotationController::class, 'store'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.annotations.store');
+
+Route::put('/api/admin/annotations/{annotation}', [AdminAnnotationController::class, 'update'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.annotations.update');
+
+Route::delete('/api/admin/annotations/{annotation}', [AdminAnnotationController::class, 'destroy'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.annotations.destroy');
 
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
@@ -163,9 +192,9 @@ Route::get('/scan', [MobileScanController::class, 'show'])
 Route::post('/scan', [MobileScanController::class, 'store'])
     ->middleware(['signed', 'throttle:30,1']);
 // Live connect/photo-taken pings for the desktop-side status view — higher
-// throttle since it fires once per photo, not just once per batch.
+// throttle since the live camera view polls this every 800ms (~75/min) while open.
 Route::post('/scan/status', [MobileScanController::class, 'status'])
-    ->middleware(['signed', 'throttle:60,1'])
+    ->middleware(['signed', 'throttle:150,1'])
     ->name('mobile.scan.status');
 
 Route::inertia('/register', 'auth/register')->name('register');

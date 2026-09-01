@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Models\ExtractJob;
 use App\Policies\DigitisationJobPolicy;
+use App\Services\ColourCorrectionService;
+use App\Services\ColourCorrectionStateService;
 use App\Services\DigitisationJobStateService;
 use App\Services\ImageQualityCheckService;
 use App\Services\ImageQualityCheckStateService;
@@ -37,6 +39,10 @@ class AppServiceProvider extends ServiceProvider
         // IQC HTTP client and state service
         $this->app->singleton(ImageQualityCheckService::class);
         $this->app->singleton(ImageQualityCheckStateService::class);
+
+        // Colour correction HTTP client and state service
+        $this->app->singleton(ColourCorrectionService::class);
+        $this->app->singleton(ColourCorrectionStateService::class);
 
         // OCR HTTP client and callback state service
         $this->app->singleton(OcrPipelineService::class);
