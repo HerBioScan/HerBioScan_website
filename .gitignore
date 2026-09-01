@@ -27,12 +27,24 @@ image_quality_check/app/__pycache__
 image_quality_check/iqc-env
 image_quality_check/app/__pycache__
 
+sdm_pipeline/run_1/outputs
+sdm_pipeline/run_1/data
+sdm_pipeline/run_1/Dipterocarpus.*
+sdm_pipeline/run_2/outputs
+sdm_pipeline/run_2/data
+sdm_pipeline/run_2/Dipterocarpus.*
+
+# Transient: the pipeline writes here directly (cwd-relative) before each
+# run's outputs get manually moved into sdm_pipeline/run_N/ afterward.
 sdm_pipeline/outputs
 sdm_pipeline/data
+sdm_pipeline/logs
 sdm_pipeline/Dipterocarpus.*
 
 colour_correction/corrected_output
 colour_correction/weights
+
+create_mock_data
 
 util
 .vscode
