@@ -19,6 +19,7 @@ class DetailsController extends Controller
             ->select([
                 'herbarium_sheets.plant_id',
                 'scientific_name',
+                'identified_as',
                 'family_name',
                 'collector_name',
                 'locality',
