@@ -1,6 +1,6 @@
 # =====================================================
-# Shared per-species parallel runner, used by 06_train_ensemble_sdm.R
-# and 07_project_and_export.R -- the two stages that loop over the
+# Shared per-species parallel runner, used by 07_train_ensemble_sdm.R
+# and 08_project_current.R -- the two stages that loop over the
 # modelable species set doing genuinely independent, expensive work.
 #
 # Uses a PSOCK cluster (works on Windows, unlike FORK). Each worker is
@@ -31,7 +31,7 @@ run_per_species <- function(target_species, worker_fun, max_cluster_restarts = 3
   # per-species. Instead, catch it around the whole batch, stand up a
   # fresh cluster, and retry the batch: worker_fun is expected to be
   # resumable (skip species with outputs already on disk, same convention
-  # as 07_project_and_export.R) so a retry doesn't redo finished work.
+  # as 08_project_current.R) so a retry doesn't redo finished work.
   new_cluster <- function() {
     # outfile = "" makes each worker's stdout/stderr inherit this console
     # session's own streams (instead of being discarded), so per-species
@@ -59,7 +59,13 @@ run_per_species <- function(target_species, worker_fun, max_cluster_restarts = 3
         NULL
       }
     )
-    parallel::stopCluster(cl)
+    # If the cluster died mid-batch above, its sockets are already broken --
+    # stopCluster() tries to write a shutdown message down each one and
+    # throws "error writing to connection", which (uncaught) would abort
+    # the whole retry loop after just one failed attempt instead of
+    # max_cluster_restarts. A cluster we're discarding anyway doesn't need
+    # a clean shutdown, so swallow that failure and move on to retrying.
+    tryCatch(parallel::stopCluster(cl), error = function(e) NULL)
     if (!is.null(result)) return(result)
   }
 

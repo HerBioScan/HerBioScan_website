@@ -4,6 +4,7 @@ use App\Jobs\DispatchImageQualityCheckJob;
 use App\Models\ExtractJob;
 use App\Models\User;
 use App\Services\DigitisationIngestionService;
+use App\Services\DigitisationJobStateService;
 use App\Services\UploadStorageService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -18,7 +19,7 @@ function makeIngestionService(): DigitisationIngestionService
     mkdir($tmpDir, 0777, true);
     Config::set('services.image_quality_check.uploads_dir', $tmpDir);
 
-    return new DigitisationIngestionService(new UploadStorageService());
+    return new DigitisationIngestionService(new UploadStorageService(), new DigitisationJobStateService());
 }
 
 it('creates a job with a null user_id for the desktop (guest) path', function () {

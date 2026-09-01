@@ -22,3 +22,19 @@ Broadcast::channel('digitisation.user.{userId}', function ($user, int $userId) {
 Broadcast::channel('mobile-scan.user.{userId}', function ($user, int $userId) {
     return (int) $user->user_id === $userId;
 });
+
+Broadcast::channel('notifications.user.{userId}', function ($user, int $userId) {
+    return (int) $user->user_id === $userId;
+});
+
+Broadcast::channel('identification.user.{userId}', function ($user, int $userId) {
+    return (int) $user->user_id === $userId;
+});
+
+/*
+ * Private channel authorization for WFO import job status updates.
+ * Only the initiating admin, and only while still an admin, may subscribe.
+ */
+Broadcast::channel('wfo-import.admin.{userId}', function ($user, int $userId) {
+    return (int) $user->user_id === $userId && $user->role === 'admin';
+});

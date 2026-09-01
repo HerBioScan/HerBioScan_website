@@ -58,8 +58,8 @@ model fit.
 ## Running on a bigger machine
 
 Training/projecting all ~65 species (vs. the original 5-species proof of
-concept) is a much longer job, so `06_train_ensemble_sdm.R` and
-`07_project_and_export.R` — the two stages that do real per-species work —
+concept) is a much longer job, so `07_train_ensemble_sdm.R` and
+`08_project_current.R` — the two stages that do real per-species work —
 parallelize across species via `R/parallel_utils.R`'s `run_per_species()`,
 using a `parallel::makeCluster()` PSOCK cluster sized by `config.R`'s
 `N_WORKERS` — defaults to half the machine's cores (`parallel::detectCores()
@@ -92,8 +92,8 @@ A few things worth knowing before running this on a lab/shared machine:
   (that failure is at the `pblapply`/socket level, above the per-species
   `tryCatch` that only catches errors inside a worker's own R code).
   `run_per_species()` now catches that, tears down and restarts the
-  cluster, and retries — both `06_train_ensemble_sdm.R` and
-  `07_project_and_export.R`'s worker functions skip species whose outputs
+  cluster, and retries — both `07_train_ensemble_sdm.R` and
+  `08_project_current.R`'s worker functions skip species whose outputs
   already exist on disk, so a retry only redoes the species that hadn't
   finished, not the whole batch. After 3 restart attempts it gives up and
   errors out for real, rather than retrying forever.
@@ -281,7 +281,7 @@ hypothetical). It also hard-requires `blockCV` and `sgsR` for spatial-CV
 features this project doesn't use. And its own internal ensembling
 (`em.by='all'`, flat `EMmean` pooled across all three algorithms) is
 actually *less* faithful to the paper's stated AUC-weighted method than
-`06_train_ensemble_sdm.R` already implements by hand.
+`07_train_ensemble_sdm.R` already implements by hand.
 
 **`covsel` (the variable-selection package `sabinaNSDM` calls internally)
 was installed directly**, since it's a genuinely standalone package —
@@ -305,13 +305,13 @@ See "Modeling engine" above for the general framework used to decide which.
 | 10 CV reps, 80/20 split, AUC+TSS eval | Same, via `BIOMOD_Modeling()` | Package default and `geoSABINA/database`'s explicit choice agree |
 | Correlation filter (Step A) + capped, embedded-importance-ranked selection (Step B, `MAX_PREDICTORS=7`) | Step A only (`covsel::covsel.filteralgo()`, presence+background combined, `corcut=0.7`) — **no cap** | Matches `select_cov()`'s real Step A exactly; Step B removed per instruction to use all available environmental variables |
 | `sabinaNSDM` package default `metric.select.thresh=0.8` (same for Global/Regional/Covariate); `geoSABINA/database`'s `sdms_trees.R` explicitly overrides Regional/Covariate to 0.7 | **0.8** (package default, uniformly) | The 0.7 override was a judgment call tied to Spain's regional dataset specifically, with no independent justification for Dipterocarpus/SE Asia — the package's own default is the more defensible choice here |
-| Weight the 3 algorithms by mean AUC into final ensemble | Computed explicitly from surviving-replicate AUCs, combined via a `terra` weighted raster average (see `evaluation_metrics.csv` for the weights used) | More faithful to the geoSABINA paper's stated AUC-weighted method than `sabinaNSDM`'s own actual current code, which does a flat unweighted pool (`em.by='all'`, `EMmean`) — confirmed by reading `GeneralModel.R` directly |
+| Weight the 3 algorithms by mean AUC into final ensemble | Computed explicitly from surviving-replicate AUCs, combined via a `terra` weighted raster average (see `Values/<dotname>._replica.csv` for the weights used) | More faithful to the geoSABINA paper's stated AUC-weighted method than `sabinaNSDM`'s own actual current code, which does a flat unweighted pool (`em.by='all'`, `EMmean`) — confirmed by reading `GeneralModel.R` directly |
 | No thinning in `geoSABINA/database`'s occurrence scripts beyond exact-duplicate removal at the modeling stage; `NSDM.FormattingData(..., Min.Dist.Global="resolution")` thins at the covariate's native resolution | Raster-cell dedup at native resolution (`03b_thin_coordinates.R`) | Matches `sabinaNSDM`'s actual current thinning method and `geoSABINA/database`'s explicit call at the modeling stage — this was previously missing entirely, a real gap |
 | `geoSABINA/database`'s `env_variables/`: CHELSA 19 bioclim + SoilGrids (nitrogen/pH/sand/organic carbon, 4 vars) | Same sources, same variable set, clipped to SE Asia instead of Spain; SoilGrids now required not optional | Confirmed to be exactly what `geoSABINA/database`'s real fetching code covers — no hydrological/solar-radiation code exists in that repo either |
 | 250m elevation-based downscaling of CHELSA | **Not done** — CHELSA's native resolution used directly | Confirmed Spain-only infrastructure (`env_variables/02_climate_downscalling250m.R` hardcodes a Spain DEM + Spain UTM zone, no Southeast Asia equivalent available) |
 | 10,000 pseudo-absences/species | **1,000/species, 3 PA sets** | See "Pseudo-absence count" below |
-| Continuous + TSS-binary + ROC-binary + uncertainty (`EMcv`) maps | Same 4 output types — `suitability_continuous.tif`, `suitability_binary_tss.tif`, `suitability_binary_roc.tif`, `suitability_uncertainty.tif` | — |
-| Current + 4 future climate scenarios | **Current only** | — |
+| Continuous + TSS-binary + ROC-binary + uncertainty (`EMcv`) maps | Same 4 output types, plus a P10-binary map — `Projections/<dotname>.Current.tif`, `.bin.TSS.tif`, `.bin.ROC.tif`, `.bin.P10.tif`, `.EMcv.tif` | — |
+| Current + 4 future climate scenarios | Current + 15 future scenarios (5 CMIP6 GCMs x 3 SSPs x the nearest period, 2011-2040 only) | Narrowed from all 3 CMIP6 periods to the nearest one per project decision — see `09_project_future_scenarios.R` |
 
 ### Pseudo-absence count: 1,000/species, not 10,000
 
@@ -372,7 +372,7 @@ balance. This is a deliberate, stated substitution — not an oversight.
   skipped entirely rather than modeled with too little data.
 - Running the full species list (potentially 40-60+ species clearing the
   floor, vs. the original 5-species proof of concept) takes substantially
-  longer end-to-end. `07_project_and_export.R`'s existing per-species
+  longer end-to-end. `08_project_current.R`'s existing per-species
   skip-if-already-exported logic makes a full run safely
   resumable/interruptible if it needs to be split across sessions.
 - `Dipterocarpus caudifer`/`Dipterocarpus caudiferus` are modeled as two
@@ -381,27 +381,47 @@ balance. This is a deliberate, stated substitution — not an oversight.
 
 ## Outputs
 
-Per species, under `outputs/<species>/`:
-- `suitability_continuous.tif` — 0-1 continuous suitability, current climate.
-- `suitability_binary_tss.tif` — binary presence/absence at the
+Per species, under `outputs/<slug>/` (e.g. `outputs/Dipterocarpus_alatus/`).
+File naming inside follows geoSABINA/sabinaNSDM's own convention
+(`RegionalModel.R:68-70`, adapted for this pipeline's single-scale design —
+no Global/Regional folder layer), using the species' dot-form name (e.g.
+`Dipterocarpus.alatus`, `species_dotname()` in `R/utils.R`):
+
+- `Projections/<dotname>.Current.tif` — 0-1 continuous suitability, current
+  climate.
+- `Projections/<dotname>.bin.TSS.tif` — binary presence/absence at the
   TSS-maximizing threshold.
-- `suitability_binary_roc.tif` — binary presence/absence at the
+- `Projections/<dotname>.bin.ROC.tif` — binary presence/absence at the
   AUC/ROC-maximizing threshold (geoSABINA outputs both; this pipeline
   previously only had the TSS version).
-- `suitability_uncertainty.tif` — coefficient of variation (sd/mean) across
-  the 3 per-algorithm suitability rasters, mirroring geoSABINA's `EMcv`
-  output — a per-pixel "how much do the algorithms disagree here" layer.
-- `evaluation_metrics.csv` — per-algorithm mean/SD AUC and TSS across
-  surviving CV replicates, replicate discard counts, and the final ensemble
-  weights.
-- `variable_importance.csv` — permutation-based variable importance.
+- `Projections/<dotname>.bin.P10.tif` — binary presence/absence at the
+  10th-percentile-training-presence threshold (pipeline extension beyond
+  sabinaNSDM, kept in the same dot-suffix naming style).
+- `Projections/<dotname>.EMcv.tif` — coefficient of variation (sd/mean)
+  across the 3 per-algorithm suitability rasters, mirroring geoSABINA's
+  `EMcv` output — a per-pixel "how much do the algorithms disagree here"
+  layer.
+- `Projections/<dotname>.<scenario_name>.tif` (+ `.bin.TSS/.ROC/.P10.tif`,
+  `.EMcv.tif`) — the same 5 layers projected onto each future-climate
+  scenario (`09_project_future_scenarios.R`, opt-in via
+  `SDM_FETCH_FUTURE=true`), binarized with the *fixed* current-climate
+  cutoffs rather than scenario-specific ones, same folder as the current
+  files (matching sabinaNSDM's own convention exactly).
+- `Values/<dotname>._replica.csv` — per-algorithm mean/SD AUC and TSS
+  across surviving CV replicates, replicate discard counts, and the final
+  ensemble weights.
+- `Values/<dotname>._indvar.csv` — permutation-based variable importance.
+- `Values/<dotname>._ensemble.csv` — the species-level ensemble summary row
+  (AUC/TSS/Boyce, cutoffs, suitable-area fractions, mean CV) — also what
+  `09_project_future_scenarios.R` reads back for the fixed cutoffs above.
 - `qa_plots/` — occurrence points overlaid on the suitability raster.
-- `previews/` — colored PNG renders of the 4 rasters above (viridis for
-  continuous, green/grey for binary, inferno for uncertainty), each with a
-  legend. The `.tif` files are single-band numeric rasters with no color
-  ramp baked in, so a plain image viewer renders them grayscale; these PNGs
-  are for quick viewing/sharing only — the `.tif` files remain the
-  analytical source of truth. Generated by `R/08_generate_color_previews.R`.
+- `previews/` — colored PNG renders of the 5 current-climate rasters above
+  (viridis for continuous, green/grey for binary, inferno for
+  uncertainty), each with a legend. The `.tif` files are single-band
+  numeric rasters with no color ramp baked in, so a plain image viewer
+  renders them grayscale; these PNGs are for quick viewing/sharing only —
+  the `.tif` files remain the analytical source of truth. Generated by
+  `R/10_generate_color_previews.R`.
 
 `outputs/summary_metrics_all_species.csv` gives the cross-species overview.
 
@@ -435,7 +455,7 @@ Per species, under `outputs/<species>/`:
   roughly 2%-70% of the masked study area — either extreme suggests a
   broken threshold. The two versions won't match exactly (different
   thresholds) but shouldn't be wildly different for a well-behaved model.
-- Uncertainty (`suitability_uncertainty.tif`) should generally be lower in
+- Uncertainty (`Projections/<dotname>.EMcv.tif`) should generally be lower in
   the core of the suitable range and higher toward the edges — uniformly
   high CV everywhere would suggest the three algorithms disagree badly
   (an unstable model), not just normal edge uncertainty.
@@ -447,5 +467,5 @@ Per species, under `outputs/<species>/`:
   CRS/resolution/extent mismatches).
 - Output GeoTIFFs open cleanly, correct extent/CRS, no all-NA/all-zero
   rasters.
-- `evaluation_metrics.csv` and `summary_metrics_all_species.csv` are
+- `Values/<dotname>._replica.csv` and `summary_metrics_all_species.csv` are
   non-empty with one row per species/algorithm as expected.

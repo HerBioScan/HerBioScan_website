@@ -3,10 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Notifications\NewAccountInvitation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -44,6 +48,39 @@ class AdminAccountController extends Controller
     }
 
     /**
+     * Show the form for creating a new user account.
+     */
+    public function create(): Response
+    {
+        return Inertia::render('admin/create_user');
+    }
+
+    /**
+     * Persist a newly created user account.
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name'     => ['required', 'string', 'max:255'],
+            'email'    => ['required', 'string', 'email:rfc', 'max:254', 'unique:users,email'],
+            'role'     => ['required', Rule::in(['admin', 'fds_staff'])],
+        ]);
+
+        $user = User::create([
+            'name'              => $validated['name'],
+            'email'             => $validated['email'],
+            'password'          => Hash::make(Str::random(40)),
+            'role'              => $validated['role'],
+            'status'            => 'active',
+            'email_verified_at' => now(),
+        ]);
+
+        $user->notify(new NewAccountInvitation(Password::createToken($user)));
+
+        return redirect()->route('admin_dashboard')->with('status', 'user-created');
+    }
+
+    /**
      * Show the form for editing the given user's account.
      */
     public function edit(User $user): Response
@@ -68,17 +105,13 @@ class AdminAccountController extends Controller
     {
         $request->validate([
             'name'          => ['required', 'string', 'max:255'],
-            'email'         => [
-                'required', 'email', 'max:255',
-                Rule::unique('users', 'email')->ignore($user->user_id, 'user_id'),
-            ],
             'role'          => ['required', Rule::in(['admin', 'fds_staff'])],
             'status'        => ['required', Rule::in(['active', 'inactive'])],
             'photo'         => ['nullable', 'image', 'max:2048'],
             'remove_photo'  => ['nullable', 'boolean'],
         ]);
 
-        $user->fill($request->only(['name', 'email', 'role', 'status']));
+        $user->fill($request->only(['name', 'role', 'status']));
 
         if ($request->hasFile('photo')) {
             if ($user->profile_photo) {

@@ -2,6 +2,8 @@
 
 namespace App\Jobs;
 
+use App\Events\IdentificationStatusUpdated;
+use App\Events\NotificationUpdated;
 use App\Models\IdentificationRequest;
 use App\Models\IdentificationPrediction;
 use App\Notifications\IdentificationStatusChanged;
@@ -230,7 +232,6 @@ class ProcessIdentificationJob implements ShouldQueue
             ->where('data', 'LIKE', '%"request_id":' . $request->id . ',%')
             ->update([
                 'data'       => $newData,
-                'read_at'    => null,
                 'updated_at' => now(),
             ]);
 
@@ -246,5 +247,26 @@ class ProcessIdentificationJob implements ShouldQueue
                 retryingPhase: $retryingPhase,
             ));
         }
+
+        // Push live updates to the user's browser via WebSocket.
+        $snapshot = DB::table('notifications')
+            ->where('notifiable_id', $user->getKey())
+            ->where('notifiable_type', get_class($user))
+            ->orderBy('updated_at', 'desc')->limit(20)->get()
+            ->map(fn ($n) => [
+                'id'         => $n->id,
+                'kind'       => class_basename($n->type),
+                'data'       => json_decode($n->data, true),
+                'read_at'    => $n->read_at,
+                'created_at' => $n->created_at,
+            ])->all();
+
+        $unreadCount = DB::table('notifications')
+            ->where('notifiable_id', $user->getKey())
+            ->where('notifiable_type', get_class($user))
+            ->whereNull('read_at')->count();
+
+        broadcast(new NotificationUpdated($user->getKey(), $snapshot, $unreadCount));
+        broadcast(new IdentificationStatusUpdated($user->getKey(), $request->id, $status));
     }
 }

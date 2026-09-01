@@ -23,56 +23,39 @@ library(geodata)
 # for that URL, so the R-level retries below can end up replaying already-bad
 # cached data instead of a fresh request. Retrying at the HTTP layer lets curl
 # itself catch a truncated response before GDAL ever sees it as done.
+#
+# GDAL_HTTP_TIMEOUT only bounds the initial connect -- a connection that opens
+# fine and then just stops delivering bytes (server hiccup, proxy drop) has no
+# default timeout at all, so a stalled transfer hangs forever inside a single
+# crop(rast(vsi_url), ...) call and never reaches the R-level retry loop below.
+# LOW_SPEED_LIMIT/TIME make curl abort once throughput drops under 1KB/s for
+# 60s straight, so a genuine stall surfaces as an error the retry loop can act
+# on instead of hanging the whole pipeline indefinitely (confirmed: a run sat
+# "Not Responding" for 19+ min on one sub-tile with ~0 CPU used before this
+# was added).
 Sys.setenv(
   GDAL_HTTP_MAX_RETRY = "3",
   GDAL_HTTP_RETRY_DELAY = "5",
-  GDAL_HTTP_TIMEOUT = "120"
+  GDAL_HTTP_TIMEOUT = "120",
+  GDAL_HTTP_LOW_SPEED_LIMIT = "1024",
+  GDAL_HTTP_LOW_SPEED_TIME = "60"
 )
 
 ensure_dir(DIR_ENV)
 
+predictors_full_path <- file.path(DIR_ENV, "predictors_full.tif")
+
+# run_pipeline.R source()s every stage into the same top-level session, so a
+# skip here must fall through to the end of the script (quit()/stop() would
+# kill the whole orchestrator, not just this stage) -- the rest of the fetch
+# logic is wrapped in run_fetch() below and only called when needed.
+run_fetch <- function() {
+
 study_ext <- ext(STUDY_EXTENT["xmin"], STUDY_EXTENT["xmax"],
                   STUDY_EXTENT["ymin"], STUDY_EXTENT["ymax"])
 
-# Splits a bounding-box vector (named xmin/xmax/ymin/ymax, e.g. STUDY_EXTENT)
-# into an n_cols x n_rows grid of terra extents.
-split_extent <- function(bounds, n_cols, n_rows) {
-  xseq <- seq(bounds["xmin"], bounds["xmax"], length.out = n_cols + 1)
-  yseq <- seq(bounds["ymin"], bounds["ymax"], length.out = n_rows + 1)
-  tiles <- vector("list", n_cols * n_rows)
-  k <- 1
-  for (r in seq_len(n_rows)) {
-    for (c in seq_len(n_cols)) {
-      tiles[[k]] <- ext(xseq[c], xseq[c + 1], yseq[r], yseq[r + 1])
-      k <- k + 1
-    }
-  }
-  tiles
-}
-
-fetch_chelsa_subtile <- function(url, sub_ext, tile_index, tile_label, max_attempts = 2) {
-  for (attempt in seq_len(max_attempts)) {
-    # GDAL's /vsicurl/ layer caches read results per exact URL string within
-    # this R process -- a plain retry on the same URL can replay a bad cached
-    # result instead of hitting the network again. A harmless cache-busting
-    # query param (ignored by the object store) forces a genuinely fresh read.
-    # Must be built from URL-safe characters only: tile_label (used for logs)
-    # contains "[", "]", "/" which GDAL's URL parsing doesn't handle unencoded
-    # and previously caused an instant "file does not exist" instead of a
-    # real request -- use the plain numeric tile_index here instead.
-    vsi_url <- paste0("/vsicurl/", url, "?_retry=", tile_index, "-", attempt, "-", as.integer(Sys.time()))
-    r_crop <- tryCatch({
-      crop(rast(vsi_url), sub_ext)
-    }, error = function(e) {
-      log_msg("03_fetch_environmental_data: CHELSA ", tile_label, " fetch failed (attempt ",
-              attempt, "/", max_attempts, "): ", conditionMessage(e))
-      NULL
-    })
-    if (!is.null(r_crop)) return(r_crop)
-    if (attempt < max_attempts) Sys.sleep(2)
-  }
-  NULL
-}
+# split_extent() and fetch_chelsa_subtile() now live in R/utils.R, shared with
+# 04_fetch_future_environmental_data.R -- see that file's comment for why.
 
 # Fetches one CHELSA band as a grid of smaller sub-tiles (CHELSA_TILE_GRID)
 # rather than one huge windowed read -- a mid-transfer blip on a slow/
@@ -166,3 +149,13 @@ writeLines(source_used, file.path(DIR_ENV, "source_used.txt"))
 
 log_msg("03_fetch_environmental_data: done. Source used:", source_used,
         "--", nlyr(predictors), "layers written to predictors_full.tif")
+
+} # run_fetch()
+
+if (file.exists(predictors_full_path)) {
+  log_msg("03_fetch_environmental_data: predictors_full.tif already exists -- skipping fetch",
+          "(source:", if (file.exists(file.path(DIR_ENV, "source_used.txt")))
+            readLines(file.path(DIR_ENV, "source_used.txt"), n = 1) else "unknown", ")")
+} else {
+  run_fetch()
+}

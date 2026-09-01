@@ -3,9 +3,8 @@ import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
-import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
-// OR use Inertia's usePage
-import { usePage } from '@inertiajs/react';
+import { ChevronRight, X, Maximize2, Lock, AlertCircle } from 'lucide-react';
+import { usePage, router } from '@inertiajs/react';
 import {
     Card,
     CardTitle as CardHeading,
@@ -440,6 +439,43 @@ const SkeletonCard = styled.div`
     }
 `;
 
+const ServiceErrorBanner = styled.div`
+    width: 100%;
+    padding: 0.9rem 1.25rem;
+    border-radius: 1rem;
+    background: #fef2f2;
+    border: 1px solid #fca5a5;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+
+    svg {
+        color: #dc2626;
+        flex-shrink: 0;
+        margin-top: 0.15rem;
+    }
+
+    div {
+        flex: 1;
+    }
+
+    h4 {
+        font-size: ${typography.sizes.small};
+        font-weight: 800;
+        color: #991b1b;
+        margin: 0 0 0.25rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    p {
+        font-size: ${typography.sizes.small};
+        color: #7f1d1d;
+        margin: 0;
+    }
+`;
+
 const ImageSkeleton = styled.div`
     width: 100%;
     height: 100%;
@@ -599,6 +635,32 @@ const CorrectedSpeciesBanner = styled.div`
     }
 `;
 
+const SpeciesInfoPanel = styled.div`
+    width: 100%;
+    padding: 0.8rem 1rem;
+    border-radius: 0.8rem;
+    background: ${(props) => props.theme.background};
+    border: 1px solid #d1d5db;
+    font-size: ${typography.sizes.small};
+    line-height: 1.5;
+    margin-top: 0.75rem;
+
+    .label {
+        font-weight: 700;
+        margin-right: 0.3rem;
+    }
+
+    .covered {
+        color: #2e7d32;
+        font-weight: 700;
+    }
+
+    .not-covered {
+        color: #b91c1c;
+        font-weight: 700;
+    }
+`;
+
 export default function Identification() {
     //Prediction type
     type Prediction = {
@@ -667,12 +729,17 @@ export default function Identification() {
     const [jobFailed, setJobFailed] = useState(false);
     const [jobErrorMessage, setJobErrorMessage] = useState<string | null>(null);
 
+    // Submission-level error (POST to /api/identify failed before a request_id was issued)
+    const [serviceError, setServiceError] = useState<string | null>(null);
+
     //Human in the loop:
     const [speciesOptions, setSpeciesOptions] = useState<any[]>([]);
     const [selectedSpecies, setSelectedSpecies] = useState('');
     const [speciesQuery, setSpeciesQuery] = useState('');
     const [savingCorrection, setSavingCorrection] = useState(false);
     const [jobMeta, setJobMeta] = useState<any>(null);
+    const [speciesInfo, setSpeciesInfo] = useState<any>(null);
+    const [speciesInfoLoading, setSpeciesInfoLoading] = useState(false);
 
     //Custom selection list
     const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -746,46 +813,52 @@ export default function Identification() {
         loadExistingRequest();
     }, [id]);
 
-    // Polling effect to check job status every 2 seconds
+    // WebSocket subscription — replaces the old setInterval polling.
+    // Listens for IdentificationStatusUpdated events; when the job reaches a
+    // terminal state (completed/failed) it does ONE fetch to retrieve full results.
     useEffect(() => {
         if (!requestId || !predictionloading) return;
 
-        const interval = setInterval(async () => {
-            try {
-                const res = await fetch(
-                    `/api/identification-status/${requestId}`,
-                );
-                const data = await res.json();
+        const userId = (props.auth as any)?.user?.user_id;
+        if (!userId || !window.Echo) return;
 
-                if (data.status === 'completed') {
-                    clearInterval(interval);
+        const channel = window.Echo.private(`identification.user.${userId}`);
 
-                    setPredictions(
-                        data.predictions.map((p: any) => ({
-                            name: p.species,
-                            score: Number(p.confidence),
-                            refs: getRefs(p.class_index),
-                        })),
-                    );
+        channel.listen('.IdentificationStatusUpdated', async (event: { request_id: number; status: string }) => {
+            if (event.request_id !== requestId) return;
 
-                    //setHeatmapUrl(`/storage/${data.heatmap_path}`);
-                    setHeatmapUrl(data.heatmap_url);
-                    setPredictionLoading(false);
-                    setJobMeta(data);
+            if (event.status === 'completed' || event.status === 'failed') {
+                try {
+                    const res = await fetch(`/api/identification-status/${requestId}`);
+                    const data = await res.json();
+
+                    if (data.status === 'completed') {
+                        setPredictions(
+                            data.predictions.map((p: any) => ({
+                                name: p.species,
+                                score: Number(p.confidence),
+                                refs: getRefs(p.class_index),
+                            })),
+                        );
+                        setHeatmapUrl(data.heatmap_url);
+                        setPredictionLoading(false);
+                        setJobMeta(data);
+                    } else if (data.status === 'failed') {
+                        setPredictionLoading(false);
+                        setJobFailed(true);
+                        setJobErrorMessage(data.error_message || null);
+                    }
+                } catch (err) {
+                    console.error(err);
                 }
 
-                if (data.status === 'failed') {
-                    clearInterval(interval);
-                    setPredictionLoading(false);
-                    setJobFailed(true);
-                    setJobErrorMessage(data.error_message || null);
-                }
-            } catch (err) {
-                console.error(err);
+                window.Echo?.leave(`identification.user.${userId}`);
             }
-        }, 2000);
+        });
 
-        return () => clearInterval(interval);
+        return () => {
+            window.Echo?.leave(`identification.user.${userId}`);
+        };
     }, [requestId, predictionloading]);
 
     // Reset zoom when image changes
@@ -815,6 +888,77 @@ export default function Identification() {
         loadSpecies();
     }, []);
 
+    // Live synonym / model-coverage lookup for whatever species name is
+    // currently typed or selected in the human-verification box.
+    useEffect(() => {
+        const name = selectedSpecies.trim();
+
+        if (!name) {
+            setSpeciesInfo(null);
+            setSpeciesInfoLoading(false);
+            return;
+        }
+
+        setSpeciesInfoLoading(true);
+
+        const handle = setTimeout(async () => {
+            try {
+                const res = await fetch(
+                    `/api/species-check?name=${encodeURIComponent(name)}`,
+                );
+                const data = await res.json();
+                setSpeciesInfo(data);
+            } catch (err) {
+                console.error('Species check failed:', err);
+                setSpeciesInfo(null);
+            } finally {
+                setSpeciesInfoLoading(false);
+            }
+        }, 400);
+
+        return () => clearTimeout(handle);
+    }, [selectedSpecies]);
+
+    // Returns true if an error message looks like a microservice connectivity failure
+    function isConnectivityError(msg: string | null): boolean {
+        if (!msg) return false;
+        const lc = msg.toLowerCase();
+        return (
+            lc.includes('connection refused') ||
+            lc.includes('failed to connect') ||
+            lc.includes('curl error') ||
+            lc.includes('timed out') ||
+            lc.includes('service unavailable') ||
+            lc.includes('unreachable') ||
+            lc.includes('could not resolve host')
+        );
+    }
+
+    // Block navigation while a file is uploading / being submitted
+    // (before the request_id is returned). Once the job is queued the user
+    // can safely leave — they will be notified via the bell.
+    useEffect(() => {
+        const isPreSubmission = predictionloading && !requestId && !isHistoryView;
+        if (!isPreSubmission) return;
+
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = '';
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+
+        const removeInertiaGuard = router.on('before', () => {
+            return window.confirm(
+                'Your image is still being submitted. If you leave now the job will not be queued. Leave anyway?',
+            );
+        });
+
+        return () => {
+            window.removeEventListener('beforeunload', handleBeforeUnload);
+            removeInertiaGuard();
+        };
+    }, [predictionloading, requestId, isHistoryView]);
+
     // Handle file upload
     const resolveCsrfToken = (): string => {
         const metaToken = document
@@ -843,11 +987,17 @@ export default function Identification() {
         const file = event.target.files?.[0];
         if (!file) return;
 
+        // Reset all prior error / result state for the new attempt
+        setServiceError(null);
+        setJobFailed(false);
+        setJobErrorMessage(null);
+        setPredictions([]);
+        setRequestId(null);
+
         setImageUrl(URL.createObjectURL(file));
         setCurrentFile(file);
-        setHeatmapUrl(null); //reset previous heatmap
+        setHeatmapUrl(null);
         setPredictionLoading(true);
-        setPredictions([]);
 
         const formData = new FormData();
         formData.append('file', file);
@@ -858,7 +1008,6 @@ export default function Identification() {
             const response = await fetch('/api/identify', {
                 method: 'POST',
                 headers: {
-                    // Only attach if a token was successfully found
                     ...(token ? { 'X-CSRF-TOKEN': token } : {}),
                 },
                 body: formData,
@@ -866,25 +1015,31 @@ export default function Identification() {
             });
 
             if (!response.ok) {
-                // This prevents the "Unexpected token <" crash
                 const errorText = await response.text();
                 console.error(
-                    `Server shifted gears and errored out: ${response.status}`,
+                    `Identify endpoint returned ${response.status}`,
                     errorText,
+                );
+                setPredictionLoading(false);
+                setImageUrl(null);
+                setServiceError(
+                    response.status >= 500
+                        ? 'The identification pipeline is not responding. Please ensure the microservice is running and try again.'
+                        : `Submission failed (HTTP ${response.status}). Please try again.`,
                 );
                 return;
             }
 
-            // start polling instead of expecting results immediately
             const data = await response.json();
-            console.log('IDENTIFICATION RESPONSE:', data);
             setRequestId(data.request_id);
-            console.log('POLLING REQUEST ID:', data.request_id);
             setPredictionLoading(true);
         } catch (err) {
             console.error('Identify API error:', err);
             setPredictionLoading(false);
             setImageUrl(null);
+            setServiceError(
+                'Could not reach the server. Please check your connection and try again.',
+            );
         }
     }
 
@@ -916,7 +1071,7 @@ export default function Identification() {
 
             if (!response.ok) {
                 console.error(data);
-                alert('Failed to save correction.');
+                alert(data?.error || 'Failed to save correction.');
                 return;
             }
 
@@ -964,6 +1119,16 @@ export default function Identification() {
                     <h1>Species Identification</h1>
                     <p>Analyze and Save Specimen Data</p>
                 </Header>
+
+                {serviceError && (
+                    <ServiceErrorBanner>
+                        <AlertCircle size={18} />
+                        <div>
+                            <h4>Service Unavailable</h4>
+                            <p>{serviceError}</p>
+                        </div>
+                    </ServiceErrorBanner>
+                )}
 
                 <ContentGrid style={!imageUrl ? { flex: 1 } : undefined}>
                     <LeftColumn>
@@ -1222,6 +1387,110 @@ export default function Identification() {
                                             )}
                                         </CustomSelectWrapper>
                                     </div>
+                                    {speciesInfoLoading && (
+                                        <SpeciesInfoPanel>
+                                            Checking species…
+                                        </SpeciesInfoPanel>
+                                    )}
+                                    {!speciesInfoLoading &&
+                                        speciesInfo &&
+                                        !speciesInfo.found && (
+                                            <SpeciesInfoPanel>
+                                                Not recognized in the World
+                                                Flora Online registry —
+                                                confirming this will register
+                                                it as a new species.
+                                            </SpeciesInfoPanel>
+                                        )}
+                                    {!speciesInfoLoading &&
+                                        speciesInfo?.found &&
+                                        speciesInfo.matches?.[0] &&
+                                        (() => {
+                                            const match =
+                                                speciesInfo.matches[0];
+                                            return (
+                                                <SpeciesInfoPanel>
+                                                    {match.status ===
+                                                        'SYNONYM' && (
+                                                        <div>
+                                                            <span className="label">
+                                                                Synonym of:
+                                                            </span>
+                                                            {formatScientificName(
+                                                                match
+                                                                    .accepted_name?.[0]
+                                                                    ?.scientific_name ||
+                                                                    'Unknown',
+                                                            )}{' '}
+                                                            {
+                                                                match
+                                                                    .accepted_name?.[0]
+                                                                    ?.authorship
+                                                            }
+                                                        </div>
+                                                    )}
+                                                    {match.status ===
+                                                        'ACCEPTED' && (
+                                                        <div>
+                                                            <span className="label">
+                                                                Accepted name
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                    {match.status ===
+                                                        'UNPLACED' && (
+                                                        <div>
+                                                            <span className="label">
+                                                                Recognized
+                                                                name
+                                                            </span>{' '}
+                                                            (unplaced in
+                                                            current
+                                                            classification)
+                                                        </div>
+                                                    )}
+                                                    {match.synonyms?.length >
+                                                        0 && (
+                                                        <div>
+                                                            <span className="label">
+                                                                Other
+                                                                synonyms:
+                                                            </span>
+                                                            {match.synonyms
+                                                                .map(
+                                                                    (
+                                                                        s: any,
+                                                                    ) =>
+                                                                        s.scientific_name,
+                                                                )
+                                                                .join(', ')}
+                                                        </div>
+                                                    )}
+                                                    <div>
+                                                        <span className="label">
+                                                            Model coverage:
+                                                        </span>
+                                                        {match.model_covered ? (
+                                                            <span className="covered">
+                                                                ✓ Covered
+                                                                (class{' '}
+                                                                {
+                                                                    match.model_class_id
+                                                                }
+                                                                )
+                                                            </span>
+                                                        ) : (
+                                                            <span className="not-covered">
+                                                                ✗ Not covered
+                                                                by the current
+                                                                identification
+                                                                model
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </SpeciesInfoPanel>
+                                            );
+                                        })()}
                                     <ConfirmButton
                                         onClick={handleConfirmSpecies}
                                         disabled={savingCorrection}
@@ -1271,31 +1540,56 @@ export default function Identification() {
                                     </LoadingSkeleton>
                                 )}
 
-                                {/* STATE 2.5: Job failed (Stage A rejected) */}
+                                {/* STATE 2.5: Job failed */}
                                 {!predictionloading && jobFailed && (
-                                    <InvalidImageCard>
-                                        <span style={{ fontSize: typography.sizes.xlarge }}>
-                                            🌿
-                                        </span>
-                                        <h4>Not a Plant Image</h4>
-                                        <p>
-                                            This image was not recognised as a
-                                            herbarium specimen or plant photo.
-                                            Please upload a clear image of a
-                                            plant or herbarium sheet.
-                                        </p>
-                                        {jobErrorMessage && (
-                                            <p
-                                                style={{
-                                                    fontSize: typography.sizes.small,
-                                                    opacity: 0.7,
-                                                    marginTop: '0.25rem',
-                                                }}
-                                            >
-                                                {jobErrorMessage}
+                                    isConnectivityError(jobErrorMessage) ? (
+                                        <InvalidImageCard>
+                                            <span style={{ fontSize: typography.sizes.xlarge }}>
+                                                ⚠️
+                                            </span>
+                                            <h4>Identification Service Unavailable</h4>
+                                            <p>
+                                                The identification pipeline could not be
+                                                reached. Please ensure the microservice is
+                                                running and resubmit your image.
                                             </p>
-                                        )}
-                                    </InvalidImageCard>
+                                            {jobErrorMessage && (
+                                                <p
+                                                    style={{
+                                                        fontSize: typography.sizes.small,
+                                                        opacity: 0.7,
+                                                        marginTop: '0.25rem',
+                                                    }}
+                                                >
+                                                    {jobErrorMessage}
+                                                </p>
+                                            )}
+                                        </InvalidImageCard>
+                                    ) : (
+                                        <InvalidImageCard>
+                                            <span style={{ fontSize: typography.sizes.xlarge }}>
+                                                🌿
+                                            </span>
+                                            <h4>Not a Plant Image</h4>
+                                            <p>
+                                                This image was not recognised as a
+                                                herbarium specimen or plant photo.
+                                                Please upload a clear image of a
+                                                plant or herbarium sheet.
+                                            </p>
+                                            {jobErrorMessage && (
+                                                <p
+                                                    style={{
+                                                        fontSize: typography.sizes.small,
+                                                        opacity: 0.7,
+                                                        marginTop: '0.25rem',
+                                                    }}
+                                                >
+                                                    {jobErrorMessage}
+                                                </p>
+                                            )}
+                                        </InvalidImageCard>
+                                    )
                                 )}
 
                                 {/* STATE 3: Results */}
@@ -1383,6 +1677,18 @@ export default function Identification() {
                                                                 <RefImage
                                                                     src={url}
                                                                     alt={`Reference ${refIdx}`}
+                                                                    onError={(
+                                                                        e,
+                                                                    ) => {
+                                                                        const square =
+                                                                            e.currentTarget
+                                                                                .parentElement;
+                                                                        if (
+                                                                            square
+                                                                        )
+                                                                            square.style.display =
+                                                                                'none';
+                                                                    }}
                                                                 />
                                                                 <Maximize2
                                                                     size={16}

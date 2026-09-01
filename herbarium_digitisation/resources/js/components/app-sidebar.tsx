@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import {
     Home,
@@ -19,8 +19,6 @@ import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
 import { NotificationPanel } from '@/components/notification-panel';
 import type { AppNotification, NotificationsResponse } from '@/types/notification';
-
-const NOTIFICATIONS_POLL_INTERVAL_MS = 10000;
 
 function resolveCsrfToken(): string {
     const metaToken = document
@@ -44,11 +42,15 @@ interface CollapsibleProps {
     $isCollapsed: boolean;
 }
 
-const SidebarContainer = styled.aside<CollapsibleProps>`
+interface AdminAwareProps {
+    $isAdmin?: boolean;
+}
+
+const SidebarContainer = styled.aside<CollapsibleProps & AdminAwareProps>`
     width: ${(props) => (props.$isCollapsed ? '5rem' : '16rem')};
     height: 100vh;
     /* Dynamic Background */
-    background: ${(props) => props.theme.sidebar};
+    background: ${(props) => (props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar)};
     position: sticky;
     top: 0;
     left: 0;
@@ -304,7 +306,7 @@ const BellButton = styled.button<CollapsibleProps>`
     }
 `;
 
-const BellUnreadDot = styled.span`
+const BellUnreadDot = styled.span<AdminAwareProps>`
     position: absolute;
     top: 0.55rem;
     left: 1.55rem;
@@ -312,7 +314,7 @@ const BellUnreadDot = styled.span`
     height: 0.5rem;
     border-radius: 50%;
     background: #dc2626;
-    border: 1.5px solid ${(props) => props.theme.sidebar};
+    border: 1.5px solid ${(props) => (props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar)};
 `;
 
 const AccountBox = styled(Link)<CollapsibleProps>`
@@ -398,7 +400,8 @@ export function AppSidebar() {
     // const sharedProps = props as any;
 
     const user = props.auth?.user;
-    const homeHref = user?.role === 'admin' ? '/admin/admin_dashboard' : '/';
+    const isAdmin = user?.role === 'admin';
+    const homeHref = isAdmin ? '/admin/admin_dashboard' : '/';
     const fullName =
         user?.name || sessionStorage.getItem('loggedUserName') || 'Guest';
     const email =
@@ -425,28 +428,59 @@ export function AppSidebar() {
     const [unreadCount, setUnreadCount] = useState(0);
     const [isPanelOpen, setIsPanelOpen] = useState(false);
 
-    const fetchNotifications = useCallback(async () => {
-        try {
-            const res = await fetch('/api/user/notifications');
-            if (!res.ok) return;
-            const data: NotificationsResponse = await res.json();
-            setNotifications(data.notifications || []);
-            setUnreadCount(data.unread_count || 0);
-        } catch (err) {
-            console.error('Failed to fetch notifications:', err);
-        }
-    }, []);
-
+    // Observer pattern: subscribe to the user's private Reverb channel once per
+    // login session. Depends on user?.user_id (a stable numeric primitive) so it
+    // does NOT re-run on every Inertia page navigation (which creates a new user
+    // object reference each time, unlike the primitive ID which stays the same).
     useEffect(() => {
-        if (!user) return;
+        const userId = user?.user_id;
+        if (!userId) return;
 
-        fetchNotifications();
-        const interval = setInterval(
-            fetchNotifications,
-            NOTIFICATIONS_POLL_INTERVAL_MS,
+        // One-time REST fetch to populate the panel on first load.
+        // All subsequent updates arrive via WebSocket push below.
+        fetch('/api/user/notifications')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data: NotificationsResponse | null) => {
+                if (!data) return;
+                setNotifications(data.notifications || []);
+                setUnreadCount(data.unread_count || 0);
+            })
+            .catch(console.error);
+
+        if (!window.Echo) return;
+
+        window.Echo
+            .private(`notifications.user.${userId}`)
+            .listen('.NotificationUpdated', (data: NotificationsResponse) => {
+                setNotifications(data.notifications || []);
+                setUnreadCount(data.unread_count || 0);
+            });
+
+        return () => {
+            window.Echo?.leave(`notifications.user.${userId}`);
+        };
+    }, [user?.user_id]);
+
+    const handleMarkOneRead = async (id: string) => {
+        const notification = notifications.find((n) => n.id === id);
+        if (!notification || notification.read_at !== null) return; // already read
+
+        // Optimistic update
+        setUnreadCount((c) => Math.max(0, c - 1));
+        setNotifications((prev) =>
+            prev.map((n) => n.id === id ? { ...n, read_at: new Date().toISOString() } : n),
         );
-        return () => clearInterval(interval);
-    }, [user, fetchNotifications]);
+
+        try {
+            await fetch(`/api/user/notifications/${id}/mark-read`, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': resolveCsrfToken() },
+                credentials: 'include',
+            });
+        } catch (err) {
+            console.error('Failed to mark notification as read:', err);
+        }
+    };
 
     const handleMarkAllRead = async () => {
         setUnreadCount(0);
@@ -500,6 +534,7 @@ export function AppSidebar() {
     return (
         <SidebarContainer
             $isCollapsed={isVisuallyCollapsed}
+            $isAdmin={isAdmin}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
             style={
@@ -667,7 +702,7 @@ export function AppSidebar() {
                     onClick={() => setIsPanelOpen((prev) => !prev)}
                 >
                     <Bell size={18} />
-                    {unreadCount > 0 && <BellUnreadDot />}
+                    {unreadCount > 0 && <BellUnreadDot $isAdmin={isAdmin} />}
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
                         Notifications
                     </LinkText>
@@ -680,6 +715,7 @@ export function AppSidebar() {
                 notifications={notifications}
                 unreadCount={unreadCount}
                 onMarkAllRead={handleMarkAllRead}
+                onMarkOneRead={handleMarkOneRead}
             />
 
             <AccountBox

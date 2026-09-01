@@ -17,6 +17,14 @@
 #      source every downstream stage reads to know which species to
 #      process -- there is no fixed fallback-species swap, species that
 #      don't clear the floor are simply skipped and logged.
+#
+#      Also writes a `confidence_tier` column ("high"/"moderate"/
+#      "excluded", split at MIN_POINTS_HIGH_CONFIDENCE) alongside
+#      `modelable` -- point counts here range from the tens up to ~190,
+#      so a single pass/fail floor collapses a real reliability gradient
+#      into one bit. Downstream stages that only need to know "should
+#      this be modeled" keep using `modelable`; this column is for
+#      reporting confidence alongside results, not gating.
 # =====================================================
 
 library(terra)
@@ -69,6 +77,10 @@ for (sp in target_species) {
 write.csv(thinning_flags, file.path(DIR_OCC_THINNED, "thinning_flags.csv"), row.names = FALSE)
 
 thinning_log$modelable <- thinning_log$n_after >= MIN_POINTS_PER_SPECIES
+thinning_log$confidence_tier <- ifelse(
+  thinning_log$n_after >= MIN_POINTS_HIGH_CONFIDENCE, "high",
+  ifelse(thinning_log$modelable, "moderate", "excluded")
+)
 write.csv(thinning_log, THINNING_LOG_FILE, row.names = FALSE)
 
 n_modelable <- sum(thinning_log$modelable)

@@ -13,6 +13,9 @@ use App\Http\Controllers\PredictController;
 use App\Http\Controllers\PredictionDashboardController;
 use App\Http\Controllers\IdentificationSpeciesController;
 
+use App\Http\Controllers\SpeciesLookupController;
+
+
 /*
 |--------------------------------------------------------------------------
 | Internal Callback Routes
@@ -59,3 +62,4 @@ Route::get('/identification-status/{id}', [PredictController::class, 'status']);
 Route::get('/species-labels', [IdentificationSpeciesController::class, 'index']);
 
 Route::get('/identification-dashboard', [PredictionDashboardController::class, 'index']);
+Route::get('/species-check', [SpeciesLookupController::class, 'check']);

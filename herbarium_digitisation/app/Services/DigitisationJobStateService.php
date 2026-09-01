@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Events\DigitisationJobStatusUpdated;
+use App\Events\NotificationUpdated;
 use App\Models\ExtractJob;
+use App\Notifications\DigitisationStatusChanged;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 
@@ -125,7 +127,77 @@ class DigitisationJobStateService
             event(new DigitisationJobStatusUpdated($job));
         }
 
+        // Bell notification: only on submit and terminal states, not every
+        // intermediate accepted/running tick (that's covered by the live
+        // progress broadcast above).
+        if ($statusChanged && in_array($internalStatus, ['completed', 'failed'], true)) {
+            $this->notifyUser($job);
+        }
+
         return true;
+    }
+
+    /**
+     * Upsert the bell notification for this job (one row per job, updated in
+     * place) and push it to the user's browser. Mirrors the identification
+     * job notification pattern.
+     */
+    public function notifyUser(ExtractJob $job): void
+    {
+        if (!$job->user_id) {
+            return;
+        }
+
+        $job->loadMissing('user');
+        $user = $job->user;
+        if (!$user) {
+            return;
+        }
+
+        $newData = json_encode([
+            'job_id'        => $job->external_job_id,
+            'job_name'      => $job->job_name,
+            'status'        => $job->status,
+            'error_message' => $job->error_message,
+        ]);
+
+        $updated = DB::table('notifications')
+            ->where('notifiable_id', $user->getKey())
+            ->where('notifiable_type', get_class($user))
+            ->where('type', DigitisationStatusChanged::class)
+            ->where('data', 'LIKE', '%"job_id":"' . $job->external_job_id . '"%')
+            ->update([
+                'data'       => $newData,
+                'updated_at' => now(),
+            ]);
+
+        if (!$updated) {
+            $user->notify(new DigitisationStatusChanged(
+                jobId:        $job->external_job_id,
+                jobName:      $job->job_name,
+                status:       $job->status,
+                errorMessage: $job->error_message,
+            ));
+        }
+
+        $snapshot = DB::table('notifications')
+            ->where('notifiable_id', $user->getKey())
+            ->where('notifiable_type', get_class($user))
+            ->orderBy('updated_at', 'desc')->limit(20)->get()
+            ->map(fn ($n) => [
+                'id'         => $n->id,
+                'kind'       => class_basename($n->type),
+                'data'       => json_decode($n->data, true),
+                'read_at'    => $n->read_at,
+                'created_at' => $n->created_at,
+            ])->all();
+
+        $unreadCount = DB::table('notifications')
+            ->where('notifiable_id', $user->getKey())
+            ->where('notifiable_type', get_class($user))
+            ->whereNull('read_at')->count();
+
+        broadcast(new NotificationUpdated($user->getKey(), $snapshot, $unreadCount));
     }
 
     // ─── Private helpers ──────────────────────────────────────────────────────

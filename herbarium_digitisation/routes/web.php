@@ -18,12 +18,14 @@ use App\Http\Controllers\SpeciesDistributionController;
 use Inertia\Inertia;
 use App\Http\Controllers\TwoFactorProfileController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\WfoImportController;
 
 Route::middleware('auth')->group(function () {
     Route::post('/api/identify', [PredictController::class, 'identify']);
     Route::post('/api/confirm-identification', [PredictController::class, 'confirmIdentification']);
     Route::get('/api/user/notifications', [NotificationController::class, 'index']);
     Route::post('/api/user/notifications/mark-read', [NotificationController::class, 'markAllRead']);
+    Route::post('/api/user/notifications/{id}/mark-read', [NotificationController::class, 'markOneRead']);
     Route::inertia('/', 'user/dashboard')->name('dashboard');
     Route::inertia('/identification', 'user/identification')->name('identification');
     Route::inertia('/digitisation1', 'user/digitisation1')->name('digitisation1');
@@ -98,6 +100,21 @@ Route::put('/api/admin/annotations/{annotation}', [AdminAnnotationController::cl
 Route::delete('/api/admin/annotations/{annotation}', [AdminAnnotationController::class, 'destroy'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.annotations.destroy');
+Route::get('/admin/users/create', [AdminAccountController::class, 'create'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.create');
+
+Route::post('/admin/users', [AdminAccountController::class, 'store'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.store');
+
+Route::get('/admin/wfo-import', [WfoImportController::class, 'index'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.wfo_import');
+
+Route::post('/admin/wfo-import', [WfoImportController::class, 'store'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.wfo_import.store');
 
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
