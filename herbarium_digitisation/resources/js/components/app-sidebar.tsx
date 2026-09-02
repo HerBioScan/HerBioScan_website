@@ -14,6 +14,7 @@ import {
     // PanelLeftOpen,
     Trees,
     PenLine,
+    Sprout,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
@@ -606,6 +607,18 @@ export function AppSidebar() {
                     <Trees size={18} />
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
                         Species Distribution
+                    </LinkText>
+                </NavLink>
+
+                <NavLink
+                    href="/species"
+                    title="Species"
+                    className={url === '/species' || url.startsWith('/species/') ? 'active' : ''}
+                    $isCollapsed={isVisuallyCollapsed}
+                >
+                    <Sprout size={18} />
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        Species
                     </LinkText>
                 </NavLink>
 

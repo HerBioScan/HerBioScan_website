@@ -14,6 +14,7 @@ use App\Http\Controllers\DetailsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\UserProfileController;
+use App\Http\Controllers\SpeciesController;
 use App\Http\Controllers\SpeciesDistributionController;
 use App\Http\Controllers\EnvironmentalConditionController;
 use Inertia\Inertia;
@@ -34,6 +35,8 @@ Route::middleware('auth')->group(function () {
     Route::inertia('/map', 'user/map')->name('map');
     Route::inertia('/plantdetail', 'user/plantdetail')->name('plantdetail');
     Route::inertia('/species-distribution', 'user/speciesdistribution')->name('species-distribution');
+    Route::get('/species', [SpeciesController::class, 'index'])->name('species.index');
+    Route::get('/species/{plantId}', [SpeciesController::class, 'show'])->name('species.show');
     Route::inertia('/job', 'user/job')->name('job');
     Route::inertia('/history', 'user/history')->name('history');
     // Route::inertia('/profile', 'user/profile')->name('profile');

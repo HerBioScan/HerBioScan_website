@@ -21,7 +21,14 @@ class SpeciesCatalogService
 
         return collect($rows)
             ->filter(fn ($row) => !empty($row) && isset($row[0], $row[1]))
-            ->map(fn ($row) => ['class_id' => $row[0], 'species_name' => $row[1]])
+            ->map(fn ($row) => [
+                'class_id' => $row[0],
+                'species_name' => $row[1],
+                'category' => $row[2] ?? null,
+                'total_images' => $row[3] ?? null,
+                'herbarium_images' => $row[4] ?? null,
+                'field_images' => $row[5] ?? null,
+            ])
             ->values()
             ->all();
     }
