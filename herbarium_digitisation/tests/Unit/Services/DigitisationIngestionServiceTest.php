@@ -1,7 +1,9 @@
 <?php
 
+use App\Jobs\DispatchColourCorrectionJob;
 use App\Jobs\DispatchImageQualityCheckJob;
 use App\Models\ExtractJob;
+use App\Models\PipelineSetting;
 use App\Models\User;
 use App\Services\DigitisationIngestionService;
 use App\Services\DigitisationJobStateService;
@@ -59,4 +61,73 @@ it('stores files, creates image rows, and dispatches the IQC job', function () {
 
     Queue::assertPushedOn('iqc', DispatchImageQualityCheckJob::class);
     Queue::assertPushed(DispatchImageQualityCheckJob::class, 1);
+});
+
+it('auto-accepts images and hands off to colour correction when IQC is disabled', function () {
+    Queue::fake();
+    PipelineSetting::updateToggle('iqc', false);
+
+    $svc = makeIngestionService();
+    $job = $svc->createJob('Batch', [], 'tesseract', null);
+
+    $svc->ingestFilesIntoJob($job, [
+        UploadedFile::fake()->image('a.jpg'),
+        UploadedFile::fake()->image('b.jpg'),
+    ]);
+
+    Queue::assertNotPushed(DispatchImageQualityCheckJob::class);
+
+    $job->refresh();
+    expect($job->iqc_status)->toBe('completed');
+    expect($job->status)->toBe('accepted');
+    expect($job->accepted_images_count)->toBe(2);
+    expect($job->rejected_images_count)->toBe(0);
+
+    $job->images->each(function ($image) {
+        expect($image->iqc_status)->toBe('completed');
+        expect($image->iqc_decision)->toBe('accept');
+        expect($image->accepted_for_submission)->toBeTrue();
+    });
+
+    Queue::assertPushedOn('cc', DispatchColourCorrectionJob::class);
+});
+
+it('skips colour correction dispatch without touching IQC when CC is disabled', function () {
+    Queue::fake();
+    PipelineSetting::updateToggle('cc', false);
+
+    $svc = makeIngestionService();
+    $job = $svc->createJob('Batch', [], 'tesseract', null);
+
+    $svc->ingestFilesIntoJob($job, [
+        UploadedFile::fake()->image('a.jpg'),
+    ]);
+
+    Queue::assertPushedOn('iqc', DispatchImageQualityCheckJob::class);
+
+    $svc->dispatchColourCorrection($job->refresh());
+
+    Queue::assertNotPushed(DispatchColourCorrectionJob::class);
+    expect($job->refresh()->cc_status)->toBe('skipped');
+    expect($job->images()->pluck('cc_status')->unique()->all())->toBe(['skipped']);
+});
+
+it('keeps the flow working end-to-end when both IQC and CC are disabled', function () {
+    Queue::fake();
+    PipelineSetting::updateToggle('iqc', false);
+    PipelineSetting::updateToggle('cc', false);
+
+    $svc = makeIngestionService();
+    $job = $svc->createJob('Batch', [], 'tesseract', null);
+
+    $svc->ingestFilesIntoJob($job, [
+        UploadedFile::fake()->image('a.jpg'),
+    ]);
+
+    Queue::assertNotPushed(DispatchImageQualityCheckJob::class);
+    Queue::assertNotPushed(DispatchColourCorrectionJob::class);
+
+    $job->refresh();
+    expect($job->iqc_status)->toBe('completed');
+    expect($job->cc_status)->toBe('skipped');
 });

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\AdminAnnotationController;
+use App\Http\Controllers\AdminPipelineSettingsController;
 use App\Http\Controllers\DigitisationController;
 use App\Http\Controllers\MobileScanController;
 use App\Http\Controllers\PredictController;
@@ -117,6 +118,14 @@ Route::delete('/api/admin/annotations/{annotation}', [AdminAnnotationController:
     ->middleware(['auth', 'is_admin'])
     ->name('admin.annotations.destroy');
 
+Route::get('/admin/pipeline-settings', [AdminPipelineSettingsController::class, 'index'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pipeline_settings');
+
+Route::post('/admin/pipeline-settings', [AdminPipelineSettingsController::class, 'update'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pipeline_settings.update');
+
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
 Route::post('/register', [AuthController::class, 'register']);
@@ -181,6 +190,8 @@ Route::post('/api/digitisation/jobs/{externalJobId}/images/{imageId}/details', [
     ->name('digitisation.jobs.images.details.save');
 Route::patch('/api/digitisation/jobs/{externalJobId}/images/{imageId}/correction', [DigitisationController::class, 'saveImageCorrection'])
     ->name('digitisation.jobs.images.correction.save');
+Route::delete('/api/digitisation/jobs/{externalJobId}/images/{imageId}/herbarium-sheet', [DigitisationController::class, 'removeHerbariumSheet'])
+    ->name('digitisation.jobs.images.herbarium_sheet.remove');
 
 // Result file proxy-download
 Route::get('/digitisation/{job}/results/{filename}', [DigitisationResultController::class, 'download'])

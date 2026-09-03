@@ -24,6 +24,9 @@ return Application::configure(basePath: dirname(__DIR__))
             $middleware->validateCsrfTokens(except: [
                 'digitisation',
                 'api/digitisation/jobs/*/submit',
+                'api/digitisation/jobs/*/images/*/details',
+                'api/digitisation/jobs/*/images/*/correction',
+                'api/digitisation/jobs/*/images/*/herbarium-sheet',
             ]);
         }
 

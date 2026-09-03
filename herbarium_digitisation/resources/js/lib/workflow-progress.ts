@@ -89,7 +89,9 @@ export const buildMainWorkflowProgress = (input: WorkflowProgressInput): Workflo
   const step3Completed = hasServiceSubmission(input);
   const step3Failed = false;
 
-  const step4Completed = ocrStatus === "completed" && herbascanStatus === "completed";
+  const ocrDone = ocrStatus === "completed" || ocrStatus === "skipped";
+  const herbascanDone = herbascanStatus === "completed" || herbascanStatus === "skipped";
+  const step4Completed = ocrDone && herbascanDone;
   const step4Failed = ocrStatus === "failed" || herbascanStatus === "failed";
 
   const steps: WorkflowStep[] = [
@@ -126,7 +128,7 @@ export const serviceProgressPercent = (status?: string | null, progressStep?: st
   const normalizedStatus = normalizeStatus(status);
   const normalizedStep = normalizeStatus(progressStep);
 
-  if (normalizedStatus === "completed" || normalizedStatus === "failed") {
+  if (normalizedStatus === "completed" || normalizedStatus === "failed" || normalizedStatus === "skipped") {
     return 100;
   }
 
