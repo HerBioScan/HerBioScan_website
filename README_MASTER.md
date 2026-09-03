@@ -644,6 +644,51 @@ Related code: `IdentificationRequest::user()` relationship, `ProcessIdentificati
 
 ---
 
+## Docker Website Setup
+
+**Prerequisites**
+
+In addition to standard system requirements, ensure the following services are running on your host machine before starting the application:
+
+- `PostgreSQL:` Running and reachable on host port `5433` (either via Docker or local installation).
+
+- `SeaweedFS:` Running natively on the host per the SeaweedFS setup (e.g., `weed.exe ... -s3.port=8333`). The container routes to it via `host.docker.internal:8333`.
+
+**Environment Configuration**
+
+`docker-compose.app.yml` automatically loads your existing `.env` file via `env_file`. Container-specific overrides are applied internally within the compose file's `environment:` block — **`.env` is shared and never needs to be edited specifically for Docker**.
+
+**Start / Rebuild Application**
+
+Builds and runs the application in the container:
+
+```bash
+cd herbarium_digitisation
+docker compose -f docker-compose.app.yml up --build -d
+```
+
+Open your browser and navigate to:
+
+`http://localhost:8000`
+
+**View Logs**
+
+To stream real-time application logs:
+
+```bash
+docker compose -f docker-compose.app.yml logs -f app
+```
+
+**Stop Application**
+
+To stop and remove the running containers:
+
+```bash
+docker compose -f docker-compose.app.yml down
+```
+
+---
+
 ## Full docs index
 
 - [`sdm_pipeline/README.md`](sdm_pipeline/README.md) — SDM pipeline methodology, verification checklist, known limitations (long-form science reference, not setup steps).
