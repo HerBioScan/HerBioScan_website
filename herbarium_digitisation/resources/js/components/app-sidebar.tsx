@@ -667,21 +667,17 @@ export function AppSidebar() {
                     <LinkText $isCollapsed={isVisuallyCollapsed}>Job</LinkText>
                 </NavLink>
 
-                {user?.role === 'admin' && (
-                    <NavLink
-                        href="/admin/manual-annotation"
-                        title="Manual Annotation"
-                        className={
-                            url === '/admin/manual-annotation' ? 'active' : ''
-                        }
-                        $isCollapsed={isVisuallyCollapsed}
-                    >
-                        <PenLine size={18} />
-                        <LinkText $isCollapsed={isVisuallyCollapsed}>
-                            Manual Annotation
-                        </LinkText>
-                    </NavLink>
-                )}
+                <NavLink
+                    href="/manual-annotation"
+                    title="Manual Annotation"
+                    className={url === '/manual-annotation' ? 'active' : ''}
+                    $isCollapsed={isVisuallyCollapsed}
+                >
+                    <PenLine size={18} />
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        Manual Annotation
+                    </LinkText>
+                </NavLink>
 
                 {/* <NavLink href="/digitisation1" className={url === '/digitisation1' ? 'active' : ''}>
           <FileText size={18} /> Digitisation

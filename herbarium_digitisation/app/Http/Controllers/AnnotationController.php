@@ -13,7 +13,7 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use ZipArchive;
 
-class AdminAnnotationController extends Controller
+class AnnotationController extends Controller
 {
     /**
      * Show the manual annotation workspace and the list of past annotations.
@@ -34,7 +34,7 @@ class AdminAnnotationController extends Controller
                 'createdAt'       => $annotation->created_at?->format('d/m/Y H:i'),
             ]);
 
-        return Inertia::render('admin/annotate', [
+        return Inertia::render('user/annotate', [
             'annotations' => $annotations,
         ]);
     }

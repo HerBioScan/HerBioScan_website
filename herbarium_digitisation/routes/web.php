@@ -1,7 +1,8 @@
 <?php
 
 use App\Http\Controllers\AdminAccountController;
-use App\Http\Controllers\AdminAnnotationController;
+use App\Http\Controllers\AnnotationController;
+use App\Http\Controllers\PcdAnnotationController;
 use App\Http\Controllers\DigitisationController;
 use App\Http\Controllers\MobileScanController;
 use App\Http\Controllers\PredictController;
@@ -59,6 +60,24 @@ Route::middleware('auth')->group(function () {
     })->name('profile.two-factor.password-confirmed');
     Route::post('/profile', [UserProfileController::class, 'update'])->name('profile.update.user');
     Route::inertia('/stats', 'user/stats')->name('stats');
+
+    Route::get('/manual-annotation', [AnnotationController::class, 'index'])->name('annotation');
+
+    Route::get('/api/annotations/export', [AnnotationController::class, 'export'])->name('annotations.export');
+    Route::get('/api/annotations/{annotation}', [AnnotationController::class, 'show'])->name('annotations.show');
+    Route::get('/api/annotations/{annotation}/export', [AnnotationController::class, 'exportOne'])->name('annotations.export.one');
+    Route::post('/api/annotations', [AnnotationController::class, 'store'])->name('annotations.store');
+    Route::put('/api/annotations/{annotation}', [AnnotationController::class, 'update'])->name('annotations.update');
+    Route::delete('/api/annotations/{annotation}', [AnnotationController::class, 'destroy'])->name('annotations.destroy');
+
+    Route::get('/api/pcd-images/export', [PcdAnnotationController::class, 'export'])->name('pcd-images.export');
+    Route::get('/api/pcd-images', [PcdAnnotationController::class, 'index'])->name('pcd-images.index');
+    Route::get('/api/pcd-images/{image}', [PcdAnnotationController::class, 'show'])->name('pcd-images.show');
+    Route::post('/api/pcd-images', [PcdAnnotationController::class, 'store'])->name('pcd-images.store');
+    Route::post('/api/pcd-images/{image}/infer', [PcdAnnotationController::class, 'infer'])->name('pcd-images.infer');
+    Route::put('/api/pcd-images/{image}/annotations', [PcdAnnotationController::class, 'saveAnnotations'])->name('pcd-images.annotations.save');
+    Route::patch('/api/pcd-images/{image}', [PcdAnnotationController::class, 'updateSplit'])->name('pcd-images.update-split');
+    Route::delete('/api/pcd-images/{image}', [PcdAnnotationController::class, 'destroy'])->name('pcd-images.destroy');
 });
 
 Route::get('/admin/admin_dashboard', [AdminAccountController::class, 'index'])
@@ -88,34 +107,6 @@ Route::get('/admin/wfo-import', [WfoImportController::class, 'index'])
 Route::post('/admin/wfo-import', [WfoImportController::class, 'store'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.wfo_import.store');
-
-Route::get('/admin/manual-annotation', [AdminAnnotationController::class, 'index'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.annotation');
-
-Route::get('/api/admin/annotations/export', [AdminAnnotationController::class, 'export'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.annotations.export');
-
-Route::get('/api/admin/annotations/{annotation}', [AdminAnnotationController::class, 'show'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.annotations.show');
-
-Route::get('/api/admin/annotations/{annotation}/export', [AdminAnnotationController::class, 'exportOne'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.annotations.export.one');
-
-Route::post('/api/admin/annotations', [AdminAnnotationController::class, 'store'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.annotations.store');
-
-Route::put('/api/admin/annotations/{annotation}', [AdminAnnotationController::class, 'update'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.annotations.update');
-
-Route::delete('/api/admin/annotations/{annotation}', [AdminAnnotationController::class, 'destroy'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.annotations.destroy');
 
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
