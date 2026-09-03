@@ -15,7 +15,9 @@ use App\Http\Controllers\DetailsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\UserProfileController;
+use App\Http\Controllers\SpeciesController;
 use App\Http\Controllers\SpeciesDistributionController;
+use App\Http\Controllers\EnvironmentalConditionController;
 use Inertia\Inertia;
 use App\Http\Controllers\TwoFactorProfileController;
 use App\Http\Controllers\NotificationController;
@@ -34,6 +36,8 @@ Route::middleware('auth')->group(function () {
     Route::inertia('/map', 'user/map')->name('map');
     Route::inertia('/plantdetail', 'user/plantdetail')->name('plantdetail');
     Route::inertia('/species-distribution', 'user/speciesdistribution')->name('species-distribution');
+    Route::get('/species', [SpeciesController::class, 'index'])->name('species.index');
+    Route::get('/species/{plantId}', [SpeciesController::class, 'show'])->name('species.show');
     Route::inertia('/job', 'user/job')->name('job');
     Route::inertia('/history', 'user/history')->name('history');
     // Route::inertia('/profile', 'user/profile')->name('profile');
@@ -159,6 +163,7 @@ Route::get('/plant-details', [DetailsController::class, 'show']);
 // ─── Species Distribution ──────────────────────────────────────────────────
 Route::get('/api/species-distribution', [SpeciesDistributionController::class, 'index']);
 Route::get('/api/species-distribution/{plant}', [SpeciesDistributionController::class, 'show']);
+Route::get('/api/environmental-conditions', [EnvironmentalConditionController::class, 'show']);
 // home
 Route::get('/home-data', [StatsController::class, 'getDashboardData']);
 // stats

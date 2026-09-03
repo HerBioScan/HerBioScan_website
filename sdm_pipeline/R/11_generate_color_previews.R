@@ -1,5 +1,5 @@
 # =====================================================
-# 10: Colored PNG previews of the raster outputs.
+# 11: Colored PNG previews of the raster outputs.
 #     The .tif outputs are single-band numeric rasters (0-1 continuous,
 #     0/1 binary, or CV) -- a plain image viewer renders those as
 #     grayscale since there's no color ramp stored in the file. This
@@ -21,7 +21,7 @@ generate_species_previews <- function(species_slug) {
   required <- paste0(dotname, c(".Current.tif", ".bin.TSS.tif", ".bin.ROC.tif",
                                  ".bin.P10.tif", ".EMcv.tif"))
   if (!all(file.exists(file.path(proj_dir, required)))) {
-    log_msg("10_generate_color_previews: skipping", species_slug, "-- missing raster outputs")
+    log_msg("11_generate_color_previews: skipping", species_slug, "-- missing raster outputs")
     return(invisible(NULL))
   }
 
@@ -67,7 +67,7 @@ generate_species_previews <- function(species_slug) {
        main = paste(species_label, "- Uncertainty (Coefficient of Variation)"))
   dev.off()
 
-  log_msg("10_generate_color_previews:", species_label, "-> 5 PNGs written to", preview_dir)
+  log_msg("11_generate_color_previews:", species_label, "-> 5 PNGs written to", preview_dir)
 }
 
 species_dirs <- list.dirs(DIR_OUTPUTS, full.names = FALSE, recursive = FALSE)
@@ -75,4 +75,4 @@ for (slug in species_dirs) {
   generate_species_previews(slug)
 }
 
-log_msg("10_generate_color_previews: done.")
+log_msg("11_generate_color_previews: done.")

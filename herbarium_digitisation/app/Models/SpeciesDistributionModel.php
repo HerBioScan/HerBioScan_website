@@ -15,6 +15,7 @@ class SpeciesDistributionModel extends Model
         'species_slug',
         'species_binomial',
         'bounds',
+        'occurrence_points',
         'continuous_tif_path',
         'binary_tss_tif_path',
         'binary_roc_tif_path',
@@ -27,6 +28,7 @@ class SpeciesDistributionModel extends Model
 
     protected $casts = [
         'bounds' => 'array',
+        'occurrence_points' => 'array',
         'metrics' => 'array',
         'ensemble_auc' => 'float',
         'ensemble_tss' => 'float',
@@ -81,6 +83,7 @@ class SpeciesDistributionModel extends Model
 
         return [
             'bounds' => $this->bounds,
+            'occurrencePoints' => $this->occurrence_points,
             'metrics' => $this->metrics,
             'ensembleAuc' => $this->ensemble_auc,
             'ensembleTss' => $this->ensemble_tss,

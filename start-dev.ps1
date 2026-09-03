@@ -107,7 +107,7 @@ if (-not $SkipSeaweed) {
 Write-Host "[7/10] AI identification (port 8001)" -ForegroundColor Yellow
 Start-Service -Name "AI-ID" `
     -WorkDir "$Root\ai_service_identification" `
-    -Command ".\.venv\Scripts\Activate.ps1; python -m uvicorn app.main:app --reload --port 8001"
+    -Command ".\venv\Scripts\Activate.ps1; python -m uvicorn app.main:app --host 0.0.0.0 --reload --port 8001"
 
 # 8. IQC microservice
 Write-Host "[8/10] Image quality check (port 9001)" -ForegroundColor Yellow
@@ -171,7 +171,7 @@ if (-not $SkipHerbascan) {
         if ($choice -eq 'y') {
             Start-Service -Name "HerbaScan" `
                 -WorkDir $HerbascanPath `
-                -Command ".\.venv\Scripts\Activate.ps1; uvicorn herbascan.api.main:app --reload --port 9000"
+                -Command ".\.venv\Scripts\Activate.ps1; uvicorn herbascan.api.main:app --host 0.0.0.0 --reload --port 9000"
         }
     } else {
         Write-Host "  HerbascanPath not found: $HerbascanPath (pass -HerbascanPath to override)" -ForegroundColor Red

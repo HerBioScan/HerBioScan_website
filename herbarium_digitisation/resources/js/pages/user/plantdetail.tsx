@@ -393,7 +393,7 @@ export default function PlantDetails() {
                                             plant.sheet_original_path ??
                                             plant.sheet_image_path
                                         }
-                                        alt={plant.scientific_name}
+                                        alt={plant.identified_as ?? plant.scientific_name}
                                         onLoad={() => setImageLoading(false)}
                                         onError={(e) => {
                                             setImageLoading(false);
@@ -698,7 +698,7 @@ export default function PlantDetails() {
                                 </label>
                                 <p>
                                     {formatScientificName(
-                                        plant.scientific_name,
+                                        plant.identified_as ?? plant.scientific_name,
                                     )}
                                 </p>
                             </InfoItem>

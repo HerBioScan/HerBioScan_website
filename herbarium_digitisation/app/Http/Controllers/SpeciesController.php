@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\HerbariumSheets;
+use App\Models\IdentificationRequest;
+use App\Models\PlantSpecies;
+use App\Services\SpeciesCatalogService;
+use App\Services\WfoSpeciesLookupService;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
+
+class SpeciesController extends Controller
+{
+    public function __construct(
+        private WfoSpeciesLookupService $wfoLookup,
+        private SpeciesCatalogService $catalog,
+    ) {
+    }
+
+    public function index()
+    {
+        $species = PlantSpecies::query()
+            ->orderBy('scientific_name')
+            ->get(['plant_id', 'scientific_name', 'sample_sheet_image_path', 'sample_field_photo_path']);
+
+        // Prefer the same generated sheet thumbnails the map page uses over the
+        // (often large, externally-hosted) plant_species sample images.
+        $thumbnailsByPlantId = HerbariumSheets::query()
+            ->whereIn('plant_id', $species->pluck('plant_id'))
+            ->whereNotNull('sheet_thumbnail_path')
+            ->select('plant_id', 'sheet_thumbnail_path')
+            ->get()
+            ->groupBy('plant_id')
+            ->map(fn ($sheets) => $sheets->first()->sheet_thumbnail_path);
+
+        $species = $species->map(function ($plant) use ($thumbnailsByPlantId) {
+            $thumbnailPath = $thumbnailsByPlantId->get($plant->plant_id);
+            $plant->thumbnail_url = $thumbnailPath
+                ? Storage::disk('s3')->temporaryUrl($thumbnailPath, now()->addMinutes(15))
+                : null;
+
+            return $plant;
+        });
+
+        return Inertia::render('user/species', [
+            'species' => $species,
+        ]);
+    }
+
+    public function show($plantId)
+    {
+        $plant = PlantSpecies::find($plantId);
+
+        if (!$plant) {
+            return Inertia::render('user/species-detail', [
+                'species' => null,
+                'herbariumSheets' => [],
+                'identificationRequests' => [],
+                'synonyms' => null,
+                'catalog' => null,
+            ]);
+        }
+
+        $sheets = HerbariumSheets::query()
+            ->join('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
+            ->where('herbarium_sheets.plant_id', $plant->plant_id)
+            ->orderByDesc('herbarium_sheets.collection_date')
+            ->select([
+                'herbarium_sheets.sheet_id',
+                'herbarium_sheets.scientific_name',
+                'herbarium_sheets.identified_as',
+                'herbarium_sheets.family_name',
+                'herbarium_sheets.collector_name',
+                'herbarium_sheets.locality',
+                'herbarium_sheets.country',
+                'herbarium_sheets.collection_date',
+                'herbarium_sheets.sheet_thumbnail_path',
+                'herbarium_sheets.sheet_original_path',
+                'herbarium_sheets.sheet_image_path',
+                'institutions.institution_name',
+            ])
+            ->get()
+            ->map(function ($sheet) {
+                $resolvedOriginal = $sheet->sheet_original_path
+                    ? Storage::disk('s3')->temporaryUrl($sheet->sheet_original_path, now()->addMinutes(15))
+                    : ($sheet->sheet_image_path ?? null);
+
+                $sheet->sheet_thumbnail_path = $sheet->sheet_thumbnail_path
+                    ? Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15))
+                    : $resolvedOriginal;
+
+                return $sheet;
+            });
+
+        // Reuse the first (most recent) sheet's already-signed thumbnail for the
+        // hero image instead of the often-large plant_species sample image.
+        $plant->thumbnail_url = $sheets->first()?->sheet_thumbnail_path;
+
+        $binomial = $this->binomial($plant->scientific_name);
+
+        $identifications = IdentificationRequest::query()
+            ->where(function ($query) use ($binomial) {
+                $query->where('predicted_species', 'like', $binomial . '%')
+                    ->orWhere('corrected_species', 'like', $binomial . '%');
+            })
+            ->get()
+            ->filter(function ($request) use ($binomial) {
+                $text = $request->corrected_species ?: $request->predicted_species;
+                return $text && $this->binomial($text) === $binomial;
+            })
+            ->sortByDesc('created_at')
+            ->values();
+
+        return Inertia::render('user/species-detail', [
+            'species' => $plant,
+            'herbariumSheets' => $sheets,
+            'identificationRequests' => $identifications,
+            'synonyms' => $this->wfoLookup->check($plant->scientific_name),
+            'catalog' => $this->catalog->findByBinomial($plant->scientific_name),
+        ]);
+    }
+
+    /**
+     * First two whitespace-separated tokens (genus + specific epithet), stripping
+     * any trailing authorship (e.g. "Sloanea grandiflora Sm." -> "Sloanea grandiflora").
+     * Matches the same convention used in PredictController::binomial().
+     */
+    private function binomial(string $name): string
+    {
+        $tokens = preg_split('/\s+/', trim($name));
+        return implode(' ', array_slice($tokens, 0, 2));
+    }
+}

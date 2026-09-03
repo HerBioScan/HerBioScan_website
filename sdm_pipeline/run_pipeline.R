@@ -1,5 +1,5 @@
 # =====================================================
-# Orchestrator: sources 00 -> 10 in order.
+# Orchestrator: sources 00 -> 11 in order.
 # Must be run with the working directory set to sdm_pipeline/, e.g.:
 #   cd sdm_pipeline && Rscript run_pipeline.R
 #
@@ -37,7 +37,7 @@ steps <- c(
   "R/03_fetch_environmental_data.R", "R/03b_thin_coordinates.R",
   "R/05_generate_background.R", "R/06_variable_selection.R",
   "R/07_train_ensemble_sdm.R", "R/08_project_current.R",
-  "R/10_generate_color_previews.R"
+  "R/10_export_web_assets.R", "R/11_generate_color_previews.R"
 )
 
 # Opt-in (FETCH_FUTURE_SCENARIOS, config.R) -- not part of the default
