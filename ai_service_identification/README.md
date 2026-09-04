@@ -13,14 +13,12 @@ FastAPI plant species identification microservice (BioClip2 / open_clip). Serves
 Run from a directory containing your `models/` folder:
 
 ```
-docker run --rm -p 8001:8001 -v ./models:/app/models:ro <dockerhub-namespace>/ai-service-identification:cpu
+docker run --rm -p 8001:8001 -v ./models:/app/models:ro natalierobert/fyp-b-identification:cpu
 ```
 
 ```
-docker run --rm --gpus all -p 8001:8001 -v ./models:/app/models:ro <dockerhub-namespace>/ai-service-identification:gpu
+docker run --rm --gpus all -p 8001:8001 -v ./models:/app/models:ro natalierobert/fyp-b-identification:gpu
 ```
-
-Replace `<dockerhub-namespace>` once the images are pushed to Docker Hub.
 
 Check it's up:
 ```
