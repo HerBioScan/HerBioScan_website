@@ -139,4 +139,79 @@ class PcdAnnotationTest extends TestCase
             ->get('/api/pcd-images/export')
             ->assertStatus(422);
     }
+
+    public function test_bulk_delete_removes_only_selected_images(): void
+    {
+        Storage::fake('s3');
+        $user = $this->authUser();
+
+        $toDelete = PcdImage::factory()->for($user, 'uploader')->create();
+        $toKeep = PcdImage::factory()->for($user, 'uploader')->create();
+
+        $this->actingAs($user)
+            ->postJson('/api/pcd-images/bulk-delete', ['ids' => [$toDelete->image_id]])
+            ->assertOk();
+
+        $this->assertDatabaseMissing('pcd_images', ['image_id' => $toDelete->image_id]);
+        $this->assertDatabaseHas('pcd_images', ['image_id' => $toKeep->image_id]);
+    }
+
+    public function test_bulk_update_split_assigns_only_selected_images(): void
+    {
+        $user = $this->authUser();
+
+        $a = PcdImage::factory()->for($user, 'uploader')->create();
+        $b = PcdImage::factory()->for($user, 'uploader')->create();
+
+        $this->actingAs($user)
+            ->postJson('/api/pcd-images/bulk-split', ['ids' => [$a->image_id], 'split' => 'val'])
+            ->assertOk();
+
+        $this->assertDatabaseHas('pcd_images', ['image_id' => $a->image_id, 'split' => 'val']);
+        $this->assertDatabaseHas('pcd_images', ['image_id' => $b->image_id, 'split' => null]);
+    }
+
+    public function test_auto_split_tops_up_toward_target_ratio_without_touching_existing_assignments(): void
+    {
+        $user = $this->authUser();
+
+        // Pre-existing assignments deliberately skewed away from 80/10/10 —
+        // heavy on train, nothing on val/test yet.
+        $existingTrain = PcdImage::factory()->for($user, 'uploader')->count(8)->create(['split' => 'train']);
+        $unassigned = PcdImage::factory()->for($user, 'uploader')->count(10)->create(['split' => null]);
+
+        $this->actingAs($user)
+            ->postJson('/api/pcd-images/auto-split')
+            ->assertOk();
+
+        // Existing train assignments must be untouched.
+        foreach ($existingTrain as $image) {
+            $this->assertDatabaseHas('pcd_images', ['image_id' => $image->image_id, 'split' => 'train']);
+        }
+
+        // Combined total is 18 (8 existing + 10 newly assigned); target
+        // shares are 80/10/10 of 18 = 14.4 / 1.8 / 1.8 -> largest-remainder
+        // apportionment gives 14/2/2. 8 of the 14 train slots are already
+        // filled, so only 6 of the 10 unassigned should go to train, with
+        // the remaining 4 split 2/2 across val/test.
+        $splitCounts = PcdImage::whereIn('image_id', $unassigned->pluck('image_id'))
+            ->selectRaw('split, count(*) as c')
+            ->groupBy('split')
+            ->pluck('c', 'split');
+
+        $this->assertSame(6, $splitCounts['train'] ?? 0);
+        $this->assertSame(2, $splitCounts['val'] ?? 0);
+        $this->assertSame(2, $splitCounts['test'] ?? 0);
+        $this->assertNull($splitCounts[''] ?? null);
+    }
+
+    public function test_auto_split_returns_422_when_nothing_unassigned(): void
+    {
+        $user = $this->authUser();
+        PcdImage::factory()->for($user, 'uploader')->create(['split' => 'train']);
+
+        $this->actingAs($user)
+            ->postJson('/api/pcd-images/auto-split')
+            ->assertStatus(422);
+    }
 }

@@ -38,6 +38,7 @@ class PcdAnnotationController extends Controller
             ->map(fn (PcdImage $image) => [
                 'id' => $image->image_id,
                 'originalFilename' => $image->original_filename,
+                'uploadFolder' => $image->upload_folder,
                 'thumbnailUrl' => $image->thumbnail_path
                     ? Storage::disk('s3')->temporaryUrl($image->thumbnail_path, now()->addMinutes(15))
                     : null,
@@ -60,6 +61,9 @@ class PcdAnnotationController extends Controller
             // Full-resolution herbarium sheet scans can be large; capped just
             // under PHP's upload_max_filesize/post_max_size (40M in this env).
             'image' => ['required', 'image', 'max:38000'],
+            // Relative folder path from webkitRelativePath, e.g.
+            // "batch_2026-09/site_a" — absent for the plain multi-file picker.
+            'upload_folder' => ['nullable', 'string', 'max:255'],
         ]);
 
         $file = $validated['image'];
@@ -92,6 +96,7 @@ class PcdAnnotationController extends Controller
 
         $image = PcdImage::create([
             'original_filename' => $file->getClientOriginalName(),
+            'upload_folder' => $validated['upload_folder'] ?? null,
             'storage_path' => $originalPath,
             'display_path' => $displayPath,
             'thumbnail_path' => $thumbnailPath,
@@ -103,6 +108,19 @@ class PcdAnnotationController extends Controller
         return response()->json([
             'message' => 'Image uploaded.',
             'id' => $image->image_id,
+            'image' => [
+                'id' => $image->image_id,
+                'originalFilename' => $image->original_filename,
+                'uploadFolder' => $image->upload_folder,
+                'thumbnailUrl' => $thumbnailPath
+                    ? Storage::disk('s3')->temporaryUrl($thumbnailPath, now()->addMinutes(15))
+                    : null,
+                'width' => $image->width,
+                'height' => $image->height,
+                'split' => $image->split,
+                'annotationCount' => 0,
+                'createdAt' => $image->created_at?->format('d/m/Y H:i'),
+            ],
         ]);
     }
 
@@ -202,6 +220,24 @@ class PcdAnnotationController extends Controller
     }
 
     /**
+     * Assign the same train/val/test split to a checkbox-selected batch of
+     * images in one request, instead of one PATCH per image.
+     */
+    public function bulkUpdateSplit(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer'],
+            'split' => ['nullable', 'in:train,val,test'],
+        ]);
+
+        $updated = PcdImage::whereIn('image_id', $validated['ids'])
+            ->update(['split' => $validated['split'] ?? null]);
+
+        return response()->json(['message' => "Updated split for {$updated} image(s)."]);
+    }
+
+    /**
      * Delete an uploaded image, its stored files, and its annotations.
      */
     public function destroy(PcdImage $image): JsonResponse
@@ -215,6 +251,135 @@ class PcdAnnotationController extends Controller
         $image->delete();
 
         return response()->json(['message' => 'Image deleted.']);
+    }
+
+    /**
+     * Delete a checkbox-selected batch of images (and their files/annotations)
+     * in one request.
+     */
+    public function bulkDestroy(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer'],
+        ]);
+
+        $images = PcdImage::whereIn('image_id', $validated['ids'])->get();
+
+        foreach ($images as $image) {
+            foreach ([$image->storage_path, $image->display_path, $image->thumbnail_path] as $path) {
+                if ($path) {
+                    Storage::disk('s3')->delete($path);
+                }
+            }
+        }
+
+        PcdImage::whereIn('image_id', $images->pluck('image_id'))->delete();
+
+        return response()->json(['message' => 'Deleted '.$images->count().' image(s).']);
+    }
+
+    /**
+     * Randomly assign train/val/test (80/10/10) to every currently-unassigned
+     * image — unlike a naive "split whatever's unassigned 80/10/10", this
+     * looks at the counts already assigned first and only tops up whichever
+     * split is furthest below its target share of the *combined* (existing +
+     * new) total. Already-assigned images are never touched or reassigned.
+     */
+    public function autoSplit(): JsonResponse
+    {
+        $unassigned = PcdImage::whereNull('split')->get();
+
+        if ($unassigned->isEmpty()) {
+            return response()->json(['message' => 'No unassigned images to split.'], 422);
+        }
+
+        $existingCounts = [
+            'train' => PcdImage::where('split', 'train')->count(),
+            'val' => PcdImage::where('split', 'val')->count(),
+            'test' => PcdImage::where('split', 'test')->count(),
+        ];
+
+        $ratios = ['train' => 0.8, 'val' => 0.1, 'test' => 0.1];
+        $combinedTotal = array_sum($existingCounts) + $unassigned->count();
+        $targets = self::largestRemainderApportion($combinedTotal, $ratios);
+
+        $needed = [];
+        foreach ($ratios as $split => $ratio) {
+            $needed[$split] = max(0, $targets[$split] - $existingCounts[$split]);
+        }
+
+        // Existing assignments can already exceed their target share (e.g. a
+        // prior manual batch skewed heavily toward one split) — in that case
+        // $needed undershoots the actual unassigned count. Top up the gap
+        // using the same ratio over just the unassigned images, so nothing
+        // is left unassigned.
+        $shortfall = $unassigned->count() - array_sum($needed);
+        if ($shortfall > 0) {
+            $topUp = self::largestRemainderApportion($shortfall, $ratios);
+            foreach ($ratios as $split => $ratio) {
+                $needed[$split] += $topUp[$split];
+            }
+        }
+
+        $shuffled = $unassigned->shuffle()->values();
+        $cursor = 0;
+        $idsBySplit = ['train' => [], 'val' => [], 'test' => []];
+
+        foreach (array_keys($ratios) as $split) {
+            $count = min($needed[$split], $shuffled->count() - $cursor);
+            for ($i = 0; $i < $count; $i++) {
+                $idsBySplit[$split][] = $shuffled[$cursor]->image_id;
+                $cursor++;
+            }
+        }
+
+        DB::transaction(function () use ($idsBySplit) {
+            foreach ($idsBySplit as $split => $ids) {
+                if ($ids !== []) {
+                    PcdImage::whereIn('image_id', $ids)->update(['split' => $split]);
+                }
+            }
+        });
+
+        return response()->json([
+            'message' => sprintf(
+                'Auto-split %d image(s): %d train, %d val, %d test (existing assignments left untouched).',
+                $cursor,
+                count($idsBySplit['train']),
+                count($idsBySplit['val']),
+                count($idsBySplit['test']),
+            ),
+        ]);
+    }
+
+    /**
+     * Hamilton's largest-remainder apportionment: splits $total into buckets
+     * by $ratios (which should sum to 1.0) such that every bucket gets at
+     * least its floor share and the leftover units (from rounding) go to
+     * whichever buckets had the largest fractional remainder — the buckets
+     * always sum to exactly $total, unlike naively rounding each share.
+     *
+     * @param  array<string, float>  $ratios
+     * @return array<string, int>
+     */
+    private static function largestRemainderApportion(int $total, array $ratios): array
+    {
+        $raw = array_map(fn (float $ratio) => $total * $ratio, $ratios);
+        $floors = array_map('intval', $raw);
+        $remainder = $total - array_sum($floors);
+
+        $remainders = [];
+        foreach (array_keys($ratios) as $key) {
+            $remainders[$key] = $raw[$key] - $floors[$key];
+        }
+        arsort($remainders);
+
+        foreach (array_slice(array_keys($remainders), 0, $remainder) as $key) {
+            $floors[$key]++;
+        }
+
+        return $floors;
     }
 
     /**

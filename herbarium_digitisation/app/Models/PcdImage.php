@@ -2,18 +2,22 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PcdImage extends Model
 {
+    use HasFactory;
+
     protected $table = 'pcd_images';
 
     protected $primaryKey = 'image_id';
 
     protected $fillable = [
         'original_filename',
+        'upload_folder',
         'storage_path',
         'display_path',
         'thumbnail_path',

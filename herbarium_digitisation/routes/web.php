@@ -78,6 +78,9 @@ Route::middleware('auth')->group(function () {
     Route::put('/api/pcd-images/{image}/annotations', [PcdAnnotationController::class, 'saveAnnotations'])->name('pcd-images.annotations.save');
     Route::patch('/api/pcd-images/{image}', [PcdAnnotationController::class, 'updateSplit'])->name('pcd-images.update-split');
     Route::delete('/api/pcd-images/{image}', [PcdAnnotationController::class, 'destroy'])->name('pcd-images.destroy');
+    Route::post('/api/pcd-images/bulk-delete', [PcdAnnotationController::class, 'bulkDestroy'])->name('pcd-images.bulk-destroy');
+    Route::post('/api/pcd-images/bulk-split', [PcdAnnotationController::class, 'bulkUpdateSplit'])->name('pcd-images.bulk-update-split');
+    Route::post('/api/pcd-images/auto-split', [PcdAnnotationController::class, 'autoSplit'])->name('pcd-images.auto-split');
 });
 
 Route::get('/admin/admin_dashboard', [AdminAccountController::class, 'index'])
