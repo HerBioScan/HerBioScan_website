@@ -15,6 +15,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class ProcessIdentificationJob implements ShouldQueue
@@ -275,7 +276,19 @@ class ProcessIdentificationJob implements ShouldQueue
             ->where('notifiable_type', get_class($user))
             ->whereNull('read_at')->count();
 
-        broadcast(new NotificationUpdated($user->getKey(), $snapshot, $unreadCount));
-        broadcast(new IdentificationStatusUpdated($user->getKey(), $request->id, $status));
+        // A broadcast failure (e.g. Reverb not running) must not surface as a
+        // failure of the identification job itself — the DB writes above have
+        // already succeeded, so the job/request is genuinely fine even if the
+        // realtime push doesn't make it to the browser. The frontend has a
+        // polling fallback for exactly this case.
+        try {
+            broadcast(new NotificationUpdated($user->getKey(), $snapshot, $unreadCount));
+            broadcast(new IdentificationStatusUpdated($user->getKey(), $request->id, $status));
+        } catch (\Throwable $e) {
+            Log::warning('Failed to broadcast identification status update', [
+                'request_id' => $request->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 }

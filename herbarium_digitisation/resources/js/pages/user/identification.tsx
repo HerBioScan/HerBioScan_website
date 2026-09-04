@@ -410,6 +410,31 @@ const InvalidImageCard = styled.div`
     }
 `;
 
+const StuckJobCard = styled.div`
+    background: #fffbeb;
+    border: 1px solid #fcd34d;
+    border-radius: 1.25rem;
+    padding: 2rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.75rem;
+
+    h4 {
+        font-size: ${typography.sizes.medium};
+        font-weight: 700;
+        color: #92400e;
+        margin: 0;
+    }
+
+    p {
+        font-size: ${typography.sizes.small};
+        color: #92400e;
+        margin: 0;
+    }
+`;
+
 const LoadingSkeleton = styled.div`
     display: flex;
     flex-direction: column;
@@ -729,6 +754,10 @@ export default function Identification() {
     const [jobFailed, setJobFailed] = useState(false);
     const [jobErrorMessage, setJobErrorMessage] = useState<string | null>(null);
 
+    // Stuck-job retry state (job hasn't progressed in a while — likely no
+    // queue worker running)
+    const [retryingStuckJob, setRetryingStuckJob] = useState(false);
+
     // Submission-level error (POST to /api/identify failed before a request_id was issued)
     const [serviceError, setServiceError] = useState<string | null>(null);
 
@@ -795,17 +824,24 @@ export default function Identification() {
                     );
                     setJobMeta(data);
                     setActiveTab('raw');
-                } else if (data.status === 'processing') {
+                    setPredictionLoading(false);
+                } else if (
+                    data.status === 'processing' ||
+                    data.status === 'pending'
+                ) {
                     setImageUrl(data.image_url);
+                    setJobMeta(data);
+                    setRequestId(data.id);
                     setPredictionLoading(true);
-                    setRequestId(data.request_id);
                 } else if (data.status === 'failed') {
                     setJobFailed(true);
                     setJobErrorMessage(data.error_message || null);
+                    setPredictionLoading(false);
+                } else {
+                    setPredictionLoading(false);
                 }
             } catch (err) {
                 console.error('Failed to load existing identification:', err);
-            } finally {
                 setPredictionLoading(false);
             }
         };
@@ -859,6 +895,43 @@ export default function Identification() {
         return () => {
             window.Echo?.leave(`identification.user.${userId}`);
         };
+    }, [requestId, predictionloading]);
+
+    // Polling fallback — covers cases where the realtime broadcast never
+    // arrives (e.g. Reverb hiccup) and keeps jobMeta.is_stuck fresh so the
+    // "may be stuck" banner can appear even without a websocket event.
+    useEffect(() => {
+        if (!requestId || !predictionloading) return;
+
+        const interval = setInterval(async () => {
+            try {
+                const res = await fetch(`/api/identification-status/${requestId}`);
+                const data = await res.json();
+
+                if (data.status === 'completed') {
+                    setPredictions(
+                        (data.predictions || []).map((p: any) => ({
+                            name: p.species,
+                            score: Number(p.confidence),
+                            refs: getRefs(p.class_index),
+                        })),
+                    );
+                    setHeatmapUrl(data.heatmap_url);
+                    setPredictionLoading(false);
+                    setJobMeta(data);
+                } else if (data.status === 'failed') {
+                    setPredictionLoading(false);
+                    setJobFailed(true);
+                    setJobErrorMessage(data.error_message || null);
+                } else {
+                    setJobMeta(data);
+                }
+            } catch (err) {
+                console.error('Polling for identification status failed:', err);
+            }
+        }, 15000);
+
+        return () => clearInterval(interval);
     }, [requestId, predictionloading]);
 
     // Reset zoom when image changes
@@ -1081,6 +1154,40 @@ export default function Identification() {
             alert('Error saving confirmation.');
         } finally {
             setSavingCorrection(false);
+        }
+    }
+
+    async function handleRetryStuckJob() {
+        if (!requestId) return;
+
+        setRetryingStuckJob(true);
+        try {
+            const response = await fetch(`/api/identify/${requestId}/retry`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': resolveCsrfToken(),
+                },
+                credentials: 'include',
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                alert(data?.error || 'Failed to retry this job.');
+                return;
+            }
+
+            setJobFailed(false);
+            setJobErrorMessage(null);
+            setPredictions([]);
+            setJobMeta(null);
+            setPredictionLoading(true);
+            setRequestId(data.request_id);
+        } catch (err) {
+            console.error('Retry failed:', err);
+            alert('Could not reach the server. Please try again.');
+        } finally {
+            setRetryingStuckJob(false);
         }
     }
 
@@ -1530,15 +1637,47 @@ export default function Identification() {
                                 )}
 
                                 {/* STATE 2: Loading */}
-                                {imageUrl && predictionloading && (
-                                    <LoadingSkeleton>
-                                        <SkeletonCard />
-                                        <SkeletonCard />
-                                        <SkeletonCard />
-                                        <SkeletonCard />
-                                        <SkeletonCard />
-                                    </LoadingSkeleton>
-                                )}
+                                {imageUrl &&
+                                    predictionloading &&
+                                    !jobMeta?.is_stuck && (
+                                        <LoadingSkeleton>
+                                            <SkeletonCard />
+                                            <SkeletonCard />
+                                            <SkeletonCard />
+                                            <SkeletonCard />
+                                            <SkeletonCard />
+                                        </LoadingSkeleton>
+                                    )}
+
+                                {/* STATE 2 (stuck): no progress in a while — likely no queue worker running */}
+                                {imageUrl &&
+                                    predictionloading &&
+                                    jobMeta?.is_stuck && (
+                                        <StuckJobCard>
+                                            <span
+                                                style={{
+                                                    fontSize: typography.sizes.xlarge,
+                                                }}
+                                            >
+                                                ⏳
+                                            </span>
+                                            <h4>No Progress</h4>
+                                            <p>
+                                                This job hasn't updated in a
+                                                while and may be stuck — the
+                                                identification service might
+                                                not be running.
+                                            </p>
+                                            <ConfirmButton
+                                                onClick={handleRetryStuckJob}
+                                                disabled={retryingStuckJob}
+                                            >
+                                                {retryingStuckJob
+                                                    ? 'Retrying...'
+                                                    : '↻ Retry'}
+                                            </ConfirmButton>
+                                        </StuckJobCard>
+                                    )}
 
                                 {/* STATE 2.5: Job failed */}
                                 {!predictionloading && jobFailed && (
