@@ -21,7 +21,7 @@ import {
     typography,
 } from '@/styles/shared';
 
-const PAGE_SIZE = 15;
+const PAGE_SIZE = 10;
 
 interface SpeciesGalleryItem {
     plant_id: number;

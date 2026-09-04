@@ -301,7 +301,7 @@ function IdentificationNotificationItem({
             <ItemBody>
                 <ItemTitle>{title}</ItemTitle>
                 <ItemMeta>{subtitle}</ItemMeta>
-                <ItemMeta>{relativeTime(notification.created_at)}</ItemMeta>
+                <ItemMeta>{relativeTime(notification.updated_at ?? notification.created_at)}</ItemMeta>
             </ItemBody>
         </Item>
     );
@@ -348,7 +348,7 @@ function DigitisationNotificationItem({
             <ItemBody>
                 <ItemTitle>{title}</ItemTitle>
                 <ItemMeta>{subtitle}</ItemMeta>
-                <ItemMeta>{relativeTime(notification.created_at)}</ItemMeta>
+                <ItemMeta>{relativeTime(notification.updated_at ?? notification.created_at)}</ItemMeta>
             </ItemBody>
         </Item>
     );

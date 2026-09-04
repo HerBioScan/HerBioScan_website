@@ -8,6 +8,7 @@ use App\Models\IdentificationRequest;
 use App\Models\IdentificationPrediction;
 use App\Notifications\IdentificationStatusChanged;
 use Illuminate\Bus\Queueable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -257,8 +258,16 @@ class ProcessIdentificationJob implements ShouldQueue
                 'id'         => $n->id,
                 'kind'       => class_basename($n->type),
                 'data'       => json_decode($n->data, true),
-                'read_at'    => $n->read_at,
-                'created_at' => $n->created_at,
+                // DB::table() returns raw driver strings with no timezone marker
+                // (e.g. "2026-09-04 12:18:52") — Carbon::parse() interprets them
+                // as UTC (the app's configured timezone) and ->toJSON() re-emits
+                // a proper "...Z"-suffixed ISO string, matching what Eloquent's
+                // automatic date casting produces for the REST endpoint. Without
+                // this, browsers in positive-UTC-offset timezones misparse the
+                // bare string as local time, appearing hours in the past.
+                'read_at'    => $n->read_at ? Carbon::parse($n->read_at, 'UTC')->toJSON() : null,
+                'created_at' => Carbon::parse($n->created_at, 'UTC')->toJSON(),
+                'updated_at' => Carbon::parse($n->updated_at, 'UTC')->toJSON(),
             ])->all();
 
         $unreadCount = DB::table('notifications')
