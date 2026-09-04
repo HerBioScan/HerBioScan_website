@@ -1086,9 +1086,9 @@ export default function Identification() {
 
     function getRefs(classId: number) {
         return [
-            `/sample/${classId}/1.jpg`,
-            `/sample/${classId}/2.jpg`,
-            `/sample/${classId}/3.jpg`,
+            `/sample_thumbnails/${classId}/1.jpg`,
+            `/sample_thumbnails/${classId}/2.jpg`,
+            `/sample_thumbnails/${classId}/3.jpg`,
         ];
     }
 
