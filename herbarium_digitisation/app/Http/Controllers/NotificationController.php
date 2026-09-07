@@ -20,6 +20,7 @@ class NotificationController extends Controller
                 'data'       => $n->data,
                 'read_at'    => $n->read_at,
                 'created_at' => $n->created_at,
+                'updated_at' => $n->updated_at,
             ]);
 
         return response()->json([

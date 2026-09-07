@@ -240,8 +240,7 @@ php artisan optimize:clear   # clear all caches
 
 ### 7.1 AI Identification (port 8001)
 
-> Get `class_statistics_without_test.csv` from a teammate → `herbarium_digitisation/storage/app/public/identification_pipeline/` (otherwise `identification.tsx` won't render).
-> Get `best_bioclip_last_trans.pt`, `class_text_features.pt`, `stageA_valid_final_best.pth` from a teammate → `ai_service_identification/models/` (create the folder if missing).
+> Get `bioclip2_latest.pth`, `class_text_features_gbif.pt`,`open_Clip_pytorch_model.bin`, `stageA_valid_final_best.pth` from a teammate → `ai_service_identification/models/` (create the folder if missing).
 
 ```powershell
 cd ai_service_identification
@@ -258,6 +257,19 @@ cd herbarium_digitisation
 php artisan migrate
 php artisan queue:work identification_database --queue=identification
 ```
+```bash
+cd herbarium_digitisation
+php artisan queue:work
+```
+
+For ImportWFO Species name cross-checking,   
+
+Go to [here](https://zenodo.org/records/18007552) , download `wfo_plantlist_2025-12.zip`. Log in via admin account and paste the absolute file path pointing to where you saved the extracted files.   
+(e.g., C:\Users\Admin\Documents\wfo_plantlist_2025-12\)
+
+
+
+
 
 ### 7.2 Image Quality Check / IQC (port 9001)
 

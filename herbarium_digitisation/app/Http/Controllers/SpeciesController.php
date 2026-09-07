@@ -34,11 +34,29 @@ class SpeciesController extends Controller
             ->groupBy('plant_id')
             ->map(fn ($sheets) => $sheets->first()->sheet_thumbnail_path);
 
-        $species = $species->map(function ($plant) use ($thumbnailsByPlantId) {
+        // Total digitised-sheet count per species (separate from the thumbnail
+        // query above, which only counts sheets that HAVE a thumbnail).
+        $sheetCountsByPlantId = HerbariumSheets::query()
+            ->whereIn('plant_id', $species->pluck('plant_id'))
+            ->selectRaw('plant_id, COUNT(*) as sheet_count')
+            ->groupBy('plant_id')
+            ->pluck('sheet_count', 'plant_id');
+
+        // Category per species, built once from the catalog CSV via entries()
+        // -- not findByBinomial() in a 64x loop, which would re-read and
+        // re-parse the CSV from disk on every call.
+        $categoryByBinomial = collect($this->catalog->entries())
+            ->keyBy(fn ($entry) => $this->binomial($entry['species_name']))
+            ->map(fn ($entry) => $entry['category']);
+
+        $species = $species->map(function ($plant) use ($thumbnailsByPlantId, $sheetCountsByPlantId, $categoryByBinomial) {
             $thumbnailPath = $thumbnailsByPlantId->get($plant->plant_id);
             $plant->thumbnail_url = $thumbnailPath
                 ? Storage::disk('s3')->temporaryUrl($thumbnailPath, now()->addMinutes(15))
                 : null;
+
+            $plant->category = $categoryByBinomial->get($this->binomial($plant->scientific_name));
+            $plant->sheets_count = (int) ($sheetCountsByPlantId->get($plant->plant_id) ?? 0);
 
             return $plant;
         });

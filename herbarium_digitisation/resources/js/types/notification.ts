@@ -17,8 +17,8 @@ export interface DigitisationNotificationData {
 }
 
 export type AppNotification =
-    | { id: string; kind: 'IdentificationStatusChanged'; data: IdentificationNotificationData; read_at: string | null; created_at: string }
-    | { id: string; kind: 'DigitisationStatusChanged'; data: DigitisationNotificationData; read_at: string | null; created_at: string };
+    | { id: string; kind: 'IdentificationStatusChanged'; data: IdentificationNotificationData; read_at: string | null; created_at: string; updated_at: string }
+    | { id: string; kind: 'DigitisationStatusChanged'; data: DigitisationNotificationData; read_at: string | null; created_at: string; updated_at: string };
 
 export interface NotificationsResponse {
     notifications: AppNotification[];

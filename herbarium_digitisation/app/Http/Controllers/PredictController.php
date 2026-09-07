@@ -47,6 +47,38 @@ class PredictController extends Controller
             'request_id' => $identification->id
         ]);
     }
+    public function retry($id)
+    {
+        $identification = IdentificationRequest::findOrFail($id);
+
+        if ($identification->status !== 'failed' && !$identification->is_stuck) {
+            return response()->json([
+                'error' => 'Only failed or stuck jobs can be retried.',
+            ], 422);
+        }
+
+        $identification->update([
+            'status' => 'pending',
+            'error_message' => null,
+        ]);
+
+        ProcessIdentificationJob::dispatch($identification->id)
+            ->onConnection('identification_database')
+            ->onQueue('identification');
+
+        ProcessIdentificationJob::pushNotification(
+            $identification,
+            'submitted',
+            null,
+            null,
+            0,
+        );
+
+        return response()->json([
+            'request_id' => $identification->id
+        ]);
+    }
+
     public function status($id)
     {
         $request = IdentificationRequest::with('predictions')

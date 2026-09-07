@@ -4,7 +4,7 @@ import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
 import {
@@ -24,6 +24,23 @@ import {
     ProgressFooter,
     typography,
 } from '@/styles/shared';
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function resolveCsrfToken(): string {
+    const metaToken = document
+        .querySelector('meta[name="csrf-token"]')
+        ?.getAttribute('content')
+        ?.trim();
+    if (metaToken) return metaToken;
+    const xsrfCookie = document.cookie
+        .split('; ')
+        .find((c) => c.startsWith('XSRF-TOKEN='))
+        ?.split('=')
+        .slice(1)
+        .join('=');
+    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
+}
 
 type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
 
@@ -135,6 +152,64 @@ const InlineMeta = styled.div`
     text-align: center;
 `;
 
+const ErrorBlock = styled.div`
+    margin-top: 4px;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.75rem;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+`;
+
+const ErrorLabel = styled.div`
+    font-size: ${typography.sizes.small};
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #991b1b;
+    margin-bottom: 3px;
+`;
+
+const ErrorText = styled.div`
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+    color: #b91c1c;
+    word-break: break-word;
+    line-height: 1.4;
+`;
+
+const SmallBtn = styled.button<{
+    $variant?: 'danger' | 'success' | 'neutral';
+}>`
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.3rem 0.6rem;
+    border-radius: 0.5rem;
+    border: none;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    background: ${({ $variant }) =>
+        $variant === 'danger'
+            ? '#fee2e2'
+            : $variant === 'success'
+              ? '#dcfce7'
+              : '#e0e7ff'};
+    color: ${({ $variant }) =>
+        $variant === 'danger'
+            ? '#991b1b'
+            : $variant === 'success'
+              ? '#166534'
+              : '#3730a3'};
+    &:hover {
+        opacity: 0.8;
+    }
+    &:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+`;
+
 const Banner = styled.div<{ $tone: 'error' | 'info' }>`
     border-radius: 0.8rem;
     border: 1px solid
@@ -180,10 +255,14 @@ function JobCard({
     job,
     getBadgeTone,
     formatConfidence,
+    onRetry,
+    retrying,
 }: {
     job: any;
     getBadgeTone: (status: string) => 'ready' | 'processing' | 'failed';
     formatConfidence: (n: number) => string;
+    onRetry: (jobId: number) => void;
+    retrying: boolean;
 }) {
     const tone = getBadgeTone(job.status);
     const statusLabel =
@@ -313,6 +392,35 @@ function JobCard({
                     </PredictionRow>
                 )}
 
+                {job.is_stuck ? (
+                    <ErrorBlock>
+                        <ErrorLabel>No Progress</ErrorLabel>
+                        <ErrorText>
+                            This job hasn&apos;t updated in a while and may be
+                            stuck.
+                        </ErrorText>
+                    </ErrorBlock>
+                ) : null}
+
+                {job.status === 'failed' || job.is_stuck ? (
+                    <SmallBtn
+                        $variant="neutral"
+                        disabled={retrying}
+                        onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onRetry(job.id);
+                        }}
+                        style={{
+                            width: '100%',
+                            textAlign: 'center',
+                            marginTop: '0.4rem',
+                        }}
+                    >
+                        {retrying ? 'Retrying…' : '↻ Retry Job'}
+                    </SmallBtn>
+                ) : null}
+
                 <InlineMeta>
                     Created: {formatDisplayDateTime(job.created_at)}
                 </InlineMeta>
@@ -336,22 +444,65 @@ export default function HistoryPage() {
     const [jobs, setJobs] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
+    const [retryingJobId, setRetryingJobId] = useState<number | null>(null);
+
+    const jobsRef = useRef<any[]>([]);
+    useEffect(() => {
+        jobsRef.current = jobs;
+    }, [jobs]);
+
+    const fetchDashboard = useCallback(async () => {
+        try {
+            const response = await fetch('/api/identification-dashboard');
+            const data = await response.json();
+            setJobs(data.jobs || []);
+        } catch (error) {
+            console.error('Failed to fetch dashboard:', error);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
 
     useEffect(() => {
-        async function fetchDashboard() {
-            try {
-                const response = await fetch('/api/identification-dashboard');
-                const data = await response.json();
-                setJobs(data.jobs || []);
-            } catch (error) {
-                console.error('Failed to fetch dashboard:', error);
-            } finally {
-                setLoading(false);
-            }
-        }
-
         fetchDashboard();
-    }, []);
+
+        // The page fetches once on mount and otherwise has no way to learn
+        // a job finished (or got stuck) short of a manual reload — poll
+        // while anything is still in progress so status/is_stuck stay fresh.
+        const interval = setInterval(() => {
+            const hasActiveJobs = jobsRef.current.some(
+                (j) => getJobCategory(j.status) === 'processing',
+            );
+            if (hasActiveJobs) fetchDashboard();
+        }, 15000);
+
+        return () => clearInterval(interval);
+    }, [fetchDashboard]);
+
+    const handleRetry = useCallback(
+        async (jobId: number) => {
+            setRetryingJobId(jobId);
+            try {
+                const res = await fetch(`/api/identify/${jobId}/retry`, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': resolveCsrfToken() },
+                    credentials: 'include',
+                });
+                const payload = await res.json().catch(() => null);
+                if (!res.ok) {
+                    alert(payload?.error || 'Failed to retry this job.');
+                    return;
+                }
+                await fetchDashboard();
+            } catch (err) {
+                console.error('Retry failed:', err);
+                alert('Could not reach the server. Please try again.');
+            } finally {
+                setRetryingJobId(null);
+            }
+        },
+        [fetchDashboard],
+    );
 
     // Helper to map status to badge tone
     const getBadgeTone = (
@@ -449,6 +600,11 @@ export default function HistoryPage() {
                                                         formatConfidence={
                                                             formatConfidence
                                                         }
+                                                        onRetry={handleRetry}
+                                                        retrying={
+                                                            retryingJobId ===
+                                                            job.id
+                                                        }
                                                     />
                                                 ))}
                                             </HistoryGrid>
@@ -465,6 +621,10 @@ export default function HistoryPage() {
                                             job={job}
                                             getBadgeTone={getBadgeTone}
                                             formatConfidence={formatConfidence}
+                                            onRetry={handleRetry}
+                                            retrying={
+                                                retryingJobId === job.id
+                                            }
                                         />
                                     ))}
                                 </HistoryGrid>

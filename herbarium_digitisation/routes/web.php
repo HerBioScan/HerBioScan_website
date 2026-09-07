@@ -25,6 +25,7 @@ use App\Http\Controllers\WfoImportController;
 
 Route::middleware('auth')->group(function () {
     Route::post('/api/identify', [PredictController::class, 'identify']);
+    Route::post('/api/identify/{id}/retry', [PredictController::class, 'retry']);
     Route::post('/api/confirm-identification', [PredictController::class, 'confirmIdentification']);
     Route::get('/api/user/notifications', [NotificationController::class, 'index']);
     Route::post('/api/user/notifications/mark-read', [NotificationController::class, 'markAllRead']);
