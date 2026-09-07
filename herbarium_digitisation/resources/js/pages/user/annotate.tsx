@@ -5,6 +5,7 @@ import {
     FilePlus2,
     FileText,
     FolderOpen,
+    HelpCircle,
     ImagePlus,
     List,
     Pencil,
@@ -23,6 +24,14 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+    SheetTrigger,
+} from '@/components/ui/sheet';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { resolveCsrfToken } from '@/lib/csrf';
 import {
@@ -188,21 +197,33 @@ const PCD_PAGE_SIZE = 10;
 
 // Matches herbascan/detection/detectors.py's PLANT_CLASSES in the Herbascan
 // repo (D:\Github\Herbascan) — the PCD model's fixed class list.
-const PCD_CLASSES: { id: number; name: string; color: string }[] = [
-    { id: 0, name: 'leaf_whole', color: '#22c55e' },
-    { id: 1, name: 'leaf_partial', color: '#84cc16' },
-    { id: 2, name: 'leaflet', color: '#10b981' },
-    { id: 3, name: 'seed_fruit_one', color: '#f59e0b' },
-    { id: 4, name: 'seed_fruit_many', color: '#d97706' },
-    { id: 5, name: 'flower_one', color: '#ec4899' },
-    { id: 6, name: 'flower_many', color: '#db2777' },
-    { id: 7, name: 'bud', color: '#f472b6' },
-    { id: 8, name: 'specimen', color: '#3b82f6' },
-    { id: 9, name: 'roots', color: '#a16207' },
-    { id: 10, name: 'wood', color: '#78350f' },
+const PCD_CLASSES: { id: number; name: string; color: string; description: string }[] = [
+    { id: 0, name: 'leaf_whole', color: '#22c55e', description: 'Outline fully traceable, even if tape or a stem crosses over it' },
+    { id: 1, name: 'leaf_partial', color: '#84cc16', description: 'Edge hidden by overlap, folding, or cropping' },
+    { id: 2, name: 'leaflet', color: '#10b981', description: 'One segment of a compound leaf — box each leaflet separately' },
+    { id: 3, name: 'seed_fruit_one', color: '#f59e0b', description: 'A single seed or fruit' },
+    { id: 4, name: 'seed_fruit_many', color: '#d97706', description: 'A cluster of seeds or fruits on a shared stalk' },
+    { id: 5, name: 'flower_one', color: '#ec4899', description: 'A single flower' },
+    { id: 6, name: 'flower_many', color: '#db2777', description: 'A cluster or inflorescence' },
+    { id: 7, name: 'bud', color: '#f472b6', description: 'An unopened flower or leaf bud' },
+    { id: 8, name: 'specimen', color: '#3b82f6', description: 'The whole mounted sheet as one object' },
+    { id: 9, name: 'roots', color: '#a16207', description: 'The root system' },
+    { id: 10, name: 'wood', color: '#78350f', description: 'A woody, non-herbaceous stem segment' },
 ];
 
 const pcdClassById = (id: number) => PCD_CLASSES.find((c) => c.id === id) ?? PCD_CLASSES[0];
+
+// Condensed from the LeafMachine2 PLANT ontology field guide — edge cases for
+// telling leaf_whole/leaf_partial/leaflet apart, the classes that aren't
+// unambiguous by sight alone.
+const PCD_EDGE_CASES: { seen: string; cls: string }[] = [
+    { seen: 'Tape or a stem crosses the leaf, edge visible around it', cls: 'leaf_whole' },
+    { seen: 'Another leaf, petal, or object hides part of the edge', cls: 'leaf_partial' },
+    { seen: 'Leaf is cropped by the photo border', cls: 'leaf_partial' },
+    { seen: 'Leaf is folded or curled over itself', cls: 'leaf_partial' },
+    { seen: 'Less than ~10% of the leaf is visible', cls: 'skip' },
+    { seen: 'One leaflet of a compound (pinnate/palmate) leaf', cls: 'leaflet' },
+];
 
 type PcdBox = {
     id: string;
@@ -2428,6 +2449,70 @@ export default function AdminAnnotate() {
                                     <Sparkles size={14} style={{ marginRight: '0.35rem', verticalAlign: 'text-bottom' }} />
                                     {pcdIsInferring ? 'Running PCD…' : 'Run PCD Inference'}
                                 </PrimaryButton>
+
+                                <Sheet>
+                                    <SheetTrigger asChild>
+                                        <ToolbarButton type="button" title="Class guide">
+                                            <HelpCircle size={16} />
+                                        </ToolbarButton>
+                                    </SheetTrigger>
+                                    <SheetContent className="overflow-y-auto">
+                                        <SheetHeader>
+                                            <SheetTitle>PCD class guide</SheetTitle>
+                                            <SheetDescription>
+                                                The 11 Plant Component Detector classes, plus the rule for telling leaf_whole,
+                                                leaf_partial, and leaflet apart.
+                                            </SheetDescription>
+                                        </SheetHeader>
+
+                                        <div style={{ padding: '0 1rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                                            <div>
+                                                <h3 style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.6rem' }}>
+                                                    Classes
+                                                </h3>
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                                                    {PCD_CLASSES.map((c) => (
+                                                        <div key={c.id} style={{ display: 'flex', gap: '0.6rem', alignItems: 'flex-start' }}>
+                                                            <PcdBoxSwatch $color={c.color} style={{ marginTop: '0.3rem' }} />
+                                                            <div>
+                                                                <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>
+                                                                    {c.id} · {c.name}
+                                                                </div>
+                                                                <div style={{ fontSize: '0.8rem', opacity: 0.75 }}>{c.description}</div>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <h3 style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.6rem' }}>
+                                                    Can you trace the leaf's entire edge?
+                                                </h3>
+                                                <p style={{ fontSize: '0.85rem', margin: '0 0 0.3rem' }}>
+                                                    <b>Yes</b> — leaf_whole, even if tape or a stem crosses over it.
+                                                </p>
+                                                <p style={{ fontSize: '0.85rem', margin: 0 }}>
+                                                    <b>No</b> — leaf_partial, if part of the edge is hidden behind another leaf or object.
+                                                </p>
+                                            </div>
+
+                                            <div>
+                                                <h3 style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.6rem' }}>
+                                                    Edge cases
+                                                </h3>
+                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                                                    {PCD_EDGE_CASES.map((ec) => (
+                                                        <div key={ec.seen} style={{ fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
+                                                            <span style={{ opacity: 0.85 }}>{ec.seen}</span>
+                                                            <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{ec.cls}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </SheetContent>
+                                </Sheet>
                             </PcdEditorToolbar>
 
                             <PcdStage
