@@ -1277,10 +1277,21 @@ export default function Digitisation() {
                 const rejectedImages = Array.isArray(payload.rejected_images)
                     ? (payload.rejected_images as string[])
                     : [];
-                if (rejectedImages.length > 0) {
+                const warnings = Array.isArray(payload.warnings)
+                    ? (payload.warnings as string[])
+                    : [];
+
+                if (rejectedImages.length > 0 || warnings.length > 0) {
+                    const notices = [
+                        rejectedImages.length > 0
+                            ? `Rejected images: ${rejectedImages.join(', ')}. Please reupload clearer images.`
+                            : null,
+                        ...warnings,
+                    ].filter((notice): notice is string => notice !== null);
+
                     setStatusMsg({
                         type: 'error',
-                        text: `Rejected images: ${rejectedImages.join(', ')}. Please reupload clearer images. Accepted images were submitted as one batch.`,
+                        text: `${notices.join(' ')} Accepted images were submitted as one batch.`,
                     });
                 } else {
                     setStatusMsg({

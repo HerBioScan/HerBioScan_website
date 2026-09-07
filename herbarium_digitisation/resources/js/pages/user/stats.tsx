@@ -1012,11 +1012,11 @@ export default function StatsPage() {
                                     <Th>ID</Th>
                                     <SortableTh
                                         onClick={() =>
-                                            handleSort('scientific_name')
+                                            handleSort('identified_as')
                                         }
                                     >
-                                        Scientific Name{' '}
-                                        {sortCol === 'scientific_name' ? (
+                                        Identified As{' '}
+                                        {sortCol === 'identified_as' ? (
                                             sortDir === 'asc' ? (
                                                 '↑'
                                             ) : (
@@ -1146,9 +1146,9 @@ export default function StatsPage() {
                                                 {row.sheet_id}
                                             </Td>
                                             <Td>
-                                                {row.scientific_name
+                                                {row.identified_as ?? row.scientific_name
                                                     ? formatScientificName(
-                                                          row.scientific_name,
+                                                          row.identified_as ?? row.scientific_name,
                                                       )
                                                     : '—'}
                                             </Td>

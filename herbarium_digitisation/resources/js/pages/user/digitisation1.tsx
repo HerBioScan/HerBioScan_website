@@ -39,6 +39,7 @@ type OcrImageResult = {
     editable_details?: EditableDetails;
     exif_orientation?: number | null;
     normalized_rotation?: number | null;
+    herbarium_sheet_id?: number | null;
 };
 
 type OcrResultsResponse = {
@@ -535,6 +536,34 @@ const SaveButton = styled.button`
 
     &:hover:not(:disabled) {
         background: ${(props) => props.theme.accent};
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+`;
+
+const RemoveSheetButton = styled.button`
+    width: 100%;
+    background: transparent;
+    color: #b91c1c;
+    padding: 0.75rem;
+    border-radius: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    font-size: ${typography.sizes.small};
+    border: 1px solid #b91c1c;
+    cursor: pointer;
+    margin-top: 0.75rem;
+    transition:
+        background 0.2s,
+        color 0.2s;
+
+    &:hover:not(:disabled) {
+        background: #b91c1c;
+        color: white;
     }
 
     &:disabled {
@@ -1862,13 +1891,25 @@ export default function Digitisation1() {
     const ocrStartedAtRef = useRef<number>(0);
     const leafStartedAtRef = useRef<number>(0);
     const stallDetectedRef = useRef(false);
-    const csrfToken = useMemo(
-        () =>
-            document
-                .querySelector('meta[name="csrf-token"]')
-                ?.getAttribute('content') ?? '',
-        [],
-    );
+    const resolveCsrfToken = (): string => {
+        const metaToken = document
+            .querySelector('meta[name="csrf-token"]')
+            ?.getAttribute('content')
+            ?.trim();
+
+        if (metaToken) {
+            return metaToken;
+        }
+
+        const xsrfCookie = document.cookie
+            .split('; ')
+            .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
+            ?.split('=')
+            .slice(1)
+            .join('=');
+
+        return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
+    };
 
     const fetchOutputs = useCallback(async (): Promise<void> => {
         if (!jobId) {
@@ -2319,6 +2360,7 @@ export default function Digitisation1() {
         setSaveSuccess(null);
 
         try {
+            const csrfToken = resolveCsrfToken();
             const response = await fetch(
                 `/api/digitisation/jobs/${encodeURIComponent(jobId)}/images/${selectedCard.image_id}/details`,
                 {
@@ -2327,7 +2369,12 @@ export default function Digitisation1() {
                         Accept: 'application/json',
                         'Content-Type': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest',
-                        'X-CSRF-TOKEN': csrfToken,
+                        ...(csrfToken !== ''
+                            ? {
+                                  'X-CSRF-TOKEN': csrfToken,
+                                  'X-XSRF-TOKEN': csrfToken,
+                              }
+                            : {}),
                     },
                     credentials: 'same-origin',
                     body: JSON.stringify({ editable_details: formData }),
@@ -2348,6 +2395,10 @@ export default function Digitisation1() {
                 payload.llm_verified && typeof payload.llm_verified === 'object'
                     ? (payload.llm_verified as Record<string, unknown>)
                     : selectedCard.llm_verified;
+            const nextSheetId: number | null =
+                typeof payload.herbarium_sheet_id === 'number'
+                    ? payload.herbarium_sheet_id
+                    : (selectedCard.herbarium_sheet_id ?? null);
 
             setData((prev) => {
                 if (!prev) return prev;
@@ -2359,6 +2410,7 @@ export default function Digitisation1() {
                                   ...img,
                                   editable_details: nextEditable,
                                   llm_verified: nextLlmVerified,
+                                  herbarium_sheet_id: nextSheetId,
                               }
                             : img,
                     ),
@@ -2366,7 +2418,11 @@ export default function Digitisation1() {
             });
 
             setFormData(buildEditableFormData(nextEditable));
-            setSaveSuccess(payload.message || 'Image details saved.');
+            setSaveSuccess(
+                [payload.message, payload.sheet_warning]
+                    .filter((part): part is string => typeof part === 'string' && part !== '')
+                    .join(' '),
+            );
         } catch (err) {
             setSaveError(
                 err instanceof Error
@@ -2375,6 +2431,67 @@ export default function Digitisation1() {
             );
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    const [isRemovingSheet, setIsRemovingSheet] = useState(false);
+
+    const handleRemoveHerbariumSheet = async () => {
+        if (!jobId || !selectedCard) {
+            return;
+        }
+
+        setIsRemovingSheet(true);
+        setSaveError(null);
+        setSaveSuccess(null);
+
+        try {
+            const csrfToken = resolveCsrfToken();
+            const response = await fetch(
+                `/api/digitisation/jobs/${encodeURIComponent(jobId)}/images/${selectedCard.image_id}/herbarium-sheet`,
+                {
+                    method: 'DELETE',
+                    headers: {
+                        Accept: 'application/json',
+                        ...(csrfToken !== ''
+                            ? {
+                                  'X-CSRF-TOKEN': csrfToken,
+                                  'X-XSRF-TOKEN': csrfToken,
+                              }
+                            : {}),
+                    },
+                    credentials: 'same-origin',
+                },
+            );
+
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(
+                    payload.message || 'Failed to remove sample.',
+                );
+            }
+
+            setData((prev) => {
+                if (!prev) return prev;
+                return {
+                    ...prev,
+                    images: prev.images.map((img) =>
+                        img.image_id === selectedCard.image_id
+                            ? { ...img, herbarium_sheet_id: null }
+                            : img,
+                    ),
+                };
+            });
+
+            setSaveSuccess(payload.message || 'Sample removed from herbarium sheets.');
+        } catch (err) {
+            setSaveError(
+                err instanceof Error
+                    ? err.message
+                    : 'Failed to remove sample.',
+            );
+        } finally {
+            setIsRemovingSheet(false);
         }
     };
 
@@ -2838,6 +2955,17 @@ export default function Digitisation1() {
                                 >
                                     {isSaving ? 'Saving...' : 'Edit & Save'}
                                 </SaveButton>
+                                {selectedCard?.herbarium_sheet_id ? (
+                                    <RemoveSheetButton
+                                        type="button"
+                                        disabled={isRemovingSheet}
+                                        onClick={handleRemoveHerbariumSheet}
+                                    >
+                                        {isRemovingSheet
+                                            ? 'Removing...'
+                                            : 'Remove Sample'}
+                                    </RemoveSheetButton>
+                                ) : null}
                             </Form>
                         </DetailsSidebar>
                     </LayoutGrid>

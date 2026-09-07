@@ -1,0 +1,24 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+
+    ports:
+      - "8000:8000"
+
+    env_file:
+      - .env
+
+    environment:
+      DB_HOST: host.docker.internal
+      DB_PORT: 5433
+      AWS_ENDPOINT: http://host.docker.internal:8333
+      AWS_TEMPORARY_URL: http://localhost:8333
+      APP_URL: http://localhost:8000
+
+    volumes:
+      - .:/var/www/html
+      - /var/www/html/vendor
+      - /var/www/html/node_modules
+      - /var/www/html/public/build

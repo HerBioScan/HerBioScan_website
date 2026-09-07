@@ -3,6 +3,7 @@
 use App\Http\Controllers\DigitisationController;
 use App\Services\DigitisationIngestionService;
 use App\Services\DigitisationJobStateService;
+use App\Services\HerbariumSheetIngestionService;
 use App\Services\HerbascanService;
 use App\Services\OcrPipelineService;
 use App\Services\UploadStorageService;
@@ -20,6 +21,7 @@ function makeDigitisationController(): DigitisationController
         Mockery::mock(OcrPipelineService::class),
         Mockery::mock(DigitisationJobStateService::class),
         Mockery::mock(DigitisationIngestionService::class),
+        Mockery::mock(HerbariumSheetIngestionService::class),
     );
 }
 

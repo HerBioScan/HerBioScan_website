@@ -1,0 +1,13 @@
+services:
+  ai-identification:
+    image: ai-service-identification:${RUNTIME:-cpu}
+    build:
+      context: .
+      args:
+        RUNTIME: ${RUNTIME:-cpu}
+    ports:
+      - "8001:8001"
+    environment:
+      - STAGE_A_THRESHOLD=${STAGE_A_THRESHOLD:-0.7}
+    volumes:
+      - ${MODELS_DIR:-./models}:/app/models:ro

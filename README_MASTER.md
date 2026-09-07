@@ -181,14 +181,22 @@ The homepage gallery, plant detail pages, and map need real specimen images — 
    ```
 2. `php artisan storage:link` (once per machine).
 3. In `php.ini`, uncomment (remove `;` from) the `gd` extension line — installed but disabled by default.
-4. **Push to SeaweedFS**: run `php artisan storage:migrate-to-s3` (see §4 step 6) to move the originals off local disk.
-5. **Seed the database.** `HerbariumSheetsSeeder`/`FieldPhotosSeeder` read `seeder_image_mapping.csv` directly and set `sheet_original_path`/`photo_original_path` on every row whose GBIF source URL is present in the mapping — no separate linking command needed. Re-run after every `migrate:fresh --seed`.
+4. **Push to SeaweedFS**: run `php artisan storage:migrate-to-s3` (see §4 step 6) to move the originals off local disk. SeaweedFS (`weed.exe`, §4) must be running for this and for every step after it.
+5. **Seed the database.** `HerbariumSheetsSeeder`/`FieldPhotosSeeder` read `seeder_image_mapping.csv` directly and set `sheet_original_path`/`photo_original_path` on every row whose GBIF source URL is present in the mapping — this happens automatically as part of seeding, no separate linking command needed.
 6. **Generate thumbnails**, which also writes `sheet_thumbnail_path`/`photo_thumbnail_path` back onto the matching DB rows:
 
    ```bash
    php artisan herbarium:generate-thumbnails
    php artisan herbarium:generate-thumbnails --force   # overwrite existing
    ```
+
+Full recreate sequence, once the originals + `seeder_image_mapping.csv` are in place and SeaweedFS is running:
+
+```bash
+php artisan storage:migrate-to-s3
+php artisan migrate:fresh --seed
+php artisan herbarium:generate-thumbnails
+```
 
 > Without images, the app still works — the homepage gallery and recent-species grid just show no cards.
 
@@ -232,8 +240,7 @@ php artisan optimize:clear   # clear all caches
 
 ### 7.1 AI Identification (port 8001)
 
-> Get `class_statistics_without_test.csv` from a teammate → `herbarium_digitisation/storage/app/public/identification_pipeline/` (otherwise `identification.tsx` won't render).
-> Get `best_bioclip_last_trans.pt`, `class_text_features.pt`, `stageA_valid_final_best.pth` from a teammate → `ai_service_identification/models/` (create the folder if missing).
+> Get `bioclip2_latest.pth`, `class_text_features_gbif.pt`,`open_Clip_pytorch_model.bin`, `stageA_valid_final_best.pth` from a teammate → `ai_service_identification/models/` (create the folder if missing).
 
 ```powershell
 cd ai_service_identification
@@ -250,6 +257,19 @@ cd herbarium_digitisation
 php artisan migrate
 php artisan queue:work identification_database --queue=identification
 ```
+```bash
+cd herbarium_digitisation
+php artisan queue:work
+```
+
+For ImportWFO Species name cross-checking,   
+
+Go to [here](https://zenodo.org/records/18007552) , download `wfo_plantlist_2025-12.zip`. Log in via admin account and paste the absolute file path pointing to where you saved the extracted files.   
+(e.g., C:\Users\Admin\Documents\wfo_plantlist_2025-12\)
+
+
+
+
 
 ### 7.2 Image Quality Check / IQC (port 9001)
 
@@ -633,6 +653,51 @@ Related code: `IdentificationRequest::user()` relationship, `ProcessIdentificati
   ```bash
   php artisan queue:work --connection=identification_database --queue=identification
   ```
+
+---
+
+## Docker Website Setup
+
+**Prerequisites**
+
+In addition to standard system requirements, ensure the following services are running on your host machine before starting the application:
+
+- `PostgreSQL:` Running and reachable on host port `5433` (either via Docker or local installation).
+
+- `SeaweedFS:` Running natively on the host per the SeaweedFS setup (e.g., `weed.exe ... -s3.port=8333`). The container routes to it via `host.docker.internal:8333`.
+
+**Environment Configuration**
+
+`docker-compose.app.yml` automatically loads your existing `.env` file via `env_file`. Container-specific overrides are applied internally within the compose file's `environment:` block — **`.env` is shared and never needs to be edited specifically for Docker**.
+
+**Start / Rebuild Application**
+
+Builds and runs the application in the container:
+
+```bash
+cd herbarium_digitisation
+docker compose -f docker-compose.app.yml up --build -d
+```
+
+Open your browser and navigate to:
+
+`http://localhost:8000`
+
+**View Logs**
+
+To stream real-time application logs:
+
+```bash
+docker compose -f docker-compose.app.yml logs -f app
+```
+
+**Stop Application**
+
+To stop and remove the running containers:
+
+```bash
+docker compose -f docker-compose.app.yml down
+```
 
 ---
 

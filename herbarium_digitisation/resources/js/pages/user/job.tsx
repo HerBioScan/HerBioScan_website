@@ -801,8 +801,8 @@ function JobCard({
         herbascanProgressStep: item.herbascan_progress_step,
     });
 
-    const isOcrDone = normalizeWorkflowStatus(item.ocr_status) === 'completed';
-    const isHerbascanDone = normalizeWorkflowStatus(item.herbascan_status) === 'completed';
+    const isOcrDone = ['completed', 'skipped'].includes(normalizeWorkflowStatus(item.ocr_status));
+    const isHerbascanDone = ['completed', 'skipped'].includes(normalizeWorkflowStatus(item.herbascan_status));
     const canOpenDetails =
         item.iqc_status === 'completed' || ocrProgress > 0 || herbascanProgress > 0;
     const notYetSubmitted = ocrProgress === 0 && herbascanProgress === 0;

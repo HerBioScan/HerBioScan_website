@@ -11,7 +11,8 @@ import {
   Trash2,
   Mail ,
   X,
-  FolderInput
+  FolderInput,
+  ToggleLeft
 } from 'lucide-react';
 import {
   MainContent,
@@ -235,6 +236,13 @@ export default function AdminDashboard() {
             <MutedText>Manage system users and their access levels.</MutedText>
           </div>
           <div style={{ display: 'flex', gap: '0.75rem' }}>
+            <Link href="/admin/pipeline-settings" style={{ textDecoration: 'none' }}>
+              <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
+                alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
+                border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
+                <ToggleLeft size={18} style={{ flexShrink: 0 }} /> Pipeline Settings
+              </PrimaryButton>
+            </Link>
             <Link href="/admin/wfo-import" style={{ textDecoration: 'none' }}>
               <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
                 alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',

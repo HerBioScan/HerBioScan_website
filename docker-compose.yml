@@ -1,0 +1,51 @@
+services:
+  iqc:
+    build: ./image_quality_check
+    env_file:
+      - ./image_quality_check/.env
+    ports:
+      - '9001:9001'
+    networks:
+      - herbarium
+    restart: unless-stopped
+
+  cc:
+    build: ./colour_correction
+    env_file:
+      - ./colour_correction/.env
+    ports:
+      - '9002:9002'
+    volumes:
+      - ./colour_correction/weights:/app/weights:ro
+      - ./colour_correction/corrected_output:/app/corrected_output
+      - cc-torch-cache:/root/.cache/torch/hub
+    networks:
+      - herbarium
+    restart: unless-stopped
+
+  # --- Not yet containerised -- add as each service gets a Dockerfile ---
+  #
+  # ai_service_identification (port 8001):
+  #   build: ./ai_service_identification
+  #   env_file: [./ai_service_identification/.env]
+  #   ports: ['8001:8001']
+  #   networks: [herbarium]
+  #
+  # digitisation_pipeline OCR app (port 8002, + qwen_app:8003 / glm_app:8004 variants):
+  #   build: ./digitisation_pipeline
+  #   env_file: [./digitisation_pipeline/.env]
+  #   ports: ['8002:8002']
+  #   networks: [herbarium]
+  #
+  # herbarium_digitisation (Laravel, port 8000) already has its own
+  # compose.yaml -- either `docker compose -f herbarium_digitisation/compose.yaml up`
+  # separately, or fold its services into this file with an `extends:`/include
+  # once everything lives under one stack.
+
+networks:
+  herbarium:
+    driver: bridge
+
+volumes:
+  cc-torch-cache:
+    driver: local

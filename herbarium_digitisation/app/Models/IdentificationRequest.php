@@ -30,7 +30,15 @@ class IdentificationRequest extends Model
     protected $appends = [
         'image_url',
         'heatmap_url',
+        'is_stuck',
     ];
+
+    /**
+     * A pending/processing job is considered stuck if it hasn't been
+     * updated in a while — most commonly because no queue worker is
+     * running to pick it up (see ProcessIdentificationJob).
+     */
+    private const STUCK_AFTER_MINUTES = 3;
 
     public function predictions()
     {
@@ -71,6 +79,20 @@ class IdentificationRequest extends Model
 
                 return Storage::disk('s3')->temporaryUrl($this->heatmap_path, now()->addMinutes(15));
             }
+        );
+    }
+
+    /**
+     * True when the job is still pending/processing but hasn't been
+     * touched in STUCK_AFTER_MINUTES — a strong signal that no queue
+     * worker ever picked it up (or it died mid-run).
+     */
+    protected function isStuck(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => in_array($this->status, ['pending', 'processing'], true)
+                && $this->updated_at !== null
+                && $this->updated_at->lt(now()->subMinutes(self::STUCK_AFTER_MINUTES))
         );
     }
 }

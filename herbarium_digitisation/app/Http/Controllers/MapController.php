@@ -17,6 +17,7 @@ class MapController extends Controller
             'sheet_id',
             'family_name',
             'scientific_name',
+            'identified_as',
             'collector_name',
             'locality',
             'country',
@@ -33,7 +34,12 @@ class MapController extends Controller
         $formattedData = $sheets->map(function ($sheet) {
             return [
                 'id' => $sheet->sheet_id,
-                'name' => $sheet->scientific_name ?? 'Unknown Species',
+                // Displayed name: what the sheet was actually identified/labeled as.
+                'name' => $sheet->identified_as ?? $sheet->scientific_name ?? 'Unknown Species',
+                // Kept separately (not shown) for species grouping/matching on the
+                // frontend -- identified_as can be a taxonomic synonym of this, so
+                // matching against the selected species must use this field instead.
+                'scientific_name' => $sheet->scientific_name,
                 'family' => $sheet->family_name ?? 'N/A',
                 'collector' => $sheet->collector_name ?? 'Unknown Collector',
                 'location' => $sheet->locality,

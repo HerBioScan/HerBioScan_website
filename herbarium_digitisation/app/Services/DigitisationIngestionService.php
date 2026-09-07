@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Jobs\DispatchColourCorrectionJob;
 use App\Jobs\DispatchImageQualityCheckJob;
 use App\Models\ExtractJob;
+use App\Models\PipelineSetting;
 use Illuminate\Support\Str;
 
 class DigitisationIngestionService
@@ -42,6 +43,8 @@ class DigitisationIngestionService
      */
     public function ingestFilesIntoJob(ExtractJob $job, iterable $files): void
     {
+        $images = [];
+
         foreach ($files as $file) {
             $originalFilename = $this->uploadStorage->sanitizeOriginalFilename($file->getClientOriginalName());
             $mimeType = $file->getMimeType();
@@ -52,7 +55,7 @@ class DigitisationIngestionService
 
             [$width, $height] = @getimagesize($stored['absolute_path']) ?: [null, null];
 
-            $job->images()->create([
+            $images[] = $job->images()->create([
                 'original_filename'  => $originalFilename,
                 'stored_path'        => $storedPath,
                 'thumbnail_path'     => $stored['thumbnail_path'] ?? null,
@@ -64,14 +67,54 @@ class DigitisationIngestionService
             ]);
         }
 
-        DispatchImageQualityCheckJob::dispatch($job->getKey())
-            ->onQueue('iqc');
+        if (PipelineSetting::iqcEnabled()) {
+            DispatchImageQualityCheckJob::dispatch($job->getKey())
+                ->onQueue('iqc');
+
+            $job->update([
+                'iqc_status'     => 'queued',
+                'iqc_started_at' => now(),
+                'progress_step'  => 'quality_check_queued',
+            ]);
+
+            return;
+        }
+
+        $this->autoAcceptWithoutIqc($job, $images);
+    }
+
+    /**
+     * IQC is disabled: mark every image as accepted (using the same
+     * 'accept' decision value the real IQC callback writes -- see
+     * digitisation.tsx's case-insensitive 'accept' check) and advance the
+     * job the same way ImageQualityCheckStateService's success branch does,
+     * then hand off to colour correction via the same seam it uses.
+     *
+     * @param  array<int, \App\Models\ExtractJobImage>  $images
+     */
+    private function autoAcceptWithoutIqc(ExtractJob $job, array $images): void
+    {
+        foreach ($images as $image) {
+            $image->update([
+                'iqc_status'               => 'completed',
+                'iqc_decision'             => 'accept',
+                'accepted_for_submission'  => true,
+                'iqc_reasons'              => ['note' => 'IQC disabled by admin'],
+            ]);
+        }
 
         $job->update([
-            'iqc_status'     => 'queued',
-            'iqc_started_at' => now(),
-            'progress_step'  => 'quality_check_queued',
+            'iqc_status'             => 'completed',
+            'iqc_started_at'         => now(),
+            'iqc_completed_at'       => now(),
+            'accepted_images_count'  => count($images),
+            'rejected_images_count'  => 0,
+            'status'                 => 'accepted',
+            'accepted_at'            => now(),
+            'progress_step'          => 'quality_check_pass_waiting_submission',
         ]);
+
+        $this->dispatchColourCorrection($job);
     }
 
     /**
@@ -83,6 +126,13 @@ class DigitisationIngestionService
      */
     public function dispatchColourCorrection(ExtractJob $job): void
     {
+        if (!PipelineSetting::ccEnabled()) {
+            $job->update(['cc_status' => 'skipped']);
+            $job->images()->update(['cc_status' => 'skipped']);
+
+            return;
+        }
+
         DispatchColourCorrectionJob::dispatch($job->getKey())
             ->onQueue('cc');
     }

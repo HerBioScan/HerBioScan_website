@@ -11,6 +11,10 @@ app = FastAPI()
 # Load everything
 model, preprocess, class_text_features, unique_labels, meta_map, stage_a_model = load_everything()
 
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
 @app.post("/predict")
 async def predict(file: UploadFile = File(...)):
     contents = await file.read()

@@ -105,7 +105,7 @@ class StatsController extends Controller
         $perPage   = 25;
 
         $q = HerbariumSheets::query()
-            ->select(['herbarium_sheets.sheet_id', 'scientific_name', 'collector_name', 'country', 'collection_date', 'latitude', 'longitude', 'institutions.institution_name'])
+            ->select(['herbarium_sheets.sheet_id', 'scientific_name', 'identified_as', 'collector_name', 'country', 'collection_date', 'latitude', 'longitude', 'institutions.institution_name'])
             ->leftJoin('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id');
 
         if ($country) {
@@ -120,7 +120,7 @@ class StatsController extends Controller
         }
 
         $allowedSortCols = [
-            'scientific_name'  => 'herbarium_sheets.scientific_name',
+            'identified_as'    => 'herbarium_sheets.identified_as',
             'institution_name' => 'institutions.institution_name',
             'collector_name'   => 'herbarium_sheets.collector_name',
             'country'          => 'herbarium_sheets.country',
@@ -149,7 +149,7 @@ class StatsController extends Controller
         //       Instead, pick a random offset and use LIMIT — O(1) vs O(n log n).
         $count = HerbariumSheets::whereNotNull('sheet_thumbnail_path')->count();
         $offset = max(0, rand(0, $count - 5));
-        $galleryImages = HerbariumSheets::select(['sheet_id', 'sheet_thumbnail_path', 'scientific_name'])
+        $galleryImages = HerbariumSheets::select(['sheet_id', 'sheet_thumbnail_path', 'scientific_name', 'identified_as'])
         ->whereNotNull('sheet_thumbnail_path')
         ->skip($offset)
         ->limit(5)
@@ -157,13 +157,13 @@ class StatsController extends Controller
         ->map(function ($sheet) {
             return [
                 'id' => $sheet->sheet_id,
-                'name' => $sheet->scientific_name ?? 'Unknown Species',
+                'name' => $sheet->identified_as ?? $sheet->scientific_name ?? 'Unknown Species',
                 'image_path' => Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15)),
             ];
         });
 
         // 2. Get 4 random species for the "Recent Species Added" grid
-        $recentSpecies = HerbariumSheets::select(['sheet_id', 'scientific_name', 'sheet_thumbnail_path', 'updated_at'])
+        $recentSpecies = HerbariumSheets::select(['sheet_id', 'scientific_name', 'identified_as', 'sheet_thumbnail_path', 'updated_at'])
             ->whereNotNull('sheet_thumbnail_path')
             ->latest('updated_at')
             ->limit(5)
@@ -171,7 +171,7 @@ class StatsController extends Controller
             ->map(function ($sheet) {
                 return [
                     'id' => $sheet->sheet_id,
-                    'name' => $sheet->scientific_name ?? 'Unknown Species',
+                    'name' => $sheet->identified_as ?? $sheet->scientific_name ?? 'Unknown Species',
                     'image' => Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15)),
                 ];
             });

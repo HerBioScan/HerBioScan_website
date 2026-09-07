@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import styled from 'styled-components';
-import { useMap } from 'react-leaflet';
+import { CircleMarker, useMap } from 'react-leaflet';
 import { typography } from '@/styles/shared';
 
 export interface SuitabilityBounds {
@@ -13,7 +13,12 @@ export interface SuitabilityBounds {
 export interface SuitabilityDistribution {
     bounds: SuitabilityBounds;
     urls: { tif: { continuous: string | null } };
+    occurrencePoints?: [number, number][] | null;
 }
+
+// Matches the red used for occurrence points in the R pipeline's own QA plot
+// (08_project_current.R's occurrence_over_suitability.png, geom_point(color = "red")).
+const OCCURRENCE_POINT_COLOR = '#ff3b30';
 
 interface SuitabilityMapLayerProps {
     distribution: SuitabilityDistribution;
@@ -132,6 +137,36 @@ export default function SuitabilityMapLayer({
     return null;
 }
 
+// Small, non-interactive dots marking where the SDM was actually trained on
+// real occurrence records -- gives the suitability raster visible evidential
+// backing (see the R pipeline's own QA plot, 08_project_current.R). Distinct
+// from the clickable herbarium-specimen pins used elsewhere (map.tsx):
+// these carry no popup/click handler, just the raw training coordinates.
+export function OccurrencePointsLayer({
+    points,
+}: {
+    points: [number, number][];
+}) {
+    return (
+        <>
+            {points.map(([lat, lng], i) => (
+                <CircleMarker
+                    key={`${lat},${lng},${i}`}
+                    center={[lat, lng]}
+                    radius={3}
+                    pathOptions={{
+                        color: '#ffffff',
+                        weight: 1,
+                        fillColor: OCCURRENCE_POINT_COLOR,
+                        fillOpacity: 0.8,
+                    }}
+                    interactive={false}
+                />
+            ))}
+        </>
+    );
+}
+
 // Mirrors the R pipeline's legend conventions (terra::plot's auto colorbar --
 // 08_generate_color_previews.R), so the web legend reads as the same
 // colorbar/range the QA plots show, built from the exact stops
@@ -139,19 +174,24 @@ export default function SuitabilityMapLayer({
 const LegendWrap = styled.div`
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.55rem;
     font-size: ${typography.sizes.small};
-    min-width: 170px;
+    min-width: 180px;
 `;
 
 const LegendTitle = styled.span`
     font-weight: 700;
+    font-size: 0.8em;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: ${(props) => props.theme.mutedText};
 `;
 
 const GradientBar = styled.div<{ $background: string }>`
-    height: 10px;
-    border-radius: 4px;
+    height: 8px;
+    border-radius: 999px;
     background: ${(props) => props.$background};
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
 `;
 
 const TickRow = styled.div`
@@ -169,12 +209,20 @@ const TickItem = styled.div<{ $align: 'start' | 'center' | 'end' }>`
             : props.$align === 'end'
               ? 'flex-end'
               : 'center'};
-    gap: 0.15rem;
-    opacity: 0.75;
+    gap: 0.3rem;
+
+    &::before {
+        content: '';
+        width: 1px;
+        height: 4px;
+        background: currentColor;
+        opacity: 0.35;
+    }
 `;
 
 const TickValue = styled.span`
     line-height: 1;
+    font-weight: 600;
 `;
 
 const TickLabel = styled.span`
@@ -182,6 +230,28 @@ const TickLabel = styled.span`
     line-height: 1;
     text-transform: uppercase;
     letter-spacing: 0.03em;
+    opacity: 0.7;
+`;
+
+const LegendDivider = styled.div`
+    height: 1px;
+    background: ${(props) => props.theme.mutedText}30;
+`;
+
+const PointLegendRow = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+`;
+
+const PointSwatch = styled.span`
+    width: 9px;
+    height: 9px;
+    flex: none;
+    border-radius: 50%;
+    background: ${OCCURRENCE_POINT_COLOR};
+    border: 1.5px solid #ffffff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
 `;
 
 function gradientCss(stops: string[]): string {
@@ -207,6 +277,11 @@ export function SuitabilityLegend() {
                     <TickLabel>High</TickLabel>
                 </TickItem>
             </TickRow>
+            <LegendDivider />
+            <PointLegendRow>
+                <PointSwatch />
+                <TickLabel>Occurrence records</TickLabel>
+            </PointLegendRow>
         </LegendWrap>
     );
 }

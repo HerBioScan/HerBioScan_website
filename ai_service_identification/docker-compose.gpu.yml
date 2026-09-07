@@ -1,0 +1,3 @@
+services:
+  ai-identification:
+    gpus: all

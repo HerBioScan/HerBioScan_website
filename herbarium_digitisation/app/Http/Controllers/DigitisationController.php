@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Http\Requests\SubmitDigitisationJobRequest;
 use App\Models\ExtractJob;
 use App\Models\ExtractJobArtifact;
+use App\Models\PipelineSetting;
 use App\Services\DigitisationIngestionService;
 use App\Services\DigitisationJobStateService;
+use App\Services\HerbariumSheetIngestionService;
 use App\Services\HerbascanService;
 use App\Services\OcrPipelineService;
 use App\Services\UploadStorageService;
@@ -32,6 +34,7 @@ class DigitisationController extends Controller
         private readonly OcrPipelineService $ocr,
         private readonly DigitisationJobStateService $stateService,
         private readonly DigitisationIngestionService $ingestion,
+        private readonly HerbariumSheetIngestionService $herbariumSheets,
     ) {
     }
 
@@ -378,6 +381,12 @@ class DigitisationController extends Controller
     ): JsonResponse {
         set_time_limit(300);
 
+        // Lets a caller (e.g. manual testing when HerbaScan isn't available
+        // locally) opt out of one leg of the dual submission via the request
+        // body, without changing default behaviour for the normal UI submit.
+        $ocrRequested = $submitOcr && $request->boolean('submit_ocr', true);
+        $herbascanRequested = $submitHerbascan && $request->boolean('submit_herbascan', true);
+
         $job = ExtractJob::with('images')
             ->where('external_job_id', $externalJobId)
             ->first();
@@ -459,10 +468,24 @@ class DigitisationController extends Controller
             ], 422);
         }
 
-        $errors = [];
+        // OCR and HerbaScan run inline (no queue), so a downed/disabled service
+        // must never fail the whole request -- each leg is independent, and a
+        // problem with one is reported as a non-blocking warning rather than
+        // rejecting a submission the other leg may have already accepted.
+        $warnings = [];
         $callbackBaseUrl = $this->resolveOcrCallbackBaseUrl($request);
 
-        if ($submitOcr) {
+        $ocrEnabled = PipelineSetting::ocrEnabled();
+        $herbascanEnabled = PipelineSetting::herbascanEnabled();
+
+        $ocrSubmitted = false;
+        if ($ocrRequested && !$ocrEnabled) {
+            $job->update([
+                'ocr_status' => 'skipped',
+                'ocr_progress_step' => null,
+                'ocr_error_message' => null,
+            ]);
+        } elseif ($ocrRequested) {
             try {
                 $this->ocr->submitStoredImages(
                     $job->external_job_id,
@@ -479,8 +502,10 @@ class DigitisationController extends Controller
                     'ocr_error_message' => null,
                     'ocr_started_at' => $job->ocr_started_at ?? now(),
                 ]);
+
+                $ocrSubmitted = true;
             } catch (Throwable $e) {
-                $errors[] = 'OCR submission failed: ' . $e->getMessage();
+                $warnings[] = 'OCR submission failed: ' . $e->getMessage();
 
                 $job->update([
                     'ocr_status' => 'failed',
@@ -491,7 +516,12 @@ class DigitisationController extends Controller
             }
         }
 
-        if ($submitHerbascan) {
+        $herbascanSubmitted = false;
+        if ($herbascanRequested && !$herbascanEnabled) {
+            if (!$job->isTerminal()) {
+                $job->update(['status' => 'skipped']);
+            }
+        } elseif ($herbascanRequested) {
             try {
                 $this->herbascan->submitStoredImages(
                     $job->external_job_id,
@@ -504,15 +534,11 @@ class DigitisationController extends Controller
                 // callback — its first callback is always "running". Transition to
                 // "accepted" here so that callback lands on a legal accepted->running move.
                 $this->stateService->transition($job, 'accepted');
-            } catch (Throwable $e) {
-                $errors[] = 'HerbaScan submission failed: ' . $e->getMessage();
-            }
-        }
 
-        if ($errors !== []) {
-            return response()->json([
-                'message' => implode(' ', $errors),
-            ], 502);
+                $herbascanSubmitted = true;
+            } catch (Throwable $e) {
+                $warnings[] = 'HerbaScan submission failed: ' . $e->getMessage();
+            }
         }
 
         $job->update([
@@ -522,16 +548,21 @@ class DigitisationController extends Controller
         ]);
 
         $submittedTo = implode(' and ', array_filter([
-            $submitOcr ? 'OCR' : null,
-            $submitHerbascan ? 'HerbaScan' : null,
+            $ocrSubmitted ? 'OCR' : null,
+            $herbascanSubmitted ? 'HerbaScan' : null,
         ]));
 
+        $message = $submittedTo !== ''
+            ? "Accepted images submitted to {$submittedTo}."
+            : 'No downstream services are currently available for this submission.';
+
         return response()->json([
-            'message' => "Accepted images submitted to {$submittedTo}.",
+            'message' => $message,
             'ocr_engine' => $selectedEngine,
             'ocr_fallback_policy' => $fallbackPolicy,
             'submitted_images_count' => count($acceptedImages),
             'rejected_images' => $rejectedNames,
+            'warnings' => $warnings,
         ]);
     }
 
@@ -540,7 +571,10 @@ class DigitisationController extends Controller
      */
     public function ocrResults(string $externalJobId): JsonResponse
     {
-        $job = ExtractJob::with(['images' => fn($query) => $query->orderBy('image_id')])
+        $job = ExtractJob::with([
+            'images' => fn($query) => $query->orderBy('image_id'),
+            'images.herbariumSheet',
+        ])
             ->where('external_job_id', $externalJobId)
             ->first();
 
@@ -576,6 +610,7 @@ class DigitisationController extends Controller
                 'normalized_rotation' => $image->normalized_rotation,
                 'manual_rotation' => $image->manual_rotation,
                 'effective_rotation' => $image->effectiveRotation(),
+                'herbarium_sheet_id' => $image->herbariumSheet?->sheet_id,
             ])
             ->values();
 
@@ -803,11 +838,15 @@ class DigitisationController extends Controller
             'ocr_llm_verified' => $current,
         ]);
 
+        $published = $this->herbariumSheets->publishFromImage($image, $editable);
+
         return response()->json([
             'message' => 'Image details saved.',
             'image_id' => $image->image_id,
             'editable_details' => $editable,
             'llm_verified' => $current,
+            'herbarium_sheet_id' => $published['sheet']?->sheet_id,
+            'sheet_warning' => $published['warning'],
         ]);
     }
 
@@ -856,6 +895,28 @@ class DigitisationController extends Controller
             'manual_rotation'     => $image->manual_rotation,
             'override_decision'   => $image->user_override_decision,
             'effective_rotation'  => $image->effectiveRotation(),
+        ]);
+    }
+
+    public function removeHerbariumSheet(string $externalJobId, int $imageId): JsonResponse
+    {
+        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+
+        if (!$job) {
+            return response()->json(['message' => 'Digitisation job not found.'], 404);
+        }
+
+        $image = $job->images()->where('image_id', $imageId)->first();
+        if (!$image) {
+            return response()->json(['message' => 'Image not found for this job.'], 404);
+        }
+
+        $removed = $this->herbariumSheets->removeForImage($image);
+
+        return response()->json([
+            'message' => $removed ? 'Sample removed from herbarium sheets.' : 'No herbarium sheet was linked to this image.',
+            'image_id' => $image->image_id,
+            'removed' => $removed,
         ]);
     }
 

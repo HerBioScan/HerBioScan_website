@@ -10,7 +10,8 @@ from .utils import get_metadata_map
 
 MODEL_PATH = "./models/bioclip2_latest.pth"
 TEXT_FEATURES_PATH = "./models/class_text_features_gbif.pt"
-MODEL_NAME = "hf-hub:imageomics/bioclip-2"
+# MODEL_NAME = "hf-hub:imageomics/bioclip-2"
+WEIGHTS_PATH = "./models/open_clip_pytorch_model.bin"
 SPECIES_CSV = "./data/species_label_gbif.csv"
 CLASS_METADATA_CSV = "./data/class_statistics_gbif.csv"
 
@@ -93,7 +94,10 @@ def load_everything():
     species_df = pd.read_csv(SPECIES_CSV)
     unique_labels = sorted(species_df["train label"].unique())
 
-    model, _, preprocess = open_clip.create_model_and_transforms(MODEL_NAME)
+    model, _, preprocess = open_clip.create_model_and_transforms(
+        model_name="ViT-L-14",
+        pretrained=WEIGHTS_PATH
+    )
     state_dict = load_bioclip_state_dict(MODEL_PATH, device)
     try:
         model.load_state_dict(state_dict, strict=True)

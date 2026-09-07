@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ExtractJobImage extends Model
 {
@@ -78,5 +79,10 @@ class ExtractJobImage extends Model
     public function job(): BelongsTo
     {
         return $this->belongsTo(ExtractJob::class, 'job_id', 'job_id');
+    }
+
+    public function herbariumSheet(): HasOne
+    {
+        return $this->hasOne(HerbariumSheets::class, 'source_image_id', 'image_id');
     }
 }
