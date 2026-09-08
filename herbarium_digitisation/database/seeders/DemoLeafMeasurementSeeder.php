@@ -71,6 +71,53 @@ class DemoLeafMeasurementSeeder extends Seeder
         ];
     }
 
+    /**
+     * Mimics the real OCR pipeline's extracted-label text, but built from the
+     * sheet's own already-known fields instead of actually running OCR —
+     * matches the block ExtractJobSeeder hand-writes for its example jobs.
+     */
+    private function buildOcrText(HerbariumSheets $sheet): string
+    {
+        $species = $sheet->identified_as ?? $sheet->scientific_name;
+        $date = $sheet->collection_date?->format('d M Y');
+
+        return implode("\n\n", array_filter([
+            "Species Name\n{$species}",
+            $sheet->family_name ? "Family Name\n{$sheet->family_name}" : null,
+            $sheet->collector_name ? "Collector\n{$sheet->collector_name}" : null,
+            $sheet->country ? "Country\n{$sheet->country}" : null,
+            $date ? "Collection Date\n{$date}" : null,
+            $sheet->institution_name ? "Institution\n{$sheet->institution_name}" : null,
+            $sheet->habitat ? "Habitat\n{$sheet->habitat}" : null,
+            $sheet->locality ? "Locality\n{$sheet->locality}" : null,
+            $sheet->plant_description ? "Description\n{$sheet->plant_description}" : null,
+        ]));
+    }
+
+    /**
+     * The structured/human-verified counterpart to buildOcrText() — same
+     * field set ExtractJobSeeder's example scenarios use, sourced from the
+     * sheet's real data. HerbariumSheets has no distinct "region" column
+     * (only the free-text `locality`), so unlike ExtractJobSeeder's
+     * hand-picked examples, no `region` key is fabricated here.
+     */
+    private function buildOcrLlmVerified(HerbariumSheets $sheet): array
+    {
+        $species = $sheet->identified_as ?? $sheet->scientific_name;
+        $genus = $species ? strtok($species, ' ') : null;
+
+        return array_filter([
+            'species' => $species,
+            'genus' => $genus,
+            'family' => $sheet->family_name,
+            'country' => $sheet->country,
+            'locality' => $sheet->locality,
+            'institution' => $sheet->institution_name,
+            'collector' => $sheet->collector_name,
+            'collection_date' => $sheet->collection_date?->format('d M Y'),
+        ], fn ($value) => $value !== null);
+    }
+
     private function seedSheet(HerbariumSheets $sheet, array $profile): void
     {
         $job = ExtractJob::create([
@@ -92,12 +139,13 @@ class DemoLeafMeasurementSeeder extends Seeder
             'ocr_completed_at' => Carbon::now()->subHours(4)->subMinutes(5),
         ]);
 
-        $filename = "demo_leaf_sheet_{$sheet->sheet_id}.jpg";
+        $filename = basename($sheet->sheet_original_path);
 
         $image = ExtractJobImage::create([
             'job_id' => $job->job_id,
             'original_filename' => $filename,
-            'stored_path' => "digitisation/{$job->external_job_id}/{$filename}",
+            'stored_path' => $sheet->sheet_original_path,
+            'thumbnail_path' => $sheet->sheet_thumbnail_path,
             'mime_type' => 'image/jpeg',
             'file_size' => fake()->numberBetween(200_000, 800_000),
             'iqc_status' => 'completed',
@@ -105,6 +153,9 @@ class DemoLeafMeasurementSeeder extends Seeder
             'accepted_for_submission' => true,
             'normalized_rotation' => 0,
             'ocr_status' => 'completed',
+            'ocr_text' => $this->buildOcrText($sheet),
+            'ocr_llm_verified' => $this->buildOcrLlmVerified($sheet),
+            'ocr_processed_at' => Carbon::now()->subHours(4)->subMinutes(5),
         ]);
 
         $sheet->update(['source_image_id' => $image->image_id]);
