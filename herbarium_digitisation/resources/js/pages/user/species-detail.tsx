@@ -332,10 +332,10 @@ function statusLabel(status: string): string {
 
 function formatDate(dateStr: string | null): string {
     if (!dateStr) return 'N/A';
-    const [datePart] = dateStr.split(' ');
-    const [year, month, day] = datePart.split('-');
+    const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return 'N/A';
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return `${day} ${months[parseInt(month, 10) - 1]} ${year}`;
+    return `${date.getUTCDate()} ${months[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
 function formatMeasurement(value: number | null | undefined, unit: string): string {
