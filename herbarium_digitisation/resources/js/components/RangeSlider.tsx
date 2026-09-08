@@ -125,8 +125,10 @@ interface RangeSliderProps {
     onChange: (value: RangeSliderValue) => void;
 }
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
 export function RangeSlider({ label, bounds, value, step = 1, unit = '', onChange }: RangeSliderProps) {
-    const formatValue = (n: number) => `${n}${unit ? ` ${unit}` : ''}`;
+    const formatValue = (n: number) => `${n.toFixed(2)}${unit ? ` ${unit}` : ''}`;
 
     const span = bounds.max - bounds.min;
     const toPercent = (n: number) => (span > 0 ? ((n - bounds.min) / span) * 100 : 0);
@@ -154,7 +156,7 @@ export function RangeSlider({ label, bounds, value, step = 1, unit = '', onChang
                         step={step}
                         value={value.min}
                         onChange={(e) => {
-                            const val = Math.min(parseFloat(e.target.value), value.max - step);
+                            const val = round2(Math.min(parseFloat(e.target.value), value.max - step));
                             onChange({ ...value, min: val });
                         }}
                     />
@@ -165,7 +167,7 @@ export function RangeSlider({ label, bounds, value, step = 1, unit = '', onChang
                         step={step}
                         value={value.max}
                         onChange={(e) => {
-                            const val = Math.max(parseFloat(e.target.value), value.min + step);
+                            const val = round2(Math.max(parseFloat(e.target.value), value.min + step));
                             onChange({ ...value, max: val });
                         }}
                     />
