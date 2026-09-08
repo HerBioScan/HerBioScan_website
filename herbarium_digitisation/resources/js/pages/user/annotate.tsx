@@ -1602,7 +1602,7 @@ export default function AdminAnnotate() {
                 ...prev,
                 ...data.boxes.map((b) => ({ id: nextPcdId('inferred'), ...b })),
             ]);
-            setPcdStatusMsg({ type: 'success', text: `PCD inference added ${data.boxes.length} box(es) — review and correct them before saving.` });
+            setPcdStatusMsg({ type: 'success', text: `Plant Component Detector inference added ${data.boxes.length} box(es) — review and correct them before saving.` });
         } catch (error) {
             setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : 'Inference failed.' });
         } finally {
@@ -1923,7 +1923,7 @@ export default function AdminAnnotate() {
             <MainContent $gap="2rem" $overflowY="auto">
                 <Header>
                     <h1>Manual Annotation</h1>
-                    <p>Hand-label training data for the OCR and PCD models</p>
+                    <p>Hand-label training data for the OCR and Plant Component Detector models</p>
                 </Header>
 
                 <ModeToggleRow>
@@ -1939,7 +1939,7 @@ export default function AdminAnnotate() {
                         $active={annotationType === 'pcd'}
                         onClick={() => setAnnotationType('pcd')}
                     >
-                        PCD Annotation
+                        Plant Component Detector Annotation
                     </ModeButton>
                 </ModeToggleRow>
 
@@ -2447,7 +2447,7 @@ export default function AdminAnnotate() {
                                     disabled={pcdIsInferring}
                                 >
                                     <Sparkles size={14} style={{ marginRight: '0.35rem', verticalAlign: 'text-bottom' }} />
-                                    {pcdIsInferring ? 'Running PCD…' : 'Run PCD Inference'}
+                                    {pcdIsInferring ? 'Running Plant Component Detector…' : 'Run Plant Component Detector Inference'}
                                 </PrimaryButton>
 
                                 <Sheet>
@@ -2458,7 +2458,7 @@ export default function AdminAnnotate() {
                                     </SheetTrigger>
                                     <SheetContent className="overflow-y-auto">
                                         <SheetHeader>
-                                            <SheetTitle>PCD class guide</SheetTitle>
+                                            <SheetTitle>Plant Component Detector class guide</SheetTitle>
                                             <SheetDescription>
                                                 The 11 Plant Component Detector classes, plus the rule for telling leaf_whole,
                                                 leaf_partial, and leaflet apart.
@@ -2636,7 +2636,7 @@ export default function AdminAnnotate() {
                             {pcdBoxes.length === 0 ? (
                                 <PcdEmptyBoxHint>
                                     Draw mode is active by default — click and drag on the image to add a box, or
-                                    run PCD inference to pre-populate boxes.
+                                    run Plant Component Detector inference to pre-populate boxes.
                                 </PcdEmptyBoxHint>
                             ) : pcdVisibleBoxes.length === 0 ? (
                                 <PcdEmptyBoxHint>

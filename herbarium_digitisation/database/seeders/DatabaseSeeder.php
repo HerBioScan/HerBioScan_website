@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
             AssociatedSpeciesSeeder::class,
             InferencesSeeder::class,
             ExtractJobSeeder::class,
+            PlantMeasurementSeeder::class,
             IdentificationRequestSeeder::class,
         ]);
     }
