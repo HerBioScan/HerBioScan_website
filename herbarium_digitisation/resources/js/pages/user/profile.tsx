@@ -8,7 +8,6 @@ import {
     Camera,
     Save,
     ArrowLeft,
-    Languages,
     Lock,
     LogOut,
     Moon,
@@ -42,6 +41,8 @@ import {
 } from '@/styles/shared';
 import { Button } from '@/components/ui/button';
 import { router } from '@inertiajs/react';
+import { useTranslation } from '@/lib/i18n';
+import { useLocale, SUPPORTED_LOCALES, type Locale } from '@/hooks/use-locale';
 
 const PageWrapper = styled(PageContainer)`
     flex-direction: column;
@@ -628,6 +629,8 @@ function TwoFactorSection({ twoFactorEnabled, twoFactorConfirmed }: {
 
 export default function ProfilePage() {
     const { props } = usePage();
+    const { t } = useTranslation();
+    const { locale, updateLocale } = useLocale();
     const twoFactorEnabled = (props.twoFactorEnabled as boolean) ?? false;
     const twoFactorConfirmed = (props.twoFactorConfirmed as boolean) ?? false;
     const user = props.auth?.user;
@@ -665,6 +668,7 @@ export default function ProfilePage() {
         password_confirmation: string;
         photo: File | null;
         remove_photo: boolean;
+        locale: Locale;
     }>({
         name: user?.name || '',
         email: user?.email || '',
@@ -673,6 +677,7 @@ export default function ProfilePage() {
         password_confirmation: '',
         photo: null,
         remove_photo: false,
+        locale: locale,
     });
 
     const [showCurrentPwd, setShowCurrentPwd] = useState(false);
@@ -741,6 +746,7 @@ export default function ProfilePage() {
         post('/profile', {
             preserveScroll: true,
             onSuccess: () => {
+                updateLocale(data.locale);
                 reset('current_password', 'password', 'password_confirmation');
                 setPasswordPending(false);
                 alert('Profile Updated!');
@@ -774,7 +780,7 @@ export default function ProfilePage() {
                 <NavigationRow>
                     <BackLink href={homeHref}>
                         <ArrowLeft size={16} strokeWidth={3} />
-                        Back to Home
+                        {t('common.backToHome')}
                     </BackLink>
                 </NavigationRow>
 
@@ -816,7 +822,7 @@ export default function ProfilePage() {
                                     type="button"
                                     onClick={handleRemovePhoto}
                                 >
-                                    Remove Photo
+                                    {t('common.removePhoto')}
                                 </RemovePhotoButton>
                             )}
 
@@ -917,7 +923,7 @@ export default function ProfilePage() {
                             </LastSyncText>
                             <LogoutBtn href="/logout" method="post">
                                 <LogOut size={15} />
-                                Logout
+                                {t('common.logout')}
                             </LogoutBtn>
                         </IdentityFooter>
                     </ResearcherCard>
@@ -926,11 +932,11 @@ export default function ProfilePage() {
                         <div>
                             <SectionHeader>
                                 <User size={18} strokeWidth={3} />
-                                <h3>Personal Information</h3>
+                                <h3>{t('profile.personalInformation')}</h3>
                             </SectionHeader>
                             <FormGrid>
                                 <InputGroup>
-                                    <label>Full Name</label>
+                                    <label>{t('profile.fullName')}</label>
                                     <FieldWrapper>
                                         <User size={18} />
                                         <Input
@@ -938,7 +944,9 @@ export default function ProfilePage() {
                                             onChange={(e) =>
                                                 setData('name', e.target.value)
                                             }
-                                            placeholder="Your full name"
+                                            placeholder={t(
+                                                'profile.fullNamePlaceholder',
+                                            )}
                                         />
                                     </FieldWrapper>
                                     {errors.name && (
@@ -955,14 +963,16 @@ export default function ProfilePage() {
                                 </InputGroup>
 
                                 <InputGroup>
-                                    <label>Email</label>
+                                    <label>{t('profile.email')}</label>
                                     <FieldWrapper>
                                         <Mail size={18} />
                                         <Input
                                             value={data.email}
                                             readOnly
                                             $readOnly
-                                            placeholder="email@example.com"
+                                            placeholder={t(
+                                                'profile.emailPlaceholder',
+                                            )}
                                         />
                                     </FieldWrapper>
                                 </InputGroup>
@@ -970,18 +980,20 @@ export default function ProfilePage() {
 
                             <SectionHeader>
                                 <ShieldCheck size={18} strokeWidth={3} />
-                                <h3>Account Details</h3>
+                                <h3>{t('profile.accountDetails')}</h3>
                             </SectionHeader>
                             <FormGrid>
                                 <InputGroup>
-                                    <label>Administrative Role</label>
+                                    <label>
+                                        {t('profile.administrativeRole')}
+                                    </label>
                                     <FieldWrapper>
                                         <ShieldCheck size={18} />
                                         <Input
                                             value={
                                                 user?.role === 'admin'
-                                                    ? 'Admin'
-                                                    : 'FDS Staff'
+                                                    ? t('profile.admin')
+                                                    : t('profile.fdsStaff')
                                             }
                                             readOnly
                                             $readOnly
@@ -990,25 +1002,39 @@ export default function ProfilePage() {
                                 </InputGroup>
 
                                 <InputGroup>
-                                    <label>Preferred Language</label>
-                                    <FieldWrapper>
-                                        <Languages size={18} />
-                                        <Input
-                                            value="English (UK)"
-                                            readOnly
-                                            $readOnly
-                                        />
-                                    </FieldWrapper>
+                                    <label>
+                                        {t('profile.preferredLanguage')}
+                                    </label>
+                                    <ThemeToggle>
+                                        {SUPPORTED_LOCALES.map((code) => (
+                                            <ModeBtn
+                                                key={code}
+                                                type="button"
+                                                active={data.locale === code}
+                                                onClick={() => {
+                                                    setData('locale', code);
+                                                }}
+                                            >
+                                                {
+                                                    {
+                                                        en: 'EN',
+                                                        zh: '中文',
+                                                        ms: 'BM',
+                                                    }[code]
+                                                }
+                                            </ModeBtn>
+                                        ))}
+                                    </ThemeToggle>
                                 </InputGroup>
                             </FormGrid>
 
                             <SectionHeader>
                                 <Sun size={18} strokeWidth={3} />
-                                <h3>Appearance</h3>
+                                <h3>{t('profile.appearance')}</h3>
                             </SectionHeader>
                             <FormGrid>
                                 <InputGroup>
-                                    <label>Display Mode</label>
+                                    <label>{t('profile.displayMode')}</label>
                                     <ThemeToggle>
                                         <ModeBtn
                                             type="button"
@@ -1018,7 +1044,7 @@ export default function ProfilePage() {
                                             }
                                         >
                                             <Sun size={14} strokeWidth={3} />{' '}
-                                            Light
+                                            {t('profile.light')}
                                         </ModeBtn>
                                         <ModeBtn
                                             type="button"
@@ -1028,7 +1054,7 @@ export default function ProfilePage() {
                                             }
                                         >
                                             <Moon size={14} strokeWidth={3} />{' '}
-                                            Dark
+                                            {t('profile.dark')}
                                         </ModeBtn>
                                     </ThemeToggle>
                                 </InputGroup>
@@ -1036,7 +1062,7 @@ export default function ProfilePage() {
 
                             <SectionHeader>
                                 <Lock size={18} strokeWidth={3} />
-                                <h3>SECURITY</h3>
+                                <h3>{t('profile.security')}</h3>
                             </SectionHeader>
 
                             <SecurityActions>
@@ -1052,7 +1078,7 @@ export default function ProfilePage() {
                                             onClick={openModal}
                                         >
                                             <Lock size={15} />
-                                            Change Password
+                                            {t('profile.changePassword')}
                                         </ChangePasswordBtn>
                                     </DialogTrigger>
 
@@ -1061,11 +1087,12 @@ export default function ProfilePage() {
                                     >
                                         <DialogHeader>
                                             <DialogTitle>
-                                                Change Password
+                                                {t('profile.changePassword')}
                                             </DialogTitle>
                                             <DialogDescription>
-                                                Enter your current password and
-                                                choose a new one.
+                                                {t(
+                                                    'profile.changePasswordDesc',
+                                                )}
                                             </DialogDescription>
                                         </DialogHeader>
 
@@ -1078,7 +1105,11 @@ export default function ProfilePage() {
                                             }}
                                         >
                                             <InputGroup>
-                                                <label>Current Password</label>
+                                                <label>
+                                                    {t(
+                                                        'profile.currentPassword',
+                                                    )}
+                                                </label>
                                                 <FieldWrapper>
                                                     <Lock size={18} />
                                                     <Input
@@ -1096,7 +1127,9 @@ export default function ProfilePage() {
                                                                 e.target.value,
                                                             )
                                                         }
-                                                        placeholder="Enter current password"
+                                                        placeholder={t(
+                                                            'profile.currentPasswordPlaceholder',
+                                                        )}
                                                         style={{
                                                             paddingRight:
                                                                 '3rem',
@@ -1139,7 +1172,9 @@ export default function ProfilePage() {
                                             </InputGroup>
 
                                             <InputGroup>
-                                                <label>New Password</label>
+                                                <label>
+                                                    {t('profile.newPassword')}
+                                                </label>
                                                 <FieldWrapper>
                                                     <Lock size={18} />
                                                     <Input
@@ -1155,7 +1190,9 @@ export default function ProfilePage() {
                                                                 e.target.value,
                                                             )
                                                         }
-                                                        placeholder="Enter new password"
+                                                        placeholder={t(
+                                                            'profile.newPasswordPlaceholder',
+                                                        )}
                                                         style={{
                                                             paddingRight:
                                                                 '3rem',
@@ -1246,7 +1283,9 @@ export default function ProfilePage() {
 
                                             <InputGroup>
                                                 <label>
-                                                    Confirm New Password
+                                                    {t(
+                                                        'profile.confirmNewPassword',
+                                                    )}
                                                 </label>
                                                 <FieldWrapper>
                                                     <Lock size={18} />
@@ -1265,7 +1304,9 @@ export default function ProfilePage() {
                                                                 e.target.value,
                                                             )
                                                         }
-                                                        placeholder="Re-enter new password"
+                                                        placeholder={t(
+                                                            'profile.confirmNewPasswordPlaceholder',
+                                                        )}
                                                         style={{
                                                             paddingRight:
                                                                 '3rem',
@@ -1316,14 +1357,14 @@ export default function ProfilePage() {
                                                     type="button"
                                                     onClick={cancelModal}
                                                 >
-                                                    Cancel
+                                                    {t('common.cancel')}
                                                 </ModalCancelBtn>
                                             </DialogClose>
                                             <ModalSubmitBtn
                                                 type="button"
                                                 onClick={confirmPasswordChange}
                                             >
-                                                Confirm
+                                                {t('common.confirm')}
                                             </ModalSubmitBtn>
                                         </DialogFooter>
                                     </DialogContent>
@@ -1332,7 +1373,7 @@ export default function ProfilePage() {
                             <div style={{ marginTop: '2rem' }}>
                                 <SectionHeader>
                                     <ShieldCheck size={18} strokeWidth={3} />
-                                    <h3>Two-Factor Authentication</h3>
+                                    <h3>{t('profile.twoFactorAuth')}</h3>
                                 </SectionHeader>
                                 <TwoFactorSection
                                     twoFactorEnabled={twoFactorEnabled}
@@ -1356,7 +1397,9 @@ export default function ProfilePage() {
 
                         <SaveBtn type="submit" disabled={processing}>
                             <Save size={20} />
-                            {processing ? 'Saving...' : 'Save Changes'}
+                            {processing
+                                ? t('common.saving')
+                                : t('common.saveChanges')}
                         </SaveBtn>
                     </MainContentCard>
                 </LayoutGrid>

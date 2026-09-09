@@ -2,28 +2,30 @@ import React from 'react';
 import styled, { keyframes } from 'styled-components';
 import { X, CheckCircle2, XCircle, RefreshCw, Loader2, Bell, UploadCloud, ScanLine } from 'lucide-react';
 import { router } from '@inertiajs/react';
+import { useTranslation } from '@/lib/i18n';
+import type { TranslationKey } from '@/lib/i18n';
 import { typography } from '@/styles/shared';
 import type { AppNotification } from '@/types/notification';
 
 /* ── Status config ──────────────────────────────────────────────── */
 
 const STATUS_CONFIG = {
-    submitted:  { Icon: UploadCloud,  color: '#1d4ed8', bg: '#dbeafe', label: 'Submitted' },
-    completed:  { Icon: CheckCircle2, color: '#166534', bg: '#dcfce7', label: 'Completed' },
-    failed:     { Icon: XCircle,      color: '#991b1b', bg: '#fee2e2', label: 'Failed' },
-    retrying:   { Icon: RefreshCw,    color: '#9a3412', bg: '#fff7ed', label: 'Retrying…' },
-    processing: { Icon: Loader2,      color: '#1d4ed8', bg: '#dbeafe', label: 'Processing…' },
-    pending:    { Icon: ScanLine,     color: '#1d4ed8', bg: '#dbeafe', label: 'Submitted' },
+    submitted:  { Icon: UploadCloud,  color: '#1d4ed8', bg: '#dbeafe', labelKey: 'notifications.status.submitted' as TranslationKey },
+    completed:  { Icon: CheckCircle2, color: '#166534', bg: '#dcfce7', labelKey: 'notifications.status.completed' as TranslationKey },
+    failed:     { Icon: XCircle,      color: '#991b1b', bg: '#fee2e2', labelKey: 'notifications.status.failed' as TranslationKey },
+    retrying:   { Icon: RefreshCw,    color: '#9a3412', bg: '#fff7ed', labelKey: 'notifications.status.retrying' as TranslationKey },
+    processing: { Icon: Loader2,      color: '#1d4ed8', bg: '#dbeafe', labelKey: 'notifications.status.processing' as TranslationKey },
+    pending:    { Icon: ScanLine,     color: '#1d4ed8', bg: '#dbeafe', labelKey: 'notifications.status.submitted' as TranslationKey },
 } as const;
 
 /* ── Helpers ────────────────────────────────────────────────────── */
 
-function relativeTime(iso: string): string {
+function relativeTime(iso: string, t: ReturnType<typeof useTranslation>['t']): string {
     const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-    if (diff < 60)    return 'just now';
-    if (diff < 3600)  return `${Math.floor(diff / 60)}m ago`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-    return `${Math.floor(diff / 86400)}d ago`;
+    if (diff < 60)    return t('notifications.time.justNow');
+    if (diff < 3600)  return t('notifications.time.minutesAgo', { n: Math.floor(diff / 60) });
+    if (diff < 86400) return t('notifications.time.hoursAgo', { n: Math.floor(diff / 3600) });
+    return t('notifications.time.daysAgo', { n: Math.floor(diff / 86400) });
 }
 
 /* ── Styled components ──────────────────────────────────────────── */
@@ -241,6 +243,7 @@ function IdentificationNotificationItem({
     onNavigate: () => void;
     onMarkRead: (id: string) => void;
 }) {
+    const { t } = useTranslation();
     const { status, species, error_message, request_id } = notification.data;
     const attempt     = notification.data.attempt ?? 1;
     const maxAttempts = notification.data.max_attempts ?? 3;
@@ -254,38 +257,41 @@ function IdentificationNotificationItem({
     // ── Title ──────────────────────────────────────────────────────
     let title: string;
     if (status === 'submitted') {
-        title = 'Job submitted — safe to navigate away';
+        title = t('notifications.identification.submittedTitle');
     } else if (status === 'completed') {
         // species can be null if the ML model returned nothing — show a safe fallback
-        title = species ?? 'Identified successfully';
+        title = species ?? t('notifications.identification.identifiedSuccessfully');
     } else if (status === 'failed') {
         title = attempt >= maxAttempts
-            ? `Failed after ${maxAttempts} attempt${maxAttempts > 1 ? 's' : ''}`
-            : 'Identification failed';
+            ? t('notifications.identification.failedAfterAttempts', {
+                  max: maxAttempts,
+                  plural: maxAttempts > 1 ? 's' : '',
+              })
+            : t('notifications.identification.failed');
     } else if (status === 'retrying') {
         title = phase === 'running'
-            ? `Retrying — attempt ${attempt}/${maxAttempts}`
-            : `Attempt ${attempt}/${maxAttempts} failed`;   // null/undefined phase → treat as failed
+            ? t('notifications.identification.retryingAttempt', { attempt, max: maxAttempts })
+            : t('notifications.identification.attemptFailed', { attempt, max: maxAttempts });   // null/undefined phase → treat as failed
     } else {
-        title = 'Processing…';
+        title = t('notifications.status.processing');
     }
 
     // ── Subtitle ───────────────────────────────────────────────────
     let subtitle: string;
     if (status === 'submitted') {
-        subtitle = `Job #${request_id} · queued for processing`;
+        subtitle = t('notifications.identification.queuedSubtitle', { id: request_id });
     } else if (status === 'completed') {
-        subtitle = `Job #${request_id} · identified`;
+        subtitle = t('notifications.identification.identifiedSubtitle', { id: request_id });
     } else if (status === 'failed') {
-        subtitle = error_message?.substring(0, 60) ?? `Job #${request_id}`;
+        subtitle = error_message?.substring(0, 60) ?? t('notifications.identification.jobSubtitle', { id: request_id });
     } else if (status === 'retrying') {
         subtitle = phase === 'running'
-            ? `Job #${request_id} · attempt ${attempt} in progress`
+            ? t('notifications.identification.attemptInProgress', { id: request_id, attempt })
             : attempt < maxAttempts
-                ? `Job #${request_id} · attempt ${attempt + 1} queued`
-                : `Job #${request_id}`;
+                ? t('notifications.identification.attemptQueued', { id: request_id, attempt: attempt + 1 })
+                : t('notifications.identification.jobSubtitle', { id: request_id });
     } else {
-        subtitle = `Job #${request_id}`;
+        subtitle = t('notifications.identification.jobSubtitle', { id: request_id });
     }
 
     const handleClick = () => {
@@ -294,14 +300,14 @@ function IdentificationNotificationItem({
     };
 
     return (
-        <Item $unread={isUnread} onClick={handleClick} title={`View job #${request_id}`}>
+        <Item $unread={isUnread} onClick={handleClick} title={t('notifications.identification.viewJobAriaLabel', { id: request_id })}>
             <IconWrap $bg={bg} $color={color} $spin={isSpin}>
                 <Icon />
             </IconWrap>
             <ItemBody>
                 <ItemTitle>{title}</ItemTitle>
                 <ItemMeta>{subtitle}</ItemMeta>
-                <ItemMeta>{relativeTime(notification.updated_at ?? notification.created_at)}</ItemMeta>
+                <ItemMeta>{relativeTime(notification.updated_at ?? notification.created_at, t)}</ItemMeta>
             </ItemBody>
         </Item>
     );
@@ -316,22 +322,23 @@ function DigitisationNotificationItem({
     onNavigate: () => void;
     onMarkRead: (id: string) => void;
 }) {
+    const { t } = useTranslation();
     const { status, job_name, error_message, job_id } = notification.data;
     const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.pending;
     const { Icon, color, bg } = cfg;
     const isUnread = notification.read_at === null;
-    const label = job_name ?? `Job ${job_id.slice(0, 8)}`;
+    const label = job_name ?? t('notifications.digitisation.unnamedJob', { id: job_id.slice(0, 8) });
 
     let title: string;
     let subtitle: string;
     if (status === 'pending') {
-        title = 'Digitisation job submitted';
-        subtitle = `${label} · queued for processing`;
+        title = t('notifications.digitisation.submittedTitle');
+        subtitle = t('notifications.digitisation.queuedSubtitle', { label });
     } else if (status === 'completed') {
-        title = 'Digitisation complete';
+        title = t('notifications.digitisation.completeTitle');
         subtitle = label;
     } else {
-        title = 'Digitisation failed';
+        title = t('notifications.digitisation.failedTitle');
         subtitle = error_message?.substring(0, 60) ?? label;
     }
 
@@ -341,14 +348,14 @@ function DigitisationNotificationItem({
     };
 
     return (
-        <Item $unread={isUnread} onClick={handleClick} title={`View ${label}`}>
+        <Item $unread={isUnread} onClick={handleClick} title={t('notifications.digitisation.viewJobAriaLabel', { label })}>
             <IconWrap $bg={bg} $color={color}>
                 <Icon />
             </IconWrap>
             <ItemBody>
                 <ItemTitle>{title}</ItemTitle>
                 <ItemMeta>{subtitle}</ItemMeta>
-                <ItemMeta>{relativeTime(notification.updated_at ?? notification.created_at)}</ItemMeta>
+                <ItemMeta>{relativeTime(notification.updated_at ?? notification.created_at, t)}</ItemMeta>
             </ItemBody>
         </Item>
     );
@@ -373,25 +380,26 @@ export function NotificationPanel({
     onMarkAllRead,
     onMarkOneRead,
 }: NotificationPanelProps) {
+    const { t } = useTranslation();
     return (
         <>
             {/* Transparent backdrop — only covers the content area, not the sidebar */}
             <Backdrop $isOpen={isOpen} onClick={onClose} />
 
-            <Popover $isOpen={isOpen} role="dialog" aria-label="Notifications">
+            <Popover $isOpen={isOpen} role="dialog" aria-label={t('notifications.heading')}>
                 <PopoverHeader>
-                    <PopoverTitle>Notifications</PopoverTitle>
+                    <PopoverTitle>{t('notifications.heading')}</PopoverTitle>
                     {unreadCount > 0 && (
                         <UnreadPill>{unreadCount > 99 ? '99+' : unreadCount}</UnreadPill>
                     )}
-                    <CloseBtn onClick={onClose} aria-label="Close notifications">
+                    <CloseBtn onClick={onClose} aria-label={t('notifications.closeAriaLabel')}>
                         <X size={14} />
                     </CloseBtn>
                 </PopoverHeader>
 
                 {unreadCount > 0 && (
                     <MarkReadBar>
-                        <button onClick={onMarkAllRead}>Mark all as read</button>
+                        <button onClick={onMarkAllRead}>{t('notifications.markAllAsRead')}</button>
                     </MarkReadBar>
                 )}
 
@@ -399,7 +407,7 @@ export function NotificationPanel({
                     {notifications.length === 0 ? (
                         <EmptyState>
                             <Bell size={28} />
-                            <span>No notifications yet</span>
+                            <span>{t('notifications.empty')}</span>
                         </EmptyState>
                     ) : (
                         notifications.map(n =>

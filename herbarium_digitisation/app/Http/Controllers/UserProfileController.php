@@ -22,11 +22,16 @@ class UserProfileController extends Controller
             'password_confirmation' => ['nullable', 'string'],
             'photo'                 => ['nullable', 'image', 'max:2048'],
             'remove_photo'          => ['nullable', 'boolean'],
+            'locale'                => ['nullable', Rule::in(['en', 'zh', 'ms'])],
         ]);
 
         $user = $request->user();
         $user->name  = $request->name;
         $user->email = $request->email;
+
+        if ($request->filled('locale')) {
+            $user->locale = $request->locale;
+        }
 
         if ($request->filled('password')) {
             if (!$request->filled('current_password') || !Hash::check($request->current_password, $user->password)) {
