@@ -53,7 +53,10 @@ class PcdAnnotationController extends Controller
     }
 
     /**
-     * Upload a new raw training image.
+     * Upload a new raw training image, optionally with annotations drawn
+     * locally before upload (the "annotate offline, upload when ready" PCD
+     * flow) — the same shape/rules as saveAnnotations(), just JSON-encoded
+     * into a form field since this is a multipart request.
      */
     public function store(Request $request): JsonResponse
     {
@@ -64,10 +67,36 @@ class PcdAnnotationController extends Controller
             // Relative folder path from webkitRelativePath, e.g.
             // "batch_2026-09/site_a" — absent for the plain multi-file picker.
             'upload_folder' => ['nullable', 'string', 'max:255'],
+            'annotations' => ['nullable', 'string'],
         ]);
 
         $file = $validated['image'];
         assert($file instanceof UploadedFile);
+
+        $annotationBoxes = [];
+        if (! empty($validated['annotations'])) {
+            $decoded = json_decode($validated['annotations'], true);
+            if (! is_array($decoded)) {
+                return response()->json(['message' => 'Invalid annotations payload.'], 422);
+            }
+
+            $annotationValidator = validator(['boxes' => $decoded], [
+                'boxes' => ['array'],
+                'boxes.*.class_id' => ['required', 'integer', 'between:0,10'],
+                'boxes.*.x_center' => ['required', 'numeric', 'between:0,1'],
+                'boxes.*.y_center' => ['required', 'numeric', 'between:0,1'],
+                'boxes.*.width' => ['required', 'numeric', 'between:0,1'],
+                'boxes.*.height' => ['required', 'numeric', 'between:0,1'],
+            ]);
+            if ($annotationValidator->fails()) {
+                return response()->json([
+                    'message' => 'Invalid annotations payload.',
+                    'errors' => $annotationValidator->errors(),
+                ], 422);
+            }
+
+            $annotationBoxes = $decoded;
+        }
 
         // GD decodes the full raster into memory (width x height x 4 bytes);
         // a large herbarium scan can exceed the default 128M limit on its
@@ -105,16 +134,31 @@ class PcdAnnotationController extends Controller
             ini_set('memory_limit', $previousLimit);
         }
 
-        $image = PcdImage::create([
-            'original_filename' => $file->getClientOriginalName(),
-            'upload_folder' => $validated['upload_folder'] ?? null,
-            'storage_path' => $originalPath,
-            'display_path' => $displayPath,
-            'thumbnail_path' => $thumbnailPath,
-            'width' => $width,
-            'height' => $height,
-            'uploaded_by' => $request->user()->user_id,
-        ]);
+        $image = DB::transaction(function () use ($validated, $originalPath, $displayPath, $thumbnailPath, $width, $height, $request, $file, $annotationBoxes) {
+            $image = PcdImage::create([
+                'original_filename' => $file->getClientOriginalName(),
+                'upload_folder' => $validated['upload_folder'] ?? null,
+                'storage_path' => $originalPath,
+                'display_path' => $displayPath,
+                'thumbnail_path' => $thumbnailPath,
+                'width' => $width,
+                'height' => $height,
+                'uploaded_by' => $request->user()->user_id,
+            ]);
+
+            foreach ($annotationBoxes as $box) {
+                $image->annotations()->create([
+                    'class_id' => $box['class_id'],
+                    'x_center' => $box['x_center'],
+                    'y_center' => $box['y_center'],
+                    'width' => $box['width'],
+                    'height' => $box['height'],
+                    'annotator_id' => $request->user()->user_id,
+                ]);
+            }
+
+            return $image;
+        });
 
         return response()->json([
             'message' => 'Image uploaded.',
@@ -129,7 +173,7 @@ class PcdAnnotationController extends Controller
                 'width' => $image->width,
                 'height' => $image->height,
                 'split' => $image->split,
-                'annotationCount' => 0,
+                'annotationCount' => count($annotationBoxes),
                 'createdAt' => $image->created_at?->format('d/m/Y H:i'),
             ],
         ]);
