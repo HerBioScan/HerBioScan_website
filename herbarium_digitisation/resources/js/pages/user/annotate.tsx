@@ -1364,6 +1364,23 @@ export default function AdminAnnotate() {
     const pcdUploadInputRef = useRef<HTMLInputElement>(null);
     const pcdFolderInputRef = useRef<HTMLInputElement>(null);
 
+    // Files picked but not yet uploaded — lets the user drop bad shots before
+    // anything hits the network. Blob URLs are created once per file (in the
+    // event handlers, not during render — React refs/mutation aren't allowed
+    // in render) and revoked on confirm/cancel/removal/unmount.
+    const [pcdPendingFiles, setPcdPendingFiles] = useState<{ file: File; url: string }[]>([]);
+    const pcdPendingFilesRef = useRef<{ file: File; url: string }[]>([]);
+
+    useEffect(() => {
+        pcdPendingFilesRef.current = pcdPendingFiles;
+    }, [pcdPendingFiles]);
+
+    useEffect(() => {
+        return () => {
+            pcdPendingFilesRef.current.forEach((item) => URL.revokeObjectURL(item.url));
+        };
+    }, []);
+
     // Undo/redo for pcdBoxes. Kept as refs (not state) since history entries
     // don't need to trigger re-renders on their own — only the pcdBoxes
     // assignments from undo/redo do. A move/resize drag pushes exactly one
@@ -1557,10 +1574,30 @@ export default function AdminAnnotate() {
 
         pcdUploadSkippedRef.current = skipped;
         setPcdStatusMsg(null);
+        setPcdPendingFiles(files.map((file) => ({ file, url: URL.createObjectURL(file) })));
+    };
+
+    const handlePcdConfirmUpload = () => {
+        if (pcdPendingFiles.length === 0) return;
         // Hands off to pcdUploadManager and returns immediately — the batch
         // keeps running (and this page keeps reflecting its progress via the
         // subscription above) even if you navigate to another page.
-        startPcdUpload(files);
+        startPcdUpload(pcdPendingFiles.map((item) => item.file));
+        pcdPendingFiles.forEach((item) => URL.revokeObjectURL(item.url));
+        setPcdPendingFiles([]);
+    };
+
+    const handlePcdCancelStaging = () => {
+        pcdPendingFiles.forEach((item) => URL.revokeObjectURL(item.url));
+        setPcdPendingFiles([]);
+    };
+
+    const removePendingPcdFile = (file: File) => {
+        setPcdPendingFiles((prev) => {
+            const target = prev.find((item) => item.file === file);
+            if (target) URL.revokeObjectURL(target.url);
+            return prev.filter((item) => item.file !== file);
+        });
     };
 
     const handlePcdSave = async () => {
@@ -2370,6 +2407,46 @@ export default function AdminAnnotate() {
                     onChange={handlePcdUpload}
                     {...{ webkitdirectory: 'true', directory: 'true' }}
                 />
+
+                {pcdPendingFiles.length > 0 && (
+                    <GlassCard style={{ padding: '1.25rem', marginBottom: '1.5rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '1rem', flexWrap: 'wrap' }}>
+                            <SectionTitle style={{ margin: 0 }}>Review {pcdPendingFiles.length} image(s) before upload</SectionTitle>
+                            <div style={{ display: 'flex', gap: '0.75rem' }}>
+                                <button type="button" onClick={handlePcdCancelStaging}>
+                                    Cancel
+                                </button>
+                                <PrimaryButton
+                                    style={{ padding: '0.5rem 1rem', width: 'auto' }}
+                                    onClick={handlePcdConfirmUpload}
+                                >
+                                    Upload {pcdPendingFiles.length}
+                                </PrimaryButton>
+                            </div>
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', maxHeight: '20rem', overflowY: 'auto' }}>
+                            {pcdPendingFiles.map(({ file, url }, i) => (
+                                <div key={`${file.name}-${i}`} style={{ position: 'relative' }}>
+                                    <PcdThumb
+                                        src={url}
+                                        alt={file.name}
+                                        loading="lazy"
+                                        decoding="async"
+                                        style={{ width: '80px', height: '80px' }}
+                                    />
+                                    <button
+                                        type="button"
+                                        title="Remove"
+                                        onClick={() => removePendingPcdFile(file)}
+                                        style={{ position: 'absolute', top: '-6px', right: '-6px', borderRadius: '999px', width: '20px', height: '20px', lineHeight: '18px', padding: 0 }}
+                                    >
+                                        ×
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    </GlassCard>
+                )}
 
                 {pcdScreen === 'editor' && (
                     <BackButton type="button" onClick={() => setPcdScreen('list')}>

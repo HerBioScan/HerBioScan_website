@@ -69,30 +69,41 @@ class PcdAnnotationController extends Controller
         $file = $validated['image'];
         assert($file instanceof UploadedFile);
 
-        $manager = new ImageManager(new Driver);
-        $decoded = $manager->read($file->getRealPath());
-        $width = $decoded->width();
-        $height = $decoded->height();
+        // GD decodes the full raster into memory (width x height x 4 bytes);
+        // a large herbarium scan can exceed the default 128M limit on its
+        // own, before the display/thumbnail resizes even run. Scoped bump +
+        // restore, same pattern as UploadStorageService::generateThumbnail().
+        $previousLimit = ini_get('memory_limit');
+        ini_set('memory_limit', '1024M');
 
-        $storedFilename = (string) Str::uuid().'.'.($file->extension() ?: 'jpg');
+        try {
+            $manager = new ImageManager(new Driver);
+            $decoded = $manager->read($file->getRealPath());
+            $width = $decoded->width();
+            $height = $decoded->height();
 
-        $originalPath = $file->storeAs('pcd-images/originals', $storedFilename, 's3');
+            $storedFilename = (string) Str::uuid().'.'.($file->extension() ?: 'jpg');
 
-        if (! is_string($originalPath) || $originalPath === '') {
-            return response()->json(['message' => 'Failed to store the uploaded image.'], 500);
+            $originalPath = $file->storeAs('pcd-images/originals', $storedFilename, 's3');
+
+            if (! is_string($originalPath) || $originalPath === '') {
+                return response()->json(['message' => 'Failed to store the uploaded image.'], 500);
+            }
+
+            $displayPath = 'pcd-images/display/'.$storedFilename;
+            Storage::disk('s3')->put(
+                $displayPath,
+                $decoded->scaleDown(width: self::DISPLAY_MAX_DIMENSION, height: self::DISPLAY_MAX_DIMENSION)->toJpeg(quality: 90)->toString(),
+            );
+
+            $thumbnailPath = 'pcd-images/thumbnails/'.$storedFilename;
+            Storage::disk('s3')->put(
+                $thumbnailPath,
+                $decoded->scaleDown(width: self::THUMBNAIL_WIDTH)->toJpeg(quality: 85)->toString(),
+            );
+        } finally {
+            ini_set('memory_limit', $previousLimit);
         }
-
-        $displayPath = 'pcd-images/display/'.$storedFilename;
-        Storage::disk('s3')->put(
-            $displayPath,
-            $decoded->scaleDown(width: self::DISPLAY_MAX_DIMENSION, height: self::DISPLAY_MAX_DIMENSION)->toJpeg(quality: 90)->toString(),
-        );
-
-        $thumbnailPath = 'pcd-images/thumbnails/'.$storedFilename;
-        Storage::disk('s3')->put(
-            $thumbnailPath,
-            $manager->read($file->getRealPath())->scaleDown(width: self::THUMBNAIL_WIDTH)->toJpeg(quality: 85)->toString(),
-        );
 
         $image = PcdImage::create([
             'original_filename' => $file->getClientOriginalName(),
