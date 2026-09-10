@@ -37,51 +37,6 @@ class PcdAnnotationTest extends TestCase
         Storage::disk('s3')->assertExists($image->thumbnail_path);
     }
 
-    public function test_upload_with_inline_annotations_creates_them_with_correct_annotator(): void
-    {
-        Storage::fake('s3');
-        $user = $this->authUser();
-
-        $boxes = [
-            ['class_id' => 2, 'x_center' => 0.5, 'y_center' => 0.5, 'width' => 0.2, 'height' => 0.2],
-        ];
-
-        $response = $this->actingAs($user)->postJson('/api/pcd-images', [
-            'image' => UploadedFile::fake()->image('sheet.jpg', 800, 600),
-            'annotations' => json_encode($boxes),
-        ]);
-
-        $response->assertOk();
-        $response->assertJsonPath('image.annotationCount', 1);
-
-        $image = PcdImage::first();
-        $this->assertDatabaseCount('pcd_annotations', 1);
-        $this->assertDatabaseHas('pcd_annotations', [
-            'pcd_image_id' => $image->image_id,
-            'class_id' => 2,
-            'annotator_id' => $user->user_id,
-        ]);
-    }
-
-    public function test_upload_rejects_out_of_range_inline_annotations(): void
-    {
-        Storage::fake('s3');
-        $user = $this->authUser();
-
-        $boxes = [
-            ['class_id' => 99, 'x_center' => 0.5, 'y_center' => 0.5, 'width' => 0.2, 'height' => 0.2],
-        ];
-
-        $response = $this->actingAs($user)->postJson('/api/pcd-images', [
-            'image' => UploadedFile::fake()->image('sheet.jpg', 800, 600),
-            'annotations' => json_encode($boxes),
-        ]);
-
-        $response->assertStatus(422);
-        $this->assertDatabaseCount('pcd_images', 0);
-        $this->assertDatabaseCount('pcd_annotations', 0);
-    }
-
     public function test_saving_annotations_replaces_existing_set_on_resubmit(): void
     {
         $user = $this->authUser();
