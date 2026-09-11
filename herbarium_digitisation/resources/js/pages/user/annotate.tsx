@@ -11,6 +11,7 @@ import {
     Pencil,
     Sparkles,
     Trash2,
+    Upload,
     X,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
@@ -253,6 +254,69 @@ function pcdBoxCorners(box: PcdBox) {
     };
 }
 
+// Herbarium scans are often huge (tens of MP) — an <img> pointed at the raw
+// file blob still decodes at full resolution even when displayed at 56px,
+// which is what was freezing the tab on folder uploads with many files.
+// createImageBitmap's resize option decodes straight to a small bitmap
+// instead, so the review grid only ever holds thumbnail-sized image data.
+// ponytail: falls back to the full-res blob URL if resize isn't supported
+// (older Safari) — rare enough not to special-case further.
+async function pcdThumbnailUrl(file: File): Promise<string> {
+    try {
+        const bitmap = await createImageBitmap(file, { resizeWidth: 96, resizeHeight: 96, resizeQuality: 'low' });
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('no 2d context');
+        ctx.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.7));
+        if (!blob) throw new Error('toBlob failed');
+        return URL.createObjectURL(blob);
+    } catch {
+        return URL.createObjectURL(file);
+    }
+}
+
+// Same idea as pcdThumbnailUrl, but for the editor stage — a local image
+// needs *some* display-resolution derivative before it can be annotated
+// (the server-uploaded path already gets one from PcdAnnotationController's
+// scaleDown to DISPLAY_MAX_DIMENSION=2500). Only resizeWidth is passed (not
+// resizeHeight) so aspect ratio is preserved — box coordinates are stored as
+// percentages of the rendered image, so any distortion here would silently
+// warp every box drawn against it.
+// ponytail: a portrait scan can still exceed 2500px on its height, since
+// only the width is bounded — good enough to avoid decoding the full
+// original; revisit if very tall scans still lag the editor.
+async function pcdDisplayUrl(file: File): Promise<string> {
+    try {
+        const bitmap = await createImageBitmap(file, { resizeWidth: 2500, resizeQuality: 'medium' });
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('no 2d context');
+        ctx.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+        if (!blob) throw new Error('toBlob failed');
+        return URL.createObjectURL(blob);
+    } catch {
+        return URL.createObjectURL(file);
+    }
+}
+
+// Mirrors pcdUploadManager.ts's folderPathFor — webkitdirectory stamps
+// webkitRelativePath as "<picked-folder>/<subpath>/<name>" on every File;
+// empty for files chosen via the plain multi-file picker.
+function pcdFolderPathFor(file: File): string | null {
+    const relativePath = (file as FileWithRelativePath).webkitRelativePath;
+    if (!relativePath) return null;
+    const folder = relativePath.split('/').slice(0, -1).join('/');
+    return folder || null;
+}
+
 type PcdMode = 'pan' | 'draw' | 'edit';
 
 type PcdImageListItem = {
@@ -276,6 +340,24 @@ type PcdImageDetail = {
     displayUrl: string;
     annotations: { id: number; classId: number; xCenter: number; yCenter: number; width: number; height: number }[];
 };
+
+// A folder-picked image that hasn't been uploaded yet — annotated entirely
+// client-side (boxes live here, not on a server record) until the user
+// explicitly uploads it. thumbnailUrl is '' until pcdThumbnailUrl resolves.
+type PcdLocalImage = {
+    localId: string;
+    file: File;
+    thumbnailUrl: string;
+    boxes: PcdBox[];
+    folderPath: string | null;
+};
+
+// The Browse Images table renders local (not-yet-uploaded) and server rows
+// side by side, sharing one paginated list — a local row is just a
+// PcdLocalImage with nowhere on the server to point to yet.
+type PcdBrowseRow =
+    | { kind: 'local'; local: PcdLocalImage }
+    | { kind: 'server'; server: PcdImageListItem };
 
 type PcdDragState =
     | { type: 'draw'; startX: number; startY: number; curX: number; curY: number }
@@ -676,6 +758,27 @@ const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
     font-weight: 700;
     color: ${(p) => (p.$type === 'success' ? '#065f46' : '#991b1b')};
     background: ${(p) => (p.$type === 'success' ? '#d1fae5' : '#fee2e2')};
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+`;
+
+const StatusBannerCloseBtn = styled.button`
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.7;
+
+    &:hover {
+        opacity: 1;
+    }
 `;
 
 const EditingBanner = styled.div`
@@ -1336,6 +1439,15 @@ export default function AdminAnnotate() {
     );
     const [pcdSelectedImageId, setPcdSelectedImageId] = useState<number | null>(null);
     const [pcdDetail, setPcdDetail] = useState<PcdImageDetail | null>(null);
+    // Mutually exclusive with pcdSelectedImageId/pcdDetail — set only when
+    // the editor is open on a not-yet-uploaded local image instead of a
+    // server-backed one. Every setter of either must clear the other.
+    const [pcdSelectedLocalId, setPcdSelectedLocalId] = useState<string | null>(null);
+    // Mirrors pcdSelectedLocalId for the mount-only upload-listener effect
+    // below, which registers its callback once and would otherwise close
+    // over a permanently-stale value.
+    const pcdSelectedLocalIdRef = useRef<string | null>(null);
+    const [pcdLocalStageUrl, setPcdLocalStageUrl] = useState<string | null>(null);
     const [pcdBoxes, setPcdBoxes] = useState<PcdBox[]>([]);
     const [pcdSelectedBoxId, setPcdSelectedBoxId] = useState<string | null>(null);
     const [pcdMode, setPcdMode] = useState<PcdMode>('draw');
@@ -1364,20 +1476,37 @@ export default function AdminAnnotate() {
     const pcdUploadInputRef = useRef<HTMLInputElement>(null);
     const pcdFolderInputRef = useRef<HTMLInputElement>(null);
 
-    // Files picked but not yet uploaded — lets the user drop bad shots before
-    // anything hits the network. Blob URLs are created once per file (in the
-    // event handlers, not during render — React refs/mutation aren't allowed
-    // in render) and revoked on confirm/cancel/removal/unmount.
-    const [pcdPendingFiles, setPcdPendingFiles] = useState<{ file: File; url: string }[]>([]);
-    const pcdPendingFilesRef = useRef<{ file: File; url: string }[]>([]);
+    // Images picked but not yet uploaded to the server — annotated locally
+    // (boxes live on the entry itself, in pcdLocalImages) until the user
+    // uploads them, individually or all at once. Thumbnail blob URLs are
+    // created once per file (in the event handlers, not during render —
+    // React refs/mutation aren't allowed in render) and revoked on upload
+    // success/removal/unmount.
+    const [pcdLocalImages, setPcdLocalImages] = useState<PcdLocalImage[]>([]);
+    const pcdLocalImagesRef = useRef<PcdLocalImage[]>([]);
+    // Local ids whose thumbnail decode has already been kicked off — lets
+    // the lazy per-page thumbnail effect (below, near pcdPagedRows) dedupe
+    // across its own re-runs instead of restarting in-flight decodes.
+    const pcdThumbStartedRef = useRef<Set<string>>(new Set());
+
+    const pcdLocalStageUrlRef = useRef<string | null>(null);
 
     useEffect(() => {
-        pcdPendingFilesRef.current = pcdPendingFiles;
-    }, [pcdPendingFiles]);
+        pcdLocalImagesRef.current = pcdLocalImages;
+    }, [pcdLocalImages]);
+
+    useEffect(() => {
+        pcdLocalStageUrlRef.current = pcdLocalStageUrl;
+    }, [pcdLocalStageUrl]);
+
+    useEffect(() => {
+        pcdSelectedLocalIdRef.current = pcdSelectedLocalId;
+    }, [pcdSelectedLocalId]);
 
     useEffect(() => {
         return () => {
-            pcdPendingFilesRef.current.forEach((item) => URL.revokeObjectURL(item.url));
+            pcdLocalImagesRef.current.forEach((item) => item.thumbnailUrl && URL.revokeObjectURL(item.thumbnailUrl));
+            if (pcdLocalStageUrlRef.current) URL.revokeObjectURL(pcdLocalStageUrlRef.current);
         };
     }, []);
 
@@ -1394,6 +1523,20 @@ export default function AdminAnnotate() {
     const resetPcdHistory = () => {
         pcdHistoryRef.current = [];
         pcdFutureRef.current = [];
+    };
+
+    const resetPcdEditor = () => {
+        setPcdSelectedImageId(null);
+        setPcdDetail(null);
+        setPcdSelectedLocalId(null);
+        setPcdLocalStageUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return null;
+        });
+        setPcdBoxes([]);
+        setPcdSelectedBoxId(null);
+        setPcdStatusMsg(null);
+        resetPcdHistory();
     };
 
     const pushPcdHistory = (snapshot: PcdBox[]) => {
@@ -1444,7 +1587,6 @@ export default function AdminAnnotate() {
     // mirrors its progress into local state for rendering, and re-syncs
     // immediately on mount in case a batch is still running from a previous
     // visit to this page.
-    const pcdUploadSkippedRef = useRef(0);
     const pcdWasUploadingRef = useRef(false);
 
     useEffect(() => {
@@ -1457,12 +1599,8 @@ export default function AdminAnnotate() {
 
             if (pcdWasUploadingRef.current && !snapshot.isUploading) {
                 const succeeded = snapshot.total - snapshot.failures.length;
-                const skippedNote =
-                    pcdUploadSkippedRef.current > 0
-                        ? ` (${pcdUploadSkippedRef.current} already uploaded, skipped)`
-                        : '';
                 if (snapshot.failures.length === 0) {
-                    setPcdStatusMsg({ type: 'success', text: `Uploaded ${succeeded} image(s)${skippedNote}.` });
+                    setPcdStatusMsg({ type: 'success', text: `Uploaded ${succeeded} image(s).` });
                 } else {
                     const shown = snapshot.failures.slice(0, 3).join('; ');
                     const more = snapshot.failures.length > 3 ? ` and ${snapshot.failures.length - 3} more` : '';
@@ -1477,13 +1615,51 @@ export default function AdminAnnotate() {
 
         syncFromManager();
         const unsubscribe = subscribePcdUpload(syncFromManager);
-        setPcdImageUploadedListener((image: PcdUploadedImage) => {
+        setPcdImageUploadedListener((image: PcdUploadedImage, file: File) => {
             setPcdImages((prev) => [image, ...prev]);
+            // Matched by File reference, not filename — two local entries in
+            // different subfolders can share a name, and matching on name
+            // would remove (and silently discard the annotations of) the
+            // wrong one. The revoke/resetPcdEditor side effects run outside
+            // the updater (using the ref, not `prev`) since updaters must be
+            // pure — React can invoke them more than once (StrictMode).
+            const target = pcdLocalImagesRef.current.find((item) => item.file === file);
+            if (target?.thumbnailUrl) URL.revokeObjectURL(target.thumbnailUrl);
+            if (target && target.localId === pcdSelectedLocalIdRef.current) resetPcdEditor();
+            setPcdLocalImages((prev) => prev.filter((item) => item.file !== file));
         });
 
         return () => {
             unsubscribe();
             setPcdImageUploadedListener(null);
+        };
+    }, []);
+
+    // Not-yet-uploaded local images (and any boxes drawn on them) live only
+    // in this tab's memory — warn before they're lost to a reload/close or
+    // an Inertia navigation away from this page. beforeunload alone doesn't
+    // fire for the latter (Inertia swaps the page without a real navigation).
+    useEffect(() => {
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            if (pcdLocalImagesRef.current.length === 0) return;
+            e.preventDefault();
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+
+        const removeInertiaGuard = router.on('before', (event) => {
+            if (pcdLocalImagesRef.current.length === 0) return true;
+            // Same-page visits (e.g. router.reload() after saving an OCR
+            // annotation on this same page) aren't "leaving" — only prompt
+            // for a visit to a different URL.
+            if (event.detail.visit.url.pathname === window.location.pathname) return true;
+            return window.confirm(
+                `You have ${pcdLocalImagesRef.current.length} image(s) not yet uploaded — leaving this page will discard them. Leave anyway?`,
+            );
+        });
+
+        return () => {
+            window.removeEventListener('beforeunload', handleBeforeUnload);
+            removeInertiaGuard();
         };
     }, []);
 
@@ -1498,22 +1674,30 @@ export default function AdminAnnotate() {
     useEffect(() => {
         setPcdZoomScale(1);
         setPcdPosition({ x: 0, y: 0 });
-    }, [pcdSelectedImageId]);
+    }, [pcdSelectedImageId, pcdSelectedLocalId]);
 
-    const resetPcdEditor = () => {
-        setPcdSelectedImageId(null);
-        setPcdDetail(null);
-        setPcdBoxes([]);
-        setPcdSelectedBoxId(null);
-        setPcdStatusMsg(null);
-        resetPcdHistory();
-    };
+    // Boxes for the currently-open local image live in pcdBoxes, not in
+    // pcdLocalImages, until this runs — call it (synchronously, no waiting
+    // on setState) before anything reads pcdLocalImages for another purpose
+    // (opening a different image, or uploading), otherwise whatever's been
+    // drawn since the last "Save Annotations" click is silently discarded.
+    const currentPcdLocalImages = (): PcdLocalImage[] =>
+        pcdSelectedLocalId === null
+            ? pcdLocalImages
+            : pcdLocalImages.map((item) => (item.localId === pcdSelectedLocalId ? { ...item, boxes: pcdBoxes } : item));
 
     const openPcdImage = async (id: number) => {
+        if (pcdSelectedLocalId !== null) setPcdLocalImages(currentPcdLocalImages());
+
         setPcdIsLoadingDetail(true);
         setPcdStatusMsg(null);
         try {
             const data = (await apiFetch(`/api/pcd-images/${id}`)) as PcdImageDetail;
+            setPcdSelectedLocalId(null);
+            setPcdLocalStageUrl((prev) => {
+                if (prev) URL.revokeObjectURL(prev);
+                return null;
+            });
             setPcdSelectedImageId(id);
             setPcdDetail(data);
             setPcdBoxes(
@@ -1536,9 +1720,45 @@ export default function AdminAnnotate() {
         }
     };
 
+    // Opens the editor on a not-yet-uploaded local image. Unlike
+    // openPcdImage, there's no server round-trip — the display derivative is
+    // generated client-side (see pcdDisplayUrl) and boxes come from whatever
+    // was drawn and saved locally last time this entry was open.
+    const openPcdLocalImage = async (localId: string) => {
+        const mergedImages = currentPcdLocalImages();
+        if (pcdSelectedLocalId !== null) setPcdLocalImages(mergedImages);
+
+        const entry = mergedImages.find((item) => item.localId === localId);
+        if (!entry) return;
+
+        setPcdSelectedImageId(null);
+        setPcdDetail(null);
+        setPcdSelectedLocalId(localId);
+        setPcdBoxes(entry.boxes);
+        setPcdSelectedBoxId(null);
+        resetPcdHistory();
+        setPcdStatusMsg(null);
+        setPcdScreen('editor');
+
+        setPcdIsLoadingDetail(true);
+        try {
+            const url = await pcdDisplayUrl(entry.file);
+            setPcdLocalStageUrl((prev) => {
+                if (prev) URL.revokeObjectURL(prev);
+                return url;
+            });
+        } finally {
+            setPcdIsLoadingDetail(false);
+        }
+    };
+
     const isPcdImageFile = (file: File) =>
         file.type.startsWith('image/') || IMAGE_EXTENSIONS.some((ext) => file.name.toLowerCase().endsWith(ext));
 
+    // Picking a folder/files stages them locally and they appear in the
+    // Browse Images table immediately (mixed in with server rows) — nothing
+    // hits the network here. Annotate locally (openPcdLocalImage), then
+    // upload each one individually when ready (handlePcdUploadLocalOne).
     const handlePcdUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
         const fileList = event.target.files;
         if (!fileList || fileList.length === 0) return;
@@ -1549,73 +1769,118 @@ export default function AdminAnnotate() {
         if (pcdUploadInputRef.current) pcdUploadInputRef.current.value = '';
         if (pcdFolderInputRef.current) pcdFolderInputRef.current.value = '';
 
-        if (getPcdUploadSnapshot().isUploading) {
-            setPcdStatusMsg({ type: 'error', text: 'An upload is already in progress — wait for it to finish.' });
-            return;
-        }
-
-        // Re-picking the same folder after an interrupted batch (e.g. an
-        // accidental page reload) should only upload what's actually missing
-        // — the server (pcdImages, already loaded) is the source of truth for
-        // what made it in, not any client-side progress state.
+        // Re-picking the same folder shouldn't duplicate images already
+        // uploaded (server, pcdImages) or already staged locally. The local
+        // check is folder-qualified — bare filenames collide across
+        // subfolders (e.g. two different site_a/site_b IMG_0001.jpg), and
+        // keying on name alone would silently drop the second one.
         const alreadyUploaded = new Set(pcdImages.map((img) => img.originalFilename));
-        const files = allImageFiles.filter((file) => !alreadyUploaded.has(file.name));
+        const alreadyLocal = new Set(pcdLocalImages.map((img) => `${img.folderPath ?? ''}/${img.file.name}`));
+        const files = allImageFiles.filter(
+            (file) => !alreadyUploaded.has(file.name) && !alreadyLocal.has(`${pcdFolderPathFor(file) ?? ''}/${file.name}`),
+        );
         const skipped = allImageFiles.length - files.length;
 
         if (files.length === 0) {
             setPcdStatusMsg({
                 type: 'error',
                 text: skipped > 0
-                    ? `All ${skipped} image(s) in that selection are already uploaded.`
+                    ? `All ${skipped} image(s) in that selection are already uploaded or staged.`
                     : 'No image files found in that selection.',
             });
             return;
         }
 
-        pcdUploadSkippedRef.current = skipped;
-        setPcdStatusMsg(null);
-        setPcdPendingFiles(files.map((file) => ({ file, url: URL.createObjectURL(file) })));
+        setPcdStatusMsg(
+            skipped > 0
+                ? { type: 'success', text: `Added ${files.length} image(s) (${skipped} already uploaded or staged, skipped).` }
+                : null,
+        );
+
+        // Thumbnails start blank — the lazy-loading effect keyed on
+        // pcdPagedRows (below, near pcdPagedRows itself) fills one in only
+        // once a local row is actually on the visible page, rather than
+        // decoding every file in the folder up front.
+        setPcdLocalImages((prev) => [
+            ...prev,
+            ...files.map((file) => ({
+                localId: nextPcdId('local'),
+                file,
+                thumbnailUrl: '',
+                boxes: [],
+                folderPath: pcdFolderPathFor(file),
+            })),
+        ]);
+        // Picking from the landing menu doesn't otherwise change pcdScreen —
+        // without this, the newly-staged images wouldn't be visible until
+        // the user separately clicked into "Browse Images". Resetting the
+        // folder filter and page number too: without it, staging into a
+        // filtered-out folder or a page past 1 makes the new rows invisible,
+        // looking exactly like "nothing happened".
+        setPcdScreen('list');
+        setPcdFolderFilter('all');
+        setPcdPageRaw(1);
     };
 
-    const handlePcdConfirmUpload = () => {
-        if (pcdPendingFiles.length === 0) return;
-        // Hands off to pcdUploadManager and returns immediately — the batch
-        // keeps running (and this page keeps reflecting its progress via the
-        // subscription above) even if you navigate to another page.
-        startPcdUpload(pcdPendingFiles.map((item) => item.file));
-        pcdPendingFiles.forEach((item) => URL.revokeObjectURL(item.url));
-        setPcdPendingFiles([]);
+    const removeLocalPcdImage = (localId: string) => {
+        if (pcdSelectedLocalId === localId) resetPcdEditor();
+        const target = pcdLocalImagesRef.current.find((item) => item.localId === localId);
+        if (target?.thumbnailUrl) URL.revokeObjectURL(target.thumbnailUrl);
+        setPcdLocalImages((prev) => prev.filter((item) => item.localId !== localId));
     };
 
-    const handlePcdCancelStaging = () => {
-        pcdPendingFiles.forEach((item) => URL.revokeObjectURL(item.url));
-        setPcdPendingFiles([]);
+    const pcdBoxesToPayload = (boxes: PcdBox[]) =>
+        boxes.map((b) => ({
+            class_id: b.classId,
+            x_center: b.xCenter,
+            y_center: b.yCenter,
+            width: b.width,
+            height: b.height,
+        }));
+
+    // Uploads local entries via the same background manager the old
+    // pending-review flow used (survives Inertia navigation) — annotations
+    // are attached per-file so PcdAnnotationController::store() creates them
+    // in the same request as the image.
+    const uploadLocalPcdImages = (entries: PcdLocalImage[]) => {
+        if (getPcdUploadSnapshot().isUploading) {
+            setPcdStatusMsg({ type: 'error', text: 'An upload is already in progress — wait for it to finish.' });
+            return;
+        }
+        if (entries.length === 0) return;
+
+        const annotationsByFile = new Map(entries.map((entry) => [entry.file, pcdBoxesToPayload(entry.boxes)]));
+        startPcdUpload(entries.map((entry) => entry.file), annotationsByFile);
     };
 
-    const removePendingPcdFile = (file: File) => {
-        setPcdPendingFiles((prev) => {
-            const target = prev.find((item) => item.file === file);
-            if (target) URL.revokeObjectURL(target.url);
-            return prev.filter((item) => item.file !== file);
-        });
+    const handlePcdUploadLocalOne = (localId: string) => {
+        // Merge first: if this is the entry currently open in the editor,
+        // whatever's been drawn since the last "Save Annotations" click only
+        // exists in pcdBoxes so far.
+        const mergedImages = currentPcdLocalImages();
+        if (pcdSelectedLocalId !== null) setPcdLocalImages(mergedImages);
+
+        const entry = mergedImages.find((item) => item.localId === localId);
+        if (entry) uploadLocalPcdImages([entry]);
     };
 
     const handlePcdSave = async () => {
+        if (pcdSelectedLocalId !== null) {
+            // No network round-trip — boxes are held on the local entry until
+            // the image itself is uploaded.
+            const localId = pcdSelectedLocalId;
+            setPcdLocalImages((prev) => prev.map((item) => (item.localId === localId ? { ...item, boxes: pcdBoxes } : item)));
+            setPcdStatusMsg({ type: 'success', text: 'Annotations saved locally — upload this image to store them on the server.' });
+            return;
+        }
+
         if (pcdSelectedImageId === null) return;
         setPcdIsSaving(true);
         setPcdStatusMsg(null);
         try {
             await apiFetch(`/api/pcd-images/${pcdSelectedImageId}/annotations`, {
                 method: 'PUT',
-                body: JSON.stringify({
-                    boxes: pcdBoxes.map((b) => ({
-                        class_id: b.classId,
-                        x_center: b.xCenter,
-                        y_center: b.yCenter,
-                        width: b.width,
-                        height: b.height,
-                    })),
-                }),
+                body: JSON.stringify({ boxes: pcdBoxesToPayload(pcdBoxes) }),
             });
             await loadPcdImages();
             setPcdStatusMsg({ type: 'success', text: 'Annotations saved.' });
@@ -1627,6 +1892,9 @@ export default function AdminAnnotate() {
     };
 
     const handlePcdInfer = async () => {
+        // Inference runs server-side against an already-uploaded image; a
+        // local (not-yet-uploaded) entry has nothing to send it to. The
+        // Detect button is disabled in this case — see the editor toolbar.
         if (pcdSelectedImageId === null) return;
         setPcdIsInferring(true);
         setPcdStatusMsg(null);
@@ -1695,28 +1963,83 @@ export default function AdminAnnotate() {
         }
     };
 
-    // Images matching the folder filter (if any) — across every page. Bulk
+    // Local (not-yet-uploaded) and server rows share one table and one
+    // pagination — local rows first, since they're what you just added and
+    // are the most likely thing you want to find. This is also what keeps a
+    // huge folder pick from ever rendering more than PCD_PAGE_SIZE rows at
+    // once (see the earlier "screen goes black" bug: rendering every local
+    // row unpaginated was the actual cost, not the thumbnail decode).
+    const pcdAllRows: PcdBrowseRow[] = [
+        ...pcdLocalImages.map((local): PcdBrowseRow => ({ kind: 'local', local })),
+        ...pcdImages.map((server): PcdBrowseRow => ({ kind: 'server', server })),
+    ];
+
+    // Rows matching the folder filter (if any) — across every page. Bulk
     // actions operate on whatever's checked in pcdSelectedIds regardless of
     // page, but "select all" and the table body itself only ever look at
-    // one page's slice of this (see pcdPagedImages below).
+    // one page's slice of this (see pcdPagedRows below).
     const pcdFolderNames = Array.from(
-        new Set(pcdImages.map((img) => img.uploadFolder).filter((f): f is string => f !== null)),
+        new Set([
+            ...pcdImages.map((img) => img.uploadFolder).filter((f): f is string => f !== null),
+            ...pcdLocalImages.map((img) => img.folderPath).filter((f): f is string => f !== null),
+        ]),
     ).sort();
-    const pcdFilteredImages =
+    const pcdRowFolder = (row: PcdBrowseRow) => (row.kind === 'local' ? row.local.folderPath : row.server.uploadFolder);
+    const pcdFilteredRows =
         pcdFolderFilter === 'all'
-            ? pcdImages
-            : pcdImages.filter((img) =>
-                  pcdFolderFilter === '__none__' ? img.uploadFolder === null : img.uploadFolder === pcdFolderFilter,
+            ? pcdAllRows
+            : pcdAllRows.filter((row) =>
+                  pcdFolderFilter === '__none__' ? pcdRowFolder(row) === null : pcdRowFolder(row) === pcdFolderFilter,
               );
 
-    const pcdTotalPages = Math.max(1, Math.ceil(pcdFilteredImages.length / PCD_PAGE_SIZE));
+    const pcdTotalPages = Math.max(1, Math.ceil(pcdFilteredRows.length / PCD_PAGE_SIZE));
     // Clamped purely during render, never written back to pcdPageRaw —
     // deleting the last item on the last page (or switching folder filters)
     // can put the stored page number out of range, but the next explicit
     // Previous/Next click computes off this already-clamped value, so it
     // self-corrects without needing an effect to sync state back.
     const pcdPage = Math.min(pcdPageRaw, pcdTotalPages);
-    const pcdPagedImages = pcdFilteredImages.slice((pcdPage - 1) * PCD_PAGE_SIZE, pcdPage * PCD_PAGE_SIZE);
+    const pcdPagedRows = pcdFilteredRows.slice((pcdPage - 1) * PCD_PAGE_SIZE, pcdPage * PCD_PAGE_SIZE);
+
+    // Local rows read straight from disk lazily: a thumbnail is only decoded
+    // for a local row once it's actually on the visible page, not for every
+    // file in the folder up front. Turning a page brings its rows' thumbnails
+    // in a moment later, same as scrolling the old ungrouped grid used to —
+    // except now it's bounded to PCD_PAGE_SIZE decodes instead of however
+    // many files were in the folder.
+    useEffect(() => {
+        // Started ids must survive across re-runs of this effect, not just
+        // this one run — pcdLocalImages is a dep, and this effect's own
+        // setPcdLocalImages call (once a thumbnail resolves) changes it,
+        // re-triggering the effect before the other 9 in-flight decodes on
+        // the page have resolved. A per-run "cancelled" flag would abandon
+        // those in-flight decodes (leaking their blob URLs) and then
+        // re-decode the same files from scratch on the next run — an O(n²)
+        // pile-up across a page instead of one decode per row.
+        const pendingLocalIds = pcdPagedRows
+            .filter((row): row is Extract<PcdBrowseRow, { kind: 'local' }> => row.kind === 'local' && row.local.thumbnailUrl === '')
+            .map((row) => row.local.localId)
+            .filter((id) => !pcdThumbStartedRef.current.has(id));
+        if (pendingLocalIds.length === 0) return;
+
+        const idSet = new Set(pendingLocalIds);
+        idSet.forEach((id) => pcdThumbStartedRef.current.add(id));
+
+        pcdLocalImages
+            .filter((item) => idSet.has(item.localId))
+            .forEach((item) => {
+                void pcdThumbnailUrl(item.file).then((url) => {
+                    // The entry may have been removed or uploaded away while
+                    // this was decoding — don't leak the blob URL in that case.
+                    if (!pcdLocalImagesRef.current.some((i) => i.localId === item.localId)) {
+                        URL.revokeObjectURL(url);
+                        return;
+                    }
+                    setPcdLocalImages((prev) => prev.map((i) => (i.localId === item.localId ? { ...i, thumbnailUrl: url } : i)));
+                });
+            });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- pcdPagedRows/pcdFilteredRows are recomputed fresh every render; depending on the stable inputs they're derived from (rather than on those array values themselves) is what keeps this from re-running every render
+    }, [pcdPage, pcdFolderFilter, pcdLocalImages, pcdImages]);
 
     const togglePcdSelection = (id: number) => {
         setPcdSelectedIds((prev) => {
@@ -1730,16 +2053,22 @@ export default function AdminAnnotate() {
         });
     };
 
+    // Bulk select/delete/split only ever apply to server rows — a local row
+    // has no server id to act on, so it's excluded from "select all" here
+    // rather than given a checkbox that would do nothing.
+    const pcdServerIdsOnPage = pcdPagedRows
+        .filter((row): row is Extract<PcdBrowseRow, { kind: 'server' }> => row.kind === 'server')
+        .map((row) => row.server.id);
     const pcdAllOnPageSelected =
-        pcdPagedImages.length > 0 && pcdPagedImages.every((img) => pcdSelectedIds.has(img.id));
+        pcdServerIdsOnPage.length > 0 && pcdServerIdsOnPage.every((id) => pcdSelectedIds.has(id));
 
     const togglePcdSelectAllOnPage = () => {
         setPcdSelectedIds((prev) => {
             const next = new Set(prev);
             if (pcdAllOnPageSelected) {
-                pcdPagedImages.forEach((img) => next.delete(img.id));
+                pcdServerIdsOnPage.forEach((id) => next.delete(id));
             } else {
-                pcdPagedImages.forEach((img) => next.add(img.id));
+                pcdServerIdsOnPage.forEach((id) => next.add(id));
             }
             return next;
         });
@@ -1919,6 +2248,16 @@ export default function AdminAnnotate() {
     // Filtering is view-only — pcdBoxes (what gets saved) is never touched.
     const pcdVisibleBoxes = pcdClassFilter === 'all' ? pcdBoxes : pcdBoxes.filter((b) => b.classId === pcdClassFilter);
 
+    // The editor renders off whichever of these two is open — a server
+    // image (pcdDetail) or a not-yet-uploaded local one (pcdSelectedLocalId,
+    // resolved from pcdLocalImages) — never both at once.
+    const pcdSelectedLocalEntry = pcdSelectedLocalId
+        ? pcdLocalImages.find((item) => item.localId === pcdSelectedLocalId)
+        : undefined;
+    const pcdEditorFilename = pcdDetail?.originalFilename ?? pcdSelectedLocalEntry?.file.name ?? '';
+    const pcdEditorDisplayUrl = pcdDetail?.displayUrl ?? pcdLocalStageUrl ?? '';
+    const pcdEditorOpen = pcdDetail !== null || pcdSelectedLocalEntry !== undefined;
+
     const handlePcdClassFilterChange = (value: string) => {
         const next = value === 'all' ? 'all' : Number(value);
         setPcdClassFilter(next);
@@ -2072,7 +2411,10 @@ export default function AdminAnnotate() {
 
                         {batchFolderMessage && (
                             <StatusBanner $type="error" style={{ marginTop: 0, marginBottom: '1rem' }}>
-                                {batchFolderMessage}
+                                <span>{batchFolderMessage}</span>
+                                <StatusBannerCloseBtn type="button" onClick={() => setBatchFolderMessage(null)} aria-label="Close message">
+                                    <X size={14} />
+                                </StatusBannerCloseBtn>
                             </StatusBanner>
                         )}
 
@@ -2282,7 +2624,10 @@ export default function AdminAnnotate() {
 
                         {statusMsg && (
                             <StatusBanner $type={statusMsg.type}>
-                                {statusMsg.text}
+                                <span>{statusMsg.text}</span>
+                                <StatusBannerCloseBtn type="button" onClick={() => setStatusMsg(null)} aria-label="Close message">
+                                    <X size={14} />
+                                </StatusBannerCloseBtn>
                             </StatusBanner>
                         )}
                     </RightColumn>
@@ -2408,50 +2753,10 @@ export default function AdminAnnotate() {
                     {...{ webkitdirectory: 'true', directory: 'true' }}
                 />
 
-                {pcdPendingFiles.length > 0 && (
-                    <GlassCard style={{ padding: '1.25rem', marginBottom: '1.5rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '1rem', flexWrap: 'wrap' }}>
-                            <SectionTitle style={{ margin: 0 }}>Review {pcdPendingFiles.length} image(s) before upload</SectionTitle>
-                            <div style={{ display: 'flex', gap: '0.75rem' }}>
-                                <button type="button" onClick={handlePcdCancelStaging}>
-                                    Cancel
-                                </button>
-                                <PrimaryButton
-                                    style={{ padding: '0.5rem 1rem', width: 'auto' }}
-                                    onClick={handlePcdConfirmUpload}
-                                >
-                                    Upload {pcdPendingFiles.length}
-                                </PrimaryButton>
-                            </div>
-                        </div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', maxHeight: '20rem', overflowY: 'auto' }}>
-                            {pcdPendingFiles.map(({ file, url }, i) => (
-                                <div key={`${file.name}-${i}`} style={{ position: 'relative' }}>
-                                    <PcdThumb
-                                        src={url}
-                                        alt={file.name}
-                                        loading="lazy"
-                                        decoding="async"
-                                        style={{ width: '80px', height: '80px' }}
-                                    />
-                                    <button
-                                        type="button"
-                                        title="Remove"
-                                        onClick={() => removePendingPcdFile(file)}
-                                        style={{ position: 'absolute', top: '-6px', right: '-6px', borderRadius: '999px', width: '20px', height: '20px', lineHeight: '18px', padding: 0 }}
-                                    >
-                                        ×
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
-                    </GlassCard>
-                )}
-
                 {pcdScreen === 'editor' && (
                     <BackButton type="button" onClick={() => setPcdScreen('list')}>
                         <ArrowLeft size={16} />
-                        Back to uploaded images
+                        Back to images
                     </BackButton>
                 )}
 
@@ -2492,7 +2797,10 @@ export default function AdminAnnotate() {
                             <MenuDescription>
                                 Annotate, edit split assignments, or export the YOLO dataset.
                             </MenuDescription>
-                            <MenuCount>{pcdImages.length} uploaded</MenuCount>
+                            <MenuCount>
+                                {pcdImages.length} uploaded
+                                {pcdLocalImages.length > 0 && `, ${pcdLocalImages.length} not yet uploaded`}
+                            </MenuCount>
                         </MenuCard>
                     </MenuGrid>
                 )}
@@ -2506,10 +2814,10 @@ export default function AdminAnnotate() {
                     </StatusBanner>
                 )}
 
-                {pcdScreen === 'editor' && pcdDetail && (
+                {pcdScreen === 'editor' && pcdEditorOpen && (
                     <LayoutGrid>
                         <LeftColumn>
-                            <SectionTitle>{pcdDetail.originalFilename}</SectionTitle>
+                            <SectionTitle>{pcdEditorFilename}</SectionTitle>
 
                             <PcdEditorToolbar>
                                 <ToggleGroup type="single" value={pcdMode} onValueChange={(v) => v && setPcdMode(v as PcdMode)}>
@@ -2521,7 +2829,8 @@ export default function AdminAnnotate() {
                                 <PrimaryButton
                                     style={{ padding: '0.5rem 1rem', width: 'auto' }}
                                     onClick={handlePcdInfer}
-                                    disabled={pcdIsInferring}
+                                    disabled={pcdIsInferring || pcdSelectedLocalId !== null}
+                                    title={pcdSelectedLocalId !== null ? 'Upload this image first to run AI detection.' : undefined}
                                 >
                                     <Sparkles size={14} style={{ marginRight: '0.35rem', verticalAlign: 'text-bottom' }} />
                                     {pcdIsInferring ? 'Running Plant Component Detector…' : 'Run Plant Component Detector Inference'}
@@ -2628,7 +2937,7 @@ export default function AdminAnnotate() {
                                             $isDragging={pcdIsPanning}
                                             $cursor={pcdMode === 'pan' ? (pcdZoomScale > 1 ? 'grab' : 'default') : pcdMode === 'draw' ? 'crosshair' : 'default'}
                                         >
-                                            <PcdStageImg ref={pcdImgRef} src={pcdDetail.displayUrl} alt={pcdDetail.originalFilename} draggable={false} />
+                                            <PcdStageImg ref={pcdImgRef} src={pcdEditorDisplayUrl} alt={pcdEditorFilename} draggable={false} />
                                             <PcdStageSvg>
                                                 {pcdVisibleBoxes.map((box) => {
                                                     const c = pcdBoxCorners(box);
@@ -2752,7 +3061,14 @@ export default function AdminAnnotate() {
                                 {pcdIsSaving ? 'Saving…' : 'Save Annotations'}
                             </PrimaryButton>
 
-                            {pcdStatusMsg && <StatusBanner $type={pcdStatusMsg.type}>{pcdStatusMsg.text}</StatusBanner>}
+                            {pcdStatusMsg && (
+                                <StatusBanner $type={pcdStatusMsg.type}>
+                                    <span>{pcdStatusMsg.text}</span>
+                                    <StatusBannerCloseBtn type="button" onClick={() => setPcdStatusMsg(null)} aria-label="Close message">
+                                        <X size={14} />
+                                    </StatusBannerCloseBtn>
+                                </StatusBanner>
+                            )}
                         </RightColumn>
                     </LayoutGrid>
                 )}
@@ -2760,7 +3076,7 @@ export default function AdminAnnotate() {
                 {pcdScreen === 'list' && (
                     <GlassCard style={{ overflow: 'hidden' }}>
                         <ListHeaderRow>
-                            <SectionTitle style={{ margin: 0 }}>Uploaded Images</SectionTitle>
+                            <SectionTitle style={{ margin: 0 }}>Images</SectionTitle>
                             <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
                                 {pcdFolderNames.length > 0 && (
                                     <Select
@@ -2851,7 +3167,12 @@ export default function AdminAnnotate() {
 
                         {pcdStatusMsg && (
                             <div style={{ padding: '0 1.25rem' }}>
-                                <StatusBanner $type={pcdStatusMsg.type}>{pcdStatusMsg.text}</StatusBanner>
+                                <StatusBanner $type={pcdStatusMsg.type}>
+                                    <span>{pcdStatusMsg.text}</span>
+                                    <StatusBannerCloseBtn type="button" onClick={() => setPcdStatusMsg(null)} aria-label="Close message">
+                                        <X size={14} />
+                                    </StatusBannerCloseBtn>
+                                </StatusBanner>
                             </div>
                         )}
 
@@ -2871,74 +3192,119 @@ export default function AdminAnnotate() {
                                     <th>Boxes</th>
                                     <th>Split</th>
                                     <th>Folder</th>
-                                    <th>Uploaded</th>
+                                    <th>Status</th>
                                     <th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {pcdPagedImages.length === 0 ? (
+                                {pcdPagedRows.length === 0 ? (
                                     <tr>
                                         <td colSpan={8} style={{ textAlign: 'center', padding: '2rem' }}>
-                                            {pcdImages.length === 0 ? 'No images uploaded yet.' : 'No images in this folder.'}
+                                            {pcdAllRows.length === 0 ? 'No images uploaded yet.' : 'No images in this folder.'}
                                         </td>
                                     </tr>
                                 ) : (
-                                    pcdPagedImages.map((item) => (
-                                        <tr key={item.id}>
-                                            <td>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={pcdSelectedIds.has(item.id)}
-                                                    onChange={() => togglePcdSelection(item.id)}
-                                                    aria-label={`Select ${item.originalFilename}`}
-                                                />
-                                            </td>
-                                            <td style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                                {item.thumbnailUrl && <PcdThumb src={item.thumbnailUrl} alt={item.originalFilename} />}
-                                                {item.originalFilename}
-                                            </td>
-                                            <td>{item.width}×{item.height}</td>
-                                            <td>{item.annotationCount}</td>
-                                            <td>
-                                                <Select
-                                                    value={item.split ?? 'unassigned'}
-                                                    onValueChange={(v) => void handlePcdUpdateSplit(item.id, v)}
-                                                >
-                                                    <SelectTrigger size="sm">
-                                                        <SelectValue />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectItem value="unassigned">Unassigned</SelectItem>
-                                                        <SelectItem value="train">Train</SelectItem>
-                                                        <SelectItem value="val">Val</SelectItem>
-                                                        <SelectItem value="test">Test</SelectItem>
-                                                    </SelectContent>
-                                                </Select>
-                                            </td>
-                                            <td>{item.uploadFolder ?? '—'}</td>
-                                            <td>{item.createdAt ?? '—'}</td>
-                                            <td>
-                                                <RowActions>
-                                                    <button type="button" title="Annotate" onClick={() => void openPcdImage(item.id)}>
-                                                        Annotate
-                                                    </button>
-                                                    <button type="button" title="Delete" onClick={() => void handlePcdDeleteImage(item.id)}>
-                                                        <Trash2 size={16} />
-                                                    </button>
-                                                </RowActions>
-                                            </td>
-                                        </tr>
-                                    ))
+                                    pcdPagedRows.map((row) => {
+                                        if (row.kind === 'local') {
+                                            const { localId, file, thumbnailUrl, boxes, folderPath } = row.local;
+                                            return (
+                                                <tr key={localId}>
+                                                    <td />
+                                                    <td style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                                        {thumbnailUrl && <PcdThumb src={thumbnailUrl} alt={file.name} />}
+                                                        {file.name}
+                                                    </td>
+                                                    <td>—</td>
+                                                    <td>{boxes.length}</td>
+                                                    <td>—</td>
+                                                    <td>{folderPath ?? '—'}</td>
+                                                    <td>Not uploaded</td>
+                                                    <td>
+                                                        <RowActions>
+                                                            {/* eslint-disable-next-line react-hooks/refs -- false positive: resetPcdHistory() (a ref write) runs synchronously in openPcdLocalImage, vs. after an awaited fetch in openPcdImage below, which is why only this one is flagged; either way it's only ever invoked from this click handler, never during render */}
+                                                            <button type="button" title="Annotate" onClick={() => void openPcdLocalImage(localId)}>
+                                                                Annotate
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                title="Upload to server"
+                                                                onClick={() => handlePcdUploadLocalOne(localId)}
+                                                                disabled={pcdIsUploading}
+                                                            >
+                                                                <Upload size={16} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                title={pcdIsUploading ? 'This upload is already running and will finish regardless' : 'Remove'}
+                                                                onClick={() => removeLocalPcdImage(localId)}
+                                                                disabled={pcdIsUploading}
+                                                            >
+                                                                <Trash2 size={16} />
+                                                            </button>
+                                                        </RowActions>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        }
+
+                                        const { id, originalFilename, thumbnailUrl, width, height, annotationCount, split, uploadFolder, createdAt } = row.server;
+                                        return (
+                                            <tr key={id}>
+                                                <td>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={pcdSelectedIds.has(id)}
+                                                        onChange={() => togglePcdSelection(id)}
+                                                        aria-label={`Select ${originalFilename}`}
+                                                    />
+                                                </td>
+                                                <td style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                                    {thumbnailUrl && <PcdThumb src={thumbnailUrl} alt={originalFilename} />}
+                                                    {originalFilename}
+                                                </td>
+                                                <td>{width}×{height}</td>
+                                                <td>{annotationCount}</td>
+                                                <td>
+                                                    <Select
+                                                        value={split ?? 'unassigned'}
+                                                        onValueChange={(v) => void handlePcdUpdateSplit(id, v)}
+                                                    >
+                                                        <SelectTrigger size="sm">
+                                                            <SelectValue />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            <SelectItem value="unassigned">Unassigned</SelectItem>
+                                                            <SelectItem value="train">Train</SelectItem>
+                                                            <SelectItem value="val">Val</SelectItem>
+                                                            <SelectItem value="test">Test</SelectItem>
+                                                        </SelectContent>
+                                                    </Select>
+                                                </td>
+                                                <td>{uploadFolder ?? '—'}</td>
+                                                <td>{createdAt ?? '—'}</td>
+                                                <td>
+                                                    <RowActions>
+                                                        <button type="button" title="Annotate" onClick={() => void openPcdImage(id)}>
+                                                            Annotate
+                                                        </button>
+                                                        <button type="button" title="Delete" onClick={() => void handlePcdDeleteImage(id)}>
+                                                            <Trash2 size={16} />
+                                                        </button>
+                                                    </RowActions>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
                                 )}
                             </tbody>
                         </ListTable>
 
-                        {pcdFilteredImages.length > 0 && (
+                        {pcdFilteredRows.length > 0 && (
                             <PaginationRow>
                                 <span>
                                     Showing {(pcdPage - 1) * PCD_PAGE_SIZE + 1}–
-                                    {Math.min(pcdPage * PCD_PAGE_SIZE, pcdFilteredImages.length)} of{' '}
-                                    {pcdFilteredImages.length}
+                                    {Math.min(pcdPage * PCD_PAGE_SIZE, pcdFilteredRows.length)} of{' '}
+                                    {pcdFilteredRows.length}
                                 </span>
                                 <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                                     <button type="button" onClick={() => setPcdPageRaw(pcdPage - 1)} disabled={pcdPage <= 1}>
