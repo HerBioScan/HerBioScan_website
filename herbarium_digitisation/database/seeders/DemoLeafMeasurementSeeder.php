@@ -8,59 +8,39 @@ use App\Models\HerbariumSheets;
 use App\Models\PlantMeasurement;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Populates realistic leaf-measurement demo data across many species, by
- * wiring up existing (already-seeded) herbarium sheets to a fake completed
- * digitisation job + measurements — the same shape PlantMeasurementSeeder
- * produces, just spread across enough species to make the species.tsx range
- * filter and the species-average display actually show something.
+ * Populates realistic leaf-measurement demo data for every seeded herbarium
+ * sheet, by wiring each one up to a fake completed digitisation job +
+ * measurements — the same shape PlantMeasurementSeeder produces, just
+ * covering the whole catalog so the species.tsx range filter and the
+ * species-average display have real data across every species.
  *
  * Additive and idempotent: only ever touches herbarium_sheets rows that
  * don't already have a source_image_id, so re-running just tops up.
  */
 class DemoLeafMeasurementSeeder extends Seeder
 {
-    private const TARGET_SHEET_COUNT = 25;
-    private const MAX_SHEETS_PER_SPECIES = 3;
-
     public function run(): void
     {
-        $alreadyLinked = HerbariumSheets::query()->whereNotNull('source_image_id')->count();
-        $remaining = self::TARGET_SHEET_COUNT - $alreadyLinked;
+        $sheets = HerbariumSheets::query()
+            ->whereNotNull('plant_id')
+            ->whereNull('source_image_id')
+            ->get();
 
-        if ($remaining <= 0) {
+        if ($sheets->isEmpty()) {
             return;
         }
 
-        $sheetsByPlantId = HerbariumSheets::query()
-            ->whereNotNull('plant_id')
-            ->whereNull('source_image_id')
-            ->get()
-            ->groupBy('plant_id')
-            ->sortByDesc(fn ($sheets) => $sheets->count());
+        $profilesByPlantId = $sheets->groupBy('plant_id')->map(fn () => $this->randomSpeciesProfile());
 
-        $selectedSheets = collect();
-        foreach ($sheetsByPlantId as $sheets) {
-            if ($selectedSheets->count() >= $remaining) {
-                break;
+        DB::transaction(function () use ($sheets, $profilesByPlantId) {
+            foreach ($sheets as $sheet) {
+                $this->seedSheet($sheet, $profilesByPlantId[$sheet->plant_id]);
             }
-
-            foreach ($sheets->take(self::MAX_SHEETS_PER_SPECIES) as $sheet) {
-                $selectedSheets->push($sheet);
-                if ($selectedSheets->count() >= $remaining) {
-                    break;
-                }
-            }
-        }
-
-        $profilesByPlantId = $selectedSheets->groupBy('plant_id')->map(fn () => $this->randomSpeciesProfile());
-
-        foreach ($selectedSheets as $sheet) {
-            $profile = $profilesByPlantId[$sheet->plant_id];
-            $this->seedSheet($sheet, $profile);
-        }
+        });
     }
 
     private function randomSpeciesProfile(): array
