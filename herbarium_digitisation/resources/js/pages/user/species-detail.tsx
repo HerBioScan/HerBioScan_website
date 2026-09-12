@@ -67,6 +67,7 @@ interface IdentificationRequestSummary {
     confidence: number | null;
     created_at: string;
     image_url: string | null;
+    user: { user_id: number; name: string } | null;
 }
 
 interface WfoSynonym {
@@ -632,6 +633,9 @@ export default function SpeciesDetailPage() {
                                                         </BarBg>
                                                     </PredictionRow>
                                                 )}
+                                                <InlineMeta>
+                                                    Uploaded by: {req.user?.name ?? 'Unknown user'}
+                                                </InlineMeta>
                                                 <InlineMeta>
                                                     Created: {formatDisplayDateTime(req.created_at)}
                                                 </InlineMeta>

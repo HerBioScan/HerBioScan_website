@@ -118,6 +118,7 @@ class SpeciesController extends Controller
         $binomial = $this->binomial($plant->scientific_name);
 
         $identifications = IdentificationRequest::query()
+            ->with('user:user_id,name')
             ->where(function ($query) use ($binomial) {
                 $query->where('predicted_species', 'like', $binomial . '%')
                     ->orWhere('corrected_species', 'like', $binomial . '%');

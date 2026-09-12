@@ -49,7 +49,7 @@ class PredictController extends Controller
     }
     public function retry($id)
     {
-        $identification = IdentificationRequest::findOrFail($id);
+        $identification = IdentificationRequest::where('user_id', Auth::id())->findOrFail($id);
 
         if ($identification->status !== 'failed' && !$identification->is_stuck) {
             return response()->json([

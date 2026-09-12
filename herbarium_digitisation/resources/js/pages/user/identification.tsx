@@ -749,6 +749,7 @@ export default function Identification() {
     const { props } = usePage();
     const { id } = usePage().props as { id?: number };
     const isHistoryView = !!id;
+    const currentUserId = (props.auth as any)?.user?.user_id;
 
     // Job failure state
     const [jobFailed, setJobFailed] = useState(false);
@@ -855,10 +856,9 @@ export default function Identification() {
     useEffect(() => {
         if (!requestId || !predictionloading) return;
 
-        const userId = (props.auth as any)?.user?.user_id;
-        if (!userId || !window.Echo) return;
+        if (!currentUserId || !window.Echo) return;
 
-        const channel = window.Echo.private(`identification.user.${userId}`);
+        const channel = window.Echo.private(`identification.user.${currentUserId}`);
 
         channel.listen('.IdentificationStatusUpdated', async (event: { request_id: number; status: string }) => {
             if (event.request_id !== requestId) return;
@@ -888,12 +888,12 @@ export default function Identification() {
                     console.error(err);
                 }
 
-                window.Echo?.leave(`identification.user.${userId}`);
+                window.Echo?.leave(`identification.user.${currentUserId}`);
             }
         });
 
         return () => {
-            window.Echo?.leave(`identification.user.${userId}`);
+            window.Echo?.leave(`identification.user.${currentUserId}`);
         };
     }, [requestId, predictionloading]);
 
@@ -1668,14 +1668,20 @@ export default function Identification() {
                                                 identification service might
                                                 not be running.
                                             </p>
-                                            <ConfirmButton
-                                                onClick={handleRetryStuckJob}
-                                                disabled={retryingStuckJob}
-                                            >
-                                                {retryingStuckJob
-                                                    ? 'Retrying...'
-                                                    : '↻ Retry'}
-                                            </ConfirmButton>
+                                            {jobMeta?.user_id === currentUserId ? (
+                                                <ConfirmButton
+                                                    onClick={handleRetryStuckJob}
+                                                    disabled={retryingStuckJob}
+                                                >
+                                                    {retryingStuckJob
+                                                        ? 'Retrying...'
+                                                        : '↻ Retry'}
+                                                </ConfirmButton>
+                                            ) : (
+                                                <p style={{ fontSize: typography.sizes.small, opacity: 0.7 }}>
+                                                    Only the original submitter can retry this job.
+                                                </p>
+                                            )}
                                         </StuckJobCard>
                                     )}
 
