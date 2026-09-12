@@ -45,6 +45,22 @@ export_one_species <- function(species) {
   library(dplyr)
   library(ggplot2)
 
+  # GDAL's own block cache is C-level memory outside R's garbage collector --
+  # gc() and terra::tmpFiles(remove=TRUE) (used per-algorithm below) can't
+  # touch it. Confirmed (2026-09-05 PC12 testing) that even the per-algorithm
+  # split (below) still spiked system memory to 85%+ projecting just 1-2 of
+  # one algorithm's ~10 replicate models over the full study-extent raster
+  # (42.9M cells) -- far past terra's own stated memfrac=0.5/memmax=16GB
+  # self-limit (terraOptions()), pointing at something outside terra's own
+  # accounting. Bounding GDAL's cache explicitly is a cheap thing to rule
+  # in/out before a heavier fix (spatial-tiled prediction, mirroring 03's
+  # CHELSA tiling). Set here (inside the worker function), not at file
+  # scope, since run_per_species()'s PSOCK cluster never runs this file's
+  # top-level code in worker processes -- same reasoning as the library()
+  # calls just above.
+  Sys.setenv(GDAL_CACHEMAX = "512")
+  terra::terraOptions(memfrac = 0.2, todisk = TRUE)
+
   slug <- species_to_slug(species)
   dotname <- species_dotname(species)
   species_dir <- file.path(DIR_OUTPUTS, slug)
@@ -102,6 +118,24 @@ export_one_species <- function(species) {
   bm_em <- readRDS(file.path(models_dir, "bm_em.rds"))
   algo_summary <- readRDS(file.path(models_dir, "algo_weights.rds"))
 
+  # A single BIOMOD_EnsembleForecasting(models.chosen="all") call, not a
+  # per-algorithm loop -- a per-algorithm split was tried (2026-09-05 PC12
+  # testing) on the theory that restricting models.chosen would make
+  # biomod2 only re-project that one algorithm's underlying single-CV-rep
+  # models, but reading BIOMOD_EnsembleForecasting's actual source
+  # disproved that: it always internally computes
+  # `models.needed <- get_kept_models(bm.em)` (every underlying model in
+  # the WHOLE bm_em, ignoring the models.chosen argument entirely for that
+  # step) and runs BIOMOD_Projection() against all of them before
+  # models.chosen ever filters anything -- models.chosen only selects which
+  # of the already-computed final outputs get returned. Calling it 3x
+  # (once per algorithm) therefore just redid that full expensive
+  # projection step 3 times for no memory benefit (confirmed live: GLM's
+  # RUN1-5 replaying a second and third time for the same species) --
+  # reverted back to one call.
+  #
+  # The actual fix for the OOM risk is the GDAL_CACHEMAX + terraOptions()
+  # call above, not how many BIOMOD_EnsembleForecasting calls this makes.
   bm_proj_em <- BIOMOD_EnsembleForecasting(
     bm.em = bm_em,
     proj.name = "current",
@@ -259,7 +293,7 @@ export_one_species <- function(species) {
   summary_row
 }
 
-summary_rows <- run_per_species(target_species, export_one_species)
+summary_rows <- run_per_species(target_species, export_one_species, stage_name = "08_project_current")
 summary_df <- bind_rows(Filter(Negate(is.null), summary_rows))
 write.csv(summary_df, file.path(DIR_OUTPUTS, "summary_metrics_all_species.csv"), row.names = FALSE)
 

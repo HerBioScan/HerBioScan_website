@@ -24,6 +24,28 @@ species_dotname <- function(species) {
   gsub(" ", ".", species)
 }
 
+# Required output files for a stage where a species can be silently
+# dropped (a worker error that a resumable, per-species loop swallows and
+# moves on from rather than failing the whole run). Shared by
+# run_pipeline.R's own per-stage completeness check and
+# R/12_cleanup_biomod_folders.R's "is this species fully done" gate, so
+# both work off the identical file-list definition rather than two copies
+# that could drift.
+required_stage_outputs <- function(step, slug, dotname) {
+  switch(step,
+    "R/08_project_current.R" = file.path(DIR_OUTPUTS, slug, "Projections", paste0(dotname, c(
+      ".Current.tif", ".bin.TSS.tif", ".bin.ROC.tif", ".bin.P10.tif", ".EMcv.tif"
+    ))),
+    "R/09_project_future_scenarios.R" = {
+      scenario_names <- apply(FUTURE_SCENARIOS, 1, function(r)
+        future_scenario_name(r[["gcm"]], r[["ssp"]], r[["period"]]))
+      as.vector(outer(scenario_names, c(".tif", ".bin.TSS.tif", ".bin.ROC.tif", ".bin.P10.tif", ".EMcv.tif"),
+                       function(sc, suf) file.path(DIR_OUTPUTS, slug, "Projections", paste0(dotname, ".", sc, suf))))
+    },
+    stop("required_stage_outputs: unknown step '", step, "'")
+  )
+}
+
 read_species_csv <- function(dir, species) {
   path <- file.path(dir, paste0(species_to_slug(species), ".csv"))
   if (!file.exists(path)) return(NULL)
@@ -66,17 +88,42 @@ split_extent <- function(bounds, n_cols, n_rows) {
   tiles
 }
 
-fetch_chelsa_subtile <- function(url, sub_ext, tile_index, tile_label, max_attempts = 2) {
+fetch_chelsa_subtile <- function(url, sub_ext, tile_index, tile_label, max_attempts = CHELSA_TILE_MAX_ATTEMPTS) {
+  # Disk-backed cache (DIR_TILE_CACHE, config.R): a tile already fetched
+  # successfully in a previous run/session is read straight from disk, no
+  # network involved. Keyed on the URL's own basename (unique per band/
+  # scenario already) + tile_index, so this is safe to share across both
+  # 03_fetch_environmental_data.R and 04_fetch_future_environmental_data.R.
+  cache_path <- file.path(DIR_TILE_CACHE,
+                           paste0(tools::file_path_sans_ext(basename(url)), "_tile", tile_index, ".tif"))
+  if (file.exists(cache_path)) {
+    cached <- tryCatch(rast(cache_path), error = function(e) NULL)
+    if (!is.null(cached)) {
+      log_msg("fetch_chelsa_subtile: ", tile_label, " using cached tile")
+      return(cached)
+    }
+    log_msg("fetch_chelsa_subtile: ", tile_label, " cached tile unreadable, re-fetching")
+  }
+
   for (attempt in seq_len(max_attempts)) {
     # GDAL's /vsicurl/ layer caches read results per exact URL string within
-    # this R process -- a plain retry on the same URL can replay a bad cached
+    # this R process -- a retry on the same URL can replay a bad cached
     # result instead of hitting the network again. A harmless cache-busting
-    # query param (ignored by the object store) forces a genuinely fresh read.
+    # query param (ignored by the object store) forces a genuinely fresh read
+    # -- but only added from the second attempt on: the first attempt has
+    # nothing to bust yet (GDAL hasn't cached anything for this URL in this
+    # process before), and appending an always-unique query string to every
+    # single request defeats GDAL's own /vsicurl/ caching even for the
+    # common case where a tile succeeds on attempt 1.
     # Must be built from URL-safe characters only: tile_label (used for logs)
     # contains "[", "]", "/" which GDAL's URL parsing doesn't handle unencoded
     # and previously caused an instant "file does not exist" instead of a
     # real request -- use the plain numeric tile_index here instead.
-    vsi_url <- paste0("/vsicurl/", url, "?_retry=", tile_index, "-", attempt, "-", as.integer(Sys.time()))
+    vsi_url <- if (attempt == 1) {
+      paste0("/vsicurl/", url)
+    } else {
+      paste0("/vsicurl/", url, "?_retry=", tile_index, "-", attempt, "-", as.integer(Sys.time()))
+    }
     r_crop <- tryCatch({
       crop(rast(vsi_url), sub_ext)
     }, error = function(e) {
@@ -84,7 +131,11 @@ fetch_chelsa_subtile <- function(url, sub_ext, tile_index, tile_label, max_attem
               attempt, "/", max_attempts, "): ", conditionMessage(e))
       NULL
     })
-    if (!is.null(r_crop)) return(r_crop)
+    if (!is.null(r_crop)) {
+      ensure_dir(DIR_TILE_CACHE)
+      writeRaster(r_crop, cache_path, overwrite = TRUE)
+      return(r_crop)
+    }
     if (attempt < max_attempts) Sys.sleep(2)
   }
   NULL

@@ -145,6 +145,6 @@ select_one_species <- function(species) {
   invisible(NULL)
 }
 
-invisible(run_per_species(target_species, select_one_species))
+invisible(run_per_species(target_species, select_one_species, stage_name = "06_variable_selection"))
 
 log_msg("06_variable_selection: done.")

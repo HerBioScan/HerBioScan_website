@@ -1,14 +1,16 @@
 # =====================================================
 # 10: Web-ready export -- geographic bounds, species identity, metrics,
-#     and training occurrence points, for consumption by the website's
-#     SpeciesDistributionController/sdm:publish command. The website only
-#     renders the continuous-suitability raster (client-side GeoTIFF), so
-#     this stage only exports that layer's metadata, reading it straight
-#     from Projections/<dotname>.Current.tif (08_project_current.R's
-#     output layout). Occurrence points are exported alongside so the web
-#     map can overlay them on the raster the same way 08_project_current.R's
-#     QA plot does. Additive only -- never touches the analytical .tif
-#     outputs.
+#     training occurrence points, and available future-scenario names,
+#     for consumption by the website's SpeciesDistributionController/
+#     sdm:publish command. The website only renders the continuous-
+#     suitability raster (current or a picked future scenario), so this
+#     stage only exports that layer's metadata, reading it straight from
+#     Projections/<dotname>.Current.tif (08_project_current.R's output
+#     layout) and Projections/<dotname>.<scenario_name>.tif
+#     (09_project_future_scenarios.R's). Occurrence points are exported
+#     alongside so the web map can overlay them on the raster the same
+#     way 08_project_current.R's QA plot does. Additive only -- never
+#     touches the analytical .tif outputs.
 # =====================================================
 
 library(terra)
@@ -48,6 +50,24 @@ export_web_assets_one_species <- function(species) {
     write_json(occurrence_points, file.path(web_dir, "occurrence_points.json"), digits = 6)
   }
 
+  # Future scenarios: only listed once their continuous raster actually
+  # exists (09_project_future_scenarios.R is resumable per (species,
+  # scenario), so a partial run shouldn't advertise a scenario the web
+  # app can't actually fetch yet).
+  proj_dir <- file.path(species_dir, "Projections")
+  available_scenarios <- Filter(function(i) {
+    row <- FUTURE_SCENARIOS[i, ]
+    scenario_name <- future_scenario_name(row$gcm, row$ssp, row$period)
+    file.exists(file.path(proj_dir, paste0(dotname, ".", scenario_name, ".tif")))
+  }, seq_len(nrow(FUTURE_SCENARIOS)))
+
+  future_scenarios <- lapply(available_scenarios, function(i) {
+    row <- FUTURE_SCENARIOS[i, ]
+    list(scenario_name = future_scenario_name(row$gcm, row$ssp, row$period),
+         gcm = row$gcm, ssp = row$ssp, period = row$period)
+  })
+  write_json(future_scenarios, file.path(web_dir, "future_scenarios.json"), auto_unbox = TRUE)
+
   summary_path <- file.path(DIR_OUTPUTS, "summary_metrics_all_species.csv")
   ensemble_metrics <- NULL
   if (file.exists(summary_path)) {
@@ -71,7 +91,8 @@ export_web_assets_one_species <- function(species) {
   )
   write_json(metrics, file.path(web_dir, "metrics.json"), auto_unbox = TRUE, digits = 6, na = "null")
 
-  log_msg("10_export_web_assets:", species, "-> web/ (bounds/species/metrics json)")
+  log_msg("10_export_web_assets:", species, "-> web/ (bounds/species/metrics json,",
+          length(future_scenarios), "of", nrow(FUTURE_SCENARIOS), "future scenarios available)")
 }
 
 thinning_log <- read.csv(THINNING_LOG_FILE, stringsAsFactors = FALSE)

@@ -38,8 +38,29 @@ Sys.setenv(
   GDAL_HTTP_RETRY_DELAY = "5",
   GDAL_HTTP_TIMEOUT = "120",
   GDAL_HTTP_LOW_SPEED_LIMIT = "1024",
-  GDAL_HTTP_LOW_SPEED_TIME = "60"
+  GDAL_HTTP_LOW_SPEED_TIME = "60",
+  # SERIAL rather than GDAL's default parallel multi-range requests -- the
+  # object store behind CHELSA_BASE_URL has been observed returning
+  # corrupt/incomplete data on some concurrent range requests (see the
+  # "[crop] too few values for writing" failures logged during the
+  # 2026-08-31 run); serial range requests are slower but reliable.
+  GDAL_HTTP_MULTIRANGE = "SERIAL",
+  # A stalled connection sitting half-open (server accepted the TCP
+  # keepalive probe but never resumes sending data) was observed holding a
+  # sub-tile fetch open with ~0 CPU for 19+ minutes before LOW_SPEED_TIME
+  # above even had a chance to fire. Disabling keepalive forces a fresh
+  # connection per request instead of reusing one that may be silently dead.
+  GDAL_HTTP_TCP_KEEPALIVE = "NO"
 )
+
+# Same GDAL-cache-bounding fix applied to 04_fetch_future_environmental_
+# data.R (2026-09-05, after that stage's project() call on a 23-layer stack
+# spiked system RAM to 93.6% and got killed by ram_safety_monitor.ps1) --
+# this stage runs the identical project() pattern on its own 23-layer stack
+# (19 CHELSA bio + 4 soil), so applied here too rather than waiting for it
+# to reproduce here on some future rerun.
+Sys.setenv(GDAL_CACHEMAX = "512")
+terra::terraOptions(memfrac = 0.2, todisk = TRUE)
 
 ensure_dir(DIR_ENV)
 
@@ -61,7 +82,7 @@ study_ext <- ext(STUDY_EXTENT["xmin"], STUDY_EXTENT["xmax"],
 # rather than one huge windowed read -- a mid-transfer blip on a slow/
 # unstable connection then only costs one sub-tile's time to retry, not the
 # whole band's (which was taking 30-70+ minutes end to end in practice).
-fetch_chelsa_band <- function(i, max_attempts = 2) {
+fetch_chelsa_band <- function(i, max_attempts = CHELSA_TILE_MAX_ATTEMPTS) {
   url <- sprintf("%s/CHELSA_bio%d_1981-2010_V.2.1.tif", CHELSA_BASE_URL, i)
   sub_exts <- split_extent(STUDY_EXTENT, CHELSA_TILE_GRID[1], CHELSA_TILE_GRID[2])
   n_tiles <- length(sub_exts)
@@ -69,16 +90,26 @@ fetch_chelsa_band <- function(i, max_attempts = 2) {
   tiles <- vector("list", n_tiles)
   for (t in seq_len(n_tiles)) {
     tile_label <- sprintf("bio%d[tile %d/%d]", i, t, n_tiles)
-    tiles[[t]] <- fetch_chelsa_subtile(url, sub_exts[[t]], t, tile_label, max_attempts)
-    if (is.null(tiles[[t]])) {
+    # Assigned to a plain variable first, not straight into tiles[[t]] --
+    # `tiles[[t]] <- NULL` doesn't store NULL, it *removes* element t from
+    # the list (R's list-assignment semantics), shrinking it by one. On the
+    # last tile that turns the very next `is.null(tiles[[t]])` check into an
+    # out-of-bounds subscript error instead of the intended clean NULL
+    # return -- which then gets swallowed by fetch_chelsa()'s outer
+    # tryCatch and silently misreported as a full CHELSA-source failure.
+    fetched <- fetch_chelsa_subtile(url, sub_exts[[t]], t, tile_label, max_attempts)
+    if (is.null(fetched)) {
       log_msg("03_fetch_environmental_data: CHELSA bio", i, " tile ", t, "/", n_tiles,
               " failed after retries")
       return(NULL)
     }
+    tiles[[t]] <- fetched
     log_msg("03_fetch_environmental_data: CHELSA bio", i, " tile ", t, "/", n_tiles, " done")
   }
 
-  if (n_tiles == 1) tiles[[1]] else do.call(terra::merge, tiles)
+  merged <- if (n_tiles == 1) tiles[[1]] else do.call(terra::merge, tiles)
+  log_msg("03_fetch_environmental_data: CHELSA bio", i, "of", CHELSA_N_BIOVARS, "-- done (", n_tiles, "tiles merged)")
+  merged
 }
 
 fetch_chelsa <- function() {
