@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\SpeciesDistributionModel;
+use App\Models\SpeciesFutureProjection;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 
@@ -117,6 +118,9 @@ class PublishSdmOutputs extends Command
         $occurrencePoints = file_exists($webDir.'/occurrence_points.json')
             ? json_decode(file_get_contents($webDir.'/occurrence_points.json'), true)
             : null;
+        $futureScenarios = file_exists($webDir.'/future_scenarios.json')
+            ? json_decode(file_get_contents($webDir.'/future_scenarios.json'), true)
+            : [];
 
         $plant = SpeciesDistributionModel::findPlantForBinomial($binomial);
         $this->line(($plant ? '  ' : '  [unmatched] ')."{$binomial} ({$slug})".($plant ? '' : ' — no matching plant_species row'));
@@ -133,8 +137,20 @@ class PublishSdmOutputs extends Command
             }
         }
 
+        $scenarioTifPaths = [];
+
+        foreach ($futureScenarios as $scenario) {
+            $relativePath = "Projections/{$dotname}.{$scenario['scenario_name']}.tif";
+            $localTif = "{$speciesDir}/{$relativePath}";
+            if (file_exists($localTif)) {
+                $destPath = "{$prefix}/{$slug}/{$relativePath}";
+                $this->uploadFile($localTif, $destPath, $disk, $dryRun, $force);
+                $scenarioTifPaths[$scenario['scenario_name']] = $destPath;
+            }
+        }
+
         if (! $dryRun) {
-            SpeciesDistributionModel::updateOrCreate(
+            $model = SpeciesDistributionModel::updateOrCreate(
                 ['species_slug' => $slug],
                 [
                     'plant_id' => $plant?->plant_id,
@@ -151,6 +167,25 @@ class PublishSdmOutputs extends Command
                     'model_generated_at' => now(),
                 ]
             );
+
+            foreach ($futureScenarios as $scenario) {
+                $destPath = $scenarioTifPaths[$scenario['scenario_name']] ?? null;
+                if ($destPath === null) {
+                    continue;
+                }
+                SpeciesFutureProjection::updateOrCreate(
+                    [
+                        'species_distribution_model_id' => $model->id,
+                        'scenario_name' => $scenario['scenario_name'],
+                    ],
+                    [
+                        'gcm' => $scenario['gcm'],
+                        'ssp' => $scenario['ssp'],
+                        'period' => $scenario['period'],
+                        'continuous_tif_path' => $destPath,
+                    ]
+                );
+            }
         }
 
         return ['matched' => $plant !== null];
