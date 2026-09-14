@@ -770,6 +770,9 @@ export default function Identification() {
     const [jobMeta, setJobMeta] = useState<any>(null);
     const [speciesInfo, setSpeciesInfo] = useState<any>(null);
     const [speciesInfoLoading, setSpeciesInfoLoading] = useState(false);
+    const [confirmationMessage, setConfirmationMessage] = useState<
+        string | null
+    >(null);
 
     //Custom selection list
     const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -1066,6 +1069,7 @@ export default function Identification() {
         setJobErrorMessage(null);
         setPredictions([]);
         setRequestId(null);
+        setConfirmationMessage(null);
 
         setImageUrl(URL.createObjectURL(file));
         setCurrentFile(file);
@@ -1146,7 +1150,15 @@ export default function Identification() {
                 return;
             }
 
-            alert(data?.message || 'Species confirmation saved successfully.');
+            setConfirmationMessage(
+                data?.message || 'Species confirmation saved successfully.',
+            );
+            setJobMeta((prev: any) => ({
+                ...(prev || {}),
+                is_corrected: true,
+                corrected_species: data?.species ?? prev?.corrected_species,
+                correction_note: data?.note ?? prev?.correction_note,
+            }));
         } catch (err) {
             console.error(err);
             alert('Error saving confirmation.');
@@ -1179,6 +1191,7 @@ export default function Identification() {
             setJobErrorMessage(null);
             setPredictions([]);
             setJobMeta(null);
+            setConfirmationMessage(null);
             setPredictionLoading(true);
             setRequestId(data.request_id);
         } catch (err) {
@@ -1372,10 +1385,18 @@ export default function Identification() {
                                 <VerificationCard $isColumn>
                                     {Boolean(jobMeta?.is_corrected) && (
                                         <CorrectedSpeciesBanner>
-                                            Human corrected to:{' '}
-                                            {jobMeta?.corrected_species
-                                                ? formatScientificName(jobMeta.corrected_species)
-                                                : null}
+                                            {confirmationMessage ? (
+                                                confirmationMessage
+                                            ) : (
+                                                <>
+                                                    Human corrected to:{' '}
+                                                    {jobMeta?.corrected_species
+                                                        ? formatScientificName(
+                                                              jobMeta.corrected_species,
+                                                          )
+                                                        : null}
+                                                </>
+                                            )}
                                         </CorrectedSpeciesBanner>
                                     )}
                                     <div>
@@ -1492,11 +1513,12 @@ export default function Identification() {
                                             )}
                                         </CustomSelectWrapper>
                                     </div>
-                                    {speciesInfoLoading && (
-                                        <SpeciesInfoPanel>
-                                            Checking species…
-                                        </SpeciesInfoPanel>
-                                    )}
+                                    {speciesInfoLoading &&
+                                        Boolean(selectedSpecies.trim()) && (
+                                            <SpeciesInfoPanel>
+                                                Checking species…
+                                            </SpeciesInfoPanel>
+                                        )}
                                     {!speciesInfoLoading &&
                                         speciesInfo &&
                                         !speciesInfo.found && (
@@ -1538,8 +1560,12 @@ export default function Identification() {
                                                         'ACCEPTED' && (
                                                         <div>
                                                             <span className="label">
-                                                                Accepted name
+                                                                Accepted name:
                                                             </span>
+                                                            {formatScientificName(
+                                                                match.scientific_name,
+                                                            )}{' '}
+                                                            {match.authorship}
                                                         </div>
                                                     )}
                                                     {match.status ===
