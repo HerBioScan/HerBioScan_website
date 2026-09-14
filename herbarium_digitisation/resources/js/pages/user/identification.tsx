@@ -1146,7 +1146,7 @@ export default function Identification() {
                 return;
             }
 
-            alert('Species confirmation saved successfully.');
+            alert(data?.message || 'Species confirmation saved successfully.');
         } catch (err) {
             console.error(err);
             alert('Error saving confirmation.');

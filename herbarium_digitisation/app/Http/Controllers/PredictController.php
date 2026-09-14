@@ -10,6 +10,7 @@ use App\Models\JobStatus;
 use App\Models\IdentificationRequest;
 use App\Jobs\ProcessIdentificationJob;
 use App\Services\PlantSpeciesResolutionService;
+use App\Services\SpeciesResolution;
 
 
 class PredictController extends Controller
@@ -98,18 +99,23 @@ class PredictController extends Controller
             'corrected_species' => 'required|string'
         ]);
 
-        $resolved = $this->resolveSpecies(trim($request->corrected_species));
+        $job = IdentificationRequest::where('user_id', Auth::id())->findOrFail($request->request_id);
 
-        if ($resolved === null) {
+        $resolution = $this->speciesResolver->resolveForConfirmation(
+            trim($request->corrected_species),
+            $job->predicted_species,
+        );
+
+        if ($resolution === null) {
             return response()->json([
                 'success' => false,
                 'error' => 'Species name not recognized in the World Flora Online registry.',
             ], 422);
         }
 
-        $job = IdentificationRequest::findOrFail($request->request_id);
+        $job->corrected_species = $resolution->species->scientific_name;
 
-        $job->corrected_species = $resolved;
+        $job->correction_note = $resolution->note;
 
         $job->is_corrected = true;
 
@@ -122,17 +128,27 @@ class PredictController extends Controller
         $job->save();
 
         return response()->json([
-            'success' => true
+            'success' => true,
+            'species' => $resolution->species->scientific_name,
+            'note' => $resolution->note,
+            'message' => $this->confirmationMessage($resolution, trim($request->corrected_species)),
         ]);
     }
 
     /**
-     * Resolve a submitted species name to a canonical plant_species
-     * scientific_name, delegating to PlantSpeciesResolutionService (also used
-     * by the herbarium sheet ingestion path).
+     * Human-readable message describing which branch of species resolution
+     * fired, for display in the frontend confirmation alert.
      */
-    private function resolveSpecies(string $submitted): ?string
+    private function confirmationMessage(SpeciesResolution $resolution, string $submitted): string
     {
-        return $this->speciesResolver->resolveOrCreate($submitted)?->scientific_name;
+        $name = $resolution->species->scientific_name;
+
+        return match ($resolution->note) {
+            SpeciesResolution::NEW_SPECIES => "New species '{$name}' added to the database.",
+            SpeciesResolution::EXISTING_MATCH => "Saved under existing species '{$name}'.",
+            SpeciesResolution::SYNONYM_OF_PREDICTION => "'{$submitted}' is a synonym of the predicted species. Saved under the accepted name '{$name}'.",
+            SpeciesResolution::SYNONYM_OF_OTHER => "'{$submitted}' is a synonym of '{$name}'. Saved under that accepted name.",
+            default => 'Species confirmation saved successfully.',
+        };
     }
 }
