@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useForm, Link, usePage } from '@inertiajs/react';
+import { useForm, Link, router, usePage } from '@inertiajs/react';
 import styled from 'styled-components';
 import { ArrowLeft, DatabaseZap, FolderInput } from 'lucide-react';
 import { AppSidebar } from '@/components/app-sidebar';
@@ -96,6 +96,45 @@ const FieldError = styled.span`
     font-size: ${typography.sizes.small};
 `;
 
+const ConfirmBanner = styled.div`
+    padding: 1.25rem;
+    border-radius: 1rem;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+`;
+
+const ConfirmActions = styled.div`
+    display: flex;
+    gap: 0.75rem;
+`;
+
+const SecondaryButton = styled.button`
+    padding: 0.85rem 1.75rem;
+    border-radius: 10px;
+    border: 2px solid ${(props) => props.theme.mutedText}40;
+    background: transparent;
+    color: ${(props) => props.theme.text};
+    font-weight: ${typography.weights.bold};
+    font-size: ${typography.sizes.medium};
+    cursor: pointer;
+    transition: all 0.2s;
+
+    &:hover:not(:disabled) {
+        border-color: ${(props) => props.theme.mutedText};
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+`;
+
 const LiveStatusBanner = styled.div<{ $tone: 'info' | 'success' | 'failed' }>`
     padding: 1rem 1.25rem;
     border-radius: 1rem;
@@ -175,6 +214,8 @@ export default function WfoImport({ currentCounts, runs }: Props) {
         synonymCount: number | null;
     } | null>(null);
 
+    const [confirmingImport, setConfirmingImport] = useState(false);
+
     useEffect(() => {
         if (!window.Echo || !userId) return;
         const channel = window.Echo.private(`wfo-import.admin.${userId}`);
@@ -186,6 +227,13 @@ export default function WfoImport({ currentCounts, runs }: Props) {
                 taxonCount: event.taxon_count,
                 synonymCount: event.synonym_count,
             });
+
+            // Once the import reaches a terminal state, pull fresh counts and
+            // the updated runs list from the server so the page reflects the
+            // new data without the admin having to manually refresh.
+            if (event.status === 'completed' || event.status === 'failed') {
+                router.reload({ only: ['currentCounts', 'runs'] });
+            }
         });
         return () => {
             window.Echo?.leave(`wfo-import.admin.${userId}`);
@@ -194,15 +242,11 @@ export default function WfoImport({ currentCounts, runs }: Props) {
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        setConfirmingImport(true);
+    };
 
-        if (
-            !window.confirm(
-                `This will replace ALL current WFO Dipterocarpus data (${currentCounts.names} names, ${currentCounts.taxa} taxa, ${currentCounts.synonyms} synonyms) with data filtered from the folder you provided. Continue?`,
-            )
-        ) {
-            return;
-        }
-
+    const handleConfirmImport = () => {
+        setConfirmingImport(false);
         setLiveStatus(null);
         post('/admin/wfo-import', { preserveScroll: true });
     };
@@ -262,21 +306,58 @@ export default function WfoImport({ currentCounts, runs }: Props) {
                             )}
                         </FieldGroup>
 
-                        <PrimaryButton
-                            type="submit"
-                            disabled={processing}
-                            style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                gap: '0.5rem',
-                                width: 'auto',
-                                padding: '0.85rem 1.75rem',
-                            }}
-                        >
-                            <FolderInput size={18} />
-                            {processing ? 'Starting...' : 'Filter & Import'}
-                        </PrimaryButton>
+                        {!confirmingImport && (
+                            <PrimaryButton
+                                type="submit"
+                                disabled={processing}
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    gap: '0.5rem',
+                                    width: 'auto',
+                                    padding: '0.85rem 1.75rem',
+                                }}
+                            >
+                                <FolderInput size={18} />
+                                {processing ? 'Starting...' : 'Filter & Import'}
+                            </PrimaryButton>
+                        )}
+
+                        {confirmingImport && (
+                            <ConfirmBanner>
+                                This will replace ALL current WFO Dipterocarpus
+                                data ({currentCounts.names} names,{' '}
+                                {currentCounts.taxa} taxa,{' '}
+                                {currentCounts.synonyms} synonyms) with data
+                                filtered from the folder you provided.
+                                Continue?
+                                <ConfirmActions>
+                                    <PrimaryButton
+                                        type="button"
+                                        disabled={processing}
+                                        onClick={handleConfirmImport}
+                                        style={{
+                                            width: 'auto',
+                                            padding: '0.85rem 1.75rem',
+                                        }}
+                                    >
+                                        {processing
+                                            ? 'Starting...'
+                                            : 'Confirm & Import'}
+                                    </PrimaryButton>
+                                    <SecondaryButton
+                                        type="button"
+                                        disabled={processing}
+                                        onClick={() =>
+                                            setConfirmingImport(false)
+                                        }
+                                    >
+                                        Cancel
+                                    </SecondaryButton>
+                                </ConfirmActions>
+                            </ConfirmBanner>
+                        )}
 
                         {liveStatus && (
                             <LiveStatusBanner
