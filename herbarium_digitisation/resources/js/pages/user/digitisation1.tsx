@@ -2233,14 +2233,26 @@ export default function Digitisation1() {
         const grouped = new Map<string, SegmentationGroup>();
 
         filteredSegmentations.forEach((artifact) => {
-            const groupInfo = inferSegmentationGroup(artifact);
-            const linked: LinkedLeafComponent = {
+            const measurement = linkMeasurementToArtifact(
                 artifact,
-                measurement: linkMeasurementToArtifact(
-                    artifact,
-                    filteredMeasurements,
-                ),
-            };
+                filteredMeasurements,
+            );
+            const linked: LinkedLeafComponent = { artifact, measurement };
+
+            // HerbaScan writes every segmentation crop (whole and partial leaves
+            // alike) into the same folder with a bbox-only filename — the class
+            // never survives into the artifact's own path. The linked measurement
+            // row still carries the authoritative component_type, so prefer that
+            // for grouping and only fall back to the path guess when unmatched.
+            const measuredGroup = measurement?.component_type
+                ? detectLeafGroup(measurement.component_type)
+                : null;
+            const groupInfo = measuredGroup
+                ? {
+                      key: normalizeSegmentationGroupKey(measuredGroup),
+                      title: measuredGroup,
+                  }
+                : inferSegmentationGroup(artifact);
             const existingGroup = grouped.get(groupInfo.key);
 
             if (existingGroup) {
