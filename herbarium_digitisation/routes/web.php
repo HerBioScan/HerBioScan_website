@@ -5,6 +5,9 @@ use App\Http\Controllers\AnnotationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DetailsController;
 use App\Http\Controllers\DigitisationController;
+use App\Http\Controllers\MobileScanController;
+use App\Http\Controllers\PredictController;
+use App\Http\Controllers\PredictionDashboardController;
 use App\Http\Controllers\DigitisationResultController;
 use App\Http\Controllers\EnvironmentalConditionController;
 use App\Http\Controllers\MapController;
@@ -26,6 +29,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/identify', [PredictController::class, 'identify']);
     Route::post('/api/identify/{id}/retry', [PredictController::class, 'retry']);
     Route::post('/api/confirm-identification', [PredictController::class, 'confirmIdentification']);
+    Route::get('/api/identification-status/{id}', [PredictController::class, 'status']);
+    Route::get('/api/identification-dashboard', [PredictionDashboardController::class, 'index']);
     Route::get('/api/user/notifications', [NotificationController::class, 'index']);
     Route::post('/api/user/notifications/mark-read', [NotificationController::class, 'markAllRead']);
     Route::post('/api/user/notifications/{id}/mark-read', [NotificationController::class, 'markOneRead']);

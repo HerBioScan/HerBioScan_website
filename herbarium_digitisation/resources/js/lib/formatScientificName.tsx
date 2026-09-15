@@ -5,8 +5,8 @@ const INFRASPECIFIC_RANKS = new Set([
     'nothosubsp.', 'nothossp.',
 ]);
 
-export function formatScientificName(name: string): React.ReactNode {
-    if (!name) return 'Unknown Species';
+export function formatScientificName(name: string, fallback: string = 'Unknown Species'): React.ReactNode {
+    if (!name) return fallback;
 
     const parts = name.trim().split(/\s+/);
 

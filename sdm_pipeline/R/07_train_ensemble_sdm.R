@@ -28,15 +28,19 @@
 #     sets, unrelated to what stage 06 selected variables against --
 #     fixed here so selection and modeling see the same points.
 #
-#     Cross-validation attempts spatial-block folds first
-#     (build_spatial_cv_table(), R/utils.R -- blockCV-based, mirroring
-#     sabinaNSDM's own spatialCV mechanism) and falls back to the
-#     original CV.strategy="random" for any species where block
-#     construction fails (e.g. a spatial block ending up without both
-#     presences and absences, a real risk for this dataset's smaller
-#     species). Which path was used is recorded per species in
-#     Values/<dotname>._replica.csv's cv_method column so the divergence
-#     is visible, not silent.
+#     Cross-validation is plain CV.strategy="random" for every species,
+#     matching sabinaNSDM's own actual practice (neither its package
+#     default nor geoSABINA/database's real production run activates its
+#     spatialCV mechanism -- see config.R's header). A spatial-block-first
+#     design (build_spatial_cv_table(), R/utils.R) was tried and dropped
+#     (2026-09-05): it only succeeded for the single highest-count species
+#     (alatus), leaving every other species on a random-CV fallback --
+#     two non-comparable evaluation methodologies (spatial block CV is
+#     deliberately stricter than random CV) in the same
+#     summary_metrics_all_species.csv, which sabinaNSDM's own results
+#     don't have to contend with either. cv_method is still recorded per
+#     species in Values/<dotname>._replica.csv (always "random" now) so
+#     this stays an explicit, visible column rather than an assumption.
 # =====================================================
 
 library(biomod2)
@@ -114,51 +118,45 @@ train_one_species <- function(species) {
     PA.strategy = "random"
   )
 
-  # Spatial-block CV first (build_spatial_cv_table(), R/utils.R), with a
-  # logged fallback to the original random CV for any species it fails
-  # on -- see this file's header comment.
-  cv_table <- tryCatch(build_spatial_cv_table(bm_data, predictors_selected), error = function(e) e)
-  if (inherits(cv_table, "error")) {
-    log_msg("07_train_ensemble_sdm:", species, "-- spatial block CV failed (",
-             conditionMessage(cv_table), "), falling back to random CV")
-    cv_method <- "random_fallback"
-    bm_mod <- BIOMOD_Modeling(
-      bm.format = bm_data,
-      modeling.id = "sdm",
-      models = SDM_ALGORITHMS,
-      OPT.strategy = OPT_STRATEGY,
-      CV.strategy = "random",
-      CV.nb.rep = CV_NB_REP,
-      CV.perc = TRAIN_SPLIT,
-      metric.eval = SDM_METRICS,
-      # Set explicitly rather than left to biomod2's own defaults, which
-      # are hardcoded inside sabinaNSDM's own BIOMOD_Modeling() call
-      # (GeneralModel.R:276,278,280) -- pinning them here avoids a silent
-      # behaviour change if the installed biomod2 version's defaults ever
-      # differ from what these were validated against.
-      scale.models = FALSE,
-      prevalence = 0.5,
-      CV.do.full.models = FALSE,
-      var.import = 3,
-      seed.val = 42
-    )
-  } else {
-    cv_method <- "block"
-    bm_mod <- BIOMOD_Modeling(
-      bm.format = bm_data,
-      modeling.id = "sdm",
-      models = SDM_ALGORITHMS,
-      OPT.strategy = OPT_STRATEGY,
-      CV.strategy = "user.defined",
-      CV.user.table = cv_table,
-      metric.eval = SDM_METRICS,
-      scale.models = FALSE,
-      prevalence = 0.5,
-      CV.do.full.models = FALSE,
-      var.import = 3,
-      seed.val = 42
-    )
-  }
+  # Plain random CV for every species, matching sabinaNSDM's own actual
+  # practice -- config.R's header notes neither sabinaNSDM's own package
+  # default nor geoSABINA/database's real production run ever activates
+  # its spatialCV mechanism; both use random CV. An earlier version of
+  # this file attempted spatial-block CV first (build_spatial_cv_table(),
+  # R/utils.R) with a fallback to random CV for species where block
+  # construction failed (small species without enough points per fold) --
+  # dropped (2026-09-05) because it only succeeded for the single
+  # highest-count species (alatus, 126 points) while every other species
+  # fell back to random, leaving two non-comparable evaluation
+  # methodologies in the same summary_metrics_all_species.csv (spatial
+  # block CV is deliberately stricter/more conservative than random CV,
+  # since it removes the spatial-autocorrelation leakage random CV allows
+  # between train/test points) -- a real problem for any downstream
+  # cross-species evaluation, and not a comparison sabinaNSDM's own
+  # results have to contend with either. cv_method is kept as a column
+  # (always "random" now) rather than removed, so this stays visible/
+  # explicit rather than assumed.
+  cv_method <- "random"
+  bm_mod <- BIOMOD_Modeling(
+    bm.format = bm_data,
+    modeling.id = "sdm",
+    models = SDM_ALGORITHMS,
+    OPT.strategy = OPT_STRATEGY,
+    CV.strategy = "random",
+    CV.nb.rep = CV_NB_REP,
+    CV.perc = TRAIN_SPLIT,
+    metric.eval = SDM_METRICS,
+    # Set explicitly rather than left to biomod2's own defaults, which
+    # are hardcoded inside sabinaNSDM's own BIOMOD_Modeling() call
+    # (GeneralModel.R:276,278,280) -- pinning them here avoids a silent
+    # behaviour change if the installed biomod2 version's defaults ever
+    # differ from what these were validated against.
+    scale.models = FALSE,
+    prevalence = 0.5,
+    CV.do.full.models = FALSE,
+    var.import = 3,
+    seed.val = 42
+  )
 
   saveRDS(bm_mod, file.path(models_dir, "bm_mod.rds"))
 
@@ -193,12 +191,31 @@ train_one_species <- function(species) {
 
   algo_summary <- algo_summary %>%
     left_join(tss_summary, by = "algo") %>%
-    mutate(auc_for_weight = mean_auc_surviving,
-           weight = auc_for_weight / sum(auc_for_weight),
-           cv_method = cv_method)
+    mutate(auc_for_weight = mean_auc_surviving, cv_method = cv_method)
+
+  # An algorithm with zero surviving replicates (every CV rep fell below
+  # AUC_DISCARD_THRESH -- mean_auc_surviving is NA, e.g. Dipterocarpus
+  # hasseltii's GAM, 0/10 survived, 2026-09-06) is excluded from bm_em
+  # entirely by BIOMOD_EnsembleModeling's own metric.select.thresh below --
+  # its EMmean/EMcv layers simply never get built. Computing weight over
+  # the full unfiltered table would let that one NA auc_for_weight
+  # propagate through sum() and turn EVERY algorithm's weight into NA, and
+  # 08/09_project_*.R's per-algo raster-extraction loop (which just reads
+  # this saved algo list back and assumes every row has a real layer)
+  # would then crash outright trying to pull a layer that was never built
+  # ("[subset] no (valid) layer selected"). Weight is therefore computed
+  # only over the surviving subset, and algo_weights.rds -- what 08/09
+  # actually consume -- keeps only that subset; the full table, GAM's NA
+  # row included, still goes to the per-species CSV below for audit
+  # visibility (so a discarded algorithm stays visible, not silently gone).
+  surviving_summary <- algo_summary %>%
+    filter(n_surviving > 0) %>%
+    mutate(weight = auc_for_weight / sum(auc_for_weight))
+  algo_summary <- algo_summary %>%
+    left_join(surviving_summary %>% select(algo, weight), by = "algo")
 
   write.csv(algo_summary, file.path(values_dir, paste0(dotname, "._replica.csv")), row.names = FALSE)
-  saveRDS(algo_summary, file.path(models_dir, "algo_weights.rds"))
+  saveRDS(surviving_summary, file.path(models_dir, "algo_weights.rds"))
 
   var_imp <- get_variables_importance(bm_mod) %>%
     group_by(expl.var) %>%
@@ -225,6 +242,6 @@ train_one_species <- function(species) {
           nrow(background_xy))
 }
 
-invisible(run_per_species(target_species, train_one_species))
+invisible(run_per_species(target_species, train_one_species, stage_name = "07_train_ensemble_sdm"))
 
 log_msg("07_train_ensemble_sdm: done.")

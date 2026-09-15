@@ -9,8 +9,6 @@ use App\Http\Middleware\VerifyColourCorrectionCallbackToken;
 use App\Http\Middleware\VerifyIqcCallbackToken;
 use App\Http\Middleware\VerifyOcrCallbackToken;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\PredictController;
-use App\Http\Controllers\PredictionDashboardController;
 use App\Http\Controllers\IdentificationSpeciesController;
 
 use App\Http\Controllers\SpeciesLookupController;
@@ -56,10 +54,6 @@ Route::middleware(VerifyOcrCallbackToken::class)
     });
 
 
-Route::get('/identification-status/{id}', [PredictController::class, 'status']);
-
-
 Route::get('/species-labels', [IdentificationSpeciesController::class, 'index']);
 
-Route::get('/identification-dashboard', [PredictionDashboardController::class, 'index']);
 Route::get('/species-check', [SpeciesLookupController::class, 'check']);

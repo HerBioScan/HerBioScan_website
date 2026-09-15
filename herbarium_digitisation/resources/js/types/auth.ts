@@ -9,6 +9,7 @@ export type User = {
     two_factor_enabled?: boolean;
     role: 'admin' | 'fds_staff';
     status: 'active' | 'inactive';
+    locale: 'en' | 'zh' | 'ms';
     created_at: string;
     updated_at: string;
     [key: string]: unknown;

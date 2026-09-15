@@ -15,10 +15,24 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { AppFooter } from '@/components/app-footer';
 import { PageContainer, typography } from '@/styles/shared';
 import SuitabilityMapLayer, {
+    FutureScenario,
     OccurrencePointsLayer,
     SuitabilityDistribution,
     SuitabilityLegend,
 } from '@/components/SuitabilityMapLayer';
+
+// Standard CMIP6 SSP naming (ssp<narrative><forcing>) -- the pipeline
+// stores the raw code (e.g. "ssp126"); this is purely a display label.
+const SSP_LABELS: Record<string, string> = {
+    ssp126: 'SSP1-2.6',
+    ssp370: 'SSP3-7.0',
+    ssp585: 'SSP5-8.5',
+};
+
+function formatScenarioLabel(scenario: FutureScenario): string {
+    const ssp = SSP_LABELS[scenario.ssp] ?? scenario.ssp;
+    return `${scenario.gcm} · ${ssp} · ${scenario.period}`;
+}
 
 const MainLayout = styled(PageContainer)`
     height: 100vh;
@@ -263,6 +277,8 @@ export default function SpeciesDistribution() {
     const [loading, setLoading] = useState(false);
     const [resetSignal, setResetSignal] = useState(0);
     const [envQuery, setEnvQuery] = useState<EnvQuery | null>(null);
+    // "current" sentinel, or a FutureScenario.name.
+    const [selectedScenario, setSelectedScenario] = useState('current');
 
     const handleMapClick = (lat: number, lng: number) => {
         setEnvQuery({ lat, lng, loading: true });
@@ -299,11 +315,19 @@ export default function SpeciesDistribution() {
         if (selectedPlantId === null) return;
         setLoading(true);
         setEnvQuery(null);
+        setSelectedScenario('current');
         axios
             .get(`/api/species-distribution/${selectedPlantId}`)
             .then((res) => setDistribution(res.data))
             .finally(() => setLoading(false));
     }, [selectedPlantId]);
+
+    const selectedScenarioObj = distribution?.futureScenarios?.find(
+        (s) => s.name === selectedScenario,
+    );
+    const legendTitle = selectedScenarioObj
+        ? `Continuous Suitability (${formatScenarioLabel(selectedScenarioObj)})`
+        : 'Continuous Suitability';
 
     return (
         <>
@@ -332,6 +356,11 @@ export default function SpeciesDistribution() {
                                     />
                                     <SuitabilityMapLayer
                                         distribution={distribution}
+                                        scenarioName={
+                                            selectedScenario === 'current'
+                                                ? undefined
+                                                : selectedScenario
+                                        }
                                     />
                                     {distribution.occurrencePoints && (
                                         <OccurrencePointsLayer
@@ -368,7 +397,7 @@ export default function SpeciesDistribution() {
                         </MapToolbar>
                         {distribution && (
                             <MapLegend>
-                                <SuitabilityLegend />
+                                <SuitabilityLegend title={legendTitle} />
                             </MapLegend>
                         )}
                     </MapSection>
@@ -402,6 +431,41 @@ export default function SpeciesDistribution() {
                                 </EmptyState>
                             )}
                         </PanelSection>
+
+                        {distribution &&
+                            distribution.futureScenarios &&
+                            distribution.futureScenarios.length > 0 && (
+                                <PanelSection>
+                                    <PanelLabel>Climate Scenario</PanelLabel>
+                                    <SelectWrapper>
+                                        <Select
+                                            value={selectedScenario}
+                                            onChange={(e) =>
+                                                setSelectedScenario(
+                                                    e.target.value,
+                                                )
+                                            }
+                                        >
+                                            <option value="current">
+                                                Current climate
+                                            </option>
+                                            {distribution.futureScenarios.map(
+                                                (s) => (
+                                                    <option
+                                                        key={s.name}
+                                                        value={s.name}
+                                                    >
+                                                        {formatScenarioLabel(
+                                                            s,
+                                                        )}
+                                                    </option>
+                                                ),
+                                            )}
+                                        </Select>
+                                        <SelectChevron size={16} />
+                                    </SelectWrapper>
+                                </PanelSection>
+                            )}
 
                         <PanelSection>
                             <PanelLabel>Environmental Conditions</PanelLabel>

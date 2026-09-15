@@ -1,5 +1,5 @@
 # =====================================================
-# Orchestrator: sources 00 -> 11 in order.
+# Orchestrator: sources 00 -> 12 in order.
 # Must be run with the working directory set to sdm_pipeline/, e.g.:
 #   cd sdm_pipeline && Rscript run_pipeline.R
 #
@@ -32,28 +32,37 @@ source("R/parallel_utils.R")
 # (06), since selection runs per-species on the masked stack (mirrors
 # sabinaNSDM's select_cov() running after the study-extent mask at the
 # Regional scale) -- see 05_generate_background.R's header.
+#
+# 04 (future-climate fetch) and 09 (future-scenario projection) are
+# unconditional, same as 03's own current-climate fetch -- not gated
+# behind an opt-in flag. 04 runs right after 03b, alongside 03's fetch;
+# 09 runs right after 08, once trained models and fetched future data
+# both exist.
 steps <- c(
   "R/00_setup_check.R", "R/01_extract_occurrences.R", "R/02_qc_coordinates.R",
   "R/03_fetch_environmental_data.R", "R/03b_thin_coordinates.R",
+  "R/04_fetch_future_environmental_data.R",
   "R/05_generate_background.R", "R/06_variable_selection.R",
   "R/07_train_ensemble_sdm.R", "R/08_project_current.R",
-  "R/10_export_web_assets.R", "R/11_generate_color_previews.R"
+  "R/09_project_future_scenarios.R",
+  "R/10_export_web_assets.R", "R/11_generate_color_previews.R",
+  "R/12_cleanup_biomod_folders.R"
 )
 
-# Opt-in (FETCH_FUTURE_SCENARIOS, config.R) -- not part of the default
-# steps above since even a 15-scenario future-climate fetch/projection is
-# a many-GB, multi-hour-plus undertaking a routine run has no use for
-# unless explicitly requested. 04 (fetch) is inserted after 03b, alongside
-# 03's own current-climate fetch; 09 (project) is inserted after 08, once
-# trained models and fetched future data both exist.
-if (FETCH_FUTURE_SCENARIOS) {
-  fetch_at <- which(steps == "R/03b_thin_coordinates.R")
-  steps <- append(steps, "R/04_fetch_future_environmental_data.R", after = fetch_at)
-  project_at <- which(steps == "R/08_project_current.R")
-  steps <- append(steps, "R/09_project_future_scenarios.R", after = project_at)
+# Escape hatch for running a subset of stages in one process while another
+# stage runs independently elsewhere (e.g. 04's own days-long fetch running
+# standalone in one process while this process exercises 05-08/10/11 without
+# waiting on it) -- 04 and 09's data dependency only actually matters within
+# 09 itself (which already degrades gracefully, per-scenario, if a scenario
+# isn't fetched yet), not between 04 and 05-08. Comma-separated stage file
+# paths (matching `steps` entries exactly) to exclude from this run.
+skip_stages <- Sys.getenv("SDM_SKIP_STAGE_FILES", unset = "")
+if (nzchar(skip_stages)) {
+  steps <- setdiff(steps, trimws(strsplit(skip_stages, ",")[[1]]))
 }
 
-DIR_LOGS <- file.path(PIPELINE_ROOT, "logs")
+# DIR_LOGS itself now lives in config.R (so PSOCK cluster workers can see
+# it too) -- just ensure it exists here.
 ensure_dir(DIR_LOGS)
 
 # Required per-species output files for the stages where a species can be
@@ -72,15 +81,11 @@ required_outputs <- list(
   },
   "R/08_project_current.R" = function(slug) {
     dotname <- gsub("_", ".", slug)
-    c(file.path(DIR_OUTPUTS, slug, "Projections", paste0(dotname, c(
-      ".Current.tif", ".bin.TSS.tif", ".bin.ROC.tif", ".bin.P10.tif", ".EMcv.tif"
-    ))), file.path(DIR_OUTPUTS, slug, "Values", paste0(dotname, "._ensemble.csv")))
+    c(required_stage_outputs("R/08_project_current.R", slug, dotname),
+      file.path(DIR_OUTPUTS, slug, "Values", paste0(dotname, "._ensemble.csv")))
   },
   "R/09_project_future_scenarios.R" = function(slug) {
-    dotname <- gsub("_", ".", slug)
-    scenario_names <- apply(FUTURE_SCENARIOS, 1, function(r) future_scenario_name(r[["gcm"]], r[["ssp"]], r[["period"]]))
-    as.vector(outer(scenario_names, c(".tif", ".bin.TSS.tif", ".bin.ROC.tif", ".bin.P10.tif", ".EMcv.tif"),
-                     function(sc, suf) file.path(DIR_OUTPUTS, slug, "Projections", paste0(dotname, ".", sc, suf))))
+    required_stage_outputs("R/09_project_future_scenarios.R", slug, gsub("_", ".", slug))
   }
 )
 
@@ -102,11 +107,22 @@ for (step in steps) {
 
   con <- file(log_path, open = "wt")
   sink(con, split = TRUE)
+  # split=TRUE only covers the stdout stream (cat/print, i.e. every
+  # log_msg() call) -- message()/warning() output (package startup
+  # messages, terra/GDAL warnings) travels over R's separate "message"
+  # stream, which sink(type="output") doesn't touch at all. Without this
+  # second sink, that output would show in the terminal but be silently
+  # missing from the log file. type="message" doesn't support split, so
+  # this half is file-only (fine here since a background run has no one
+  # watching the terminal live anyway) -- same reasoning as the per-worker
+  # sink in R/parallel_utils.R's new_cluster().
+  sink(con, type = "message")
   stage_error <- NULL
   tryCatch(
     source(step),
     error = function(e) stage_error <<- conditionMessage(e)
   )
+  sink(type = "message")
   sink()
   close(con)
 

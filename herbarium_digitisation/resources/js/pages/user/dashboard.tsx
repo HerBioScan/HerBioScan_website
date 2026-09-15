@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import styled, { useTheme } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
+import { useTranslation } from '@/lib/i18n';
 import {
     ChevronLeft,
     ChevronRight,
@@ -425,8 +426,9 @@ export default function Home() {
     const scrollRef = useRef<HTMLDivElement>(null);
     const recentScrollRef = useRef<HTMLDivElement>(null);
     const theme = useTheme() as any;
+    const { t } = useTranslation();
     const { auth } = usePage().props as any;
-    const userName = auth?.user?.name ?? 'there';
+    const userName = auth?.user?.name ?? t('common.guest');
 
     const [galleryImages, setGalleryImages] = useState<any[]>([]);
     const [recentSpecies, setRecentSpecies] = useState<any[]>([]);
@@ -474,17 +476,16 @@ export default function Home() {
             <DashboardMainContent style={{ gap: '3rem' }}>
                 <PageHeader>
                     <h1>
-                        Welcome, <span>{userName}</span>
+                        {t('dashboard.hero.welcome')} <span>{userName}</span>
                     </h1>
-                    <p>Sarawak Herbarium Digitisation Platform</p>
+                    <p>{t('dashboard.hero.subtitle')}</p>
                 </PageHeader>
 
                 <PipelineSection>
-                    <SectionTitle>Our Pipeline</SectionTitle>
-                    <PipelineTitle>How It Works</PipelineTitle>
+                    <SectionTitle>{t('dashboard.pipeline.eyebrow')}</SectionTitle>
+                    <PipelineTitle>{t('dashboard.pipeline.title')}</PipelineTitle>
                     <PipelineSubtitle>
-                        Three powerful features that drive our digitisation
-                        platform.
+                        {t('dashboard.pipeline.subtitle')}
                     </PipelineSubtitle>
                     <PipelineGrid>
                         <PipelineCard>
@@ -492,16 +493,15 @@ export default function Home() {
                                 <ScanText size={32} />
                             </PipelineIconCircle>
                             <PipelineStepTitle>
-                                OCR + HerbaScan
+                                {t('dashboard.pipeline.ocr.title')}
                             </PipelineStepTitle>
                             <PipelineStepDesc>
-                                Extracts text from plant images or labels with
-                                leaf measurement and masking analysis.
+                                {t('dashboard.pipeline.ocr.desc')}
                             </PipelineStepDesc>
                             <PipelineTryButton
                                 onClick={() => router.get('/digitisation')}
                             >
-                                Try it out
+                                {t('dashboard.pipeline.tryItOut')}
                             </PipelineTryButton>
                         </PipelineCard>
                         <PipelineCard>
@@ -509,16 +509,15 @@ export default function Home() {
                                 <Microscope size={32} />
                             </PipelineIconCircle>
                             <PipelineStepTitle>
-                                Cross-Domain Identification
+                                {t('dashboard.pipeline.crossDomain.title')}
                             </PipelineStepTitle>
                             <PipelineStepDesc>
-                                Species identification across domains leverages
-                                herbarium sheets to identify field samples.
+                                {t('dashboard.pipeline.crossDomain.desc')}
                             </PipelineStepDesc>
                             <PipelineTryButton
                                 onClick={() => router.get('/identification')}
                             >
-                                Try it out
+                                {t('dashboard.pipeline.tryItOut')}
                             </PipelineTryButton>
                         </PipelineCard>
                         <PipelineCard>
@@ -526,17 +525,15 @@ export default function Home() {
                                 <PieChart size={32} />
                             </PipelineIconCircle>
                             <PipelineStepTitle>
-                                Data Analytics
+                                {t('dashboard.pipeline.analytics.title')}
                             </PipelineStepTitle>
                             <PipelineStepDesc>
-                                Explores specimen statistics, species
-                                distribution, coordinate coverage, and
-                                collection trends.
+                                {t('dashboard.pipeline.analytics.desc')}
                             </PipelineStepDesc>
                             <PipelineTryButton
                                 onClick={() => router.get('/stats')}
                             >
-                                Try it out
+                                {t('dashboard.pipeline.tryItOut')}
                             </PipelineTryButton>
                         </PipelineCard>
                     </PipelineGrid>
@@ -544,7 +541,7 @@ export default function Home() {
 
                 <div style={{ scrollSnapAlign: 'start', marginBottom: '4rem' }}>
                     <SectionTitle style={{ marginTop: '4rem' }}>
-                        Herbarium Gallery
+                        {t('dashboard.gallery.title')}
                     </SectionTitle>
                     <GalleryWrapper>
                         <IconButton onClick={() => handleScroll('left')}>
@@ -559,7 +556,7 @@ export default function Home() {
                                         color: theme.mutedText,
                                     }}
                                 >
-                                    Loading gallery items...
+                                    {t('dashboard.gallery.loading')}
                                 </div>
                             ) : (
                                 galleryImages.map((item: any, index) => (
@@ -580,6 +577,7 @@ export default function Home() {
                                             <span>
                                                 {formatScientificName(
                                                     item.name,
+                                                    t('dashboard.gallery.unknownSpecies'),
                                                 )}
                                             </span>
                                         </GalleryNameOverlay>
@@ -596,7 +594,7 @@ export default function Home() {
 
                 <div style={{ scrollSnapAlign: 'start', marginBottom: '4rem' }}>
                     <SectionTitle style={{ marginTop: '4rem' }}>
-                        Recent Herbarium Added
+                        {t('dashboard.recent.title')}
                     </SectionTitle>
                     <GalleryWrapper>
                         <IconButton onClick={() => handleRecentScroll('left')}>
@@ -610,7 +608,7 @@ export default function Home() {
                                         color: theme.mutedText,
                                     }}
                                 >
-                                    Loading recent items...
+                                    {t('dashboard.recent.loading')}
                                 </div>
                             ) : (
                                 recentSpecies.map((plant, i) => (
@@ -631,6 +629,7 @@ export default function Home() {
                                             <span>
                                                 {formatScientificName(
                                                     plant.name,
+                                                    t('dashboard.gallery.unknownSpecies'),
                                                 )}
                                             </span>
                                         </GalleryNameOverlay>
@@ -654,23 +653,8 @@ export default function Home() {
                                 gap: '0.8rem',
                             }}
                         >
-                            <h2>Project Overview</h2>
-                            <p>
-                                Automated Digitisation and Information
-                                Extraction from Herbarium Specimens is a project
-                                developed in collaboration with the Neuon Ai.
-                                The project aims to digitise herbarium specimens
-                                by converting physical plant records into
-                                accessible digital data. By automatically
-                                extracting important information such as species
-                                names, collection dates, and collection
-                                locations from specimen images, the system helps
-                                preserve and manage botanical records more
-                                efficiently. The project supports biodiversity
-                                research, conservation efforts, and educational
-                                purposes by improving access to herbarium data
-                                in Sarawak.
-                            </p>
+                            <h2>{t('dashboard.about.overview.title')}</h2>
+                            <p>{t('dashboard.about.overview.body')}</p>
                         </div>
                         <div
                             style={{
@@ -679,48 +663,32 @@ export default function Home() {
                                 gap: '0.8rem',
                             }}
                         >
-                            <h2>About the Initiative</h2>
-                            <p>
-                                The platform integrates custom-trained Optical
-                                Character Recognition (OCR) systems and
-                                automated parsing workflows to handle dense
-                                labels smoothly. Backed by cutting-edge
-                                cross-domain computer vision modeling, it links
-                                contemporary field research directly with
-                                cataloged herbarium sheets to streamline
-                                biodiversity workflows.
-                            </p>
-                            <p>
-                                By rendering legacy collections fully open and
-                                searchable, the system accelerates scientific
-                                output for global taxonomists, regional
-                                conservation groups, and ecological educators
-                                dedicated to mapping and tracking critical
-                                forest distributions.
-                            </p>
+                            <h2>{t('dashboard.about.initiative.title')}</h2>
+                            <p>{t('dashboard.about.initiative.body1')}</p>
+                            <p>{t('dashboard.about.initiative.body2')}</p>
                         </div>
                     </AboutMainContent>
 
                     <AboutSidePanel>
-                        <SidePanelTitle>Project Metadata</SidePanelTitle>
+                        <SidePanelTitle>{t('dashboard.about.metadata.title')}</SidePanelTitle>
 
                         <MetaGridItem>
-                            <label>Collaboration Partner</label>
+                            <label>{t('dashboard.about.metadata.collaborationPartner')}</label>
                             <span>Neuon AI</span>
                         </MetaGridItem>
 
                         <MetaGridItem>
-                            <label>Core Pipeline Focus</label>
-                            <span>Machine Vision & Text Extraction</span>
+                            <label>{t('dashboard.about.metadata.corePipelineFocus')}</label>
+                            <span>{t('dashboard.about.metadata.corePipelineFocusValue')}</span>
                         </MetaGridItem>
 
                         <MetaGridItem>
-                            <label>Target Region</label>
-                            <span>Sarawak, Malaysian Borneo</span>
+                            <label>{t('dashboard.about.metadata.targetRegion')}</label>
+                            <span>{t('dashboard.about.metadata.targetRegionValue')}</span>
                         </MetaGridItem>
 
                         <MetaGridItem>
-                            <label>System Modules</label>
+                            <label>{t('dashboard.about.metadata.systemModules')}</label>
                             <span
                                 style={{
                                     fontSize: '0.9rem',
@@ -728,11 +696,11 @@ export default function Home() {
                                     opacity: 0.9,
                                 }}
                             >
-                                • Label Parsing Engine (OCR)
+                                • {t('dashboard.about.metadata.moduleLabelParsing')}
                                 <br />
-                                • Cross-Domain Identification
+                                • {t('dashboard.about.metadata.moduleCrossDomain')}
                                 <br />
-                                • Herbascan Analysis
+                                • {t('dashboard.about.metadata.moduleHerbascan')}
                             </span>
                         </MetaGridItem>
                     </AboutSidePanel>
@@ -742,22 +710,15 @@ export default function Home() {
                     <FooterLeft>
                         <FooterHeading>
                             <BookOpen size={16} />
-                            Acknowledgement &amp; Disclaimer
+                            {t('dashboard.acknowledgement.heading')}
                         </FooterHeading>
                         <FooterText>
-                            This project was developed in conjunction with
-                            COS40005 Computing Technology Project A at Swinburne
-                            University of Technology Sarawak Campus, under the
-                            guidance of Ts. Dr. Lee Sue Han. All specimen data,
-                            images, and AI-generated predictions are provided
-                            for reference only and require expert verification
-                            before use in scientific publications or
-                            conservation assessments.
+                            {t('dashboard.acknowledgement.body')}
                         </FooterText>
                     </FooterLeft>
 
                     <FooterRight>
-                        <FooterHeading>Students Involved</FooterHeading>
+                        <FooterHeading>{t('dashboard.studentsInvolved.heading')}</FooterHeading>
                         <FooterEmail href="mailto:102787350@swinburne.edu.my">
                             <Mail size={13} />
                             Natalie ROBERT
@@ -780,8 +741,7 @@ export default function Home() {
                         </FooterEmail>
                     </FooterRight>
                     <FooterCopyright>
-                        &copy; {new Date().getFullYear()} HerbaScan. All rights
-                        reserved.
+                        {t('dashboard.footer.copyright', { year: new Date().getFullYear() })}
                     </FooterCopyright>
                 </PageFooter>
             </DashboardMainContent>

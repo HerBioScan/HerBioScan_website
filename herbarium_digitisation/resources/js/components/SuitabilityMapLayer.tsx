@@ -10,10 +10,19 @@ export interface SuitabilityBounds {
     north: number;
 }
 
+export interface FutureScenario {
+    name: string;
+    gcm: string;
+    ssp: string;
+    period: string;
+    url: string | null;
+}
+
 export interface SuitabilityDistribution {
     bounds: SuitabilityBounds;
     urls: { tif: { continuous: string | null } };
     occurrencePoints?: [number, number][] | null;
+    futureScenarios?: FutureScenario[];
 }
 
 // Matches the red used for occurrence points in the R pipeline's own QA plot
@@ -23,6 +32,11 @@ const OCCURRENCE_POINT_COLOR = '#ff3b30';
 interface SuitabilityMapLayerProps {
     distribution: SuitabilityDistribution;
     opacity?: number;
+    // When set, renders that future scenario's raster instead of the
+    // current-climate layer -- must match a `name` in
+    // distribution.futureScenarios. Omit (or leave undefined) for current
+    // climate, the default every existing caller (plantdetail.tsx) relies on.
+    scenarioName?: string;
 }
 
 // Compact approximation of R's hcl.colors("Viridis") palette, so the raw
@@ -76,11 +90,15 @@ function colorForContinuous(value: number): string | null {
 export default function SuitabilityMapLayer({
     distribution,
     opacity = 0.75,
+    scenarioName,
 }: SuitabilityMapLayerProps) {
     const map = useMap();
     const layerRef = useRef<any>(null);
     const requestIdRef = useRef(0);
-    const url = distribution.urls.tif.continuous;
+    const url = scenarioName
+        ? (distribution.futureScenarios?.find((s) => s.name === scenarioName)
+              ?.url ?? null)
+        : distribution.urls.tif.continuous;
 
     useEffect(() => {
         if (!url) return;
@@ -258,10 +276,14 @@ function gradientCss(stops: string[]): string {
     return `linear-gradient(to right, ${stops.join(', ')})`;
 }
 
-export function SuitabilityLegend() {
+export function SuitabilityLegend({
+    title = 'Continuous Suitability',
+}: {
+    title?: string;
+}) {
     return (
         <LegendWrap>
-            <LegendTitle>Continuous Suitability</LegendTitle>
+            <LegendTitle>{title}</LegendTitle>
             <GradientBar $background={gradientCss(VIRIDIS_STOPS)} />
             <TickRow>
                 <TickItem $align="start">

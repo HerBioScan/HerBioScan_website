@@ -10,11 +10,20 @@
 #     models, mirroring sabinaNSDM's own new.env/Scenarios mechanism,
 #     GeneralModel.R:372-422) is stage 09_project_future_scenarios.R.
 #
-#     Only runs when FETCH_FUTURE_SCENARIOS is TRUE (SDM_FETCH_FUTURE=true
-#     env var) -- see config.R's comment for why this is opt-in rather
-#     than part of every routine pipeline run: even at 15 scenarios x 19
-#     bands this is a genuinely large, multi-hour-plus fetch with many GB
-#     of output.
+#     Unconditional, same as 03_fetch_environmental_data.R's own
+#     current-climate fetch -- even at 15 scenarios x 19 bands this is a
+#     genuinely large, multi-hour-plus fetch with many GB of output, but
+#     it's part of every routine pipeline run rather than gated behind an
+#     opt-in flag.
+#
+#     Each scenario's disk-backed sub-tile cache (DIR_TILE_CACHE,
+#     shared with 03 via fetch_chelsa_subtile()) is deleted right after
+#     that scenario's assembled predictors_future_full.tif is written
+#     successfully -- across 15 scenarios x 19 bands x 9 tiles the cache
+#     would otherwise retain everything (many GB) for the entire fetch,
+#     when a completed scenario's tiles are never read again. A scenario
+#     that fails or is still in progress keeps its cached tiles, so a
+#     resumed fetch doesn't re-download what it already has.
 #
 #     Reuses split_extent()/fetch_chelsa_subtile() from R/utils.R --
 #     the exact same tiled /vsicurl/ retry logic 03_fetch_environmental_
@@ -32,11 +41,6 @@
 
 library(terra)
 
-if (!FETCH_FUTURE_SCENARIOS) {
-  log_msg("04_fetch_future_environmental_data: FETCH_FUTURE_SCENARIOS is FALSE",
-          "(set SDM_FETCH_FUTURE=true to enable) -- skipping.")
-} else {
-
 # Same HTTP-layer hardening as 03_fetch_environmental_data.R -- see that
 # file's header comment for the full reasoning (truncated-response
 # caching, stalled-transfer timeouts). Repeated here rather than assumed
@@ -46,8 +50,27 @@ Sys.setenv(
   GDAL_HTTP_RETRY_DELAY = "5",
   GDAL_HTTP_TIMEOUT = "120",
   GDAL_HTTP_LOW_SPEED_LIMIT = "1024",
-  GDAL_HTTP_LOW_SPEED_TIME = "60"
+  GDAL_HTTP_LOW_SPEED_TIME = "60",
+  # See 03_fetch_environmental_data.R's matching Sys.setenv() block for why
+  # these two were added (SERIAL avoids corrupt data from concurrent range
+  # requests observed on this object store; disabling TCP keepalive avoids a
+  # stalled-but-still-open connection hanging a fetch for many minutes).
+  GDAL_HTTP_MULTIRANGE = "SERIAL",
+  GDAL_HTTP_TCP_KEEPALIVE = "NO"
 )
+
+# Bounds GDAL's own C-level block cache and pushes terra to spill to disk
+# rather than holding whole rasters in memory -- added 2026-09-05 after this
+# stage's system-wide RAM spiked to 93.6% (Rscript RSS ~51GB) and got killed
+# by ram_safety_monitor.ps1 right after fetching scenario 3's 19th bio band,
+# almost certainly inside project()'s reprojection of the full 23-layer
+# stack below. Same fix already validated for 08_project_current.R's
+# BIOMOD_EnsembleForecasting() memory spikes -- see that file's comment for
+# the full investigation. Set at file scope (not inside a per-species
+# worker function) since this stage runs single-process, never under
+# run_per_species()'s PSOCK cluster.
+Sys.setenv(GDAL_CACHEMAX = "512")
+terra::terraOptions(memfrac = 0.2, todisk = TRUE)
 
 ensure_dir(DIR_ENV_FUTURE)
 
@@ -68,7 +91,7 @@ chelsa_future_url <- function(bio_num, gcm, ssp, period) {
 # data.R, parameterized by scenario -- kept here rather than also moved to
 # utils.R since it's specific to the future-scenario URL shape, unlike
 # split_extent()/fetch_chelsa_subtile() which are identical in both files.
-fetch_future_band <- function(i, gcm, ssp, period, max_attempts = 2) {
+fetch_future_band <- function(i, gcm, ssp, period, max_attempts = CHELSA_TILE_MAX_ATTEMPTS) {
   url <- chelsa_future_url(i, gcm, ssp, period)
   sub_exts <- split_extent(STUDY_EXTENT, CHELSA_TILE_GRID[1], CHELSA_TILE_GRID[2])
   n_tiles <- length(sub_exts)
@@ -76,12 +99,20 @@ fetch_future_band <- function(i, gcm, ssp, period, max_attempts = 2) {
   tiles <- vector("list", n_tiles)
   for (t in seq_len(n_tiles)) {
     tile_label <- sprintf("bio%d[tile %d/%d]", i, t, n_tiles)
-    tiles[[t]] <- fetch_chelsa_subtile(url, sub_exts[[t]], t, tile_label, max_attempts)
-    if (is.null(tiles[[t]])) {
+    # See 03_fetch_environmental_data.R's fetch_chelsa_band() for why this
+    # goes through a plain variable first rather than `tiles[[t]] <- ...`
+    # directly -- assigning NULL via [[<- removes the list element instead
+    # of storing NULL, which corrupts indexing on failure (and previously
+    # crashed with an out-of-bounds error on the last tile, silently
+    # swallowed by fetch_future_scenario's outer tryCatch).
+    fetched <- fetch_chelsa_subtile(url, sub_exts[[t]], t, tile_label, max_attempts)
+    if (is.null(fetched)) {
       log_msg("04_fetch_future_environmental_data: bio", i, " tile ", t, "/", n_tiles,
               " failed after retries")
       return(NULL)
     }
+    tiles[[t]] <- fetched
+    log_msg("04_fetch_future_environmental_data: bio", i, " tile ", t, "/", n_tiles, " done")
   }
   if (n_tiles == 1) tiles[[1]] else do.call(terra::merge, tiles)
 }
@@ -135,9 +166,23 @@ for (s in seq_len(n_scenarios)) {
 
   log_msg("04_fetch_future_environmental_data: scenario", s, "of", n_scenarios,
           "(", scenario_name, ") -- done,", nlyr(predictors_future), "layers written")
+
+  # Cache cleanup only on confirmed success (out_path is already written to
+  # disk above) -- a scenario that failed or was skipped as already-done
+  # keeps whatever cached tiles it has, so a resumed/retried fetch doesn't
+  # re-download them. Pattern mirrors fetch_chelsa_subtile()'s own cache_path
+  # construction (basename(url) sans extension + "_tile" + index), globbed
+  # across all 19 bio bands x 9 tiles for this one (gcm, ssp, period).
+  cache_pattern <- file.path(DIR_TILE_CACHE,
+                              sprintf("CHELSA_bio*_%s_%s_%s_V.2.1_tile*.tif",
+                                      period, tolower(gcm), ssp))
+  cached_files <- Sys.glob(cache_pattern)
+  if (length(cached_files) > 0) {
+    unlink(cached_files)
+    log_msg("04_fetch_future_environmental_data: scenario", s, "(", scenario_name,
+            ") -- removed", length(cached_files), "cached sub-tiles from", DIR_TILE_CACHE)
+  }
 }
 
 log_msg("04_fetch_future_environmental_data: done --", n_scenarios, "scenarios processed",
         "(see individual scenario logs above for any skipped due to fetch failure).")
-
-} # FETCH_FUTURE_SCENARIOS

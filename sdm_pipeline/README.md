@@ -403,8 +403,8 @@ no Global/Regional folder layer), using the species' dot-form name (e.g.
   layer.
 - `Projections/<dotname>.<scenario_name>.tif` (+ `.bin.TSS/.ROC/.P10.tif`,
   `.EMcv.tif`) — the same 5 layers projected onto each future-climate
-  scenario (`09_project_future_scenarios.R`, opt-in via
-  `SDM_FETCH_FUTURE=true`), binarized with the *fixed* current-climate
+  scenario (`09_project_future_scenarios.R`, unconditional -- part of
+  every routine pipeline run), binarized with the *fixed* current-climate
   cutoffs rather than scenario-specific ones, same folder as the current
   files (matching sabinaNSDM's own convention exactly).
 - `Values/<dotname>._replica.csv` — per-algorithm mean/SD AUC and TSS

@@ -29,6 +29,7 @@ class User extends Authenticatable
         'remember_token',
         'role',
         'status',
+        'locale',
     ];
 
     protected $appends = ['profile_photo_url'];

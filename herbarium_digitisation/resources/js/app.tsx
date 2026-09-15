@@ -7,6 +7,8 @@ import '../css/app.css';
 import '@/bootstrap';
 import { PcdUploadStatusWidget } from '@/components/pcd-upload-status-widget';
 import { initializeTheme } from '@/hooks/use-appearance';
+import { initializeLocale, syncServerLocale } from '@/hooks/use-locale';
+import { I18nProvider } from '@/lib/i18n';
 import { lightTheme, darkTheme } from './themes/theme';
 
 // When the session expires the server returns 419 (CSRF token mismatch).
@@ -16,6 +18,13 @@ router.on('invalid', (event) => {
         event.preventDefault();
         window.location.href = '/login?expired=1';
     }
+});
+
+// Keep the UI locale in sync with the account's saved value across SPA
+// navigations (login, profile save, etc.) since those don't trigger a full
+// reload and `initializeLocale` only runs once at boot.
+router.on('success', (event) => {
+    syncServerLocale(event.detail.page.props.auth?.user?.locale ?? null);
 });
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
@@ -30,6 +39,8 @@ createInertiaApp({
     setup({ el, App, props }) {
         const root = createRoot(el);
 
+        initializeLocale(props.initialPage.props.auth?.user?.locale ?? null);
+
         const RootApp = () => {
             const [isDark, setIsDark] = useState(document.documentElement.classList.contains('dark'));
 
@@ -43,8 +54,10 @@ createInertiaApp({
 
             return (
                 <ThemeProvider theme={isDark ? darkTheme : lightTheme}>
-                    <App {...props} />
-                    <PcdUploadStatusWidget />
+                    <I18nProvider>
+                        <App {...props} />
+                        <PcdUploadStatusWidget />
+                    </I18nProvider>
                 </ThemeProvider>
             );
         };

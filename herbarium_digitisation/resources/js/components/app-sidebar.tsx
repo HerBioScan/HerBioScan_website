@@ -19,6 +19,7 @@ import {
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
 import { NotificationPanel } from '@/components/notification-panel';
+import { useTranslation } from '@/lib/i18n';
 import type { AppNotification, NotificationsResponse } from '@/types/notification';
 import { resolveXsrfCookie } from '@/lib/csrf';
 
@@ -378,6 +379,7 @@ const Info = styled.div<CollapsibleProps>`
 
 export function AppSidebar() {
     const { url, props } = usePage();
+    const { t } = useTranslation();
     const [isDark, setIsDark] = useState(
         document.documentElement.classList.contains('dark'),
     );
@@ -386,12 +388,13 @@ export function AppSidebar() {
     const user = props.auth?.user;
     const isAdmin = user?.role === 'admin';
     const homeHref = isAdmin ? '/admin/admin_dashboard' : '/';
+    const isGuest = !user?.name && !sessionStorage.getItem('loggedUserName');
     const fullName =
-        user?.name || sessionStorage.getItem('loggedUserName') || 'Guest';
+        user?.name || sessionStorage.getItem('loggedUserName') || t('common.guest');
     const email =
         user?.email ||
         sessionStorage.getItem('loggedUserEmail') ||
-        'NOT LOGGED IN';
+        t('common.notLoggedIn');
     // const fullName = sessionStorage.getItem("loggedUserName") || "Admin";
     // const email = sessionStorage.getItem("loggedUserEmail") || "ADMIN123@GMAIL.COM";
     // const [user, setUser] = useState<{name: string, email: string} | null>(null);
@@ -558,120 +561,126 @@ export function AppSidebar() {
 
             <Nav>
                 <NavSection $isCollapsed={isVisuallyCollapsed}>
-                    Main Menu
+                    {t('nav.mainMenu')}
                 </NavSection>
 
                 <NavLink
                     href={homeHref}
-                    title="Home"
+                    title={t('nav.home')}
                     className={url === homeHref ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <Home size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>Home</LinkText>
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        {t('nav.home')}
+                    </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/map"
-                    title="Map"
+                    title={t('nav.map')}
                     className={url === '/map' ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <MapPinned size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>Map</LinkText>
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        {t('nav.map')}
+                    </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/species-distribution"
-                    title="Species Distribution"
+                    title={t('nav.speciesDistribution')}
                     className={url === '/species-distribution' ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <Trees size={18} />
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        Species Distribution
+                        {t('nav.speciesDistribution')}
                     </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/species"
-                    title="Species"
+                    title={t('nav.species')}
                     className={url === '/species' || url.startsWith('/species/') ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <Sprout size={18} />
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        Species
+                        {t('nav.species')}
                     </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/stats"
-                    title="Statistics"
+                    title={t('nav.statistics')}
                     className={url === '/stats' ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <PieChart size={18} />
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        Statistics
+                        {t('nav.statistics')}
                     </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/identification"
-                    title="Identification"
+                    title={t('nav.identification')}
                     className={url === '/identification' ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <Microscope size={18} />
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        Identification
+                        {t('nav.identification')}
                     </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/history"
-                    title="History"
+                    title={t('nav.history')}
                     className={url === '/history' ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <History size={18} />
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        History
+                        {t('nav.history')}
                     </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/digitisation"
-                    title="Digitisation"
+                    title={t('nav.digitisation')}
                     className={url === '/digitisation' ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <FileText size={18} />
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        Digitisation
+                        {t('nav.digitisation')}
                     </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/job"
-                    title="Job"
+                    title={t('nav.job')}
                     className={url === '/job' ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <Archive size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>Job</LinkText>
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        {t('nav.job')}
+                    </LinkText>
                 </NavLink>
 
                 <NavLink
                     href="/manual-annotation"
-                    title="Manual Annotation"
+                    title={t('nav.manualAnnotation')}
                     className={url === '/manual-annotation' ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <PenLine size={18} />
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        Manual Annotation
+                        {t('nav.manualAnnotation')}
                     </LinkText>
                 </NavLink>
 
@@ -689,14 +698,14 @@ export function AppSidebar() {
             {user && (
                 <BellButton
                     type="button"
-                    title="Notifications"
+                    title={t('nav.notifications')}
                     $isCollapsed={isVisuallyCollapsed}
                     onClick={() => setIsPanelOpen((prev) => !prev)}
                 >
                     <Bell size={18} />
                     {unreadCount > 0 && <BellUnreadDot $isAdmin={isAdmin} />}
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        Notifications
+                        {t('nav.notifications')}
                     </LinkText>
                 </BellButton>
             )}
@@ -711,8 +720,10 @@ export function AppSidebar() {
             />
 
             <AccountBox
-                href={fullName === 'Guest' ? '/register' : '/profile'}
-                title={fullName === 'Guest' ? 'Register' : 'Profile'}
+                href={isGuest ? '/register' : '/profile'}
+                title={
+                    isGuest ? t('nav.register') : t('nav.profile')
+                }
                 $isCollapsed={isVisuallyCollapsed}
             >
                 <Avatar>

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 
 class SpeciesDistributionModel extends Model
@@ -38,6 +39,11 @@ class SpeciesDistributionModel extends Model
     public function plantSpecies(): BelongsTo
     {
         return $this->belongsTo(PlantSpecies::class, 'plant_id', 'plant_id');
+    }
+
+    public function futureProjections(): HasMany
+    {
+        return $this->hasMany(SpeciesFutureProjection::class);
     }
 
     /**
@@ -95,6 +101,13 @@ class SpeciesDistributionModel extends Model
                     'uncertainty' => $signedUrl($this->uncertainty_tif_path),
                 ],
             ],
+            'futureScenarios' => $this->futureProjections->map(fn (SpeciesFutureProjection $p) => [
+                'name' => $p->scenario_name,
+                'gcm' => $p->gcm,
+                'ssp' => $p->ssp,
+                'period' => $p->period,
+                'url' => $signedUrl($p->continuous_tif_path),
+            ])->values(),
         ];
     }
 }

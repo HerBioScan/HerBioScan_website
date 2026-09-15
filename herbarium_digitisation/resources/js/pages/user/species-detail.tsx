@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Leaf, User, Calendar, MapPin, Building2 } from 'lucide-react';
+import { Leaf, User, Calendar, MapPin, Building2, Ruler } from 'lucide-react';
 import React from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
@@ -22,6 +22,28 @@ import {
     typography,
 } from '@/styles/shared';
 
+type ComponentType = 'whole_leaf' | 'blade' | 'petiole';
+
+const COMPONENT_TYPE_LABELS: Record<ComponentType, string> = {
+    whole_leaf: 'Whole Leaf',
+    blade: 'Blade',
+    petiole: 'Petiole',
+};
+
+interface SampleMeasurement {
+    component_name: string | null;
+    perimeter: number | null;
+    area: number | null;
+    aspect_ratio: number | null;
+}
+
+interface MeasurementAverage {
+    count: number;
+    avg_perimeter: number;
+    avg_area: number;
+    avg_aspect_ratio: number;
+}
+
 interface HerbariumSheetSummary {
     sheet_id: number;
     scientific_name: string | null;
@@ -33,6 +55,7 @@ interface HerbariumSheetSummary {
     collection_date: string | null;
     sheet_thumbnail_path: string | null;
     institution_name: string | null;
+    measurements: Partial<Record<ComponentType, SampleMeasurement>>;
 }
 
 interface IdentificationRequestSummary {
@@ -44,6 +67,7 @@ interface IdentificationRequestSummary {
     confidence: number | null;
     created_at: string;
     image_url: string | null;
+    user: { user_id: number; name: string } | null;
 }
 
 interface WfoSynonym {
@@ -71,15 +95,6 @@ interface WfoLookupResult {
     matches: WfoMatch[];
 }
 
-interface CatalogEntry {
-    class_id: string;
-    species_name: string;
-    category: string | null;
-    total_images: string | null;
-    herbarium_images: string | null;
-    field_images: string | null;
-}
-
 interface SpeciesDetailPageProps {
     species: {
         plant_id: number;
@@ -91,7 +106,7 @@ interface SpeciesDetailPageProps {
     herbariumSheets: HerbariumSheetSummary[];
     identificationRequests: IdentificationRequestSummary[];
     synonyms: WfoLookupResult | null;
-    catalog: CatalogEntry | null;
+    measurementAverages: Partial<Record<ComponentType, MeasurementAverage>>;
 }
 
 const BackButton = styled.button`
@@ -318,14 +333,19 @@ function statusLabel(status: string): string {
 
 function formatDate(dateStr: string | null): string {
     if (!dateStr) return 'N/A';
-    const [datePart] = dateStr.split(' ');
-    const [year, month, day] = datePart.split('-');
+    const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return 'N/A';
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return `${day} ${months[parseInt(month, 10) - 1]} ${year}`;
+    return `${date.getUTCDate()} ${months[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+}
+
+function formatMeasurement(value: number | null | undefined, unit: string): string {
+    if (value === null || value === undefined) return 'N/A';
+    return `${value}${unit ? ` ${unit}` : ''}`;
 }
 
 export default function SpeciesDetailPage() {
-    const { species, herbariumSheets, identificationRequests, synonyms, catalog } =
+    const { species, herbariumSheets, identificationRequests, synonyms, measurementAverages } =
         usePage().props as unknown as SpeciesDetailPageProps;
 
     if (!species) {
@@ -391,24 +411,30 @@ export default function SpeciesDetailPage() {
 
                             <InfoItem>
                                 <label>
-                                    <Leaf size={14} /> Category
+                                    <Ruler size={14} /> Measured Samples
                                 </label>
-                                <p>{catalog?.category || 'Not covered by current model'}</p>
+                                <p>{measurementAverages.whole_leaf?.count ?? '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
-                                <label>Total Images</label>
-                                <p>{catalog?.total_images ?? '—'}</p>
+                                <label>
+                                    <Ruler size={14} /> Avg. Leaf Area
+                                </label>
+                                <p>{measurementAverages.whole_leaf ? formatMeasurement(measurementAverages.whole_leaf.avg_area, 'cm²') : '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
-                                <label>Herbarium Images</label>
-                                <p>{catalog?.herbarium_images ?? '—'}</p>
+                                <label>
+                                    <Ruler size={14} /> Avg. Leaf Perimeter
+                                </label>
+                                <p>{measurementAverages.whole_leaf ? formatMeasurement(measurementAverages.whole_leaf.avg_perimeter, 'cm') : '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
-                                <label>Field Images</label>
-                                <p>{catalog?.field_images ?? '—'}</p>
+                                <label>
+                                    <Ruler size={14} /> Avg. Aspect Ratio
+                                </label>
+                                <p>{measurementAverages.whole_leaf?.avg_aspect_ratio ?? '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
@@ -447,6 +473,32 @@ export default function SpeciesDetailPage() {
                         </InfoGrid>
                     </DetailsContainer>
                 </GeneralInfoLayout>
+
+                <SectionBlock>
+                    <SectionHeading>
+                        <span>Species Averages</span>
+                    </SectionHeading>
+
+                    {Object.keys(measurementAverages).length === 0 ? (
+                        <EmptyStateText>No leaf measurements have been recorded for this species yet.</EmptyStateText>
+                    ) : (
+                        <InfoGrid>
+                            {(Object.keys(measurementAverages) as ComponentType[]).map((componentType) => {
+                                const avg = measurementAverages[componentType]!;
+                                return (
+                                    <InfoItem key={componentType}>
+                                        <label>
+                                            <Ruler size={14} /> {COMPONENT_TYPE_LABELS[componentType]} ({avg.count} sample{avg.count === 1 ? '' : 's'})
+                                        </label>
+                                        <p style={{ fontSize: typography.sizes.medium }}>
+                                            Area: {formatMeasurement(avg.avg_area, 'cm²')} · Perimeter: {formatMeasurement(avg.avg_perimeter, 'cm')} · Aspect Ratio: {avg.avg_aspect_ratio}
+                                        </p>
+                                    </InfoItem>
+                                );
+                            })}
+                        </InfoGrid>
+                    )}
+                </SectionBlock>
 
                 <SectionBlock>
                     <SectionHeading>
@@ -508,6 +560,17 @@ export default function SpeciesDetailPage() {
                                                 <span><Building2 size={12} /> Institution</span>
                                                 <span>{sheet.institution_name || 'N/A'}</span>
                                             </MetaLine>
+                                            {(Object.keys(sheet.measurements) as ComponentType[]).map((componentType) => {
+                                                const m = sheet.measurements[componentType]!;
+                                                return (
+                                                    <MetaLine key={componentType}>
+                                                        <span><Ruler size={12} /> {COMPONENT_TYPE_LABELS[componentType]}</span>
+                                                        <span>
+                                                            {formatMeasurement(m.area, 'cm²')} area, {formatMeasurement(m.perimeter, 'cm')} perimeter
+                                                        </span>
+                                                    </MetaLine>
+                                                );
+                                            })}
                                         </ProgressFooter>
                                     </HistoryCard>
                                 </Link>
@@ -570,6 +633,9 @@ export default function SpeciesDetailPage() {
                                                         </BarBg>
                                                     </PredictionRow>
                                                 )}
+                                                <InlineMeta>
+                                                    Uploaded by: {req.user?.name ?? 'Unknown user'}
+                                                </InlineMeta>
                                                 <InlineMeta>
                                                     Created: {formatDisplayDateTime(req.created_at)}
                                                 </InlineMeta>

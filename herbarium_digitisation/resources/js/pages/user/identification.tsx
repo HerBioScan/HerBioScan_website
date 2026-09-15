@@ -750,6 +750,7 @@ export default function Identification() {
     const { props } = usePage();
     const { id } = usePage().props as { id?: number };
     const isHistoryView = !!id;
+    const currentUserId = (props.auth as any)?.user?.user_id;
 
     // Job failure state
     const [jobFailed, setJobFailed] = useState(false);
@@ -770,6 +771,9 @@ export default function Identification() {
     const [jobMeta, setJobMeta] = useState<any>(null);
     const [speciesInfo, setSpeciesInfo] = useState<any>(null);
     const [speciesInfoLoading, setSpeciesInfoLoading] = useState(false);
+    const [confirmationMessage, setConfirmationMessage] = useState<
+        string | null
+    >(null);
 
     //Custom selection list
     const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -856,45 +860,51 @@ export default function Identification() {
     useEffect(() => {
         if (!requestId || !predictionloading) return;
 
-        const userId = (props.auth as any)?.user?.user_id;
-        if (!userId || !window.Echo) return;
+        if (!currentUserId || !window.Echo) return;
 
-        const channel = window.Echo.private(`identification.user.${userId}`);
+        const channel = window.Echo.private(
+            `identification.user.${currentUserId}`,
+        );
 
-        channel.listen('.IdentificationStatusUpdated', async (event: { request_id: number; status: string }) => {
-            if (event.request_id !== requestId) return;
+        channel.listen(
+            '.IdentificationStatusUpdated',
+            async (event: { request_id: number; status: string }) => {
+                if (event.request_id !== requestId) return;
 
-            if (event.status === 'completed' || event.status === 'failed') {
-                try {
-                    const res = await fetch(`/api/identification-status/${requestId}`);
-                    const data = await res.json();
-
-                    if (data.status === 'completed') {
-                        setPredictions(
-                            data.predictions.map((p: any) => ({
-                                name: p.species,
-                                score: Number(p.confidence),
-                                refs: getRefs(p.class_index),
-                            })),
+                if (event.status === 'completed' || event.status === 'failed') {
+                    try {
+                        const res = await fetch(
+                            `/api/identification-status/${requestId}`,
                         );
-                        setHeatmapUrl(data.heatmap_url);
-                        setPredictionLoading(false);
-                        setJobMeta(data);
-                    } else if (data.status === 'failed') {
-                        setPredictionLoading(false);
-                        setJobFailed(true);
-                        setJobErrorMessage(data.error_message || null);
-                    }
-                } catch (err) {
-                    console.error(err);
-                }
+                        const data = await res.json();
 
-                window.Echo?.leave(`identification.user.${userId}`);
-            }
-        });
+                        if (data.status === 'completed') {
+                            setPredictions(
+                                data.predictions.map((p: any) => ({
+                                    name: p.species,
+                                    score: Number(p.confidence),
+                                    refs: getRefs(p.class_index),
+                                })),
+                            );
+                            setHeatmapUrl(data.heatmap_url);
+                            setPredictionLoading(false);
+                            setJobMeta(data);
+                        } else if (data.status === 'failed') {
+                            setPredictionLoading(false);
+                            setJobFailed(true);
+                            setJobErrorMessage(data.error_message || null);
+                        }
+                    } catch (err) {
+                        console.error(err);
+                    }
+
+                    window.Echo?.leave(`identification.user.${currentUserId}`);
+                }
+            },
+        );
 
         return () => {
-            window.Echo?.leave(`identification.user.${userId}`);
+            window.Echo?.leave(`identification.user.${currentUserId}`);
         };
     }, [requestId, predictionloading]);
 
@@ -906,7 +916,9 @@ export default function Identification() {
 
         const interval = setInterval(async () => {
             try {
-                const res = await fetch(`/api/identification-status/${requestId}`);
+                const res = await fetch(
+                    `/api/identification-status/${requestId}`,
+                );
                 const data = await res.json();
 
                 if (data.status === 'completed') {
@@ -1012,7 +1024,8 @@ export default function Identification() {
     // (before the request_id is returned). Once the job is queued the user
     // can safely leave — they will be notified via the bell.
     useEffect(() => {
-        const isPreSubmission = predictionloading && !requestId && !isHistoryView;
+        const isPreSubmission =
+            predictionloading && !requestId && !isHistoryView;
         if (!isPreSubmission) return;
 
         const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -1034,6 +1047,26 @@ export default function Identification() {
     }, [predictionloading, requestId, isHistoryView]);
 
     // Handle file upload
+    const getCsrfHeader = (): Record<string, string> => {
+        const xsrfCookie = document.cookie
+            .split('; ')
+            .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
+            ?.split('=')
+            .slice(1)
+            .join('=');
+
+        if (xsrfCookie) {
+            return { 'X-XSRF-TOKEN': decodeURIComponent(xsrfCookie) };
+        }
+
+        const metaToken = document
+            .querySelector('meta[name="csrf-token"]')
+            ?.getAttribute('content')
+            ?.trim();
+
+        return metaToken ? { 'X-CSRF-TOKEN': metaToken } : {};
+    };
+
     async function handleFileSelect(
         event: React.ChangeEvent<HTMLInputElement>,
     ) {
@@ -1047,6 +1080,7 @@ export default function Identification() {
         setJobErrorMessage(null);
         setPredictions([]);
         setRequestId(null);
+        setConfirmationMessage(null);
 
         setImageUrl(URL.createObjectURL(file));
         setCurrentFile(file);
@@ -1056,13 +1090,11 @@ export default function Identification() {
         const formData = new FormData();
         formData.append('file', file);
 
-        const token = resolveXsrfCookie();
-
         try {
             const response = await fetch('/api/identify', {
                 method: 'POST',
                 headers: {
-                    ...(token ? { 'X-XSRF-TOKEN': token } : {}),
+                    ...getCsrfHeader(),
                 },
                 body: formData,
                 credentials: 'include',
@@ -1112,7 +1144,7 @@ export default function Identification() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-XSRF-TOKEN': resolveXsrfCookie(),
+                    ...getCsrfHeader(),
                 },
                 credentials: 'include',
                 body: JSON.stringify({
@@ -1129,7 +1161,15 @@ export default function Identification() {
                 return;
             }
 
-            alert('Species confirmation saved successfully.');
+            setConfirmationMessage(
+                data?.message || 'Species confirmation saved successfully.',
+            );
+            setJobMeta((prev: any) => ({
+                ...(prev || {}),
+                is_corrected: true,
+                corrected_species: data?.species ?? prev?.corrected_species,
+                correction_note: data?.note ?? prev?.correction_note,
+            }));
         } catch (err) {
             console.error(err);
             alert('Error saving confirmation.');
@@ -1146,7 +1186,7 @@ export default function Identification() {
             const response = await fetch(`/api/identify/${requestId}/retry`, {
                 method: 'POST',
                 headers: {
-                    'X-XSRF-TOKEN': resolveXsrfCookie(),
+                    ...getCsrfHeader(),
                 },
                 credentials: 'include',
             });
@@ -1162,6 +1202,7 @@ export default function Identification() {
             setJobErrorMessage(null);
             setPredictions([]);
             setJobMeta(null);
+            setConfirmationMessage(null);
             setPredictionLoading(true);
             setRequestId(data.request_id);
         } catch (err) {
@@ -1300,14 +1341,14 @@ export default function Identification() {
                                                     });
                                                 }}
                                                 title="Reset Zoom"
-                                        disabled={
+                                                disabled={
                                                     zoomScale === 1 &&
                                                     zoomPosition.x === 0 &&
                                                     zoomPosition.y === 0
                                                 }
                                             >
-                                        RESET
-                                    </ResetZoomButton>
+                                                RESET
+                                            </ResetZoomButton>
                                         </ZoomControls>
 
                                         <ImageWrapper>
@@ -1355,10 +1396,18 @@ export default function Identification() {
                                 <VerificationCard $isColumn>
                                     {Boolean(jobMeta?.is_corrected) && (
                                         <CorrectedSpeciesBanner>
-                                            Human corrected to:{' '}
-                                            {jobMeta?.corrected_species
-                                                ? formatScientificName(jobMeta.corrected_species)
-                                                : null}
+                                            {confirmationMessage ? (
+                                                confirmationMessage
+                                            ) : (
+                                                <>
+                                                    Human corrected to:{' '}
+                                                    {jobMeta?.corrected_species
+                                                        ? formatScientificName(
+                                                              jobMeta.corrected_species,
+                                                          )
+                                                        : null}
+                                                </>
+                                            )}
                                         </CorrectedSpeciesBanner>
                                     )}
                                     <div>
@@ -1408,7 +1457,9 @@ export default function Identification() {
                                                     }}
                                                 >
                                                     {selectedSpecies ? (
-                                                        formatScientificName(selectedSpecies)
+                                                        formatScientificName(
+                                                            selectedSpecies,
+                                                        )
                                                     ) : (
                                                         <span
                                                             style={{
@@ -1475,19 +1526,20 @@ export default function Identification() {
                                             )}
                                         </CustomSelectWrapper>
                                     </div>
-                                    {speciesInfoLoading && (
-                                        <SpeciesInfoPanel>
-                                            Checking species…
-                                        </SpeciesInfoPanel>
-                                    )}
+                                    {speciesInfoLoading &&
+                                        Boolean(selectedSpecies.trim()) && (
+                                            <SpeciesInfoPanel>
+                                                Checking species…
+                                            </SpeciesInfoPanel>
+                                        )}
                                     {!speciesInfoLoading &&
                                         speciesInfo &&
                                         !speciesInfo.found && (
                                             <SpeciesInfoPanel>
                                                 Not recognized in the World
                                                 Flora Online registry —
-                                                confirming this will register
-                                                it as a new species.
+                                                confirming this will register it
+                                                as a new species.
                                             </SpeciesInfoPanel>
                                         )}
                                     {!speciesInfoLoading &&
@@ -1521,19 +1573,21 @@ export default function Identification() {
                                                         'ACCEPTED' && (
                                                         <div>
                                                             <span className="label">
-                                                                Accepted name
+                                                                Accepted name:
                                                             </span>
+                                                            {formatScientificName(
+                                                                match.scientific_name,
+                                                            )}{' '}
+                                                            {match.authorship}
                                                         </div>
                                                     )}
                                                     {match.status ===
                                                         'UNPLACED' && (
                                                         <div>
                                                             <span className="label">
-                                                                Recognized
-                                                                name
+                                                                Recognized name
                                                             </span>{' '}
-                                                            (unplaced in
-                                                            current
+                                                            (unplaced in current
                                                             classification)
                                                         </div>
                                                     )}
@@ -1541,14 +1595,11 @@ export default function Identification() {
                                                         0 && (
                                                         <div>
                                                             <span className="label">
-                                                                Other
-                                                                synonyms:
+                                                                Other synonyms:
                                                             </span>
                                                             {match.synonyms
                                                                 .map(
-                                                                    (
-                                                                        s: any,
-                                                                    ) =>
+                                                                    (s: any) =>
                                                                         s.scientific_name,
                                                                 )
                                                                 .join(', ')}
@@ -1560,8 +1611,7 @@ export default function Identification() {
                                                         </span>
                                                         {match.model_covered ? (
                                                             <span className="covered">
-                                                                ✓ Covered
-                                                                (class{' '}
+                                                                ✓ Covered (class{' '}
                                                                 {
                                                                     match.model_class_id
                                                                 }
@@ -1569,8 +1619,8 @@ export default function Identification() {
                                                             </span>
                                                         ) : (
                                                             <span className="not-covered">
-                                                                ✗ Not covered
-                                                                by the current
+                                                                ✗ Not covered by
+                                                                the current
                                                                 identification
                                                                 model
                                                             </span>
@@ -1637,7 +1687,8 @@ export default function Identification() {
                                         <StuckJobCard>
                                             <span
                                                 style={{
-                                                    fontSize: typography.sizes.xlarge,
+                                                    fontSize:
+                                                        typography.sizes.xlarge,
                                                 }}
                                             >
                                                 ⏳
@@ -1646,37 +1697,66 @@ export default function Identification() {
                                             <p>
                                                 This job hasn't updated in a
                                                 while and may be stuck — the
-                                                identification service might
-                                                not be running.
+                                                identification service might not
+                                                be running.
                                             </p>
-                                            <ConfirmButton
-                                                onClick={handleRetryStuckJob}
-                                                disabled={retryingStuckJob}
-                                            >
-                                                {retryingStuckJob
-                                                    ? 'Retrying...'
-                                                    : '↻ Retry'}
-                                            </ConfirmButton>
+                                            {jobMeta?.user_id ===
+                                            currentUserId ? (
+                                                <ConfirmButton
+                                                    onClick={
+                                                        handleRetryStuckJob
+                                                    }
+                                                    disabled={retryingStuckJob}
+                                                >
+                                                    {retryingStuckJob
+                                                        ? 'Retrying...'
+                                                        : '↻ Retry'}
+                                                </ConfirmButton>
+                                            ) : (
+                                                <p
+                                                    style={{
+                                                        fontSize:
+                                                            typography.sizes
+                                                                .small,
+                                                        opacity: 0.7,
+                                                    }}
+                                                >
+                                                    Only the original submitter
+                                                    can retry this job.
+                                                </p>
+                                            )}
                                         </StuckJobCard>
                                     )}
 
                                 {/* STATE 2.5: Job failed */}
-                                {!predictionloading && jobFailed && (
-                                    isConnectivityError(jobErrorMessage) ? (
+                                {!predictionloading &&
+                                    jobFailed &&
+                                    (isConnectivityError(jobErrorMessage) ? (
                                         <InvalidImageCard>
-                                            <span style={{ fontSize: typography.sizes.xlarge }}>
+                                            <span
+                                                style={{
+                                                    fontSize:
+                                                        typography.sizes.xlarge,
+                                                }}
+                                            >
                                                 ⚠️
                                             </span>
-                                            <h4>Identification Service Unavailable</h4>
+                                            <h4>
+                                                Identification Service
+                                                Unavailable
+                                            </h4>
                                             <p>
-                                                The identification pipeline could not be
-                                                reached. Please ensure the microservice is
+                                                The identification pipeline
+                                                could not be reached. Please
+                                                ensure the microservice is
                                                 running and resubmit your image.
                                             </p>
                                             {jobErrorMessage && (
                                                 <p
                                                     style={{
-                                                        fontSize: typography.sizes.small,
+                                                        fontSize:
+                                                            typography.sizes
+                                                                .small,
                                                         opacity: 0.7,
                                                         marginTop: '0.25rem',
                                                     }}
@@ -1687,20 +1767,28 @@ export default function Identification() {
                                         </InvalidImageCard>
                                     ) : (
                                         <InvalidImageCard>
-                                            <span style={{ fontSize: typography.sizes.xlarge }}>
+                                            <span
+                                                style={{
+                                                    fontSize:
+                                                        typography.sizes.xlarge,
+                                                }}
+                                            >
                                                 🌿
                                             </span>
                                             <h4>Not a Plant Image</h4>
                                             <p>
-                                                This image was not recognised as a
-                                                herbarium specimen or plant photo.
-                                                Please upload a clear image of a
-                                                plant or herbarium sheet.
+                                                This image was not recognised as
+                                                a herbarium specimen or plant
+                                                photo. Please upload a clear
+                                                image of a plant or herbarium
+                                                sheet.
                                             </p>
                                             {jobErrorMessage && (
                                                 <p
                                                     style={{
-                                                        fontSize: typography.sizes.small,
+                                                        fontSize:
+                                                            typography.sizes
+                                                                .small,
                                                         opacity: 0.7,
                                                         marginTop: '0.25rem',
                                                     }}
@@ -1709,8 +1797,7 @@ export default function Identification() {
                                                 </p>
                                             )}
                                         </InvalidImageCard>
-                                    )
-                                )}
+                                    ))}
 
                                 {/* STATE 3: Results */}
                                 {!predictionloading &&
@@ -1763,7 +1850,9 @@ export default function Identification() {
                                             >
                                                 <h5
                                                     style={{
-                                                        fontSize: typography.sizes.small,
+                                                        fontSize:
+                                                            typography.sizes
+                                                                .small,
                                                         textTransform:
                                                             'uppercase',
                                                         color: '#9ca3af',
@@ -1801,7 +1890,8 @@ export default function Identification() {
                                                                         e,
                                                                     ) => {
                                                                         const square =
-                                                                            e.currentTarget
+                                                                            e
+                                                                                .currentTarget
                                                                                 .parentElement;
                                                                         if (
                                                                             square

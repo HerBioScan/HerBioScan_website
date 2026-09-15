@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\HerbariumSheets;
 use App\Models\IdentificationRequest;
 use App\Models\PlantSpecies;
-use App\Services\SpeciesCatalogService;
+use App\Services\PlantMeasurementAggregationService;
 use App\Services\WfoSpeciesLookupService;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -14,7 +14,7 @@ class SpeciesController extends Controller
 {
     public function __construct(
         private WfoSpeciesLookupService $wfoLookup,
-        private SpeciesCatalogService $catalog,
+        private PlantMeasurementAggregationService $measurements,
     ) {
     }
 
@@ -42,21 +42,16 @@ class SpeciesController extends Controller
             ->groupBy('plant_id')
             ->pluck('sheet_count', 'plant_id');
 
-        // Category per species, built once from the catalog CSV via entries()
-        // -- not findByBinomial() in a 64x loop, which would re-read and
-        // re-parse the CSV from disk on every call.
-        $categoryByBinomial = collect($this->catalog->entries())
-            ->keyBy(fn ($entry) => $this->binomial($entry['species_name']))
-            ->map(fn ($entry) => $entry['category']);
+        $measurementAveragesByPlantId = $this->measurements->averagesByPlantIds($species->pluck('plant_id')->all());
 
-        $species = $species->map(function ($plant) use ($thumbnailsByPlantId, $sheetCountsByPlantId, $categoryByBinomial) {
+        $species = $species->map(function ($plant) use ($thumbnailsByPlantId, $sheetCountsByPlantId, $measurementAveragesByPlantId) {
             $thumbnailPath = $thumbnailsByPlantId->get($plant->plant_id);
             $plant->thumbnail_url = $thumbnailPath
                 ? Storage::disk('s3')->temporaryUrl($thumbnailPath, now()->addMinutes(15))
                 : null;
 
-            $plant->category = $categoryByBinomial->get($this->binomial($plant->scientific_name));
             $plant->sheets_count = (int) ($sheetCountsByPlantId->get($plant->plant_id) ?? 0);
+            $plant->measurements = $measurementAveragesByPlantId[$plant->plant_id] ?? [];
 
             return $plant;
         });
@@ -76,7 +71,7 @@ class SpeciesController extends Controller
                 'herbariumSheets' => [],
                 'identificationRequests' => [],
                 'synonyms' => null,
-                'catalog' => null,
+                'measurementAverages' => [],
             ]);
         }
 
@@ -98,18 +93,23 @@ class SpeciesController extends Controller
                 'herbarium_sheets.sheet_image_path',
                 'institutions.institution_name',
             ])
-            ->get()
-            ->map(function ($sheet) {
-                $resolvedOriginal = $sheet->sheet_original_path
-                    ? Storage::disk('s3')->temporaryUrl($sheet->sheet_original_path, now()->addMinutes(15))
-                    : ($sheet->sheet_image_path ?? null);
+            ->get();
 
-                $sheet->sheet_thumbnail_path = $sheet->sheet_thumbnail_path
-                    ? Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15))
-                    : $resolvedOriginal;
+        $sampleMeasurementsBySheetId = $this->measurements->samplesBySheetIds($sheets->pluck('sheet_id')->all());
 
-                return $sheet;
-            });
+        $sheets = $sheets->map(function ($sheet) use ($sampleMeasurementsBySheetId) {
+            $resolvedOriginal = $sheet->sheet_original_path
+                ? Storage::disk('s3')->temporaryUrl($sheet->sheet_original_path, now()->addMinutes(15))
+                : ($sheet->sheet_image_path ?? null);
+
+            $sheet->sheet_thumbnail_path = $sheet->sheet_thumbnail_path
+                ? Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15))
+                : $resolvedOriginal;
+
+            $sheet->measurements = $sampleMeasurementsBySheetId[$sheet->sheet_id] ?? [];
+
+            return $sheet;
+        });
 
         // Reuse the first (most recent) sheet's already-signed thumbnail for the
         // hero image instead of the often-large plant_species sample image.
@@ -118,6 +118,7 @@ class SpeciesController extends Controller
         $binomial = $this->binomial($plant->scientific_name);
 
         $identifications = IdentificationRequest::query()
+            ->with('user:user_id,name')
             ->where(function ($query) use ($binomial) {
                 $query->where('predicted_species', 'like', $binomial . '%')
                     ->orWhere('corrected_species', 'like', $binomial . '%');
@@ -135,7 +136,7 @@ class SpeciesController extends Controller
             'herbariumSheets' => $sheets,
             'identificationRequests' => $identifications,
             'synonyms' => $this->wfoLookup->check($plant->scientific_name),
-            'catalog' => $this->catalog->findByBinomial($plant->scientific_name),
+            'measurementAverages' => $this->measurements->averagesByPlantIds([$plant->plant_id])[$plant->plant_id] ?? [],
         ]);
     }
 

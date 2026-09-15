@@ -27,6 +27,11 @@ DIR_OCC_QC        <- file.path(PIPELINE_ROOT, "data", "occurrence_qc")
 DIR_OCC_THINNED   <- file.path(PIPELINE_ROOT, "data", "occurrence_thinned")
 DIR_ENV            <- file.path(PIPELINE_ROOT, "data", "env")
 DIR_OUTPUTS         <- file.path(PIPELINE_ROOT, "outputs")
+# Defined here (not just in run_pipeline.R) so PSOCK cluster workers --
+# which only source config.R + utils.R, not run_pipeline.R itself -- can
+# also resolve it, for their own per-worker log files (see
+# R/parallel_utils.R's new_cluster()).
+DIR_LOGS           <- file.path(PIPELINE_ROOT, "logs")
 
 SPECIES_LIST_FILE <- file.path(DIR_OCC_EXTRACTED, "species_list.csv")
 THINNING_LOG_FILE <- file.path(DIR_OCC_THINNED, "thinning_log.csv")
@@ -82,6 +87,24 @@ CHELSA_N_BIOVARS <- 19
 # 03_fetch_environmental_data.R. c(cols, rows) = 9 sub-tiles per band.
 CHELSA_TILE_GRID <- c(3, 3)
 
+# Raised from 2 after observing a real run (2026-08-31) where individual
+# sub-tile fetches kept failing and retrying for hours on a slow/unstable
+# connection -- 2 attempts gave up far too early on a link that recovers if
+# given enough tries. Shared by both R/utils.R's fetch_chelsa_subtile() and
+# its two callers (03_fetch_environmental_data.R's fetch_chelsa_band(),
+# 04_fetch_future_environmental_data.R's fetch_future_band()).
+CHELSA_TILE_MAX_ATTEMPTS <- 15
+
+# Disk-backed cache for individual CHELSA sub-tile fetches, keyed by the
+# source URL's basename (which already varies uniquely per band/scenario) +
+# tile index -- see R/utils.R's fetch_chelsa_subtile(). Persists successful
+# tile fetches across pipeline restarts, so a fetch that dies partway
+# through a band (or a scenario) doesn't have to re-download tiles it
+# already fetched successfully -- finer-grained than 03/04's own per-band/
+# per-scenario resumability, which only checked the *fully assembled*
+# output file.
+DIR_TILE_CACHE <- file.path(PIPELINE_ROOT, "data", "env_tile_cache")
+
 # ---- Future-climate scenarios (CHELSA v2.1 CMIP6) --------------
 # Same bucket/domain as CHELSA_BASE_URL above, different path structure
 # (.../climatologies/<period>/<GCM>/<ssp>/bio/CHELSA_bio<N>_<period>_
@@ -107,7 +130,7 @@ FUTURE_SSPS <- c("ssp126", "ssp370", "ssp585")
 # Narrowed to the nearest CMIP6 period only (2011-2040) per user decision --
 # sufficient for this project's purposes and a 3x reduction in fetch/
 # projection cost versus all 3 periods (2011-2040/2041-2070/2071-2100).
-FUTURE_PERIODS <- c("2011-2040")
+FUTURE_PERIODS <- c("2011-2040", "2041-2070", "2071-2100")
 FUTURE_SCENARIOS <- expand.grid(
   gcm = FUTURE_GCMS, ssp = FUTURE_SSPS, period = FUTURE_PERIODS,
   stringsAsFactors = FALSE
@@ -122,13 +145,6 @@ FUTURE_SCENARIOS <- expand.grid(
 future_scenario_name <- function(gcm, ssp, period) {
   paste(tolower(gcm), ssp, period, sep = "_")
 }
-
-# Off by default -- a routine pipeline run has no use for future scenarios
-# unless explicitly requested, and shouldn't attempt a 15-scenario,
-# many-GB fetch it doesn't need. Set the SDM_FETCH_FUTURE env var to
-# "true" to include 04_fetch_future_environmental_data.R and
-# 09_project_future_scenarios.R in run_pipeline.R's steps.
-FETCH_FUTURE_SCENARIOS <- identical(Sys.getenv("SDM_FETCH_FUTURE", unset = "false"), "true")
 
 # ---- Variable selection --------------------------------------
 # Correlation filter (matches sabinaNSDM's actual select_cov() Step A,
@@ -240,6 +256,24 @@ N_WORKERS <- {
     max(1, parallel::detectCores() %/% 2)
   }
 }
+
+# ---- Biomod2 working-folder cleanup ----------------------------
+# sabinaNSDM's own behavior (GeneralModel.R's rm.biomod.folder=TRUE
+# default): once all modeling/projection for a species is done, its raw
+# biomod2 working folder (named after the species, e.g.
+# "Dipterocarpus.alatus/", created by BIOMOD_FormatingData() in
+# 07_train_ensemble_sdm.R) is deleted -- biomod2 itself never cleans this
+# up on its own. This pipeline splits that work across separately-
+# resumable stages (07 trains, 08 projects current, 09 projects every
+# future scenario) that all read/write the same species folder -- 08 and
+# 09 both call BIOMOD_EnsembleForecasting() on the saved bm_em.rds, and
+# biomod2 reloads the underlying per-algorithm model files from that
+# folder on disk each time (models aren't embedded in the saved object).
+# So cleanup can only happen once ALL of a species' expected outputs
+# (current + every future scenario, both unconditional as of this
+# pipeline's current step list) already exist -- see
+# R/12_cleanup_biomod_folders.R.
+CLEANUP_BIOMOD_FOLDERS <- identical(Sys.getenv("SDM_CLEANUP_BIOMOD", unset = "true"), "true")
 
 
 # ---- Helpers -------------------------------------------------
