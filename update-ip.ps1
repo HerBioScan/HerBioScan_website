@@ -1,8 +1,8 @@
-# update-ip.ps1 - Patch selected .env keys with this machine's current LAN IP,
+# update-ip.ps1 - Patch each .env's IP-bearing keys with the correct dev's LAN IP,
 # across EVERY service's own .env file (not just herbarium_digitisation's).
-# Run this on whichever machine is currently hosting Laravel -- it points every
-# microservice's callback URL (and Laravel's own outbound URLs) back at this
-# machine's LAN IP. Usage:
+# Every key always belongs to the same person's machine (see $KeyOwners below,
+# mirroring the "# X IP Section" comments already in the .env files) -- Phyllis
+# always hosts Laravel, so APP_URL/REVERB_HOST are fixed to her too. Usage:
 #   powershell -ExecutionPolicy Bypass -File .\update-ip.ps1
 #   powershell -ExecutionPolicy Bypass -File .\update-ip.ps1 -DryRun
 
@@ -10,24 +10,36 @@ param(
     [switch]$DryRun
 )
 
-# ---- CONFIG: list the .env keys you want auto-updated to this machine's LAN IP ----
-# Uncomment/add whichever keys apply to services YOU run locally. Keys are
-# searched for across ALL of $EnvPaths below, so it doesn't matter which file
-# a given key actually lives in.
-$KeysToUpdate = @(
-    "APP_URL",
-    "REVERB_HOST",
-    "OCR_PIPELINE_URL",
-    "IDENTIFICATION_API_URL",
-    "IQC_SERVICE_URL",
-    "CC_SERVICE_URL",
-    "QWEN_SERVICE_URL",
-    "GLM_SERVICE_URL",
-    "IQC_CALLBACK_URL",
-    "OCR_CALLBACK_URL",
-    "CC_CALLBACK_URL"
-    # "HERBASCAN_SERVICE_URL"
-)
+# ---- CONFIG: update these whenever a dev's LAN IP changes ----
+$PhyllisIp = "172.17.82.182"
+$MichaelIp = "172.17.117.134"
+$DamianIp  = "172.17.114.245"
+
+$DevIps = @{
+    "Phyllis" = $PhyllisIp
+    "Michael" = $MichaelIp
+    "Damian"  = $DamianIp
+}
+
+# ---- CONFIG: fixed key -> owner mapping (that key always gets this person's IP) ----
+$KeyOwners = @{
+    "APP_URL"                = "Phyllis"
+    "REVERB_HOST"            = "Phyllis"
+    "HERBASCAN_SERVICE_URL"  = "Damian"
+    "IQC_SERVICE_URL"        = "Phyllis"
+    "IDENTIFICATION_API_URL" = "Phyllis"
+    "IQC_CALLBACK_URL"       = "Phyllis"
+    "OCR_CALLBACK_URL"       = "Phyllis"
+    "CC_CALLBACK_URL"        = "Phyllis"
+    "OCR_PIPELINE_URL"       = "Michael"
+    "QWEN_SERVICE_URL"       = "Michael"
+    "GLM_SERVICE_URL"        = "Michael"
+    "CC_SERVICE_URL"         = "Michael"
+}
+
+# Combine into one key -> target IP map for this run.
+$KeyToIp = @{}
+foreach ($key in $KeyOwners.Keys) { $KeyToIp[$key] = $DevIps[$KeyOwners[$key]] }
 
 # Every service's own .env -- each is a separate file read by a separate
 # process, so the IP has to be patched into each one individually. Missing
@@ -40,22 +52,6 @@ $EnvPaths = @(
     "ai_service_identification\.env"
 ) | ForEach-Object { Join-Path $PSScriptRoot $_ }
 
-function Get-LanIPv4 {
-    $candidate = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-        Where-Object {
-            $_.IPAddress -ne "127.0.0.1" -and
-            $_.IPAddress -notlike "169.254.*" -and
-            $_.PrefixOrigin -in @("Dhcp", "Manual")
-        } |
-        Sort-Object -Property @{Expression = { $_.InterfaceAlias -match "Wi-Fi|Ethernet" }; Descending = $true } |
-        Select-Object -First 1 -ExpandProperty IPAddress
-
-    if (-not $candidate) {
-        throw "Could not detect a LAN IPv4 address. Check your network connection."
-    }
-    return $candidate
-}
-
 $existingPaths = $EnvPaths | Where-Object { Test-Path $_ }
 $missingPaths = $EnvPaths | Where-Object { -not (Test-Path $_) }
 
@@ -67,10 +63,7 @@ foreach ($missing in $missingPaths) {
     Write-Host "Skipping (not present): $missing" -ForegroundColor DarkGray
 }
 
-$newIp = Get-LanIPv4
-Write-Host "Detected LAN IP: $newIp" -ForegroundColor Cyan
-
-$ipPattern = '\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}'
+$ipPattern = '(localhost|\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'
 $anyChanged = $false
 $touchedFiles = @()
 
@@ -80,11 +73,12 @@ foreach ($envPath in $existingPaths) {
 
     $updated = for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
-        foreach ($key in $KeysToUpdate) {
+        foreach ($key in $KeyToIp.Keys) {
             if ($line -match "^\s*$([regex]::Escape($key))\s*=") {
-                $newLine = $line -replace $ipPattern, $newIp
+                $targetIp = $KeyToIp[$key]
+                $newLine = $line -replace $ipPattern, $targetIp
                 if ($newLine -ne $line) {
-                    Write-Host "  [$envPath] $key -> $newIp" -ForegroundColor Green
+                    Write-Host "  [$envPath] $key -> $targetIp" -ForegroundColor Green
                     $line = $newLine
                     $fileChanged = $true
                     $anyChanged = $true
@@ -109,8 +103,51 @@ foreach ($envPath in $existingPaths) {
     $touchedFiles += $envPath
 }
 
+# vite.config.ts isn't KEY=value, so it's patched separately -- only
+# server.origin and hmr.host follow the Laravel host (Phyllis); server.host
+# ('0.0.0.0') must stay put, it's the dev-server bind address, not a target IP.
+$vitePath = Join-Path $PSScriptRoot "herbarium_digitisation\vite.config.ts"
+if (Test-Path $vitePath) {
+    $targetIp = $KeyToIp["APP_URL"]
+    $viteLines = Get-Content $vitePath
+    $viteChanged = $false
+    $inHmr = $false
+
+    $updatedVite = for ($i = 0; $i -lt $viteLines.Count; $i++) {
+        $line = $viteLines[$i]
+        if ($line -match 'hmr\s*:\s*\{') { $inHmr = $true }
+
+        if ($line -match "origin\s*:\s*'http://") {
+            $newLine = $line -replace $ipPattern, $targetIp
+            if ($newLine -ne $line) {
+                Write-Host "  [$vitePath] server.origin -> $targetIp" -ForegroundColor Green
+                $line = $newLine
+                $viteChanged = $true
+                $anyChanged = $true
+            }
+        } elseif ($inHmr -and $line -match "host\s*:\s*'") {
+            $newLine = $line -replace $ipPattern, $targetIp
+            if ($newLine -ne $line) {
+                Write-Host "  [$vitePath] hmr.host -> $targetIp" -ForegroundColor Green
+                $line = $newLine
+                $viteChanged = $true
+                $anyChanged = $true
+            }
+        }
+
+        if ($inHmr -and $line -match '\}') { $inHmr = $false }
+        $line
+    }
+
+    if ($viteChanged -and -not $DryRun) {
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::WriteAllLines($vitePath, $updatedVite, $utf8NoBom)
+        $touchedFiles += $vitePath
+    }
+}
+
 if (-not $anyChanged) {
-    Write-Host "No lines needed updating in any .env (already at $newIp, or none of `$KeysToUpdate matched)." -ForegroundColor DarkGray
+    Write-Host "No lines needed updating in any .env (already correct, or none of the mapped keys were present)." -ForegroundColor DarkGray
     exit 0
 }
 
