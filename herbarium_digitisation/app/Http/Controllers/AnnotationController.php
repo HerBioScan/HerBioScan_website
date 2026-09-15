@@ -60,9 +60,10 @@ class AnnotationController extends Controller
     }
 
     /**
-     * Download every saved annotation as a zip: one folder per annotation
-     * (mirroring the digitisation_pipeline batch layout — raw_ocr.txt +
-     * concat.jpg/original.jpg alongside a labels.json), built fresh on each
+     * Download every saved annotation as a zip: one top-level "batch" folder
+     * for this export, containing one subfolder per annotation (mirroring
+     * the digitisation_pipeline batch layout — raw_ocr.txt + raw_ocr_cleaned.txt
+     * + concat.jpg/original.jpg alongside a labels.json), built fresh on each
      * request and deleted from local disk immediately after it's sent.
      */
     public function export(): BinaryFileResponse
@@ -77,15 +78,18 @@ class AnnotationController extends Controller
             mkdir($tmpDir, 0755, true);
         }
 
-        $zipPath = $tmpDir . '/ocr-annotations-' . now()->format('Ymd-His') . '-' . Str::random(8) . '.zip';
+        $timestamp = now()->format('Ymd-His');
+        $sessionFolder = 'annotations-export-' . $timestamp;
+        $zipPath = $tmpDir . '/ocr-annotations-' . $timestamp . '-' . Str::random(8) . '.zip';
 
         $zip = new ZipArchive();
         $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
 
         foreach ($annotations as $annotation) {
-            $folder = $this->annotationZipFolder($annotation);
+            $folder = $sessionFolder . '/' . $this->annotationZipFolder($annotation);
 
             $zip->addFromString("{$folder}/raw_ocr.txt", $annotation->raw_ocr_text);
+            $zip->addFromString("{$folder}/raw_ocr_cleaned.txt", $annotation->raw_ocr_text);
             $zip->addFromString(
                 "{$folder}/labels.json",
                 json_encode([
@@ -101,7 +105,7 @@ class AnnotationController extends Controller
         $zip->close();
 
         return response()
-            ->download($zipPath, 'ocr-annotations-' . now()->format('Ymd-His') . '.zip')
+            ->download($zipPath, 'ocr-annotations-' . $timestamp . '.zip')
             ->deleteFileAfterSend(true);
     }
 

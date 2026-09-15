@@ -973,6 +973,9 @@ const EmptyOutputText = styled.p`
     color: ${(props) => props.theme.mutedText};
 `;
 
+const RAW_OCR_FONT_STACK =
+    "'Cascadia Code', 'SF Mono', Menlo, Consolas, 'Courier New', monospace";
+
 const RawOcrGroup = styled.div`
     border-bottom: 1px solid ${(props) => props.theme.mutedText}30;
     padding-bottom: 0.5rem;
@@ -986,24 +989,29 @@ const RawOcrGroup = styled.div`
         letter-spacing: 0.05em;
         margin-bottom: 0.25rem;
     }
+`;
 
-    textarea {
-        width: 100%;
-        border: none;
-        outline: none;
-        padding: 0;
-        font-size: ${typography.sizes.small};
-        font-family: monospace;
-        line-height: 1.55;
-        color: ${(props) => props.theme.text};
-        background: transparent;
-        resize: vertical;
-        min-height: 5.5rem;
+const RawOcrPanel = styled.pre`
+    width: 100%;
+    max-height: 14rem;
+    margin: 0;
+    overflow-y: auto;
+    box-sizing: border-box;
+    border: 1.5px solid ${(props) => props.theme.mutedText}25;
+    border-radius: 0.65rem;
+    padding: 0.85rem 1rem;
+    font-family: ${RAW_OCR_FONT_STACK};
+    font-size: ${typography.sizes.small};
+    line-height: 1.6;
+    color: ${(props) => props.theme.text};
+    background: ${(props) => props.theme.background};
+    white-space: pre-wrap;
+    word-break: break-word;
+`;
 
-        &::placeholder {
-            color: ${(props) => props.theme.mutedText}80;
-        }
-    }
+const RawOcrPlaceholder = styled.span`
+    color: ${(props) => props.theme.mutedText}80;
+    font-style: italic;
 `;
 
 const FilterCaption = styled.p`
@@ -2882,16 +2890,15 @@ export default function Digitisation1() {
                                                 <SkeletonBar $width="60%" />
                                             </div>
                                         ) : (
-                                            <textarea
-                                                readOnly
-                                                value={rawOcrText}
-                                                placeholder={
-                                                    selectedCard
-                                                        ? 'No raw OCR text recorded for this image.'
-                                                        : 'Select an image to view raw OCR text.'
-                                                }
-                                                rows={6}
-                                            />
+                                            <RawOcrPanel>
+                                                {rawOcrText || (
+                                                    <RawOcrPlaceholder>
+                                                        {selectedCard
+                                                            ? 'No raw OCR text recorded for this image.'
+                                                            : 'Select an image to view raw OCR text.'}
+                                                    </RawOcrPlaceholder>
+                                                )}
+                                            </RawOcrPanel>
                                         )}
                                     </RawOcrGroup>
 

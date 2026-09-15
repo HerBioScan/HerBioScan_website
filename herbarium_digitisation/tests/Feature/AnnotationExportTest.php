@@ -1,0 +1,49 @@
+<?php
+
+use App\Models\OcrAnnotation;
+use App\Models\User;
+
+it('nests every annotation folder under one export session folder and adds raw_ocr_cleaned.txt', function () {
+    $user = User::factory()->create();
+
+    OcrAnnotation::create([
+        'source_filename' => '3961887302/c4625fad',
+        'raw_ocr_text' => 'Family: Dipterocarpaceae',
+        'edited_details' => ['family' => 'Dipterocarpaceae'],
+        'annotator_id' => $user->user_id,
+    ]);
+
+    $second = OcrAnnotation::create([
+        'raw_ocr_text' => 'Locality: Bukit Tiban',
+        'edited_details' => ['locality' => 'Bukit Tiban'],
+        'annotator_id' => $user->user_id,
+    ]);
+
+    $response = $this->actingAs($user)->get('/api/annotations/export');
+
+    $response->assertOk();
+
+    $zipPath = $response->getFile()->getPathname();
+    $zip = new ZipArchive();
+    $zip->open($zipPath);
+
+    // Every entry lives under a single "annotations-export-<timestamp>/" folder.
+    $firstEntryName = $zip->getNameIndex(0);
+    expect($firstEntryName)->toMatch('#^annotations-export-\d{8}-\d{6}/#');
+    $sessionFolder = explode('/', $firstEntryName)[0];
+
+    $firstFolder = "{$sessionFolder}/3961887302/c4625fad";
+    $secondFolder = "{$sessionFolder}/annotation-{$second->annotation_id}";
+
+    expect($zip->getFromName("{$firstFolder}/raw_ocr.txt"))->toBe('Family: Dipterocarpaceae');
+    expect($zip->getFromName("{$firstFolder}/raw_ocr_cleaned.txt"))->toBe('Family: Dipterocarpaceae');
+    expect($zip->locateName("{$firstFolder}/labels.json"))->not->toBeFalse();
+
+    expect($zip->getFromName("{$secondFolder}/raw_ocr.txt"))->toBe('Locality: Bukit Tiban');
+    expect($zip->getFromName("{$secondFolder}/raw_ocr_cleaned.txt"))->toBe('Locality: Bukit Tiban');
+
+    $labels = json_decode($zip->getFromName("{$firstFolder}/labels.json"), true);
+    expect($labels['edited_details'])->toBe(['family' => 'Dipterocarpaceae']);
+
+    $zip->close();
+});

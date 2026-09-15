@@ -916,6 +916,101 @@ const DownloadAllLink = styled.a`
     }
 `;
 
+const DownloadAllButton = styled(DownloadAllLink).attrs({ as: 'button' })`
+    background: transparent;
+    font-family: inherit;
+    cursor: pointer;
+`;
+
+const ExportModalOverlay = styled.div`
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(2px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+`;
+
+const ExportModalContent = styled.div`
+    background: ${(p) => p.theme.cardBg || '#ffffff'};
+    padding: 1.75rem;
+    border-radius: 1.25rem;
+    width: 100%;
+    max-width: 640px;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow:
+        0 20px 25px -5px rgba(0, 0, 0, 0.1),
+        0 10px 10px -5px rgba(0, 0, 0, 0.04);
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1rem;
+        flex-shrink: 0;
+
+        h3 {
+            margin: 0;
+            font-size: ${typography.sizes.medium};
+        }
+    }
+`;
+
+const ExportModalBody = styled.div`
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+    border: 1px solid ${(p) => p.theme.mutedText}30;
+    border-radius: 0.75rem;
+    padding: 0.75rem;
+    font-family: monospace;
+    font-size: ${typography.sizes.small};
+`;
+
+const ExportSessionFolder = styled.div`
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+    color: ${(p) => p.theme.text};
+`;
+
+const ExportEntryFolder = styled.div`
+    margin: 0.6rem 0 0.15rem 1rem;
+    font-weight: 700;
+    color: ${(p) => p.theme.text};
+`;
+
+const ExportFileRow = styled.div`
+    margin-left: 2rem;
+    color: ${(p) => p.theme.mutedText};
+`;
+
+const ExportModalFooter = styled.div`
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+    flex-shrink: 0;
+`;
+
+const ExportCancelButton = styled.button`
+    background: transparent;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    padding: 0.6rem 1.2rem;
+    border-radius: 0.75rem;
+    font-weight: 600;
+    font-size: ${typography.sizes.small};
+    cursor: pointer;
+    color: ${(p) => p.theme.mutedText};
+
+    &:hover {
+        background: rgba(0, 0, 0, 0.03);
+    }
+`;
+
 // ─── PCD-specific styled components ─────────────────────────────────────────
 
 const PcdEditorToolbar = styled.div`
@@ -1034,6 +1129,25 @@ const PcdProgressFill = styled.div<{ $percent: number }>`
     transition: width 0.2s ease-out;
 `;
 
+// Mirrors AnnotationController::annotationZipFolder() so the export preview
+// shows the same folder name the actual zip will use.
+function annotationZipFolder(item: AnnotationListItem): string {
+    const base = item.sourceFilename || item.title;
+
+    if (base) {
+        const safe = base
+            .replace(/[^A-Za-z0-9_\-/]+/g, '_')
+            .replace(/^\/+|\/+$/g, '')
+            .replace(/\.\.\//g, '');
+
+        if (safe !== '') {
+            return safe;
+        }
+    }
+
+    return `annotation-${item.id}`;
+}
+
 export default function AdminAnnotate() {
     const page = usePage<PageProps>();
     const annotations = page.props.annotations ?? [];
@@ -1050,6 +1164,7 @@ export default function AdminAnnotate() {
     const [screen, setScreen] = useState<'landing' | 'editor' | 'list'>(
         'landing',
     );
+    const [showExportPreview, setShowExportPreview] = useState(false);
     const [mode, setMode] = useState<'single' | 'batch'>('single');
     const [batchEntries, setBatchEntries] = useState<BatchEntry[]>([]);
     const [selectedBatchPath, setSelectedBatchPath] = useState<string | null>(
@@ -2642,10 +2757,13 @@ export default function AdminAnnotate() {
                             Saved Annotations
                         </SectionTitle>
                         {annotations.length > 0 && (
-                            <DownloadAllLink href="/api/annotations/export">
+                            <DownloadAllButton
+                                type="button"
+                                onClick={() => setShowExportPreview(true)}
+                            >
                                 <Download size={14} />
                                 Download All
-                            </DownloadAllLink>
+                            </DownloadAllButton>
                         )}
                     </ListHeaderRow>
 
@@ -2730,6 +2848,87 @@ export default function AdminAnnotate() {
                         </tbody>
                     </ListTable>
                 </GlassCard>
+                )}
+
+                {showExportPreview && (
+                    <ExportModalOverlay
+                        onClick={() => setShowExportPreview(false)}
+                    >
+                        <ExportModalContent
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="modal-header">
+                                <h3>
+                                    Export Preview ({annotations.length}{' '}
+                                    {annotations.length === 1
+                                        ? 'annotation'
+                                        : 'annotations'}
+                                    )
+                                </h3>
+                                <ToolbarButton
+                                    type="button"
+                                    onClick={() =>
+                                        setShowExportPreview(false)
+                                    }
+                                >
+                                    <X size={16} />
+                                </ToolbarButton>
+                            </div>
+
+                            <ExportModalBody>
+                                <ExportSessionFolder>
+                                    annotations-export-&lt;timestamp&gt;/
+                                </ExportSessionFolder>
+                                {annotations.map((item) => (
+                                    <div key={item.id}>
+                                        <ExportEntryFolder>
+                                            {annotationZipFolder(item)}/
+                                        </ExportEntryFolder>
+                                        <ExportFileRow>
+                                            raw_ocr.txt
+                                        </ExportFileRow>
+                                        <ExportFileRow>
+                                            raw_ocr_cleaned.txt
+                                        </ExportFileRow>
+                                        <ExportFileRow>
+                                            labels.json
+                                        </ExportFileRow>
+                                        {item.hasOriginalImage && (
+                                            <ExportFileRow>
+                                                original.*
+                                            </ExportFileRow>
+                                        )}
+                                        {item.hasConcatImage && (
+                                            <ExportFileRow>
+                                                concat.*
+                                            </ExportFileRow>
+                                        )}
+                                    </div>
+                                ))}
+                            </ExportModalBody>
+
+                            <ExportModalFooter>
+                                <ExportCancelButton
+                                    type="button"
+                                    onClick={() =>
+                                        setShowExportPreview(false)
+                                    }
+                                >
+                                    Cancel
+                                </ExportCancelButton>
+                                <PrimaryButton
+                                    type="button"
+                                    onClick={() => {
+                                        window.location.href =
+                                            '/api/annotations/export';
+                                        setShowExportPreview(false);
+                                    }}
+                                >
+                                    Download ZIP
+                                </PrimaryButton>
+                            </ExportModalFooter>
+                        </ExportModalContent>
+                    </ExportModalOverlay>
                 )}
                 </>
                 )}
