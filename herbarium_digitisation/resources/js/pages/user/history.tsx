@@ -4,6 +4,7 @@ import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
+import { resolveXsrfCookie } from '@/lib/csrf';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
@@ -26,21 +27,6 @@ import {
 } from '@/styles/shared';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function resolveCsrfToken(): string {
-    const metaToken = document
-        .querySelector('meta[name="csrf-token"]')
-        ?.getAttribute('content')
-        ?.trim();
-    if (metaToken) return metaToken;
-    const xsrfCookie = document.cookie
-        .split('; ')
-        .find((c) => c.startsWith('XSRF-TOKEN='))
-        ?.split('=')
-        .slice(1)
-        .join('=');
-    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
-}
 
 type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
 
@@ -485,7 +471,7 @@ export default function HistoryPage() {
             try {
                 const res = await fetch(`/api/identify/${jobId}/retry`, {
                     method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': resolveCsrfToken() },
+                    headers: { 'X-XSRF-TOKEN': resolveXsrfCookie() },
                     credentials: 'include',
                 });
                 const payload = await res.json().catch(() => null);

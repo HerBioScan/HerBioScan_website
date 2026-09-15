@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
+import { resolveXsrfCookie } from '@/lib/csrf';
 import { ChevronRight, X, Maximize2, Lock, AlertCircle } from 'lucide-react';
 import { usePage, router } from '@inertiajs/react';
 import {
@@ -1033,26 +1034,6 @@ export default function Identification() {
     }, [predictionloading, requestId, isHistoryView]);
 
     // Handle file upload
-    const resolveCsrfToken = (): string => {
-        const metaToken = document
-            .querySelector('meta[name="csrf-token"]')
-            ?.getAttribute('content')
-            ?.trim();
-
-        if (metaToken) {
-            return metaToken;
-        }
-
-        const xsrfCookie = document.cookie
-            .split('; ')
-            .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-            ?.split('=')
-            .slice(1)
-            .join('=');
-
-        return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
-    };
-
     async function handleFileSelect(
         event: React.ChangeEvent<HTMLInputElement>,
     ) {
@@ -1075,13 +1056,13 @@ export default function Identification() {
         const formData = new FormData();
         formData.append('file', file);
 
-        const token = resolveCsrfToken();
+        const token = resolveXsrfCookie();
 
         try {
             const response = await fetch('/api/identify', {
                 method: 'POST',
                 headers: {
-                    ...(token ? { 'X-CSRF-TOKEN': token } : {}),
+                    ...(token ? { 'X-XSRF-TOKEN': token } : {}),
                 },
                 body: formData,
                 credentials: 'include',
@@ -1131,7 +1112,7 @@ export default function Identification() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': resolveCsrfToken(),
+                    'X-XSRF-TOKEN': resolveXsrfCookie(),
                 },
                 credentials: 'include',
                 body: JSON.stringify({
@@ -1165,7 +1146,7 @@ export default function Identification() {
             const response = await fetch(`/api/identify/${requestId}/retry`, {
                 method: 'POST',
                 headers: {
-                    'X-CSRF-TOKEN': resolveCsrfToken(),
+                    'X-XSRF-TOKEN': resolveXsrfCookie(),
                 },
                 credentials: 'include',
             });

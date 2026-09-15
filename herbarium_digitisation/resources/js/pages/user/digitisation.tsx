@@ -14,6 +14,7 @@ import {
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { buildMainWorkflowProgress } from '@/lib/workflow-progress';
+import { resolveXsrfCookie } from '@/lib/csrf';
 import {
     PageContainer,
     MainContent,
@@ -609,7 +610,7 @@ export default function Digitisation() {
                 method: 'POST',
                 headers: {
                     Accept: 'application/json',
-                    'X-CSRF-TOKEN': resolveCsrfToken(),
+                    'X-XSRF-TOKEN': resolveXsrfCookie(),
                 },
             });
             if (!res.ok) {
@@ -685,26 +686,6 @@ export default function Digitisation() {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const pollIntervalRef = useRef<number | null>(null);
 
-    const resolveCsrfToken = (): string => {
-        const metaToken = document
-            .querySelector('meta[name="csrf-token"]')
-            ?.getAttribute('content')
-            ?.trim();
-
-        if (metaToken) {
-            return metaToken;
-        }
-
-        const xsrfCookie = document.cookie
-            .split('; ')
-            .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-            ?.split('=')
-            .slice(1)
-            .join('=');
-
-        return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
-    };
-
     const stopPolling = () => {
         if (pollIntervalRef.current !== null) {
             const intervalId = pollIntervalRef.current;
@@ -754,7 +735,7 @@ export default function Digitisation() {
         const imageId = slotImageIds[slotIndex];
         if (!imageId || !currentJobId) return;
 
-        const csrfToken = resolveCsrfToken();
+        const csrfToken = resolveXsrfCookie();
         try {
             const response = await fetch(
                 `/api/digitisation/jobs/${encodeURIComponent(currentJobId)}/images/${imageId}/correction`,
@@ -766,7 +747,6 @@ export default function Digitisation() {
                         'X-Requested-With': 'XMLHttpRequest',
                         ...(csrfToken !== ''
                             ? {
-                                  'X-CSRF-TOKEN': csrfToken,
                                   'X-XSRF-TOKEN': csrfToken,
                               }
                             : {}),
@@ -1101,12 +1081,8 @@ export default function Digitisation() {
         const activeSlots = uploadEntries.map((entry) => entry.index);
         const name =
             runName.trim() || `Run ${formatDisplayDateTime(new Date())}`;
-        const csrfToken = resolveCsrfToken();
+        const csrfToken = resolveXsrfCookie();
         const data = new FormData();
-
-        if (csrfToken !== '') {
-            data.append('_token', csrfToken);
-        }
 
         data.append('run_name', name);
         uploadEntries.forEach(({ file }) => data.append('files[]', file));
@@ -1139,7 +1115,6 @@ export default function Digitisation() {
                     'X-Requested-With': 'XMLHttpRequest',
                     ...(csrfToken !== ''
                         ? {
-                              'X-CSRF-TOKEN': csrfToken,
                               'X-XSRF-TOKEN': csrfToken,
                           }
                         : {}),
@@ -1243,7 +1218,7 @@ export default function Digitisation() {
                 'quality_check_pass_dual_submitted',
         }));
 
-        const csrfToken = resolveCsrfToken();
+        const csrfToken = resolveXsrfCookie();
         void fetch(
             `/api/digitisation/jobs/${encodeURIComponent(currentJobId)}/submit`,
             {
@@ -1254,7 +1229,6 @@ export default function Digitisation() {
                     'X-Requested-With': 'XMLHttpRequest',
                     ...(csrfToken !== ''
                         ? {
-                              'X-CSRF-TOKEN': csrfToken,
                               'X-XSRF-TOKEN': csrfToken,
                           }
                         : {}),
