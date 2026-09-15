@@ -33,53 +33,26 @@ class PcdAnnotationTest extends TestCase
         $image = PcdImage::first();
         $this->assertSame(800, $image->width);
         $this->assertSame(600, $image->height);
+        // First image in an empty dataset always goes to train — see
+        // PcdImage::nextSplit().
+        $this->assertSame('train', $image->split);
         Storage::disk('s3')->assertExists($image->storage_path);
         Storage::disk('s3')->assertExists($image->thumbnail_path);
     }
 
-    public function test_upload_with_inline_annotations_creates_them_with_correct_annotator(): void
+    public function test_upload_assigns_split_automatically_toward_target_ratio(): void
     {
         Storage::fake('s3');
         $user = $this->authUser();
 
-        $boxes = [
-            ['class_id' => 2, 'x_center' => 0.5, 'y_center' => 0.5, 'width' => 0.2, 'height' => 0.2],
-        ];
+        PcdImage::factory()->for($user, 'uploader')->count(8)->create(['split' => 'train']);
 
         $response = $this->actingAs($user)->postJson('/api/pcd-images', [
             'image' => UploadedFile::fake()->image('sheet.jpg', 800, 600),
-            'annotations' => json_encode($boxes),
         ]);
 
         $response->assertOk();
-        $response->assertJsonPath('image.annotationCount', 1);
-
-        $image = PcdImage::first();
-        $this->assertDatabaseCount('pcd_annotations', 1);
-        $this->assertDatabaseHas('pcd_annotations', [
-            'pcd_image_id' => $image->image_id,
-            'class_id' => 2,
-            'annotator_id' => $user->user_id,
-        ]);
-    }
-
-    public function test_upload_rejects_out_of_range_inline_annotations(): void
-    {
-        Storage::fake('s3');
-        $user = $this->authUser();
-
-        $boxes = [
-            ['class_id' => 99, 'x_center' => 0.5, 'y_center' => 0.5, 'width' => 0.2, 'height' => 0.2],
-        ];
-
-        $response = $this->actingAs($user)->postJson('/api/pcd-images', [
-            'image' => UploadedFile::fake()->image('sheet.jpg', 800, 600),
-            'annotations' => json_encode($boxes),
-        ]);
-
-        $response->assertStatus(422);
-        $this->assertDatabaseCount('pcd_images', 0);
-        $this->assertDatabaseCount('pcd_annotations', 0);
+        $response->assertJsonPath('image.split', 'val');
     }
 
     public function test_saving_annotations_replaces_existing_set_on_resubmit(): void
@@ -201,22 +174,7 @@ class PcdAnnotationTest extends TestCase
         $this->assertDatabaseHas('pcd_images', ['image_id' => $toKeep->image_id]);
     }
 
-    public function test_bulk_update_split_assigns_only_selected_images(): void
-    {
-        $user = $this->authUser();
-
-        $a = PcdImage::factory()->for($user, 'uploader')->create();
-        $b = PcdImage::factory()->for($user, 'uploader')->create();
-
-        $this->actingAs($user)
-            ->postJson('/api/pcd-images/bulk-split', ['ids' => [$a->image_id], 'split' => 'val'])
-            ->assertOk();
-
-        $this->assertDatabaseHas('pcd_images', ['image_id' => $a->image_id, 'split' => 'val']);
-        $this->assertDatabaseHas('pcd_images', ['image_id' => $b->image_id, 'split' => null]);
-    }
-
-    public function test_auto_split_tops_up_toward_target_ratio_without_touching_existing_assignments(): void
+    public function test_auto_split_pending_tops_up_toward_target_ratio_without_touching_existing_assignments(): void
     {
         $user = $this->authUser();
 
@@ -225,20 +183,23 @@ class PcdAnnotationTest extends TestCase
         $existingTrain = PcdImage::factory()->for($user, 'uploader')->count(8)->create(['split' => 'train']);
         $unassigned = PcdImage::factory()->for($user, 'uploader')->count(10)->create(['split' => null]);
 
-        $this->actingAs($user)
-            ->postJson('/api/pcd-images/auto-split')
-            ->assertOk();
-
-        // Existing train assignments must be untouched.
-        foreach ($existingTrain as $image) {
-            $this->assertDatabaseHas('pcd_images', ['image_id' => $image->image_id, 'split' => 'train']);
-        }
+        $result = PcdImage::autoSplitPending();
 
         // Combined total is 18 (8 existing + 10 newly assigned); target
         // shares are 80/10/10 of 18 = 14.4 / 1.8 / 1.8 -> largest-remainder
         // apportionment gives 14/2/2. 8 of the 14 train slots are already
         // filled, so only 6 of the 10 unassigned should go to train, with
         // the remaining 4 split 2/2 across val/test.
+        $this->assertSame(10, $result['assigned']);
+        $this->assertSame(6, $result['train']);
+        $this->assertSame(2, $result['val']);
+        $this->assertSame(2, $result['test']);
+
+        // Existing train assignments must be untouched.
+        foreach ($existingTrain as $image) {
+            $this->assertDatabaseHas('pcd_images', ['image_id' => $image->image_id, 'split' => 'train']);
+        }
+
         $splitCounts = PcdImage::whereIn('image_id', $unassigned->pluck('image_id'))
             ->selectRaw('split, count(*) as c')
             ->groupBy('split')
@@ -250,13 +211,25 @@ class PcdAnnotationTest extends TestCase
         $this->assertNull($splitCounts[''] ?? null);
     }
 
-    public function test_auto_split_returns_422_when_nothing_unassigned(): void
+    public function test_auto_split_pending_is_a_noop_when_nothing_unassigned(): void
     {
         $user = $this->authUser();
         PcdImage::factory()->for($user, 'uploader')->create(['split' => 'train']);
 
-        $this->actingAs($user)
-            ->postJson('/api/pcd-images/auto-split')
-            ->assertStatus(422);
+        $result = PcdImage::autoSplitPending();
+
+        $this->assertSame(['assigned' => 0, 'train' => 0, 'val' => 0, 'test' => 0], $result);
+    }
+
+    public function test_auto_split_command_backfills_unassigned_images(): void
+    {
+        $user = $this->authUser();
+        PcdImage::factory()->for($user, 'uploader')->count(2)->create(['split' => null]);
+
+        $this->artisan('pcd:auto-split')
+            ->expectsOutputToContain('Auto-split 2 image(s)')
+            ->assertExitCode(0);
+
+        $this->assertDatabaseMissing('pcd_images', ['split' => null]);
     }
 }

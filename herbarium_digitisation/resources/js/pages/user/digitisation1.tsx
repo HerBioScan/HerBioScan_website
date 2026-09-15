@@ -10,6 +10,7 @@ import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
+import { resolveXsrfCookie } from '@/lib/csrf';
 import {
     buildMainWorkflowProgress,
     normalizeWorkflowStatus,
@@ -1891,26 +1892,6 @@ export default function Digitisation1() {
     const ocrStartedAtRef = useRef<number>(0);
     const leafStartedAtRef = useRef<number>(0);
     const stallDetectedRef = useRef(false);
-    const resolveCsrfToken = (): string => {
-        const metaToken = document
-            .querySelector('meta[name="csrf-token"]')
-            ?.getAttribute('content')
-            ?.trim();
-
-        if (metaToken) {
-            return metaToken;
-        }
-
-        const xsrfCookie = document.cookie
-            .split('; ')
-            .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-            ?.split('=')
-            .slice(1)
-            .join('=');
-
-        return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
-    };
-
     const fetchOutputs = useCallback(async (): Promise<void> => {
         if (!jobId) {
             return;
@@ -2360,7 +2341,7 @@ export default function Digitisation1() {
         setSaveSuccess(null);
 
         try {
-            const csrfToken = resolveCsrfToken();
+            const csrfToken = resolveXsrfCookie();
             const response = await fetch(
                 `/api/digitisation/jobs/${encodeURIComponent(jobId)}/images/${selectedCard.image_id}/details`,
                 {
@@ -2371,7 +2352,6 @@ export default function Digitisation1() {
                         'X-Requested-With': 'XMLHttpRequest',
                         ...(csrfToken !== ''
                             ? {
-                                  'X-CSRF-TOKEN': csrfToken,
                                   'X-XSRF-TOKEN': csrfToken,
                               }
                             : {}),
@@ -2446,7 +2426,7 @@ export default function Digitisation1() {
         setSaveSuccess(null);
 
         try {
-            const csrfToken = resolveCsrfToken();
+            const csrfToken = resolveXsrfCookie();
             const response = await fetch(
                 `/api/digitisation/jobs/${encodeURIComponent(jobId)}/images/${selectedCard.image_id}/herbarium-sheet`,
                 {
@@ -2455,7 +2435,6 @@ export default function Digitisation1() {
                         Accept: 'application/json',
                         ...(csrfToken !== ''
                             ? {
-                                  'X-CSRF-TOKEN': csrfToken,
                                   'X-XSRF-TOKEN': csrfToken,
                               }
                             : {}),

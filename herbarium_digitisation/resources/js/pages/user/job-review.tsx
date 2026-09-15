@@ -10,6 +10,7 @@ import {
     GlassCard,
     PrimaryButton,
 } from '@/styles/shared';
+import { resolveXsrfCookie } from '@/lib/csrf';
 
 type ReviewImage = {
     image_id: number;
@@ -44,22 +45,6 @@ function ccLabel(image: ReviewImage): string {
         default:
             return `Colour correction: ${image.cc_status ?? 'pending'}`;
     }
-}
-
-function resolveCsrfToken(): string {
-    const metaToken = document
-        .querySelector('meta[name="csrf-token"]')
-        ?.getAttribute('content')
-        ?.trim();
-    if (metaToken) return metaToken;
-
-    const xsrfCookie = document.cookie
-        .split('; ')
-        .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-        ?.split('=')
-        .slice(1)
-        .join('=');
-    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
 }
 
 const Grid = styled.div`
@@ -124,7 +109,7 @@ export default function JobReview() {
                 headers: {
                     Accept: 'application/json',
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': resolveCsrfToken(),
+                    'X-XSRF-TOKEN': resolveXsrfCookie(),
                 },
                 body: JSON.stringify({ override_decision: 'accept' }),
             },
@@ -143,7 +128,7 @@ export default function JobReview() {
                     method: 'POST',
                     headers: {
                         Accept: 'application/json',
-                        'X-CSRF-TOKEN': resolveCsrfToken(),
+                        'X-XSRF-TOKEN': resolveXsrfCookie(),
                     },
                 },
             );

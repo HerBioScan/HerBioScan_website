@@ -20,24 +20,7 @@ import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
 import { NotificationPanel } from '@/components/notification-panel';
 import type { AppNotification, NotificationsResponse } from '@/types/notification';
-
-function resolveCsrfToken(): string {
-    const metaToken = document
-        .querySelector('meta[name="csrf-token"]')
-        ?.getAttribute('content')
-        ?.trim();
-
-    if (metaToken) return metaToken;
-
-    const xsrfCookie = document.cookie
-        .split('; ')
-        .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-        ?.split('=')
-        .slice(1)
-        .join('=');
-
-    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
-}
+import { resolveXsrfCookie } from '@/lib/csrf';
 
 interface CollapsibleProps {
     $isCollapsed: boolean;
@@ -475,7 +458,7 @@ export function AppSidebar() {
         try {
             await fetch(`/api/user/notifications/${id}/mark-read`, {
                 method: 'POST',
-                headers: { 'X-CSRF-TOKEN': resolveCsrfToken() },
+                headers: { 'X-XSRF-TOKEN': resolveXsrfCookie() },
                 credentials: 'include',
             });
         } catch (err) {
@@ -491,7 +474,7 @@ export function AppSidebar() {
         try {
             await fetch('/api/user/notifications/mark-read', {
                 method: 'POST',
-                headers: { 'X-CSRF-TOKEN': resolveCsrfToken() },
+                headers: { 'X-XSRF-TOKEN': resolveXsrfCookie() },
                 credentials: 'include',
             });
         } catch (err) {

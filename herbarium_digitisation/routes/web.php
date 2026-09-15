@@ -2,26 +2,25 @@
 
 use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\AnnotationController;
-use App\Http\Controllers\PcdAnnotationController;
-use App\Http\Controllers\DigitisationController;
-use App\Http\Controllers\MobileScanController;
-use App\Http\Controllers\PredictController;
-use App\Http\Controllers\DigitisationResultController;
-use Illuminate\Support\Facades\Route;
-use Laravel\Fortify\Features;
-
-use App\Http\Controllers\MapController;
-use App\Http\Controllers\DetailsController;
 use App\Http\Controllers\AuthController;
-use App\Http\Controllers\StatsController;
-use App\Http\Controllers\UserProfileController;
+use App\Http\Controllers\DetailsController;
+use App\Http\Controllers\DigitisationController;
+use App\Http\Controllers\DigitisationResultController;
+use App\Http\Controllers\EnvironmentalConditionController;
+use App\Http\Controllers\MapController;
+use App\Http\Controllers\MobileScanController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PcdAnnotationController;
+use App\Http\Controllers\PredictController;
 use App\Http\Controllers\SpeciesController;
 use App\Http\Controllers\SpeciesDistributionController;
-use App\Http\Controllers\EnvironmentalConditionController;
-use Inertia\Inertia;
+use App\Http\Controllers\StatsController;
 use App\Http\Controllers\TwoFactorProfileController;
-use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\UserProfileController;
 use App\Http\Controllers\WfoImportController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
 Route::middleware('auth')->group(function () {
     Route::post('/api/identify', [PredictController::class, 'identify']);
@@ -44,9 +43,10 @@ Route::middleware('auth')->group(function () {
     // Route::inertia('/profile', 'user/profile')->name('profile');
     Route::get('/profile', function () {
         $user = auth()->user();
+
         return Inertia::render('user/profile', [
-            'twoFactorEnabled' => !is_null($user->two_factor_secret),
-            'twoFactorConfirmed' => !is_null($user->two_factor_confirmed_at),
+            'twoFactorEnabled' => ! is_null($user->two_factor_secret),
+            'twoFactorConfirmed' => ! is_null($user->two_factor_confirmed_at),
             'status' => session('status'),
         ]);
     })->name('profile');
@@ -57,10 +57,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/profile/two-factor/confirm', [TwoFactorProfileController::class, 'confirm'])->name('profile.two-factor.confirm');
     Route::get('/profile/two-factor/qr', [TwoFactorProfileController::class, 'qrCode'])->name('profile.two-factor.qr');
     Route::get('/profile/two-factor/recovery-codes', [TwoFactorProfileController::class, 'recoveryCodes'])->name('profile.two-factor.recovery-codes');
-    Route::get('/profile/two-factor/password-confirmed', function (Illuminate\Http\Request $request) {
+    Route::get('/profile/two-factor/password-confirmed', function (Request $request) {
         return response()->json([
             'confirmed' => $request->session()->has('auth.password_confirmed_at') &&
-                (time() - $request->session()->get('auth.password_confirmed_at', 0)) < config('auth.password_timeout', 10800)
+                (time() - $request->session()->get('auth.password_confirmed_at', 0)) < config('auth.password_timeout', 10800),
         ]);
     })->name('profile.two-factor.password-confirmed');
     Route::post('/profile', [UserProfileController::class, 'update'])->name('profile.update.user');
@@ -81,11 +81,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/pcd-images', [PcdAnnotationController::class, 'store'])->name('pcd-images.store');
     Route::post('/api/pcd-images/{image}/infer', [PcdAnnotationController::class, 'infer'])->name('pcd-images.infer');
     Route::put('/api/pcd-images/{image}/annotations', [PcdAnnotationController::class, 'saveAnnotations'])->name('pcd-images.annotations.save');
-    Route::patch('/api/pcd-images/{image}', [PcdAnnotationController::class, 'updateSplit'])->name('pcd-images.update-split');
     Route::delete('/api/pcd-images/{image}', [PcdAnnotationController::class, 'destroy'])->name('pcd-images.destroy');
     Route::post('/api/pcd-images/bulk-delete', [PcdAnnotationController::class, 'bulkDestroy'])->name('pcd-images.bulk-destroy');
-    Route::post('/api/pcd-images/bulk-split', [PcdAnnotationController::class, 'bulkUpdateSplit'])->name('pcd-images.bulk-update-split');
-    Route::post('/api/pcd-images/auto-split', [PcdAnnotationController::class, 'autoSplit'])->name('pcd-images.auto-split');
 });
 
 Route::get('/admin/admin_dashboard', [AdminAccountController::class, 'index'])
@@ -126,9 +123,9 @@ Route::get('/forgot-password', [AuthController::class, 'forgotPasswordPage'])->m
 Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('guest')->name('password.email');
 Route::get('/reset-password/{token}', [AuthController::class, 'resetPasswordPage'])->middleware('guest')->name('password.reset');
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('guest')->name('password.update');
-Route::get('/two-factor-challenge', fn() => Inertia::render('auth/two-factor-challenge'))->name('two-factor.login')->middleware('guest');
+Route::get('/two-factor-challenge', fn () => Inertia::render('auth/two-factor-challenge'))->name('two-factor.login')->middleware('guest');
 
-    // identification service route
+// identification service route
 // Route::post('/api/identify', [PredictController::class, 'identify']);
 // Route::post('/api/heatmap', [PredictController::class, 'heatmap']);
 // // save inferenve result
@@ -137,7 +134,7 @@ Route::get('/two-factor-challenge', fn() => Inertia::render('auth/two-factor-cha
 // Route::get('/api/history', [PredictController::class, 'history']);
 Route::get('/identification/{id}', function ($id) {
     return Inertia::render('user/identification', [
-        'id' => $id
+        'id' => $id,
     ]);
 });
 

@@ -8,6 +8,7 @@ import {
     normalizeWorkflowStatus,
     serviceProgressPercent,
 } from '@/lib/workflow-progress';
+import { resolveXsrfCookie } from '@/lib/csrf';
 import {
     PageContainer,
     MainContent,
@@ -128,19 +129,6 @@ const SECTIONS: { key: Exclude<FilterKey, 'all'>; label: string }[] = [
 ];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function resolveCsrfToken(): string {
-    const metaToken = document
-        .querySelector('meta[name="csrf-token"]')
-        ?.getAttribute('content')
-        ?.trim();
-    if (metaToken) return metaToken;
-    const xsrfCookie = document.cookie
-        .split('; ')
-        .find((c) => c.startsWith('XSRF-TOKEN='))
-        ?.split('=').slice(1).join('=');
-    return xsrfCookie ? decodeURIComponent(xsrfCookie) : '';
-}
 
 function normalizeRotationDegrees(value: number | null | undefined): number {
     if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
@@ -530,7 +518,7 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                 headers: {
                     Accept: 'application/json',
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': resolveCsrfToken(),
+                    'X-XSRF-TOKEN': resolveXsrfCookie(),
                 },
                 credentials: 'same-origin',
                 body: JSON.stringify(payload),
@@ -561,7 +549,7 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                     headers: {
                         Accept: 'application/json',
                         'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': resolveCsrfToken(),
+                        'X-XSRF-TOKEN': resolveXsrfCookie(),
                     },
                     credentials: 'same-origin',
                     body: JSON.stringify({
@@ -991,7 +979,7 @@ export default function HistoryPage() {
                 headers: {
                     Accept: 'application/json',
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': resolveCsrfToken(),
+                    'X-XSRF-TOKEN': resolveXsrfCookie(),
                 },
                 credentials: 'same-origin',
             });

@@ -1,4 +1,4 @@
-import { resolveCsrfToken } from '@/lib/csrf';
+import { resolveXsrfCookie } from '@/lib/csrf';
 
 // Runs the PCD folder-upload batch outside of any single page component, as
 // plain module state — not React state. Inertia navigation swaps the
@@ -21,14 +21,6 @@ export type PcdUploadedImage = {
     createdAt: string | null;
 };
 
-export type PcdBoxPayload = {
-    class_id: number;
-    x_center: number;
-    y_center: number;
-    width: number;
-    height: number;
-};
-
 export type PcdUploadState = {
     isUploading: boolean;
     completed: number;
@@ -44,11 +36,8 @@ const listeners = new Set<() => void>();
 // Fires once per successfully uploaded image, but only while something is
 // listening (i.e. the annotate page happens to be mounted) — the manager
 // doesn't need to buffer completed images itself, since the page re-fetches
-// the authoritative list from the server on every mount anyway. The source
-// `File` is passed back (not just the filename) so a caller matching this
-// against a local pending-upload list can't confuse two files that happen to
-// share a name in different subfolders.
-let onImageUploaded: ((image: PcdUploadedImage, file: File) => void) | null = null;
+// the authoritative list from the server on every mount anyway.
+let onImageUploaded: ((image: PcdUploadedImage) => void) | null = null;
 
 function setState(next: PcdUploadState) {
     state = next;
@@ -64,7 +53,7 @@ export function getPcdUploadSnapshot(): PcdUploadState {
     return state;
 }
 
-export function setPcdImageUploadedListener(listener: ((image: PcdUploadedImage, file: File) => void) | null) {
+export function setPcdImageUploadedListener(listener: ((image: PcdUploadedImage) => void) | null) {
     onImageUploaded = listener;
 }
 
@@ -80,10 +69,7 @@ function folderPathFor(file: File): string | null {
     return folder || null;
 }
 
-// annotationsByFile: boxes drawn locally before upload (the "annotate
-// offline" PCD flow) — attached per-file so they're created server-side in
-// the same request/transaction as the image itself.
-export function startPcdUpload(files: File[], annotationsByFile?: Map<File, PcdBoxPayload[]>): void {
+export function startPcdUpload(files: File[]): void {
     if (state.isUploading || files.length === 0) return;
 
     setState({ isUploading: true, completed: 0, total: files.length, failures: [] });
@@ -97,11 +83,9 @@ export function startPcdUpload(files: File[], annotationsByFile?: Map<File, PcdB
                 formData.append('image', file);
                 const folder = folderPathFor(file);
                 if (folder) formData.append('upload_folder', folder);
-                const boxes = annotationsByFile?.get(file);
-                if (boxes && boxes.length > 0) formData.append('annotations', JSON.stringify(boxes));
                 const response = await fetch('/api/pcd-images', {
                     method: 'POST',
-                    headers: { Accept: 'application/json', 'X-CSRF-TOKEN': resolveCsrfToken() },
+                    headers: { Accept: 'application/json', 'X-XSRF-TOKEN': resolveXsrfCookie() },
                     credentials: 'same-origin',
                     body: formData,
                 });
@@ -109,7 +93,7 @@ export function startPcdUpload(files: File[], annotationsByFile?: Map<File, PcdB
                 if (!response.ok) {
                     throw new Error(payload.message || 'Upload failed.');
                 }
-                onImageUploaded?.(payload.image as PcdUploadedImage, file);
+                onImageUploaded?.(payload.image as PcdUploadedImage);
             } catch (error) {
                 failures.push(`${file.name} (${error instanceof Error ? error.message : 'upload failed'})`);
             }
