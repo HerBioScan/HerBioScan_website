@@ -91,10 +91,33 @@ if (-not $SkipSeaweed) {
     Write-Host "[6/10] SeaweedFS object storage (S3 API :8333, filer UI :8888)" -ForegroundColor Yellow
     $weedExe = "$SeaweedPath/weed.exe"
     if (Test-Path $weedExe) {
-        $weedCommand = "$weedExe server -filer -s3 -s3.config=$SeaweedPath\s3.json -dir=$SeaweedPath\data -volume.port=8081 -master.port=9333 -filer.port=8888 -s3.port=8333"
-        Start-Service -Name "SeaweedFS" `
-            -WorkDir $SeaweedPath `
-            -Command $weedCommand
+        # Kill any weed.exe left running from a previous session - otherwise it
+        # squats on the S3/filer/master ports and the new instance below can't bind.
+        $staleWeed = Get-Process -Name "weed" -ErrorAction SilentlyContinue
+        if ($staleWeed) {
+            Write-Host "  Stopping stale weed.exe from a previous session (PID $($staleWeed.Id -join ', '))" -ForegroundColor DarkGray
+            $staleWeed | Stop-Process -Force
+            Start-Sleep -Seconds 1
+        }
+
+        # Launched directly via Start-Process -ArgumentList (array), not the
+        # shared Start-Service helper's inline '&' invocation - Windows
+        # PowerShell 5.1's native command-line builder mis-tokenizes
+        # "-flag.sub=value" args (e.g. -volume.port=8081) when run through '&',
+        # silently splitting them into "-volume" + ".port=8081" and dropping
+        # the intended port/config. Start-Process -ArgumentList bypasses that
+        # broken code path and passes the array through untouched.
+        $weedArgs = @(
+            "server", "-filer", "-s3",
+            "-s3.config=$SeaweedPath\s3.json",
+            "-dir=$SeaweedPath\data",
+            "-volume.port=8081",
+            "-master.port=9333",
+            "-filer.port=8888",
+            "-s3.port=8333"
+        )
+        Start-Process -FilePath $weedExe -ArgumentList $weedArgs -WorkingDirectory $SeaweedPath -WindowStyle Normal
+        Write-Host "  Started: [SeaweedFS]"
     } else {
         Write-Host "  weed.exe not found at $weedExe - see README 'SeaweedFS (Object Storage)'" -ForegroundColor Red
         Write-Host "  (pass -SeaweedPath to override, or -SkipSeaweed if not using S3 storage locally)" -ForegroundColor Red
