@@ -5,8 +5,6 @@ use App\Http\Controllers\AnnotationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DetailsController;
 use App\Http\Controllers\DigitisationController;
-use App\Http\Controllers\MobileScanController;
-use App\Http\Controllers\PredictController;
 use App\Http\Controllers\PredictionDashboardController;
 use App\Http\Controllers\DigitisationResultController;
 use App\Http\Controllers\EnvironmentalConditionController;
