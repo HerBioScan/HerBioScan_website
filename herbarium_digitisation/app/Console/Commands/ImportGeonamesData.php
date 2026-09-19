@@ -6,7 +6,7 @@ use Illuminate\Console\Command;
 
 class ImportGeonamesData extends Command
 {
-    protected $signature = 'geonames:import {path : Path to a GeoNames country export TSV (e.g. F:/MY/MY.txt)}';
+    protected $signature = 'geonames:import {path : Path to a GeoNames country export TSV, plain or .gz (e.g. F:/MY/MY.txt)}';
     protected $description = 'Full-replace load of a GeoNames country TSV into geonames + geoname_alternate_names via Postgres COPY';
 
     // Standard GeoNames `geoname` table column order (geonames.org/export/, no header row).
@@ -21,6 +21,11 @@ class ImportGeonamesData extends Command
     {
         if (!extension_loaded('pgsql')) {
             $this->error('The native pgsql PHP extension is required (COPY is not reachable through PDO).');
+            return self::FAILURE;
+        }
+
+        if (!extension_loaded('zlib')) {
+            $this->error('The zlib PHP extension is required to read the gzipped GeoNames file.');
             return self::FAILURE;
         }
 
@@ -142,14 +147,15 @@ class ImportGeonamesData extends Command
             throw new \RuntimeException('COPY failed to start: '.pg_last_error($conn));
         }
 
-        $handle = fopen($path, 'r');
-        while (($line = fgets($handle)) !== false) {
+        // gzopen reads both gzip and plain files, so .txt and .txt.gz share one path.
+        $handle = gzopen($path, 'r');
+        while (($line = gzgets($handle)) !== false) {
             if (pg_put_line($conn, $line) === false) {
-                fclose($handle);
+                gzclose($handle);
                 throw new \RuntimeException('COPY write failed: '.pg_last_error($conn));
             }
         }
-        fclose($handle);
+        gzclose($handle);
 
         // No "\." sentinel: pg_end_copy() sends the real CopyDone protocol message,
         // and a literal sentinel line here would just be inserted as bogus data.
