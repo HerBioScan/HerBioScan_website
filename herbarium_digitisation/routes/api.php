@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\IdentificationSpeciesController;
 
 use App\Http\Controllers\SpeciesLookupController;
+use App\Http\Controllers\GeonameLookupController;
 
 
 /*
@@ -57,3 +58,5 @@ Route::middleware(VerifyOcrCallbackToken::class)
 Route::get('/species-labels', [IdentificationSpeciesController::class, 'index']);
 
 Route::get('/species-check', [SpeciesLookupController::class, 'check']);
+
+Route::get('/geoname-lookup', [GeonameLookupController::class, 'resolve']);
