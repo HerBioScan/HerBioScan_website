@@ -257,19 +257,16 @@ cd herbarium_digitisation
 php artisan migrate
 php artisan queue:work identification_database --queue=identification
 ```
+
 ```bash
 cd herbarium_digitisation
 php artisan queue:work
 ```
 
-For ImportWFO Species name cross-checking,   
+For ImportWFO Species name cross-checking,
 
-Go to [here](https://zenodo.org/records/18007552) , download `wfo_plantlist_2025-12.zip`. Log in via admin account and paste the absolute file path pointing to where you saved the extracted files.   
+Go to [here](https://zenodo.org/records/18007552) , download `wfo_plantlist_2025-12.zip`. Log in via admin account and paste the absolute file path pointing to where you saved the extracted files.
 (e.g., C:\Users\Admin\Documents\wfo_plantlist_2025-12\)
-
-
-
-
 
 ### 7.2 Image Quality Check / IQC (port 9001)
 
@@ -663,7 +660,6 @@ Related code: `IdentificationRequest::user()` relationship, `ProcessIdentificati
 In addition to standard system requirements, ensure the following services are running on your host machine before starting the application:
 
 - `PostgreSQL:` Running and reachable on host port `5433` (either via Docker or local installation).
-
 - `SeaweedFS:` Running natively on the host per the SeaweedFS setup (e.g., `weed.exe ... -s3.port=8333`). The container routes to it via `host.docker.internal:8333`.
 
 **Environment Configuration**

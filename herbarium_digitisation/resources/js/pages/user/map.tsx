@@ -1,14 +1,27 @@
 ﻿import React, { useState, useRef, useEffect, useMemo } from 'react';
-import styled from 'styled-components';
-import { MapContainer, TileLayer, ZoomControl, useMap } from 'react-leaflet';
+import styled, { createGlobalStyle } from 'styled-components';
+import {
+    ImageOverlay,
+    MapContainer,
+    GeoJSON,
+    Marker,
+    Pane,
+    Polyline,
+    ZoomControl,
+    useMap,
+} from 'react-leaflet';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { imageNotFoundPlaceholder } from '@/lib/utils';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import 'leaflet.heat';
+import { feature } from 'topojson-client';
+import worldLand from 'world-atlas/land-50m.json';
+import worldCountries from 'world-atlas/countries-50m.json';
+import placeLabelData from '@/data/place-labels.json';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { RotateCcw, Search, X, Flame, MapPin } from 'lucide-react';
+import { RotateCcw, Search, X, Flame, MapPin, Mountain } from 'lucide-react';
 import axios from 'axios';
 import { PageContainer, typography } from '@/styles/shared';
 import {
@@ -262,6 +275,407 @@ const WORLD_BOUNDS: L.LatLngBoundsExpression = [
     [85, 180],
 ];
 
+const landGeoJSON = feature(
+    worldLand as any,
+    (worldLand as any).objects.land,
+) as any;
+const countriesGeoJSON = feature(
+    worldCountries as any,
+    (worldCountries as any).objects.countries,
+) as any;
+
+// Latitude/longitude reference grid, drawn every 20 degrees.
+const GRATICULE_LINES: [number, number][][] = (() => {
+    const lines: [number, number][][] = [];
+    for (let lat = -80; lat <= 80; lat += 20) {
+        lines.push([
+            [lat, -180],
+            [lat, 180],
+        ]);
+    }
+    for (let lng = -180; lng <= 180; lng += 20) {
+        lines.push([
+            [-85, lng],
+            [85, lng],
+        ]);
+    }
+    return lines;
+})();
+
+// Stable hash so each country always gets the same shade across re-renders.
+function hashString(str: string): number {
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+        hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+    }
+    return hash;
+}
+
+// Per-country fill in a narrow green/olive hue range, so bordering countries
+// read as distinct regions (like a political atlas) without looking gaudy
+// next to the specimen pins.
+function countryFillColor(f: any, dark: boolean): string {
+    const key = String(f?.id ?? f?.properties?.name ?? '');
+    const hash = hashString(key);
+    const hue = 68 + (hash % 55);
+    const sat = 26 + (hash % 14);
+    const light = dark ? 15 + (hash % 7) : 76 + (hash % 12);
+    return `hsl(${hue}, ${sat}%, ${light}%)`;
+}
+
+// Matching-resolution (10m) Asia-region country fill, fetched at runtime and
+// layered on top of the coarse 50m world-atlas countries below -- fixes a
+// coastline mismatch where the 10m state-border lines (PoliticalBorders)
+// didn't line up with the 50m coastline underneath them (two different
+// Natural Earth vintages/resolutions never perfectly agree on a coastline).
+// Filtered to Asia only (same scope as the state-border data) rather than
+// upgrading the whole world to 10m, since the app doesn't need that detail
+// outside the region it's actually used in.
+const COUNTRIES_ASIA_URL = '/data/countries-asia-10m.json';
+let countriesAsiaPromise: Promise<any> | null = null;
+function loadCountriesAsia(): Promise<any> {
+    if (!countriesAsiaPromise) {
+        countriesAsiaPromise = fetch(COUNTRIES_ASIA_URL).then((res) =>
+            res.json(),
+        );
+    }
+    return countriesAsiaPromise;
+}
+
+function AsiaDetailBasemap({ dark }: { dark: boolean }) {
+    const [countriesAsia, setCountriesAsia] = useState<any>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        loadCountriesAsia().then((data) => {
+            if (!cancelled) setCountriesAsia(data);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    if (!countriesAsia) return null;
+
+    return (
+        <GeoJSON
+            key={`asia-detail-${dark}`}
+            data={countriesAsia}
+            style={(f) => ({
+                fillColor: countryFillColor(f, dark),
+                fillOpacity: 0.9,
+                color: dark ? '#4a6a4a' : '#8fa87f',
+                weight: 0.5,
+            })}
+            interactive={false}
+        />
+    );
+}
+
+function LocalBasemap({ dark }: { dark: boolean }) {
+    const map = useMap();
+
+    useEffect(() => {
+        map.getContainer().style.background = dark ? '#141a26' : '#9fcbe0';
+    }, [dark, map]);
+
+    return (
+        // Own pane, z-index below the default overlayPane (400), so the
+        // heat layer (hardcoded to overlayPane by leaflet.heat) and markers
+        // always render above the basemap regardless of mount order.
+        <Pane name="basemapPane" style={{ zIndex: 350 }}>
+            <GeoJSON
+                key={`land-${dark}`}
+                data={landGeoJSON}
+                style={{
+                    fillColor: dark ? '#26301f' : '#d4e6c3',
+                    fillOpacity: 1,
+                    color: dark ? '#3d5e3d' : '#8fb08f',
+                    weight: 0.6,
+                }}
+                interactive={false}
+            />
+            <GeoJSON
+                key={`countries-${dark}`}
+                data={countriesGeoJSON}
+                style={(f) => ({
+                    fillColor: countryFillColor(f, dark),
+                    fillOpacity: 0.9,
+                    color: dark ? '#4a6a4a' : '#8fa87f',
+                    weight: 0.5,
+                })}
+                interactive={false}
+            />
+            <AsiaDetailBasemap dark={dark} />
+            {GRATICULE_LINES.map((positions, i) => (
+                <Polyline
+                    key={`grid-${dark}-${i}`}
+                    positions={positions}
+                    pathOptions={{
+                        color: dark ? '#5a7a8a' : '#ffffff',
+                        weight: 0.5,
+                        opacity: dark ? 0.2 : 0.5,
+                        dashArray: '1 5',
+                    }}
+                    interactive={false}
+                />
+            ))}
+        </Pane>
+    );
+}
+
+// Bundled Natural Earth "Cross-blended Hypsometric Tints with Shaded Relief
+// and Water" raster (public domain, naturalearthdata.com). The source is
+// Plate Carree (linear degrees/pixel) but Leaflet renders in Web Mercator
+// (increasingly stretched toward the poles) -- placing the raw image via
+// ImageOverlay's plain linear stretch made everything look squashed
+// horizontally. Pre-warped it row-by-row into Web Mercator offline (Python:
+// for each output row, invert the Mercator y formula to find the source
+// latitude, bilinear-blend the two nearest source rows) so it now lines up
+// pixel-for-pixel with WORLD_BOUNDS on this map. 10800-wide (full native
+// horizontal res) x ~10765 tall, JPEG q92, ~12MB. Stored at
+// public/images/basemap as a single static file (no tile server, no
+// internet). Alternative to LocalBasemap; user picks between the two with
+// the toolbar toggle.
+const RASTER_BASEMAP_URL = '/images/basemap/hypsometric-relief.jpg';
+
+function RasterBasemap({ dark }: { dark: boolean }) {
+    const map = useMap();
+
+    useEffect(() => {
+        map.getContainer().style.background = dark ? '#0d1420' : '#9fcbe0';
+    }, [dark, map]);
+
+    return (
+        <Pane name="basemapPane" style={{ zIndex: 350 }}>
+            <ImageOverlay
+                url={RASTER_BASEMAP_URL}
+                bounds={WORLD_BOUNDS}
+                className={dark ? 'raster-basemap-dark' : undefined}
+                interactive={false}
+            />
+        </Pane>
+    );
+}
+
+// State/province borders (Natural Earth admin-1, 10m resolution) for the
+// SEA region + immediate neighbors -- filtered from the worldwide dataset
+// (which only has full country coverage at 10m; the smaller 50m admin-1
+// file only covers a handful of large countries and is missing Malaysia
+// entirely) down to a lat/lng box around SEA_BOUNDS. At 3MB this is too big
+// to statically import (it got inlined straight into the JS bundle, ~3MB
+// raw / ~900KB gzip added to map.js) -- served instead as a public static
+// file and fetched once at runtime, same treatment as the raster basemap
+// image, cached at module scope so toggling doesn't refetch.
+//
+// TODO: this only goes down to admin-1 (state/province) -- there is no
+// admin-2 (district/division) level here, e.g. Sarawak's own divisions
+// (Kuching, Sibu, Miri, Bintulu, ...) aren't in this data at any resolution,
+// because Natural Earth doesn't go that deep. The standard source for
+// country-specific admin-2 detail is GADM (gadm.org), but unlike everything
+// else bundled in this app (Natural Earth = public domain), GADM's license
+// is non-commercial/academic-use-only with no redistribution rights --
+// explicitly deferred pending a decision on whether that license is
+// acceptable for this project.
+const STATE_BOUNDARIES_URL = '/data/state-boundaries.json';
+let stateBoundariesPromise: Promise<any> | null = null;
+function loadStateBoundaries(): Promise<any> {
+    if (!stateBoundariesPromise) {
+        stateBoundariesPromise = fetch(STATE_BOUNDARIES_URL).then((res) =>
+            res.json(),
+        );
+    }
+    return stateBoundariesPromise;
+}
+
+// Always shown in both basemap modes; country-level lines are added on top
+// only in terrain mode, since LocalBasemap's own countriesGeoJSON already
+// draws those for vector mode.
+function PoliticalBorders({
+    dark,
+    showCountryLines,
+}: {
+    dark: boolean;
+    showCountryLines: boolean;
+}) {
+    const [stateBoundaries, setStateBoundaries] = useState<any>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        loadStateBoundaries().then((data) => {
+            if (!cancelled) setStateBoundaries(data);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const lineColor = dark ? 'rgba(255,255,255,0.55)' : 'rgba(59,46,36,0.55)';
+    const stateColor = dark ? 'rgba(255,255,255,0.32)' : 'rgba(59,46,36,0.4)';
+
+    return (
+        <Pane name="bordersPane" style={{ zIndex: 365 }}>
+            {showCountryLines && (
+                <GeoJSON
+                    key={`country-lines-${dark}`}
+                    data={countriesGeoJSON}
+                    style={{
+                        fillOpacity: 0,
+                        color: lineColor,
+                        weight: 0.9,
+                    }}
+                    interactive={false}
+                />
+            )}
+            {stateBoundaries && (
+                <GeoJSON
+                    key={`state-lines-${dark}`}
+                    data={stateBoundaries as any}
+                    style={{
+                        fillOpacity: 0,
+                        color: stateColor,
+                        weight: 0.5,
+                        dashArray: '2 3',
+                    }}
+                    interactive={false}
+                />
+            )}
+        </Pane>
+    );
+}
+
+type PlaceRow = [name: string, lat: number, lng: number, population: number];
+const placeLabels = placeLabelData as {
+    tier1: PlaceRow[];
+    tier2: PlaceRow[];
+    tier3: PlaceRow[];
+};
+
+const MapGlobalStyle = createGlobalStyle`
+    .raster-basemap-dark {
+        filter: brightness(0.55) saturate(0.8) hue-rotate(-6deg);
+    }
+    .place-label-marker {
+        background: transparent;
+        border: none;
+    }
+    .place-label-text {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        white-space: nowrap;
+        pointer-events: none;
+        font-family: system-ui, sans-serif;
+        font-weight: 600;
+        font-size: 11px;
+        letter-spacing: 0.02em;
+    }
+    .place-label-text.tier1 {
+        font-size: 13px;
+        font-weight: 700;
+    }
+    .place-label-text.light {
+        color: #33402c;
+        text-shadow:
+            0 1px 2px rgba(255, 255, 255, 0.85),
+            0 0 4px rgba(255, 255, 255, 0.6);
+    }
+    .place-label-text.dark {
+        color: #dbe6d3;
+        text-shadow:
+            0 1px 2px rgba(0, 0, 0, 0.85),
+            0 0 4px rgba(0, 0, 0, 0.6);
+    }
+`;
+
+function escapeHtml(value: string): string {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function placeLabelIcon(name: string, dark: boolean, tier: number): L.DivIcon {
+    return L.divIcon({
+        className: 'place-label-marker',
+        html: `<span class="place-label-text ${dark ? 'dark' : 'light'} tier${tier}">${escapeHtml(name)}</span>`,
+        iconSize: [0, 0],
+    });
+}
+
+// All bundled places, sorted once by population descending so bigger cities
+// always win a spot over smaller towns when screen space is tight.
+const ALL_PLACES: PlaceRow[] = [
+    ...placeLabels.tier1,
+    ...placeLabels.tier2,
+    ...placeLabels.tier3,
+].sort((a, b) => b[3] - a[3]);
+
+function tierFor(population: number): number {
+    if (population >= 3_000_000) return 1;
+    if (population >= 500_000) return 2;
+    return 3;
+}
+
+// Minimum on-screen gap (px) between two accepted labels' anchor points.
+const LABEL_MIN_SPACING_PX = 90;
+// Safety cap so an extreme zoom-out over a dense region can't mount
+// thousands of markers at once.
+const LABEL_MAX_VISIBLE = 250;
+
+// City/town name labels, filtered to a small bundled subset (world's major
+// cities + minor SEA-region towns). Instead of fixed zoom-based tiers, this
+// greedily fits labels on screen: big cities always show, smaller towns only
+// appear once there's actual room for them -- so more reveal naturally as
+// you zoom in and things spread apart, without hardcoded zoom thresholds.
+function PlaceLabels({ dark }: { dark: boolean }) {
+    const map = useMap();
+    const [visible, setVisible] = useState<[PlaceRow, number][]>([]);
+
+    useEffect(() => {
+        const recompute = () => {
+            const bounds = map.getBounds().pad(0.15);
+            const accepted: [PlaceRow, number][] = [];
+            const points: L.Point[] = [];
+
+            for (const row of ALL_PLACES) {
+                const [, lat, lng, population] = row;
+                if (!bounds.contains([lat, lng])) continue;
+
+                const pt = map.latLngToContainerPoint([lat, lng]);
+                const tooClose = points.some(
+                    (p) => pt.distanceTo(p) < LABEL_MIN_SPACING_PX,
+                );
+                if (tooClose) continue;
+
+                points.push(pt);
+                accepted.push([row, tierFor(population)]);
+                if (accepted.length >= LABEL_MAX_VISIBLE) break;
+            }
+
+            setVisible(accepted);
+        };
+
+        recompute();
+        map.on('zoomend moveend', recompute);
+        return () => {
+            map.off('zoomend moveend', recompute);
+        };
+    }, [map]);
+
+    return (
+        <Pane name="placeLabelPane" style={{ zIndex: 380 }}>
+            {visible.map(([[name, lat, lng], tier]) => (
+                <Marker
+                    key={`${name}-${lat}-${lng}`}
+                    position={[lat, lng]}
+                    interactive={false}
+                    icon={placeLabelIcon(name, dark, tier)}
+                />
+            ))}
+        </Pane>
+    );
+}
+
 function HeatmapLayer({ markers }: { markers: any[] }) {
     const map = useMap();
 
@@ -271,16 +685,19 @@ function HeatmapLayer({ markers }: { markers: any[] }) {
             m.coords[1],
             1,
         ]);
+        // Warm gold-to-crimson scale (ties into the app's gold accent at the
+        // low end) instead of the old blue-yellow-red scale, which read as
+        // muddy against the new dark per-country basemap.
         const heat = L.heatLayer(points, {
-            radius: 35,
-            blur: 25,
-            minOpacity: 0.45,
+            radius: 32,
+            blur: 28,
+            minOpacity: 0.5,
             gradient: {
-                0.2: '#4575b4',
-                0.45: '#91bfdb',
-                0.65: '#fee090',
-                0.85: '#fc8d59',
-                1.0: '#d73027',
+                0.2: '#f4d35e',
+                0.45: '#f0a202',
+                0.65: '#e85d04',
+                0.85: '#d00000',
+                1.0: '#9d0208',
             },
         }).addTo(map);
 
@@ -400,6 +817,9 @@ export default function PlantDetails() {
     });
 
     const [showHeatmap, setShowHeatmap] = useState(false);
+    const [basemapStyle, setBasemapStyle] = useState<'vector' | 'terrain'>(
+        'vector',
+    );
     const [searchTerm, setSearchTerm] = useState('');
     const [filterTerm, setFilterTerm] = useState('');
     const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -469,6 +889,7 @@ export default function PlantDetails() {
     return (
         <>
             <SpecimenMarkerGlobalStyle />
+            <MapGlobalStyle />
             <MainLayout>
                 <AppSidebar />
                 <ContentArea>
@@ -482,20 +903,16 @@ export default function PlantDetails() {
                             maxBoundsViscosity={1.0}
                         >
                             <ZoomControl position="topleft" />
-                            {showHeatmap ? (
-                                <TileLayer
-                                    key="dark"
-                                    url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-                                    attribution='&copy; <a href="https://carto.com/">CARTO</a>'
-                                    maxZoom={15}
-                                />
+                            {basemapStyle === 'terrain' ? (
+                                <RasterBasemap dark={showHeatmap} />
                             ) : (
-                                <TileLayer
-                                    key="topo"
-                                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
-                                    maxZoom={15}
-                                />
+                                <LocalBasemap dark={showHeatmap} />
                             )}
+                            <PoliticalBorders
+                                dark={showHeatmap}
+                                showCountryLines={basemapStyle === 'terrain'}
+                            />
+                            <PlaceLabels dark={showHeatmap} />
                             <MapRecenter
                                 markers={visibleMarkers}
                                 reset={isResetting}
@@ -526,6 +943,19 @@ export default function PlantDetails() {
                         <MapToolbar $align="left">
                             <ToolbarBtn onClick={handleReset}>
                                 <RotateCcw size={14} /> RESET VIEW
+                            </ToolbarBtn>
+                            <ToolbarBtn
+                                $active={basemapStyle === 'terrain'}
+                                onClick={() =>
+                                    setBasemapStyle((s) =>
+                                        s === 'terrain' ? 'vector' : 'terrain',
+                                    )
+                                }
+                            >
+                                <Mountain size={14} />
+                                {basemapStyle === 'terrain'
+                                    ? 'TERRAIN'
+                                    : 'VECTOR'}
                             </ToolbarBtn>
                         </MapToolbar>
 
