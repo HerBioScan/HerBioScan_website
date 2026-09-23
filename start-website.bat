@@ -1,0 +1,42 @@
+@echo off
+REM start-website.bat - Launch the website (Laravel backend + Vite frontend +
+REM SeaweedFS storage). Skips the AI/OCR/IQC/CC/HerbaScan/Ollama pipeline
+REM microservices - see start-dev.ps1 for the full stack.
+REM Usage: double-click, or run "start-website.bat" from a terminal.
+REM
+REM Override the SeaweedFS folder (must contain weed.exe, s3.json, and a
+REM data\ dir) by setting SEAWEED_PATH before running, e.g.:
+REM   set SEAWEED_PATH=D:\seaweedfs
+REM   start-website.bat
+
+if not defined SEAWEED_PATH set SEAWEED_PATH=C:\seaweedfs
+
+set ROOT=%~dp0
+set APP=%ROOT%herbarium_digitisation
+
+echo.
+echo === Herbarium Digitisation - Website Only ===
+echo.
+
+echo [1/3] Laravel backend (port 8000)
+start "Laravel" cmd /k "cd /d "%APP%" && php artisan serve --host 0.0.0.0 --port 8000"
+
+echo [2/3] Vite + React frontend (port 5173)
+start "Vite" cmd /k "cd /d "%APP%" && npm run dev"
+
+echo [3/3] SeaweedFS object storage (S3 API :8333, filer UI :8888)
+if exist "%SEAWEED_PATH%\weed.exe" (
+    REM Kill any weed.exe left running from a previous session - otherwise it
+    REM squats on the S3/filer/master ports and the new instance can't bind.
+    taskkill /F /IM weed.exe >nul 2>&1
+    timeout /t 1 /nobreak >nul
+    start "SeaweedFS" cmd /k "cd /d "%SEAWEED_PATH%" && weed.exe server -filer -s3 -s3.config=%SEAWEED_PATH%\s3.json -dir=%SEAWEED_PATH%\data -volume.port=8081 -master.port=9333 -filer.port=8888 -s3.port=8333"
+) else (
+    echo   weed.exe not found at %SEAWEED_PATH% - see README "SeaweedFS (Object Storage)"
+    echo   ^(set SEAWEED_PATH before running this script to override^)
+)
+
+echo.
+echo Website launched. Check the opened windows for errors.
+echo Visit http://localhost:8000 once all windows report ready.
+echo.
