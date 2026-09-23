@@ -543,6 +543,7 @@ export const CardImageStage = styled.div<{ $height?: string }>`
     justify-content: center;
     overflow: hidden;
     position: relative;
+    container-type: size;
 `;
 
 export const BarBg = styled.div`

@@ -188,6 +188,7 @@ class DigitisationController extends Controller
             $request->input('run_name'),
             $request->sanitizedConfigOverrides(),
             $this->defaultOcrEngine(),
+            $request->user()?->getKey(),
         );
 
         try {

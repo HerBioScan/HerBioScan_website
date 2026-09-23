@@ -45,36 +45,54 @@ const RightColumn = styled.div`
     gap: 1.5rem;
 `;
 
-const TabContainer = styled.div`
-    position: absolute;
-    top: -20px;
-    right: 2.5rem;
+const ImageCardHeader = styled.div`
     display: flex;
-    gap: 0.5rem;
-    z-index: 100;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+`;
+
+const ImageCardTitle = styled.h3`
+    font-size: ${typography.sizes.cardTitle};
+    font-weight: 800;
+    color: ${(props) => props.theme.text};
+    margin: 0;
+`;
+
+const TabContainer = styled.div`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    background: ${(props) => props.theme.background};
+    border: 1px solid ${(props) => props.theme.mutedText}25;
+    border-radius: 0.9rem;
+    flex-shrink: 0;
 `;
 
 const TabButton = styled.button<{ $active: boolean }>`
-    padding: 0.6rem 1.5rem;
+    padding: 0.5rem 1.1rem;
     font-size: ${typography.sizes.small};
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    border-radius: 0.75rem;
-    border: 1px solid
-        ${(props) =>
-            props.$active ? 'transparent' : props.theme.mutedText + '40'};
+    border-radius: 0.65rem;
+    border: none;
     background: ${(props) =>
-        props.$active ? props.theme.accent : props.theme.cardBg};
+        props.$active ? props.theme.accent : 'transparent'};
     color: ${(props) => (props.$active ? '#ffffff' : props.theme.mutedText)};
     cursor: pointer;
     box-shadow: ${(props) =>
-        props.$active ? 'none' : '0 2px 4px rgba(0,0,0,0.05)'};
+        props.$active ? '0 2px 6px rgba(0,0,0,0.15)' : 'none'};
     transition: all 0.2s ease-in-out;
+    white-space: nowrap;
 
     &:hover {
         background: ${(props) =>
             props.$active ? props.theme.accent : props.theme.navHover};
+        color: ${(props) => (props.$active ? '#ffffff' : props.theme.text)};
     }
 `;
 
@@ -1262,20 +1280,23 @@ export default function Identification() {
                 <ContentGrid style={!imageUrl ? { flex: 1 } : undefined}>
                     <LeftColumn>
                         <Card $isColumn style={{ flex: 1, minHeight: 0 }}>
-                            <TabContainer>
-                                <TabButton
-                                    $active={activeTab === 'gradcam'}
-                                    onClick={() => setActiveTab('gradcam')}
-                                >
-                                    GradCAM
-                                </TabButton>
-                                <TabButton
-                                    $active={activeTab === 'raw'}
-                                    onClick={() => setActiveTab('raw')}
-                                >
-                                    Raw Image
-                                </TabButton>
-                            </TabContainer>
+                            <ImageCardHeader>
+                                <ImageCardTitle>Upload Image</ImageCardTitle>
+                                <TabContainer>
+                                    <TabButton
+                                        $active={activeTab === 'raw'}
+                                        onClick={() => setActiveTab('raw')}
+                                    >
+                                        Raw Image
+                                    </TabButton>
+                                    <TabButton
+                                        $active={activeTab === 'gradcam'}
+                                        onClick={() => setActiveTab('gradcam')}
+                                    >
+                                        GradCAM
+                                    </TabButton>
+                                </TabContainer>
+                            </ImageCardHeader>
 
                             <Dropzone
                                 $canClick={

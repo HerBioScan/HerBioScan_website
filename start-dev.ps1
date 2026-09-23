@@ -109,6 +109,7 @@ if (-not $SkipSeaweed) {
         # broken code path and passes the array through untouched.
         $weedArgs = @(
             "server", "-filer", "-s3",
+            "-ip.bind=0.0.0.0",
             "-s3.config=$SeaweedPath\s3.json",
             "-dir=$SeaweedPath\data",
             "-volume.port=8081",
@@ -130,7 +131,7 @@ if (-not $SkipSeaweed) {
 Write-Host "[7/10] AI identification (port 8001)" -ForegroundColor Yellow
 Start-Service -Name "AI-ID" `
     -WorkDir "$Root\ai_service_identification" `
-    -Command ".\venv\Scripts\Activate.ps1; python -m uvicorn app.main:app --host 0.0.0.0 --reload --port 8001"
+    -Command ".\.venv\Scripts\Activate.ps1; python -m uvicorn app.main:app --host 0.0.0.0 --reload --port 8001"
 
 # 8. IQC microservice
 Write-Host "[8/10] Image quality check (port 9001)" -ForegroundColor Yellow

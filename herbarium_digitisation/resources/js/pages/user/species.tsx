@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Search } from 'lucide-react';
+import { LayoutGrid, List as ListIcon, Search } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
@@ -353,9 +353,11 @@ export default function SpeciesGalleryPage() {
 
                     <FilterBar style={{ marginBottom: 0 }}>
                         <FilterPill $active={viewMode === 'grid'} onClick={() => setViewMode('grid')}>
+                            <LayoutGrid size={14} />
                             Grid
                         </FilterPill>
                         <FilterPill $active={viewMode === 'list'} onClick={() => setViewMode('list')}>
+                            <ListIcon size={14} />
                             List
                         </FilterPill>
                     </FilterBar>

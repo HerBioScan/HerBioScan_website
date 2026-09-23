@@ -258,15 +258,15 @@ php artisan migrate
 php artisan queue:work identification_database --queue=identification
 ```
 
+### 7.1b Species name cross-checking  
+
+We are using WFO open source data. Go to [here](https://zenodo.org/records/18007552) , download `wfo_plantlist_2025-12.zip`. Log in via admin account and paste the absolute file path pointing to where you saved the extracted files.   
+(e.g., C:\Users\Admin\Documents\wfo_plantlist_2025-12\)  
+
 ```bash
 cd herbarium_digitisation
 php artisan queue:work
-```
-
-For ImportWFO Species name cross-checking,
-
-Go to [here](https://zenodo.org/records/18007552) , download `wfo_plantlist_2025-12.zip`. Log in via admin account and paste the absolute file path pointing to where you saved the extracted files.
-(e.g., C:\Users\Admin\Documents\wfo_plantlist_2025-12\)
+```  
 
 ### 7.2 Image Quality Check / IQC (port 9001)
 
@@ -651,7 +651,6 @@ Related code: `IdentificationRequest::user()` relationship, `ProcessIdentificati
   php artisan queue:work --connection=identification_database --queue=identification
   ```
 
----
 
 ## Docker Website Setup
 

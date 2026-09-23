@@ -164,8 +164,8 @@ const HistoryGrid = styled.div`
 `;
 
 const CardImagePreview = styled.img<{ $rotation: number }>`
-    width: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84%')};
-    height: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84%')};
+    width: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84cqh')};
+    height: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84cqw')};
     object-fit: contain;
     transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
     transform-origin: center;
@@ -331,12 +331,22 @@ const ImgCard = styled.div`
     background: ${(p) => p.theme.background};
 `;
 
-const ImgThumb = styled.img<{ $rotation: number }>`
+const ImgThumbStage = styled.div`
     width: 100%;
     height: 160px;
-    object-fit: contain;
     border-radius: 0.5rem;
     background: ${(p) => p.theme.background};
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    container-type: size;
+`;
+
+const ImgThumb = styled.img<{ $rotation: number }>`
+    width: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84cqh')};
+    height: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84cqw')};
+    object-fit: contain;
     transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
     transform-origin: center;
     transition: transform 0.25s ease;
@@ -641,11 +651,13 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
 
                         return (
                             <ImgCard key={image.image_id}>
-                                <ImgThumb
-                                    src={`/api/digitisation/jobs/${encodeURIComponent(jobId)}/images/${image.image_id}/preview`}
-                                    alt={image.original_filename ?? 'specimen'}
-                                    $rotation={rotation}
-                                />
+                                <ImgThumbStage>
+                                    <ImgThumb
+                                        src={`/api/digitisation/jobs/${encodeURIComponent(jobId)}/images/${image.image_id}/preview`}
+                                        alt={image.original_filename ?? 'specimen'}
+                                        $rotation={rotation}
+                                    />
+                                </ImgThumbStage>
                                 <ImgName>{image.original_filename ?? `#${image.image_id}`}</ImgName>
                                 <ImgStatus $accepted={effectivelyAccepted}>
                                     {effectivelyAccepted ? '✓ Accepted' : '✗ Rejected'}

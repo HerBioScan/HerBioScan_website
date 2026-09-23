@@ -31,6 +31,7 @@ $KeyOwners = @{
     "IQC_CALLBACK_URL"       = "Phyllis"
     "OCR_CALLBACK_URL"       = "Phyllis"
     "CC_CALLBACK_URL"        = "Phyllis"
+    "LARAVEL_CALLBACK_URL"   = "Phyllis"
     "OCR_PIPELINE_URL"       = "Michael"
     "QWEN_SERVICE_URL"       = "Michael"
     "GLM_SERVICE_URL"        = "Michael"
@@ -51,6 +52,9 @@ $EnvPaths = @(
     "digitisation_pipeline\.env",
     "ai_service_identification\.env"
 ) | ForEach-Object { Join-Path $PSScriptRoot $_ }
+
+# Herbascan lives in a separate cloned repo outside this one -- absolute path.
+$EnvPaths += "D:\Github\Herbascan\herbascan\api\.env"
 
 $existingPaths = $EnvPaths | Where-Object { Test-Path $_ }
 $missingPaths = $EnvPaths | Where-Object { -not (Test-Path $_) }

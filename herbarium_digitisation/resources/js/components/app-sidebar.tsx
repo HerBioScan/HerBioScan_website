@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import styled from 'styled-components';
 import {
     Home,
@@ -15,6 +15,8 @@ import {
     Trees,
     PenLine,
     Sprout,
+    ChevronRight,
+    Compass,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
@@ -43,7 +45,7 @@ const SidebarContainer = styled.aside<CollapsibleProps & AdminAwareProps>`
     flex-direction: column;
     padding: clamp(0.4rem, 2vh, 1rem) 0.75rem;
     box-sizing: border-box;
-    overflow: hidden;
+    overflow: visible;
     transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     border-right: 1px solid ${(props) => props.theme.background};
     z-index: 1000;
@@ -238,6 +240,73 @@ const LinkText = styled.span<CollapsibleProps>`
         max-width 0.2s ease-in-out;
 `;
 
+const NavGroupWrapper = styled.div`
+    position: relative;
+`;
+
+const GroupTrigger = styled.button<CollapsibleProps & { $active?: boolean }>`
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    padding: clamp(0.3rem, 1.4vh, 0.8rem) 1rem;
+    border-radius: 12px;
+    border: none;
+    background: ${(props) => (props.$active ? props.theme.accent : 'transparent')};
+    font-weight: 700;
+    font-size: ${typography.sizes.medium};
+    color: ${(props) => (props.$active ? 'white' : props.theme.text)};
+    opacity: ${(props) => (props.$active ? 1 : 0.8)};
+    cursor: pointer;
+    transition: all 0.2s ease-in-out;
+    white-space: nowrap;
+    justify-content: flex-start;
+    box-shadow: ${(props) =>
+        props.$active ? '0 4px 12px rgba(74, 103, 65, 0.2)' : 'none'};
+
+    &:hover {
+        background: ${(props) => (props.$active ? props.theme.accent : props.theme.background)};
+        color: ${(props) => (props.$active ? 'white' : props.theme.accent)};
+        opacity: 1;
+        svg {
+            color: ${(props) => (props.$active ? 'white' : props.theme.accent)};
+        }
+    }
+
+    svg {
+        width: 1.1rem;
+        height: 1.1rem;
+        color: inherit;
+        flex-shrink: 0;
+    }
+
+    svg.chevron {
+        margin-left: auto;
+        opacity: ${(props) => (props.$isCollapsed ? 0 : 0.6)};
+        max-width: ${(props) => (props.$isCollapsed ? '0' : '1.1rem')};
+        transition:
+            opacity 0.2s,
+            max-width 0.2s ease-in-out;
+    }
+`;
+
+const SubMenu = styled.div`
+    position: absolute;
+    left: 100%;
+    top: 0;
+    margin-left: 0;
+    min-width: 12rem;
+    background: ${(props) => props.theme.sidebar};
+    border: 1px solid ${(props) => props.theme.background};
+    border-radius: 12px;
+    padding: 0.4rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    z-index: 1200;
+`;
+
 /* Dark Mode Toggle Styles */
 const ThemeToggleBtn = styled.button`
     display: flex;
@@ -318,8 +387,7 @@ const AccountBox = styled(Link)<CollapsibleProps>`
     text-decoration: none;
     box-sizing: border-box;
     overflow: hidden;
-    width: auto;
-    align-self: center;
+    width: 100%;
     min-height: clamp(2.5rem, 6vh, 3.5rem);
     justify-content: flex-start;
     transition: all 0.2s ease-in-out;
@@ -409,6 +477,62 @@ export function AppSidebar() {
 
     const [isHovered, setIsHovered] = useState(false);
     const isVisuallyCollapsed = !isHovered;
+
+    const [openGroupId, setOpenGroupId] = useState<string | null>(null);
+    const closeGroupTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const openGroup = (id: string) => {
+        if (closeGroupTimeout.current) {
+            clearTimeout(closeGroupTimeout.current);
+            closeGroupTimeout.current = null;
+        }
+        setOpenGroupId(id);
+    };
+
+    const scheduleCloseGroup = () => {
+        closeGroupTimeout.current = setTimeout(() => {
+            setOpenGroupId(null);
+        }, 150);
+    };
+
+    useEffect(() => {
+        return () => {
+            if (closeGroupTimeout.current) {
+                clearTimeout(closeGroupTimeout.current);
+            }
+        };
+    }, []);
+
+    const navGroups = [
+        {
+            id: 'analytics',
+            label: t('nav.analyticsGroup'),
+            icon: Compass,
+            items: [
+                { href: '/map', label: t('nav.map'), icon: MapPinned },
+                { href: '/species-distribution', label: t('nav.speciesDistribution'), icon: Trees },
+            ],
+        },
+        {
+            id: 'identification',
+            label: t('nav.identificationGroup'),
+            icon: Microscope,
+            items: [
+                { href: '/identification', label: t('nav.identification'), icon: Microscope },
+                { href: '/history', label: t('nav.history'), icon: History },
+            ],
+        },
+        {
+            id: 'digitisation',
+            label: t('nav.digitisationGroup'),
+            icon: FileText,
+            items: [
+                { href: '/digitisation', label: t('nav.digitisation'), icon: FileText },
+                { href: '/job', label: t('nav.job'), icon: Archive },
+                { href: '/manual-annotation', label: t('nav.manualAnnotation'), icon: PenLine },
+            ],
+        },
+    ];
 
     // Notifications
     const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -577,30 +701,6 @@ export function AppSidebar() {
                 </NavLink>
 
                 <NavLink
-                    href="/map"
-                    title={t('nav.map')}
-                    className={url === '/map' ? 'active' : ''}
-                    $isCollapsed={isVisuallyCollapsed}
-                >
-                    <MapPinned size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        {t('nav.map')}
-                    </LinkText>
-                </NavLink>
-
-                <NavLink
-                    href="/species-distribution"
-                    title={t('nav.speciesDistribution')}
-                    className={url === '/species-distribution' ? 'active' : ''}
-                    $isCollapsed={isVisuallyCollapsed}
-                >
-                    <Trees size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        {t('nav.speciesDistribution')}
-                    </LinkText>
-                </NavLink>
-
-                <NavLink
                     href="/species"
                     title={t('nav.species')}
                     className={url === '/species' || url.startsWith('/species/') ? 'active' : ''}
@@ -624,69 +724,59 @@ export function AppSidebar() {
                     </LinkText>
                 </NavLink>
 
-                <NavLink
-                    href="/identification"
-                    title={t('nav.identification')}
-                    className={url === '/identification' ? 'active' : ''}
-                    $isCollapsed={isVisuallyCollapsed}
-                >
-                    <Microscope size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        {t('nav.identification')}
-                    </LinkText>
-                </NavLink>
+                {navGroups.map((group) => {
+                    const GroupIcon = group.icon;
+                    const isGroupActive = group.items.some(
+                        (item) => url === item.href || url.startsWith(`${item.href}/`),
+                    );
 
-                <NavLink
-                    href="/history"
-                    title={t('nav.history')}
-                    className={url === '/history' ? 'active' : ''}
-                    $isCollapsed={isVisuallyCollapsed}
-                >
-                    <History size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        {t('nav.history')}
-                    </LinkText>
-                </NavLink>
+                    return (
+                        <NavGroupWrapper
+                            key={group.id}
+                            onMouseEnter={() => openGroup(group.id)}
+                            onMouseLeave={scheduleCloseGroup}
+                        >
+                            <GroupTrigger
+                                type="button"
+                                title={group.label}
+                                $isCollapsed={isVisuallyCollapsed}
+                                $active={isGroupActive}
+                            >
+                                <GroupIcon size={18} />
+                                <LinkText $isCollapsed={isVisuallyCollapsed}>
+                                    {group.label}
+                                </LinkText>
+                                <ChevronRight size={14} className="chevron" />
+                            </GroupTrigger>
 
-                <NavLink
-                    href="/digitisation"
-                    title={t('nav.digitisation')}
-                    className={url === '/digitisation' ? 'active' : ''}
-                    $isCollapsed={isVisuallyCollapsed}
-                >
-                    <FileText size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        {t('nav.digitisation')}
-                    </LinkText>
-                </NavLink>
-
-                <NavLink
-                    href="/job"
-                    title={t('nav.job')}
-                    className={url === '/job' ? 'active' : ''}
-                    $isCollapsed={isVisuallyCollapsed}
-                >
-                    <Archive size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        {t('nav.job')}
-                    </LinkText>
-                </NavLink>
-
-                <NavLink
-                    href="/manual-annotation"
-                    title={t('nav.manualAnnotation')}
-                    className={url === '/manual-annotation' ? 'active' : ''}
-                    $isCollapsed={isVisuallyCollapsed}
-                >
-                    <PenLine size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        {t('nav.manualAnnotation')}
-                    </LinkText>
-                </NavLink>
-
-                {/* <NavLink href="/digitisation1" className={url === '/digitisation1' ? 'active' : ''}>
-          <FileText size={18} /> Digitisation
-        </NavLink> */}
+                            {openGroupId === group.id && (
+                                <SubMenu>
+                                    {group.items.map((item) => {
+                                        const ItemIcon = item.icon;
+                                        return (
+                                            <NavLink
+                                                key={item.href}
+                                                href={item.href}
+                                                title={item.label}
+                                                className={
+                                                    url === item.href || url.startsWith(`${item.href}/`)
+                                                        ? 'active'
+                                                        : ''
+                                                }
+                                                $isCollapsed={false}
+                                            >
+                                                <ItemIcon size={18} />
+                                                <LinkText $isCollapsed={false}>
+                                                    {item.label}
+                                                </LinkText>
+                                            </NavLink>
+                                        );
+                                    })}
+                                </SubMenu>
+                            )}
+                        </NavGroupWrapper>
+                    );
+                })}
             </Nav>
 
             {/* Theme Toggle Button */}

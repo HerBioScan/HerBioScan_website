@@ -193,6 +193,7 @@ const PreviewContainer = styled.div`
     justify-content: center;
     overflow: hidden;
     margin-bottom: 1.5rem;
+    container-type: size;
 `;
 
 const PreviewImage = styled.img<{
@@ -202,8 +203,8 @@ const PreviewImage = styled.img<{
     $y: number;
     $isDragging: boolean;
 }>`
-    height: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84%')};
-    width: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84%')};
+    height: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84cqw')};
+    width: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84cqh')};
     object-fit: contain;
     transform: ${({ $rotation, $scale, $x, $y }) =>
         `translate(${$x}px, ${$y}px) rotate(${$rotation}deg) scale(${$scale})`};
