@@ -659,7 +659,6 @@ Related code: `IdentificationRequest::user()` relationship, `ProcessIdentificati
 In addition to standard system requirements, ensure the following services are running on your host machine before starting the application:
 
 - `PostgreSQL:` Running and reachable on host port `5433` (either via Docker or local installation).
-
 - `SeaweedFS:` Running natively on the host per the SeaweedFS setup (e.g., `weed.exe ... -s3.port=8333`). The container routes to it via `host.docker.internal:8333`.
 
 **Environment Configuration**

@@ -13,6 +13,7 @@ use App\Http\Controllers\MobileScanController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PcdAnnotationController;
 use App\Http\Controllers\PredictController;
+use App\Http\Controllers\ServiceStatusController;
 use App\Http\Controllers\SpeciesController;
 use App\Http\Controllers\SpeciesDistributionController;
 use App\Http\Controllers\StatsController;
@@ -32,6 +33,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/api/user/notifications', [NotificationController::class, 'index']);
     Route::post('/api/user/notifications/mark-read', [NotificationController::class, 'markAllRead']);
     Route::post('/api/user/notifications/{id}/mark-read', [NotificationController::class, 'markOneRead']);
+    Route::get('/api/service-status', [ServiceStatusController::class, 'index'])->name('service-status');
     Route::inertia('/', 'user/dashboard')->name('dashboard');
     Route::inertia('/identification', 'user/identification')->name('identification');
     Route::inertia('/digitisation1', 'user/digitisation1')->name('digitisation1');

@@ -1,24 +1,30 @@
-import React, { useRef, useState, useEffect } from 'react';
-import styled, { useTheme } from 'styled-components';
-import { AppSidebar } from '@/components/app-sidebar';
-import { formatScientificName } from '@/lib/formatScientificName';
-import { useTranslation } from '@/lib/i18n';
+import { router, usePage } from '@inertiajs/react';
+import axios from 'axios';
 import {
     ChevronLeft,
     ChevronRight,
+    ChevronDown,
+    ChevronUp,
     ScanText,
     Microscope,
     PieChart,
     Mail,
     BookOpen,
+    RefreshCw,
 } from 'lucide-react';
-import axios from 'axios';
-import { router, usePage } from '@inertiajs/react';
+import React, { useRef, useState, useEffect } from 'react';
+import styled, { useTheme } from 'styled-components';
+import { AppSidebar } from '@/components/app-sidebar';
+import { useServiceStatus } from '@/hooks/use-service-status';
+import { formatScientificName } from '@/lib/formatScientificName';
+import { useTranslation } from '@/lib/i18n';
+import { rankServices, SERVICE_ICONS, statusToneFor } from '@/lib/serviceStatus';
 import {
     IconButton,
     MainContent,
     PageContainer,
     PageHeader,
+    StatusBadge,
     typography,
 } from '@/styles/shared';
 
@@ -422,6 +428,157 @@ const PipelineTryButton = styled.button`
     }
 `;
 
+const StatusWidget = styled.div`
+    align-self: flex-start;
+    width: 320px;
+    max-width: 100%;
+    background: ${(props) => props.theme.cardBg};
+    border: 1px solid ${(props) => props.theme.background};
+    border-radius: 1rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+    margin-bottom: 2rem;
+`;
+
+const StatusWidgetHeaderRow = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.6rem 0.6rem 0.6rem 1rem;
+`;
+
+const StatusWidgetToggle = styled.button`
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    background: transparent;
+    border: none;
+    padding: 0.15rem 0;
+    cursor: pointer;
+    text-align: left;
+    color: inherit;
+`;
+
+const StatusDot = styled.span<{ $tone: 'success' | 'warning' | 'error' | 'neutral' }>`
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: ${(props) => {
+        switch (props.$tone) {
+            case 'success':
+                return '#22c55e';
+            case 'warning':
+                return '#f59e0b';
+            case 'error':
+                return '#ef4444';
+            default:
+                return props.theme.mutedText;
+        }
+    }};
+`;
+
+const StatusWidgetLabel = styled.span`
+    flex: 1;
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    color: ${(props) => props.theme.text};
+`;
+
+const StatusWidgetIconBtn = styled.button<{ $spinning?: boolean }>`
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: ${(props) => props.theme.mutedText};
+    cursor: pointer;
+    transition:
+        background 0.2s,
+        color 0.2s;
+
+    &:hover:not(:disabled) {
+        background: ${(props) => props.theme.background};
+        color: ${(props) => props.theme.accent};
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: default;
+    }
+
+    svg {
+        animation: ${(props) =>
+            props.$spinning ? 'status-widget-spin 0.8s linear infinite' : 'none'};
+    }
+
+    @keyframes status-widget-spin {
+        from {
+            transform: rotate(0deg);
+        }
+        to {
+            transform: rotate(360deg);
+        }
+    }
+`;
+
+const StatusWidgetPanel = styled.div`
+    border-top: 1px solid ${(props) => props.theme.background};
+    padding: 0.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+`;
+
+const StatusWidgetRow = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 0.6rem;
+    color: ${(props) => props.theme.accent};
+
+    &:hover {
+        background: ${(props) => props.theme.background};
+    }
+`;
+
+const StatusWidgetRowLabel = styled.span`
+    flex: 1;
+    font-size: ${typography.sizes.small};
+    color: ${(props) => props.theme.text};
+    font-weight: 600;
+`;
+
+const StatusWidgetFooter = styled.div`
+    padding: 0.35rem 0.6rem 0.6rem;
+`;
+
+const StatusWidgetLink = styled.button`
+    width: 100%;
+    background: transparent;
+    border: none;
+    padding: 0.5rem 0.6rem;
+    border-radius: 0.6rem;
+    color: ${(props) => props.theme.accent};
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+        background: ${(props) => props.theme.background};
+    }
+`;
+
+// Manual on/off switch for the service status widget below - flip to false
+// to hide it from the user-facing home page without ripping the feature out.
+const SHOW_SERVICE_STATUS = true;
+
 export default function Home() {
     const scrollRef = useRef<HTMLDivElement>(null);
     const recentScrollRef = useRef<HTMLDivElement>(null);
@@ -433,6 +590,14 @@ export default function Home() {
     const [galleryImages, setGalleryImages] = useState<any[]>([]);
     const [recentSpecies, setRecentSpecies] = useState<any[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
+
+    const {
+        services: serviceStatuses,
+        loading: statusLoading,
+        checked: statusChecked,
+        refresh: refreshServiceStatus,
+    } = useServiceStatus(SHOW_SERVICE_STATUS);
+    const [statusExpanded, setStatusExpanded] = useState<boolean>(false);
 
     useEffect(() => {
         const fetchDashboardContent = async () => {
@@ -482,8 +647,12 @@ export default function Home() {
                 </PageHeader>
 
                 <PipelineSection>
-                    <SectionTitle>{t('dashboard.pipeline.eyebrow')}</SectionTitle>
-                    <PipelineTitle>{t('dashboard.pipeline.title')}</PipelineTitle>
+                    <SectionTitle>
+                        {t('dashboard.pipeline.eyebrow')}
+                    </SectionTitle>
+                    <PipelineTitle>
+                        {t('dashboard.pipeline.title')}
+                    </PipelineTitle>
                     <PipelineSubtitle>
                         {t('dashboard.pipeline.subtitle')}
                     </PipelineSubtitle>
@@ -577,7 +746,9 @@ export default function Home() {
                                             <span>
                                                 {formatScientificName(
                                                     item.name,
-                                                    t('dashboard.gallery.unknownSpecies'),
+                                                    t(
+                                                        'dashboard.gallery.unknownSpecies',
+                                                    ),
                                                 )}
                                             </span>
                                         </GalleryNameOverlay>
@@ -629,7 +800,9 @@ export default function Home() {
                                             <span>
                                                 {formatScientificName(
                                                     plant.name,
-                                                    t('dashboard.gallery.unknownSpecies'),
+                                                    t(
+                                                        'dashboard.gallery.unknownSpecies',
+                                                    ),
                                                 )}
                                             </span>
                                         </GalleryNameOverlay>
@@ -670,25 +843,47 @@ export default function Home() {
                     </AboutMainContent>
 
                     <AboutSidePanel>
-                        <SidePanelTitle>{t('dashboard.about.metadata.title')}</SidePanelTitle>
+                        <SidePanelTitle>
+                            {t('dashboard.about.metadata.title')}
+                        </SidePanelTitle>
 
                         <MetaGridItem>
-                            <label>{t('dashboard.about.metadata.collaborationPartner')}</label>
+                            <label>
+                                {t(
+                                    'dashboard.about.metadata.collaborationPartner',
+                                )}
+                            </label>
                             <span>Neuon AI</span>
                         </MetaGridItem>
 
                         <MetaGridItem>
-                            <label>{t('dashboard.about.metadata.corePipelineFocus')}</label>
-                            <span>{t('dashboard.about.metadata.corePipelineFocusValue')}</span>
+                            <label>
+                                {t(
+                                    'dashboard.about.metadata.corePipelineFocus',
+                                )}
+                            </label>
+                            <span>
+                                {t(
+                                    'dashboard.about.metadata.corePipelineFocusValue',
+                                )}
+                            </span>
                         </MetaGridItem>
 
                         <MetaGridItem>
-                            <label>{t('dashboard.about.metadata.targetRegion')}</label>
-                            <span>{t('dashboard.about.metadata.targetRegionValue')}</span>
+                            <label>
+                                {t('dashboard.about.metadata.targetRegion')}
+                            </label>
+                            <span>
+                                {t(
+                                    'dashboard.about.metadata.targetRegionValue',
+                                )}
+                            </span>
                         </MetaGridItem>
 
                         <MetaGridItem>
-                            <label>{t('dashboard.about.metadata.systemModules')}</label>
+                            <label>
+                                {t('dashboard.about.metadata.systemModules')}
+                            </label>
                             <span
                                 style={{
                                     fontSize: '0.9rem',
@@ -696,15 +891,127 @@ export default function Home() {
                                     opacity: 0.9,
                                 }}
                             >
-                                • {t('dashboard.about.metadata.moduleLabelParsing')}
-                                <br />
-                                • {t('dashboard.about.metadata.moduleCrossDomain')}
-                                <br />
-                                • {t('dashboard.about.metadata.moduleHerbascan')}
+                                •{' '}
+                                {t(
+                                    'dashboard.about.metadata.moduleLabelParsing',
+                                )}
+                                <br />•{' '}
+                                {t(
+                                    'dashboard.about.metadata.moduleCrossDomain',
+                                )}
+                                <br />•{' '}
+                                {t('dashboard.about.metadata.moduleHerbascan')}
                             </span>
                         </MetaGridItem>
                     </AboutSidePanel>
                 </AboutSection>
+
+                {SHOW_SERVICE_STATUS &&
+                    (() => {
+                        const ranked = rankServices(
+                            serviceStatuses,
+                            statusChecked,
+                        );
+                        const topRanked = ranked.slice(0, 5);
+                        const onlineCount = serviceStatuses.filter(
+                            (s) => s.status === 'online',
+                        ).length;
+                        const summaryTone: 'success' | 'warning' | 'error' | 'neutral' =
+                            !statusChecked
+                                ? 'neutral'
+                                : onlineCount === 0
+                                  ? 'error'
+                                  : onlineCount === serviceStatuses.length
+                                    ? 'success'
+                                    : 'warning';
+
+                        return (
+                            <StatusWidget>
+                                <StatusWidgetHeaderRow>
+                                    <StatusWidgetToggle
+                                        onClick={() =>
+                                            setStatusExpanded((v) => !v)
+                                        }
+                                        aria-expanded={statusExpanded}
+                                    >
+                                        <StatusDot $tone={summaryTone} />
+                                        <StatusWidgetLabel>
+                                            {statusChecked
+                                                ? t(
+                                                      'dashboard.serviceStatus.summary',
+                                                      {
+                                                          online: onlineCount,
+                                                          total: serviceStatuses.length,
+                                                      },
+                                                  )
+                                                : t(
+                                                      'dashboard.serviceStatus.pending',
+                                                  )}
+                                        </StatusWidgetLabel>
+                                        {statusExpanded ? (
+                                            <ChevronUp size={16} />
+                                        ) : (
+                                            <ChevronDown size={16} />
+                                        )}
+                                    </StatusWidgetToggle>
+                                    <StatusWidgetIconBtn
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            refreshServiceStatus();
+                                        }}
+                                        disabled={statusLoading}
+                                        $spinning={statusLoading}
+                                        aria-label={t(
+                                            'dashboard.serviceStatus.refresh',
+                                        )}
+                                    >
+                                        <RefreshCw size={14} />
+                                    </StatusWidgetIconBtn>
+                                </StatusWidgetHeaderRow>
+
+                                {statusExpanded && (
+                                    <StatusWidgetPanel>
+                                        {topRanked.map(({ key, status }) => {
+                                            const Icon = SERVICE_ICONS[key];
+                                            return (
+                                                <StatusWidgetRow key={key}>
+                                                    <Icon size={16} />
+                                                    <StatusWidgetRowLabel>
+                                                        {t(
+                                                            `dashboard.serviceStatus.services.${key}`,
+                                                        )}
+                                                    </StatusWidgetRowLabel>
+                                                    <StatusBadge
+                                                        $inline
+                                                        $tone={statusToneFor(
+                                                            status,
+                                                        )}
+                                                    >
+                                                        {t(
+                                                            `dashboard.serviceStatus.status.${status}`,
+                                                        )}
+                                                    </StatusBadge>
+                                                </StatusWidgetRow>
+                                            );
+                                        })}
+                                        <StatusWidgetFooter>
+                                            <StatusWidgetLink
+                                                type="button"
+                                                onClick={() =>
+                                                    router.get('/profile')
+                                                }
+                                            >
+                                                {t(
+                                                    'dashboard.serviceStatus.viewAll',
+                                                )}
+                                            </StatusWidgetLink>
+                                        </StatusWidgetFooter>
+                                    </StatusWidgetPanel>
+                                )}
+                            </StatusWidget>
+                        );
+                    })()}
 
                 <PageFooter>
                     <FooterLeft>
@@ -718,7 +1025,9 @@ export default function Home() {
                     </FooterLeft>
 
                     <FooterRight>
-                        <FooterHeading>{t('dashboard.studentsInvolved.heading')}</FooterHeading>
+                        <FooterHeading>
+                            {t('dashboard.studentsInvolved.heading')}
+                        </FooterHeading>
                         <FooterEmail href="mailto:102787350@swinburne.edu.my">
                             <Mail size={13} />
                             Natalie ROBERT
@@ -741,7 +1050,9 @@ export default function Home() {
                         </FooterEmail>
                     </FooterRight>
                     <FooterCopyright>
-                        {t('dashboard.footer.copyright', { year: new Date().getFullYear() })}
+                        {t('dashboard.footer.copyright', {
+                            year: new Date().getFullYear(),
+                        })}
                     </FooterCopyright>
                 </PageFooter>
             </DashboardMainContent>

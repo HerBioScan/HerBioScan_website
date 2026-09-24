@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import styled from 'styled-components';
+import { Link, usePage, useForm } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import {
     User,
     Mail,
@@ -16,9 +16,12 @@ import {
     MapPin,
     Eye,
     EyeOff,
+    Server,
 } from 'lucide-react';
-import { Link, usePage, useForm } from '@inertiajs/react';
+import React, { useEffect, useState } from 'react';
+import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
+import { Button } from '@/components/ui/button';
 import {
     Dialog,
     DialogTrigger,
@@ -29,20 +32,26 @@ import {
     DialogFooter,
     DialogClose,
 } from '@/components/ui/dialog';
+import { useLocale, SUPPORTED_LOCALES  } from '@/hooks/use-locale';
+import type {Locale} from '@/hooks/use-locale';
+import { useServiceStatus } from '@/hooks/use-service-status';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
+import { useTranslation } from '@/lib/i18n';
 import { passwordRequirements } from '@/lib/passwordUtils';
+import {
+    SERVICE_ICONS,
+    SERVICE_ORDER,
+    statusToneFor,
+} from '@/lib/serviceStatus';
 import {
     Card,
     LabelText,
     MutedText,
     PageContainer,
     PrimaryButton,
+    StatusBadge,
     typography,
 } from '@/styles/shared';
-import { Button } from '@/components/ui/button';
-import { router } from '@inertiajs/react';
-import { useTranslation } from '@/lib/i18n';
-import { useLocale, SUPPORTED_LOCALES, type Locale } from '@/hooks/use-locale';
 
 const PageWrapper = styled(PageContainer)`
     flex-direction: column;
@@ -442,6 +451,88 @@ const RemovePhotoButton = styled.button`
     }
 `;
 
+const StatusToolbar = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: -1rem;
+    margin-bottom: 1.5rem;
+`;
+
+const StatusMeta = styled.span`
+    color: ${(props) => props.theme.mutedText};
+    font-size: ${typography.sizes.labelSmall};
+    font-weight: 700;
+`;
+
+const StatusRefreshBtn = styled(ChangePasswordBtn)<{ $spinning?: boolean }>`
+    svg {
+        animation: ${(props) =>
+            props.$spinning
+                ? 'profile-status-spin 0.8s linear infinite'
+                : 'none'};
+    }
+
+    @keyframes profile-status-spin {
+        from {
+            transform: rotate(0deg);
+        }
+        to {
+            transform: rotate(360deg);
+        }
+    }
+`;
+
+const StatusGrid = styled.div`
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 1rem;
+`;
+
+const StatusCard = styled.div`
+    background: ${(props) => props.theme.background}80;
+    border: 1px solid ${(props) => props.theme.mutedText}15;
+    border-radius: 16px;
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+`;
+
+const StatusCardTop = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    color: ${(props) => props.theme.accent};
+`;
+
+const StatusCardName = styled.span`
+    color: ${(props) => props.theme.text};
+    font-weight: 700;
+    font-size: ${typography.sizes.small};
+`;
+
+const StatusCardBottom = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+`;
+
+const StatusLatency = styled.span`
+    color: ${(props) => props.theme.mutedText};
+    font-size: ${typography.sizes.labelTiny};
+`;
+
+const StatusFooterNote = styled.p`
+    margin: 1rem 0 0;
+    color: ${(props) => props.theme.mutedText};
+    font-size: ${typography.sizes.labelSmall};
+    text-align: right;
+`;
+
 function TwoFactorSection({ twoFactorEnabled, twoFactorConfirmed }: {
     twoFactorEnabled: boolean;
     twoFactorConfirmed: boolean;
@@ -641,6 +732,14 @@ export default function ProfilePage() {
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [photoRemoved, setPhotoRemoved] = useState(false);
     const isVerified = !!user?.email_verified_at;
+
+    const {
+        services: serviceStatuses,
+        loading: statusLoading,
+        checked: statusChecked,
+        lastCheckedAt: statusLastCheckedAt,
+        refresh: refreshServiceStatus,
+    } = useServiceStatus();
 
     const getInitials = (name: string) => {
         if (!name) return 'GU';
@@ -1379,6 +1478,115 @@ export default function ProfilePage() {
                                     twoFactorEnabled={twoFactorEnabled}
                                     twoFactorConfirmed={twoFactorConfirmed}
                                 />
+                            </div>
+
+                            <div style={{ marginTop: '2rem' }}>
+                                <SectionHeader>
+                                    <Server size={18} strokeWidth={3} />
+                                    <h3>{t('dashboard.serviceStatus.title')}</h3>
+                                </SectionHeader>
+                                <p
+                                    style={{
+                                        fontSize: '0.85rem',
+                                        color: '#64748b',
+                                        margin: '-1.25rem 0 1.5rem',
+                                    }}
+                                >
+                                    {t('dashboard.serviceStatus.subtitle')}
+                                </p>
+
+                                <StatusToolbar>
+                                    <StatusMeta>
+                                        {statusChecked
+                                            ? t(
+                                                  'dashboard.serviceStatus.summary',
+                                                  {
+                                                      online: serviceStatuses.filter(
+                                                          (s) =>
+                                                              s.status ===
+                                                              'online',
+                                                      ).length,
+                                                      total: SERVICE_ORDER.length,
+                                                  },
+                                              )
+                                            : t(
+                                                  'dashboard.serviceStatus.pending',
+                                              )}
+                                    </StatusMeta>
+                                    <StatusRefreshBtn
+                                        type="button"
+                                        onClick={refreshServiceStatus}
+                                        disabled={statusLoading}
+                                        $spinning={statusLoading}
+                                    >
+                                        <RefreshCw size={15} />
+                                        {statusLoading
+                                            ? t(
+                                                  'dashboard.serviceStatus.refreshing',
+                                              )
+                                            : t(
+                                                  'dashboard.serviceStatus.refresh',
+                                              )}
+                                    </StatusRefreshBtn>
+                                </StatusToolbar>
+
+                                <StatusGrid>
+                                    {SERVICE_ORDER.map((key) => {
+                                        const service = serviceStatuses.find(
+                                            (s) => s.key === key,
+                                        );
+                                        const status = statusChecked
+                                            ? (service?.status ?? 'offline')
+                                            : 'checking';
+                                        const Icon = SERVICE_ICONS[key];
+
+                                        return (
+                                            <StatusCard key={key}>
+                                                <StatusCardTop>
+                                                    <Icon size={18} />
+                                                    <StatusCardName>
+                                                        {t(
+                                                            `dashboard.serviceStatus.services.${key}`,
+                                                        )}
+                                                    </StatusCardName>
+                                                </StatusCardTop>
+                                                <StatusCardBottom>
+                                                    <StatusBadge
+                                                        $inline
+                                                        $tone={statusToneFor(
+                                                            status,
+                                                        )}
+                                                    >
+                                                        {t(
+                                                            `dashboard.serviceStatus.status.${status}`,
+                                                        )}
+                                                    </StatusBadge>
+                                                    {status === 'online' &&
+                                                        service?.latency_ms !=
+                                                            null && (
+                                                            <StatusLatency>
+                                                                {
+                                                                    service.latency_ms
+                                                                }{' '}
+                                                                ms
+                                                            </StatusLatency>
+                                                        )}
+                                                </StatusCardBottom>
+                                            </StatusCard>
+                                        );
+                                    })}
+                                </StatusGrid>
+
+                                {statusLastCheckedAt && (
+                                    <StatusFooterNote>
+                                        {t(
+                                            'dashboard.serviceStatus.lastChecked',
+                                            {
+                                                time: statusLastCheckedAt.toLocaleTimeString(),
+                                            },
+                                        )}
+                                    </StatusFooterNote>
+                                )}
                             </div>
                             {passwordPending && (
                                 <p
