@@ -7,6 +7,7 @@ use App\Models\WfoImportRun;
 use App\Models\WfoName;
 use App\Models\WfoSynonym;
 use App\Models\WfoTaxon;
+use App\Services\WfoGenusFilter;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -14,7 +15,6 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Process;
 
 class ProcessWfoImportJob implements ShouldQueue
 {
@@ -47,16 +47,10 @@ class ProcessWfoImportJob implements ShouldQueue
 
             $filteredDir = storage_path("app/wfo_import/{$run->id}/filtered_{$run->genus}");
 
-            $result = Process::timeout(600)->run([
-                config('services.wfo_import.python_bin'),
-                config('services.wfo_import.script_path'),
-                '--input-dir', $run->source_directory,
-                '--output-dir', $filteredDir,
-                '--genus', $run->genus,
-            ]);
-
-            if (!$result->successful()) {
-                throw new \RuntimeException('Genus filtering failed: ' . trim($result->errorOutput() . ' ' . $result->output()));
+            try {
+                app(WfoGenusFilter::class)->filter($run->source_directory, $filteredDir, $run->genus);
+            } catch (\Throwable $e) {
+                throw new \RuntimeException('Genus filtering failed: ' . $e->getMessage(), previous: $e);
             }
 
             $run->update(['status' => 'importing']);

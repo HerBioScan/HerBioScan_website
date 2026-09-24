@@ -132,18 +132,4 @@ return [
         'prefix' => env('DIGITISATION_OUTPUTS_PREFIX', 'digitisation/outputs'),
     ],
 
-    /*
-    |--------------------------------------------------------------------------
-    | WFO Species Data Import
-    |--------------------------------------------------------------------------
-    |
-    | Used by ProcessWfoImportJob to shell out to the genus-filtering script
-    | before handing the filtered TSVs to the wfo:import artisan command.
-    |
-    */
-    'wfo_import' => [
-        'python_bin' => env('WFO_PYTHON_BIN', 'python'),
-        'script_path' => env('WFO_FILTER_SCRIPT_PATH', base_path('../ai_service_identification/scripts/filter_wfo_by_genus.py')),
-    ],
-
 ];
