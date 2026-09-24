@@ -260,7 +260,7 @@ php artisan queue:work identification_database --queue=identification
 
 ### 7.1b Species name cross-checking  
 
-We are using WFO open source data. Go to [here](https://zenodo.org/records/18007552) , download `wfo_plantlist_2025-12.zip`. Log in via admin account and paste the absolute file path pointing to where you saved the extracted files.   
+We are using WFO open source data. Go to [here]([https://zenodo.org/records/18007552](https://zenodo.org/records/20782718)) , download `wfo_plantlist_2026-06.zip`. Log in via admin account and paste the absolute file path pointing to where you saved the extracted files.   
 (e.g., C:\Users\Admin\Documents\wfo_plantlist_2025-12\)  
 
 ```bash
