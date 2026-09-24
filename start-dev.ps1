@@ -10,6 +10,7 @@
 #   -UsePostgresDocker Start PostgreSQL via docker/postgres (skip if using a local install - it auto-starts as a Windows service)
 #   -HerbascanPath     Path to HerbaScan/LeafMachine2 repo (default: D:\Github\Herbascan)
 #   -SeaweedPath       Folder containing weed.exe, s3.json, and a data/ dir (default: C:\seaweedfs)
+#   -SeaweedIp         IP weed.exe advertises (default: host of AWS_TEMPORARY_URL in herbarium_digitisation\.env, set by update-ip.ps1)
 
 param(
     [switch]$SkipOllama,
@@ -20,7 +21,8 @@ param(
     [switch]$SkipSeaweed,
     [switch]$UsePostgresDocker,
     [string]$HerbascanPath = "D:/Github/Herbascan",
-    [string]$SeaweedPath = "C:/seaweedfs"
+    [string]$SeaweedPath = "C:/seaweedfs",
+    [string]$SeaweedIp = ""
 )
 
 $Root = $PSScriptRoot
@@ -107,8 +109,28 @@ if (-not $SkipSeaweed) {
         # silently splitting them into "-volume" + ".port=8081" and dropping
         # the intended port/config. Start-Process -ArgumentList bypasses that
         # broken code path and passes the array through untouched.
+        # Advertised IP: -SeaweedIp if given, else the host in AWS_TEMPORARY_URL
+        # (written by update-ip.ps1). Only used if it's one of THIS machine's
+        # addresses - otherwise weed would advertise someone else's IP.
+        if (-not $SeaweedIp) {
+            $laravelEnv = "$Root\herbarium_digitisation\.env"
+            if (Test-Path $laravelEnv) {
+                $m = Select-String -Path $laravelEnv -Pattern '^\s*AWS_TEMPORARY_URL\s*=\s*https?://([^:/\s]+)' | Select-Object -First 1
+                if ($m) { $SeaweedIp = $m.Matches[0].Groups[1].Value }
+            }
+        }
+        $localIps = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { $_.IPAddress })
+        $ipArgs = @()
+        if ($SeaweedIp -and ($localIps -contains $SeaweedIp)) {
+            $ipArgs = @("-ip=$SeaweedIp")
+            Write-Host "  SeaweedFS advertised IP: $SeaweedIp" -ForegroundColor DarkGray
+        } else {
+            Write-Host "  SeaweedFS IP '$SeaweedIp' isn't on this machine - weed will auto-detect (pass -SeaweedIp <your IP> to pin)" -ForegroundColor DarkYellow
+        }
+
         $weedArgs = @(
-            "server", "-filer", "-s3",
+            "server", "-filer", "-s3"
+        ) + $ipArgs + @(
             "-ip.bind=0.0.0.0",
             "-s3.config=$SeaweedPath\s3.json",
             "-dir=$SeaweedPath\data",

@@ -12,7 +12,7 @@ param(
 
 # ---- CONFIG: update these whenever a dev's LAN IP changes ----
 $PhyllisIp = "172.17.82.182"
-$MichaelIp = "172.17.117.134"
+$MichaelIp = "172.17.98.188"
 $DamianIp  = "172.17.114.245"
 
 $DevIps = @{
@@ -23,7 +23,7 @@ $DevIps = @{
 
 # ---- CONFIG: fixed key -> owner mapping (that key always gets this person's IP) ----
 $KeyOwners = @{
-    "APP_URL"                = "Phyllis"
+    "APP_URL"                = "Michael"
     "REVERB_HOST"            = "Phyllis"
     "HERBASCAN_SERVICE_URL"  = "Damian"
     "IQC_SERVICE_URL"        = "Phyllis"
@@ -36,6 +36,10 @@ $KeyOwners = @{
     "QWEN_SERVICE_URL"       = "Michael"
     "GLM_SERVICE_URL"        = "Michael"
     "CC_SERVICE_URL"         = "Michael"
+    # SeaweedFS (S3) host: signed image URLs Laravel hands to browsers use this,
+    # so it must be the IP of whoever runs weed.exe. start-dev.ps1 reads it back
+    # to pass -ip to weed.exe.
+    "AWS_TEMPORARY_URL"      = "Phyllis"
 }
 
 # Combine into one key -> target IP map for this run.
@@ -70,6 +74,18 @@ foreach ($missing in $missingPaths) {
 $ipPattern = '(localhost|\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'
 $anyChanged = $false
 $touchedFiles = @()
+
+# AWS_TEMPORARY_URL isn't in older .env files - add it (as localhost, patched
+# to the SeaweedFS host's IP by the loop below) so the key exists to be updated.
+$laravelEnv = Join-Path $PSScriptRoot "herbarium_digitisation\.env"
+if ((Test-Path $laravelEnv) -and -not $DryRun) {
+    if (-not (Select-String -Path $laravelEnv -Pattern '^\s*AWS_TEMPORARY_URL\s*=' -Quiet)) {
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        $withKey = @(Get-Content $laravelEnv) + "AWS_TEMPORARY_URL=http://localhost:8333"
+        [System.IO.File]::WriteAllLines($laravelEnv, $withKey, $utf8NoBom)
+        Write-Host "  [$laravelEnv] added AWS_TEMPORARY_URL" -ForegroundColor Green
+    }
+}
 
 foreach ($envPath in $existingPaths) {
     $lines = Get-Content $envPath
