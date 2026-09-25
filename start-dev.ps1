@@ -146,7 +146,10 @@ if (-not $SkipSeaweed) {
             "-volume.port=8081",
             "-master.port=9333",
             "-filer.port=8888",
-            "-s3.port=8333"
+            "-s3.port=8333",
+            # weed's default of 8 volumes (30 GB each) fills up once the SDM
+            # rasters are published - writes then fail silently. Raise the cap.
+            "-volume.max=20"
         )
         Start-Process -FilePath $weedExe -ArgumentList $weedArgs -WorkingDirectory $SeaweedPath -WindowStyle Normal
         Write-Host "  Started: [SeaweedFS]"
