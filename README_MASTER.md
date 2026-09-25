@@ -128,6 +128,12 @@ All media (herbarium sheet images, thumbnails, uploads, heatmaps, profile photos
    ```
 3. **Start it** (leave running; filer UI at `http://localhost:8888`):
 
+   `C:\seaweedfs\data` (the `-dir` below) must exist before the first run — this build of `weed.exe` does not create it automatically and fails immediately (`Check Meta Folder ... Writable: ... The system cannot find the file specified`). Since `weed.exe` runs in its own window, the crash is easy to miss — it opens and closes within about a second, so `start-dev.ps1`'s stack looks like it started fine even when SeaweedFS didn't. Create it once (persists across restarts):
+
+   ```powershell
+   mkdir C:\seaweedfs\data
+   ```
+
    ```powershell
    C:\seaweedfs\weed.exe server -filer -s3 -s3.config=C:\seaweedfs\s3.json -dir=C:\seaweedfs\data -volume.port=8081 -master.port=9333 -filer.port=8888 -s3.port=8333
    ```
@@ -146,10 +152,14 @@ All media (herbarium sheet images, thumbnails, uploads, heatmaps, profile photos
    AWS_SECRET_ACCESS_KEY=herbarium_secret_key_change_this
    AWS_DEFAULT_REGION=us-east-1
    AWS_BUCKET=herbarium
-   AWS_ENDPOINT=http://localhost:8333
+   AWS_ENDPOINT=http://127.0.0.1:8333
    AWS_USE_PATH_STYLE_ENDPOINT=true
    DIGITISATION_OUTPUTS_DISK=s3
    ```
+
+   > Use `127.0.0.1`, not `localhost` — if `localhost` resolves to `::1` (IPv6) first and
+   > `weed.exe` isn't bound to IPv6, every S3 call fails with `cURL error 7: Failed to
+   > connect to localhost port 8333` even though the server is up and reachable on IPv4.
 6. **Create the bucket**, then migrate any existing local files in:
 
    ```bash
@@ -172,7 +182,7 @@ All media (herbarium sheet images, thumbnails, uploads, heatmaps, profile photos
 
 The homepage gallery, plant detail pages, and map need real specimen images — **not committed to the repo**, set up manually.
 
-1. **Get the originals** from a teammate (`herbarium-sheets/originals/` and `field-photos/originals/` folders) and **`seeder_image_mapping.csv`** — place at:
+1. **Get the originals** from a teammate, or from the [`BlueSR/HerbaScan_Weights`](https://huggingface.co/BlueSR/HerbaScan_Weights/tree/main) HF repo root (`herbarium-sheets.zip`, `field-photos.zip`, `seeder_image_mapping.csv`) — extract the zips into `herbarium-sheets/originals/` and `field-photos/originals/` folders, place at:
 
    ```
    herbarium_digitisation/storage/app/public/herbarium-sheets/originals/
@@ -226,7 +236,7 @@ php artisan reverb:start                          # WebSocket server, port 8080 
 powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 ```
 
-OCR pipeline and Herbascan are commented out in that script — start manually when needed.
+Ollama and the OCR pipeline (Tesseract engine) start automatically (pass `-SkipOllama`/`-SkipOcr` to skip). Qwen-OCR, GLM-OCR, and Herbascan are opt-in — the script prompts `Start <service>? (y/N)` for each if their prerequisites (GPU/Ollama for Qwen/GLM, `-HerbascanPath` existing) are met; answer `n` or pass `-SkipQwen`/`-SkipGlm`/`-SkipHerbascan` to skip without the prompt.
 
 ### Debug
 
@@ -240,7 +250,7 @@ php artisan optimize:clear   # clear all caches
 
 ### 7.1 AI Identification (port 8001)
 
-> Get `bioclip2_latest.pth`, `class_text_features_gbif.pt`,`open_Clip_pytorch_model.bin`, `stageA_valid_final_best.pth` from a teammate → `ai_service_identification/models/` (create the folder if missing).
+> Get `bioclip2_latest.pth`, `class_text_features_gbif.pt`, `open_clip_pytorch_model.bin`, `stageA_valid_final_best.pth` from a teammate (or the [`BlueSR/HerbaScan_Weights`](https://huggingface.co/BlueSR/HerbaScan_Weights/tree/main/ai_service_identification/models) HF repo, `ai_service_identification/models/` folder) → place in `ai_service_identification/models/` (create the folder if missing).
 
 ```powershell
 cd ai_service_identification
@@ -249,6 +259,16 @@ python -m venv .venv
 pip install -r requirements.txt
 python -m uvicorn app.main:app --reload --port 8001
 ```
+
+**Docker alternative** — skip the venv entirely if you'd rather pull a prebuilt image (still needs the same `models/` folder, mounted read-only):
+
+```powershell
+docker run --rm -p 8001:8001 -v ./models:/app/models:ro natalierobert/fyp-b-identification:cpu
+# GPU: docker run --rm --gpus all -p 8001:8001 -v ./models:/app/models:ro natalierobert/fyp-b-identification:gpu
+curl http://localhost:8001/health   # verify
+```
+
+Building from source instead of pulling: `docker compose up` from `ai_service_identification/` (GPU: `$env:RUNTIME="gpu"; docker compose -f docker-compose.yml -f docker-compose.gpu.yml up`). Env var `STAGE_A_THRESHOLD` (default `0.7`) sets the valid/invalid image confidence gate. Full detail: [`ai_service_identification/README.md`](ai_service_identification/README.md).
 
 Needs its own queue worker + migrations:
 
@@ -303,9 +323,13 @@ uvicorn app.main:app --host 0.0.0.0 --port 9002 --reload
 Requires the `queue:work --queue=iqc,cc,default` worker from §6 running, and
 `weights/herbarium_region.pt` present (already committed in this repo).
 
+Only the `colorchecker_classic` profile (X-Rite ColorChecker Classic 24) is implemented —
+`qpcard` is a stub. A photo shot against any other card type is not auto-detected and comes
+back `skipped` (no error).
+
 ### 7.3 OCR Pipeline (port 8002 / 8003)
 
-Runs OCR → NER → LLM verification, async callbacks to Laravel. Request fields: `ocr_engine` (`tesseract` default, or `qwen`), `fallback_policy` (`per_image` default, or `none`).
+Runs OCR → RAG-guided LLM extraction/verification, async callbacks to Laravel. Request fields: `ocr_engine` (`tesseract` default, or `qwen`), `fallback_policy` (`per_image` default, or `none`).
 
 ```powershell
 cd digitisation_pipeline
@@ -321,13 +345,23 @@ python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 
 * [ ] Qwen engine (GPU required): `python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003`
 
-LLM cross-checking needs Ollama running:
+LLM verification needs Ollama running with the model set in `.env`'s `LLM_MODEL` (currently `qwen2.5:7b-instruct` — not `llama3:8b`, changed after `llama3:8b` under-performed on schema compliance):
 
 ```bash
-ollama pull llama3:8b
+ollama pull qwen2.5:7b-instruct
 ```
 
 **DO NOT run `qwen_app` without a GPU** — unoptimized and will freeze the machine.
+
+NER was dropped in favour of a single RAG-guided LLM extraction pass (`app/categorization_guide.py`, `LLMVerifier.categorize()`). The guide's Chroma index lives at `app/categorization_guide_db` — rebuild it after editing/adding YAML rule/example files under `resources/categorization_guide/`:
+
+```bash
+python app/build_guide_index.py
+```
+
+The pre-existing taxonomy-crosscheck RAG (`gbif_vector_db`) is separate and untouched.
+
+**Optional standalone third OCR engine — GLM (not wired into `app.py`'s engine selector or Laravel):** `app/glm_app.py` / `glm_pipeline.py`, port 8004, needs `GLM_DEVICE_MODE`/`GLM_GPU_INDEX` in `.env` and `bitsandbytes` (in `requirements.txt`) for 4-bit quantized load. Run manually: `python -m uvicorn glm_app:app --reload --host 0.0.0.0 --port 8004`.
 
 ### 7.4 Leaf Measurement / Herbascan (port 9000, separate repo)
 
@@ -396,18 +430,26 @@ pip install -e sam2/
 pip install -e ".[ruler_match]"
 ```
 
-Also needs reference data — download from
-[kymillev/herbarium-rulers](https://github.com/kymillev/herbarium-rulers) into
-`weights/herbarium_rulers/` (`clip_image_features.h5` + `ruler_crops_normalized/`).
-Missing this silently falls back to tick-counting (~54% mean error vs ~1.9% with the
-matcher) — no crash, just a warning.
+Missing its reference data silently falls back to tick-counting (~54% mean error vs
+~1.9% with the matcher) — no crash, just a warning. See step 6 below for how that data
+(and every other model weight) gets onto disk.
 
-**6. Model weights** — download and place under `weights/` per the layout in HerbaScan's
-own `README.md` → [Model Weights](https://github.com/DamianCWQ/HerbaScan#model-weights),
-then verify:
+**6. Model weights** — all of it (`detection`, `ruler`, `sam2`, `segmentation`,
+`plantsam`, `samhq`, `sam3`, `ruler_reference`, `regressors`) lives in one place, the
+[`BlueSR/HerbaScan_Weights`](https://huggingface.co/BlueSR/HerbaScan_Weights) Hugging
+Face repo — `herbascan/io/model_manager.py` already knows how to fetch it, no manual
+per-file downloading or placing needed. `huggingface-hub` is a base dependency (already
+installed by step 2), so nothing extra to `pip install` either.
+
+Simplest path: just run the pipeline (or the API service) normally — it auto-downloads
+whatever weight sets the loaded config actually needs, on first run, with no flag. To
+preflight instead (recommended the first time, since the full weight set is ~18GB and
+you may not want that starting unattended mid-run):
 
 ```bash
-herbascan --check-weights
+herbascan --check-weights              # see what's missing, doesn't download anything
+herbascan --download-weights           # fetch everything missing
+herbascan --download-weights detection # or restrict to one set (see --check-weights' output for the set names)
 ```
 
 **7. `.env`** — copy `herbascan/api/.env.example` → `herbascan/api/.env`:
@@ -700,3 +742,6 @@ docker compose -f docker-compose.app.yml down
 
 - [`sdm_pipeline/README.md`](sdm_pipeline/README.md) — SDM pipeline methodology, verification checklist, known limitations (long-form science reference, not setup steps).
 - [`herbarium_digitisation/database/README.md`](herbarium_digitisation/database/README.md) — full migration history detail.
+- [`colour_correction/INTEGRATION_PLAN.md`](colour_correction/INTEGRATION_PLAN.md) — CC service design/integration notes, what's still open.
+- [`digitisation_pipeline/rag-implemented.md`](digitisation_pipeline/rag-implemented.md) — why NER was dropped for RAG-guided LLM extraction, standalone GLM engine notes, LLM model selection history.
+- [`ai_service_identification/README.md`](ai_service_identification/README.md) — Docker image tags, `docker-compose` GPU override, environment variable reference.

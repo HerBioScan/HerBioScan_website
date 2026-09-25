@@ -38,3 +38,11 @@ Broadcast::channel('identification.user.{userId}', function ($user, int $userId)
 Broadcast::channel('wfo-import.admin.{userId}', function ($user, int $userId) {
     return (int) $user->user_id === $userId && $user->role === 'admin';
 });
+
+/*
+ * Private channel authorization for PCD retrain run status updates.
+ * Only the initiating admin, and only while still an admin, may subscribe.
+ */
+Broadcast::channel('pcd-retrain.admin.{userId}', function ($user, int $userId) {
+    return (int) $user->user_id === $userId && $user->role === 'admin';
+});

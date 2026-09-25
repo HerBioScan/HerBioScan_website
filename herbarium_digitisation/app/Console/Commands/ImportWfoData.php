@@ -9,21 +9,6 @@ class ImportWfoData extends Command
     protected $signature = 'wfo:import {directory : Folder containing name.tsv, taxon.tsv, synonym.tsv}';
     protected $description = 'Full-replace load of the WFO name/taxon/synonym tables from TSV files via Postgres COPY';
 
-    // Full column set as it appears in the source TSV header (COPY needs an exact
-    // positional match), staged in a TEMP table before only FINAL_COLUMNS are kept.
-    private const SOURCE_COLUMNS = [
-        'wfo_names' => [
-            'id', 'alternative_id', 'basionym_id', 'scientific_name', 'authorship',
-            'rank', 'uninomial', 'genus', 'infrageneric_epithet', 'specific_epithet',
-            'infraspecific_epithet', 'code', 'reference_id', 'published_in_year', 'link',
-        ],
-        'wfo_taxa' => [
-            'id', 'alternative_id', 'name_id', 'parent_id', 'according_to_id', 'scrutinizer',
-            'scrutinizer_id', 'scrutinizer_date', 'reference_id', 'extinct', 'link',
-        ],
-        'wfo_synonyms' => ['id', 'taxon_id', 'name_id', 'according_to_id', 'reference_id', 'link'],
-    ];
-
     private const FINAL_COLUMNS = [
         'wfo_names' => ['id', 'scientific_name', 'authorship', 'rank', 'genus', 'specific_epithet'],
         'wfo_taxa' => ['id', 'name_id'],
@@ -111,8 +96,15 @@ class ImportWfoData extends Command
     private function loadTable($conn, string $table, string $path): void
     {
         $staging = "staging_{$table}";
-        $sourceColumns = self::SOURCE_COLUMNS[$table];
         $finalColumns = self::FINAL_COLUMNS[$table];
+        // WFO adds/removes columns between releases (e.g. taxon.tsv gained alternativeID
+        // in 2026-06), so take the column layout from the file's own header row.
+        $sourceColumns = $this->readHeader($path);
+
+        $missing = array_diff($finalColumns, $sourceColumns);
+        if ($missing) {
+            throw new \RuntimeException("{$table} source file is missing column(s): ".implode(', ', $missing));
+        }
 
         $columnDefs = implode(', ', array_map(fn ($c) => "\"{$c}\" text", $sourceColumns));
         if (pg_query($conn, "CREATE TEMP TABLE {$staging} ({$columnDefs})") === false) {
@@ -125,6 +117,26 @@ class ImportWfoData extends Command
         if (pg_query($conn, "INSERT INTO {$table} ({$finalList}) SELECT {$finalList} FROM {$staging}") === false) {
             throw new \RuntimeException("Could not load {$table} from staging: ".pg_last_error($conn));
         }
+    }
+
+    /**
+     * Header row of a source TSV as snake_case column names (scientificName -> scientific_name).
+     *
+     * @return string[]
+     */
+    private function readHeader(string $path): array
+    {
+        $handle = fopen($path, 'r');
+        $line = fgets($handle);
+        fclose($handle);
+
+        $line = preg_replace('/^\xEF\xBB\xBF/', '', rtrim((string) $line, "\r\n"));
+
+        return array_map(function ($name) {
+            $name = preg_replace('/ID$/', 'Id', trim($name));
+
+            return strtolower(preg_replace('/(?<!^)[A-Z]/', '_$0', $name));
+        }, explode("\t", $line));
     }
 
     /**
