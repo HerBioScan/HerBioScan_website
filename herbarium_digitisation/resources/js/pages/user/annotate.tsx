@@ -7,13 +7,15 @@ import {
     FolderOpen,
     HelpCircle,
     ImagePlus,
+    Layers,
     List,
     Pencil,
     Sparkles,
     Trash2,
+    Upload,
     X,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
@@ -33,6 +35,13 @@ import {
     SheetTrigger,
 } from '@/components/ui/sheet';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import {
+    dismissBatchUploadResult,
+    formatEta,
+    getBatchUploadSnapshot,
+    startBatchUpload,
+    subscribeBatchUpload,
+} from '@/lib/annotationBatchUploadManager';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import {
     getPcdUploadSnapshot,
@@ -107,7 +116,7 @@ const emptyFields = (): Record<CanonicalFieldKey, string> =>
 // (the concatenated region crops the VLM actually saw), and optionally
 // other pipeline artifacts (qwen_output.txt, metrics.json, ...) we ignore.
 const RAW_OCR_FILENAME = 'raw_ocr.txt';
-const CONCAT_FILENAME = 'concat.jpg';
+const CONCAT_FILENAME_PATTERN = /^concat\.(png|jpe?g)$/i;
 const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png'];
 
 type BatchEntry = {
@@ -115,6 +124,7 @@ type BatchEntry = {
     rawOcrFile: File;
     concatFile: File | null;
     originalFile: File | null;
+    jsonFile: File | null;
 };
 
 type FileWithRelativePath = File & { webkitRelativePath?: string };
@@ -142,8 +152,7 @@ function parseBatchFolder(fileList: FileList): BatchEntry[] {
         if (!rawOcrFile) return;
 
         const concatFile =
-            files.find((file) => file.name.toLowerCase() === CONCAT_FILENAME) ??
-            null;
+            files.find((file) => CONCAT_FILENAME_PATTERN.test(file.name)) ?? null;
         const originalFile =
             files.find(
                 (file) =>
@@ -153,7 +162,10 @@ function parseBatchFolder(fileList: FileList): BatchEntry[] {
                     ),
             ) ?? null;
 
-        entries.push({ path: folderPath, rawOcrFile, concatFile, originalFile });
+        const jsonFile =
+            files.find((file) => file.name.toLowerCase().endsWith('.json')) ?? null;
+
+        entries.push({ path: folderPath, rawOcrFile, concatFile, originalFile, jsonFile });
     });
 
     return entries.sort((a, b) => a.path.localeCompare(b.path));
@@ -178,6 +190,29 @@ type AnnotationListItem = {
     createdAt: string | null;
 };
 
+type BatchListItem = {
+    id: number;
+    name: string;
+    total: number;
+    uploaded: number;
+    done: number;
+    createdAt: string | null;
+};
+
+type JobEntry = {
+    id: number;
+    sourceFilename: string | null;
+    title: string | null;
+    status: 'draft' | 'done';
+};
+
+type ActiveJob = {
+    id: number;
+    name: string;
+    total: number;
+    entries: JobEntry[];
+};
+
 type AnnotationDetail = {
     id: number;
     sourceFilename: string | null;
@@ -190,6 +225,7 @@ type AnnotationDetail = {
 
 type PageProps = {
     annotations?: AnnotationListItem[];
+    batches?: BatchListItem[];
 };
 
 // ─── PCD (Plant Component Detector) annotation ──────────────────────────────
@@ -1069,6 +1105,8 @@ function annotationZipFolder(item: AnnotationListItem): string {
 export default function AdminAnnotate() {
     const page = usePage<PageProps>();
     const annotations = page.props.annotations ?? [];
+    const batches = page.props.batches ?? [];
+    const upload = useSyncExternalStore(subscribeBatchUpload, getBatchUploadSnapshot);
 
     // Reload-safety: a mid-upload page reload can't resume in-flight
     // requests (the browser aborts them), but it shouldn't also strand the
@@ -1079,15 +1117,16 @@ export default function AdminAnnotate() {
         () => (sessionStorage.getItem('annotate.annotationType') as 'ocr' | 'pcd' | null) ?? 'ocr',
     );
 
-    const [screen, setScreen] = useState<'landing' | 'editor' | 'list'>(
+    const [screen, setScreen] = useState<'landing' | 'editor' | 'list' | 'jobs' | 'job'>(
         'landing',
     );
     const [showExportPreview, setShowExportPreview] = useState(false);
     const [mode, setMode] = useState<'single' | 'batch'>('single');
     const [batchEntries, setBatchEntries] = useState<BatchEntry[]>([]);
-    const [selectedBatchPath, setSelectedBatchPath] = useState<string | null>(
-        null,
-    );
+    const [batchName, setBatchName] = useState('');
+    const [prefillKey, setPrefillKey] = useState('field_validation');
+    const [activeJob, setActiveJob] = useState<ActiveJob | null>(null);
+    const [autosaveState, setAutosaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
     const [batchFolderMessage, setBatchFolderMessage] = useState<
         string | null
     >(null);
@@ -1133,15 +1172,20 @@ export default function AdminAnnotate() {
     const originalImageInputRef = useRef<HTMLInputElement>(null);
     const concatImageInputRef = useRef<HTMLInputElement>(null);
     const folderInputRef = useRef<HTMLInputElement>(null);
+    // Serialised {title, rawText, fields} as last loaded from / written to the
+    // server, so autosave only fires for real edits.
+    const lastSavedRef = useRef('');
+    // Pace of this sitting, for the annotation time estimate.
+    const paceRef = useRef<{ startedAt: number | null; done: number }>({ startedAt: null, done: 0 });
+    const uploadWasRunningRef = useRef(false);
 
     useEffect(() => {
         setZoomScale(1);
         setPosition({ x: 0, y: 0 });
-    }, [activeImageVersion, selectedId, selectedBatchPath]);
+    }, [activeImageVersion, selectedId]);
 
     const resetForm = () => {
         setSelectedId(null);
-        setSelectedBatchPath(null);
         setSourceFilename('');
         setTitle('');
         setRawText('');
@@ -1221,7 +1265,6 @@ export default function AdminAnnotate() {
 
         if (!fileList || fileList.length === 0) {
             setBatchEntries([]);
-            setSelectedBatchPath(null);
             setBatchFolderMessage(
                 'No files were returned by the browser for that folder — the selection may have been cancelled, or the folder may be empty.',
             );
@@ -1231,7 +1274,7 @@ export default function AdminAnnotate() {
 
         const entries = parseBatchFolder(fileList);
         setBatchEntries(entries);
-        setSelectedBatchPath(null);
+        if (entries.length > 0) setBatchName(entries[0].path.split('/')[0]);
         setBatchFolderMessage(
             entries.length === 0
                 ? `Scanned ${fileList.length} file(s), but none of the subfolders contained a ${RAW_OCR_FILENAME} file.`
@@ -1257,13 +1300,17 @@ export default function AdminAnnotate() {
             setSourceFilename(detail.sourceFilename ?? '');
             setTitle(detail.title ?? '');
             setRawText(detail.rawOcrText);
-            setFields(() => {
-                const next = emptyFields();
-                FIELD_ORDER.forEach((key) => {
-                    next[key] = detail.editedDetails[key] ?? '';
-                });
-                return next;
+            const loadedFields = emptyFields();
+            FIELD_ORDER.forEach((key) => {
+                loadedFields[key] = detail.editedDetails[key] ?? '';
             });
+            setFields(loadedFields);
+            lastSavedRef.current = JSON.stringify({
+                title: detail.title ?? '',
+                rawText: detail.rawOcrText,
+                fields: loadedFields,
+            });
+            setAutosaveState('idle');
             setOriginalImageFile(null);
             setOriginalImagePreview(detail.originalImageUrl);
             setRemoveExistingOriginalImage(false);
@@ -1299,38 +1346,6 @@ export default function AdminAnnotate() {
         setScreen('editor');
     };
 
-    const selectBatchEntry = async (entry: BatchEntry) => {
-        setSelectedBatchPath(entry.path);
-
-        const existing = annotations.find((a) => a.sourceFilename === entry.path);
-        if (existing) {
-            await loadAnnotation(existing.id);
-            return;
-        }
-
-        resetForm();
-        setSelectedBatchPath(entry.path);
-        setSourceFilename(entry.path);
-
-        const reader = new FileReader();
-        reader.onload = () => {
-            setRawText(typeof reader.result === 'string' ? reader.result : '');
-        };
-        reader.readAsText(entry.rawOcrFile);
-
-        if (entry.concatFile) {
-            setConcatImageFile(entry.concatFile);
-            setConcatImagePreview(URL.createObjectURL(entry.concatFile));
-        }
-        if (entry.originalFile) {
-            setOriginalImageFile(entry.originalFile);
-            setOriginalImagePreview(URL.createObjectURL(entry.originalFile));
-        }
-        setActiveImageVersion(
-            pickDefaultVersion(entry.originalFile !== null, entry.concatFile !== null),
-        );
-    };
-
     const handleSave = async () => {
         if (!rawText.trim()) {
             setStatusMsg({
@@ -1347,6 +1362,7 @@ export default function AdminAnnotate() {
         formData.append('raw_ocr_text', rawText);
         formData.append('source_filename', sourceFilename);
         formData.append('title', title);
+        if (screen === 'job') formData.append('status', 'done');
         Object.entries(fields).forEach(([key, value]) => {
             formData.append(`edited_details[${key}]`, value);
         });
@@ -1389,12 +1405,16 @@ export default function AdminAnnotate() {
                 throw new Error(payload.message || 'Failed to save annotation.');
             }
 
-            resetForm();
-            setStatusMsg({
-                type: 'success',
-                text: payload.message || 'Annotation saved.',
-            });
-            router.reload({ only: ['annotations'] });
+            if (screen === 'job' && selectedId !== null) {
+                await finishJobEntry(selectedId);
+            } else {
+                resetForm();
+                setStatusMsg({
+                    type: 'success',
+                    text: payload.message || 'Annotation saved.',
+                });
+                router.reload({ only: ['annotations'] });
+            }
         } catch (error) {
             setStatusMsg({
                 type: 'error',
@@ -1436,6 +1456,148 @@ export default function AdminAnnotate() {
                     error instanceof Error
                         ? error.message
                         : 'Failed to delete annotation.',
+            });
+        }
+    };
+
+    // ─── Batch jobs: upload, autosave, revisit ──────────────────────────────
+
+    const formSnapshot = JSON.stringify({ title, rawText, fields });
+
+    useEffect(() => {
+        if (upload.batchId !== null) router.reload({ only: ['batches'] });
+    }, [upload.batchId]);
+
+    useEffect(() => {
+        if (uploadWasRunningRef.current && !upload.isUploading) {
+            router.reload({ only: ['batches'] });
+        }
+        uploadWasRunningRef.current = upload.isUploading;
+    }, [upload.isUploading]);
+
+    const startJobUpload = () => {
+        const name = batchName.trim() || 'Untitled batch';
+        startBatchUpload(name, batchEntries, prefillKey);
+        setBatchEntries([]);
+        setBatchName('');
+        setScreen('jobs');
+    };
+
+    const saveDraft = async (id: number, snapshot: string) => {
+        setAutosaveState('saving');
+        const formData = new FormData();
+        formData.append('_method', 'PUT');
+        formData.append('raw_ocr_text', rawText);
+        formData.append('source_filename', sourceFilename);
+        formData.append('title', title);
+        Object.entries(fields).forEach(([key, value]) => {
+            formData.append(`edited_details[${key}]`, value);
+        });
+
+        try {
+            await apiFetch(`/api/annotations/${id}`, { method: 'POST', body: formData });
+            lastSavedRef.current = snapshot;
+            setAutosaveState('saved');
+        } catch {
+            setAutosaveState('error');
+        }
+    };
+
+    const hasUnsavedJobEdits =
+        screen === 'job' &&
+        selectedId !== null &&
+        !isLoadingDetail &&
+        rawText.trim() !== '' &&
+        formSnapshot !== lastSavedRef.current;
+
+    useEffect(() => {
+        if (!hasUnsavedJobEdits || selectedId === null) return;
+        const timer = window.setTimeout(() => void saveDraft(selectedId, formSnapshot), 1500);
+        return () => window.clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [formSnapshot, hasUnsavedJobEdits, selectedId]);
+
+    useEffect(() => {
+        if (!hasUnsavedJobEdits) return;
+        const warn = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+        };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [hasUnsavedJobEdits]);
+
+    const flushAutosave = async () => {
+        if (hasUnsavedJobEdits && selectedId !== null) {
+            await saveDraft(selectedId, formSnapshot);
+        }
+    };
+
+    const openJob = async (id: number) => {
+        try {
+            const job = (await apiFetch(`/api/annotation-batches/${id}`)) as ActiveJob;
+            resetForm();
+            paceRef.current = { startedAt: null, done: 0 };
+            setActiveJob(job);
+            setScreen('job');
+            const first = job.entries.find((entry) => entry.status === 'draft') ?? job.entries[0];
+            if (first) await openJobEntry(first.id);
+        } catch (error) {
+            setStatusMsg({
+                type: 'error',
+                text: error instanceof Error ? error.message : 'Failed to open batch.',
+            });
+        }
+    };
+
+    const openJobEntry = async (id: number) => {
+        await flushAutosave();
+        if (paceRef.current.startedAt === null) paceRef.current.startedAt = Date.now();
+        await loadAnnotation(id);
+    };
+
+    const closeJob = async () => {
+        await flushAutosave();
+        resetForm();
+        setActiveJob(null);
+        setScreen('jobs');
+        router.reload({ only: ['batches'] });
+    };
+
+    // Called once the server has marked an entry done: update the list, then
+    // move to the next draft (or back to an empty editor when none remain).
+    const finishJobEntry = async (doneId: number) => {
+        if (!activeJob) return;
+        paceRef.current.done += 1;
+        const doneIndex = activeJob.entries.findIndex((entry) => entry.id === doneId);
+        const entries = activeJob.entries.map((entry) =>
+            entry.id === doneId ? { ...entry, status: 'done' as const } : entry,
+        );
+        setActiveJob({ ...activeJob, entries });
+        router.reload({ only: ['annotations', 'batches'] });
+
+        const next =
+            entries.find((entry, i) => entry.status === 'draft' && i > doneIndex) ??
+            entries.find((entry) => entry.status === 'draft');
+        if (next) {
+            await loadAnnotation(next.id);
+            setStatusMsg({ type: 'success', text: 'Marked done — moved to the next draft.' });
+        } else {
+            resetForm();
+            setStatusMsg({ type: 'success', text: 'Marked done — every uploaded entry in this batch is finished.' });
+        }
+    };
+
+    const deleteJob = async (id: number) => {
+        if (!window.confirm('Delete this whole batch, including every entry and image in it? This cannot be undone.')) {
+            return;
+        }
+        try {
+            await apiFetch(`/api/annotation-batches/${id}`, { method: 'DELETE' });
+            router.reload({ only: ['annotations', 'batches'] });
+        } catch (error) {
+            setStatusMsg({
+                type: 'error',
+                text: error instanceof Error ? error.message : 'Failed to delete batch.',
             });
         }
     };
@@ -2010,6 +2172,26 @@ export default function AdminAnnotate() {
         return () => document.removeEventListener('keydown', handleKeyDown);
     });
 
+    const jobDone = activeJob?.entries.filter((entry) => entry.status === 'done').length ?? 0;
+    const jobTotal = activeJob?.total ?? 0;
+    const jobEta = formatEta(
+        paceRef.current.startedAt,
+        paceRef.current.done,
+        paceRef.current.done + (jobTotal - jobDone),
+    );
+    const selectedJobEntryDone =
+        activeJob?.entries.find((entry) => entry.id === selectedId)?.status === 'done';
+    const autosaveLabel =
+        autosaveState === 'saving'
+            ? 'Saving draft…'
+            : autosaveState === 'error'
+              ? 'Autosave failed — it will retry on your next edit'
+              : hasUnsavedJobEdits
+                ? 'Unsaved changes…'
+                : autosaveState === 'saved'
+                  ? 'Draft autosaved'
+                  : '';
+
     return (
         <PageContainer>
             <AppSidebar />
@@ -2039,9 +2221,12 @@ export default function AdminAnnotate() {
                 {annotationType === 'ocr' && (
                 <>
                 {screen !== 'landing' && (
-                    <BackButton type="button" onClick={() => setScreen('landing')}>
+                    <BackButton
+                        type="button"
+                        onClick={() => void (screen === 'job' ? closeJob() : setScreen('landing'))}
+                    >
                         <ArrowLeft size={16} />
-                        Back to menu
+                        {screen === 'job' ? 'Back to batches' : 'Back to menu'}
                     </BackButton>
                 )}
 
@@ -2074,11 +2259,67 @@ export default function AdminAnnotate() {
                                 {annotations.length} saved
                             </MenuCount>
                         </MenuCard>
+
+                        <MenuCard type="button" onClick={() => setScreen('jobs')}>
+                            <MenuIcon>
+                                <Layers size={22} />
+                            </MenuIcon>
+                            <MenuTitle>My Batches</MenuTitle>
+                            <MenuDescription>
+                                Resume an uploaded batch folder where you left
+                                off — drafts are autosaved.
+                            </MenuDescription>
+                            <MenuCount>
+                                {batches.length} {batches.length === 1 ? 'batch' : 'batches'}
+                            </MenuCount>
+                        </MenuCard>
                     </MenuGrid>
                 )}
 
-                {screen === 'editor' && (
+                {(screen === 'editor' || screen === 'job') && (
                 <>
+                {screen === 'job' && activeJob && (
+                    <BatchPanel>
+                        <BatchHeaderRow>
+                            <SectionTitle style={{ margin: 0 }}>{activeJob.name}</SectionTitle>
+                            <span style={{ fontWeight: 800 }}>
+                                {jobDone}/{jobTotal} done{jobEta ? ` · ${jobEta}` : ''}
+                            </span>
+                        </BatchHeaderRow>
+                        <PcdProgressTrack style={{ marginTop: 0, marginBottom: '1rem' }}>
+                            <PcdProgressFill $percent={jobTotal ? (jobDone / jobTotal) * 100 : 0} />
+                        </PcdProgressTrack>
+                        {activeJob.entries.length < jobTotal && (
+                            <StatusBanner $type="error" style={{ marginTop: 0, marginBottom: '1rem' }}>
+                                <span>
+                                    {upload.isUploading && upload.batchId === activeJob.id
+                                        ? 'Still uploading — more entries will appear as they arrive.'
+                                        : `Upload incomplete: only ${activeJob.entries.length} of ${jobTotal} entries reached the server.`}
+                                </span>
+                            </StatusBanner>
+                        )}
+                        <EntryList>
+                            {activeJob.entries.map((entry) => (
+                                <EntryRow
+                                    key={entry.id}
+                                    type="button"
+                                    $active={selectedId === entry.id}
+                                    onClick={() => void openJobEntry(entry.id)}
+                                    title={entry.sourceFilename ?? undefined}
+                                >
+                                    <span className="path">
+                                        {entry.title || entry.sourceFilename || `#${entry.id}`}
+                                    </span>
+                                    <EntryBadge $saved={entry.status === 'done'}>
+                                        {entry.status === 'done' ? 'Done' : 'Draft'}
+                                    </EntryBadge>
+                                </EntryRow>
+                            ))}
+                        </EntryList>
+                    </BatchPanel>
+                )}
+
+                {screen === 'editor' && (
                 <ModeToggleRow>
                     <ModeButton
                         type="button"
@@ -2095,8 +2336,9 @@ export default function AdminAnnotate() {
                         Import Batch Folder
                     </ModeButton>
                 </ModeToggleRow>
+                )}
 
-                {mode === 'batch' && (
+                {screen === 'editor' && mode === 'batch' && (
                     <BatchPanel>
                         <BatchHeaderRow>
                             <SectionTitle style={{ margin: 0 }}>
@@ -2136,32 +2378,71 @@ export default function AdminAnnotate() {
                         )}
 
                         {batchEntries.length > 0 && (
-                            <EntryList>
-                                {batchEntries.map((entry) => {
-                                    const saved = annotations.some(
-                                        (a) => a.sourceFilename === entry.path,
-                                    );
-                                    return (
+                            <>
+                                <EntryList>
+                                    {batchEntries.map((entry) => (
                                         <EntryRow
                                             key={entry.path}
                                             type="button"
-                                            $active={selectedBatchPath === entry.path}
-                                            onClick={() => void selectBatchEntry(entry)}
+                                            $active={false}
+                                            style={{ cursor: 'default' }}
                                             title={entry.path}
                                         >
                                             <span className="path">{entry.path}</span>
-                                            <EntryBadge $saved={saved}>
-                                                {saved ? 'Saved' : 'New'}
+                                            <EntryBadge $saved={false}>
+                                                {entry.originalFile || entry.concatFile ? 'Images' : 'Text only'}
                                             </EntryBadge>
                                         </EntryRow>
-                                    );
-                                })}
-                            </EntryList>
+                                    ))}
+                                </EntryList>
+                                <div
+                                    style={{
+                                        display: 'flex',
+                                        gap: '0.75rem',
+                                        marginTop: '1rem',
+                                        alignItems: 'center',
+                                        flexWrap: 'wrap',
+                                    }}
+                                >
+                                    <FieldInput
+                                        type="text"
+                                        value={batchName}
+                                        onChange={(e) => setBatchName(e.target.value)}
+                                        placeholder="Batch name"
+                                        style={{ flex: 1, minWidth: '220px' }}
+                                    />
+                                    <FieldInput
+                                        type="text"
+                                        value={prefillKey}
+                                        onChange={(e) => setPrefillKey(e.target.value)}
+                                        placeholder="Prefill JSON key (blank = no prefill)"
+                                        title="Top-level key in each folder's .json file whose field rows prefill the structured fields"
+                                        style={{ flex: 1, minWidth: '220px' }}
+                                    />
+                                    <PrimaryButton
+                                        type="button"
+                                        style={{ padding: '0.6rem 1rem', width: 'auto' }}
+                                        onClick={startJobUpload}
+                                        disabled={upload.isUploading}
+                                    >
+                                        <Upload
+                                            size={16}
+                                            style={{ marginRight: '0.4rem', verticalAlign: 'text-bottom' }}
+                                        />
+                                        Upload {batchEntries.length} entries as a batch
+                                    </PrimaryButton>
+                                </div>
+                                {upload.isUploading && (
+                                    <MenuDescription style={{ marginTop: '0.75rem' }}>
+                                        Another batch is still uploading — wait for it to finish first.
+                                    </MenuDescription>
+                                )}
+                            </>
                         )}
                     </BatchPanel>
                 )}
 
-                {selectedId !== null && (
+                {screen === 'editor' && selectedId !== null && (
                     <EditingBanner>
                         <span>
                             Editing annotation #{selectedId}
@@ -2173,6 +2454,7 @@ export default function AdminAnnotate() {
                     </EditingBanner>
                 )}
 
+                {(screen === 'editor' || selectedId !== null) && (
                 <LayoutGrid>
                     <LeftColumn>
                         <SectionTitle>Specimen Image</SectionTitle>
@@ -2334,10 +2616,18 @@ export default function AdminAnnotate() {
                         >
                             {isSaving
                                 ? 'Saving…'
-                                : selectedId !== null
-                                  ? 'Update Annotation'
-                                  : 'Save Annotation'}
+                                : screen === 'job'
+                                  ? selectedJobEntryDone
+                                      ? 'Save & Next Draft'
+                                      : 'Mark Done & Next'
+                                  : selectedId !== null
+                                    ? 'Update Annotation'
+                                    : 'Save Annotation'}
                         </PrimaryButton>
+
+                        {screen === 'job' && autosaveLabel && (
+                            <MenuDescription style={{ marginTop: '0.6rem' }}>{autosaveLabel}</MenuDescription>
+                        )}
 
                         {statusMsg && (
                             <StatusBanner $type={statusMsg.type}>
@@ -2349,6 +2639,13 @@ export default function AdminAnnotate() {
                         )}
                     </RightColumn>
                 </LayoutGrid>
+                )}
+
+                {screen === 'job' && selectedId === null && (
+                    <MenuDescription>
+                        {statusMsg ? statusMsg.text : 'Pick an entry above to start annotating.'}
+                    </MenuDescription>
+                )}
                 </>
                 )}
 
@@ -2446,6 +2743,121 @@ export default function AdminAnnotate() {
                                         </td>
                                     </tr>
                                 ))
+                            )}
+                        </tbody>
+                    </ListTable>
+                </GlassCard>
+                )}
+
+                {screen === 'jobs' && (
+                <GlassCard style={{ overflow: 'hidden' }}>
+                    <ListHeaderRow>
+                        <SectionTitle style={{ margin: 0 }}>My Batches</SectionTitle>
+                        <DownloadAllButton type="button" onClick={startNewAnnotation}>
+                            <Upload size={14} />
+                            New Batch
+                        </DownloadAllButton>
+                    </ListHeaderRow>
+
+                    {upload.isUploading && upload.batchId === null && (
+                        <MenuDescription style={{ padding: '1rem 1.25rem 0' }}>
+                            Creating batch…
+                        </MenuDescription>
+                    )}
+
+                    {!upload.isUploading && upload.failures.length > 0 && (
+                        <StatusBanner $type="error" style={{ margin: '1rem 1.25rem 0' }}>
+                            <span>
+                                {upload.failures.length} upload problem(s):{' '}
+                                {upload.failures.slice(0, 3).join('; ')}
+                                {upload.failures.length > 3 ? '…' : ''}
+                            </span>
+                            <StatusBannerCloseBtn type="button" onClick={dismissBatchUploadResult} aria-label="Dismiss">
+                                <X size={14} />
+                            </StatusBannerCloseBtn>
+                        </StatusBanner>
+                    )}
+
+                    {statusMsg && (
+                        <StatusBanner $type={statusMsg.type} style={{ margin: '1rem 1.25rem 0' }}>
+                            <span>{statusMsg.text}</span>
+                            <StatusBannerCloseBtn type="button" onClick={() => setStatusMsg(null)} aria-label="Close message">
+                                <X size={14} />
+                            </StatusBannerCloseBtn>
+                        </StatusBanner>
+                    )}
+
+                    <ListTable>
+                        <thead>
+                            <tr>
+                                <th>Batch</th>
+                                <th>Progress</th>
+                                <th>Created</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {batches.length === 0 ? (
+                                <tr>
+                                    <td colSpan={4} style={{ textAlign: 'center', padding: '2rem' }}>
+                                        No batches yet — start one by importing a batch folder.
+                                    </td>
+                                </tr>
+                            ) : (
+                                batches.map((batch) => {
+                                    const uploading = upload.isUploading && upload.batchId === batch.id;
+                                    const incomplete = !uploading && batch.uploaded < batch.total;
+                                    const percent = uploading
+                                        ? (upload.completed / upload.total) * 100
+                                        : batch.total
+                                          ? (batch.done / batch.total) * 100
+                                          : 0;
+                                    const eta = uploading
+                                        ? formatEta(upload.startedAt, upload.completed, upload.total)
+                                        : null;
+                                    return (
+                                        <tr key={batch.id}>
+                                            <td>
+                                                <EntryTitle>{batch.name}</EntryTitle>
+                                                <EntrySource>#{batch.id}</EntrySource>
+                                            </td>
+                                            <td style={{ minWidth: '220px' }}>
+                                                {uploading
+                                                    ? `Uploading ${upload.completed}/${upload.total}${eta ? ` · ${eta}` : ''}`
+                                                    : `${batch.done}/${batch.total} annotated`}
+                                                <PcdProgressTrack>
+                                                    <PcdProgressFill $percent={percent} />
+                                                </PcdProgressTrack>
+                                                {incomplete && (
+                                                    <EntrySource>
+                                                        Upload incomplete — {batch.uploaded}/{batch.total} uploaded
+                                                    </EntrySource>
+                                                )}
+                                            </td>
+                                            <td>{batch.createdAt ?? '—'}</td>
+                                            <td>
+                                                <RowActions>
+                                                    <button
+                                                        type="button"
+                                                        title="Open"
+                                                        onClick={() => void openJob(batch.id)}
+                                                        disabled={uploading}
+                                                    >
+                                                        <Pencil size={16} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        title="Delete"
+                                                        onClick={() => void deleteJob(batch.id)}
+                                                        disabled={uploading}
+                                                    >
+                                                        <Trash2 size={16} />
+                                                    </button>
+                                                </RowActions>
+                                            </td>
+                                        </tr>
+                                    );
+                                })
                             )}
                         </tbody>
                     </ListTable>

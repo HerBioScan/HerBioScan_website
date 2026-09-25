@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminAccountController;
+use App\Http\Controllers\AnnotationBatchController;
 use App\Http\Controllers\AnnotationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DetailsController;
@@ -79,6 +80,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/annotations', [AnnotationController::class, 'store'])->name('annotations.store');
     Route::put('/api/annotations/{annotation}', [AnnotationController::class, 'update'])->name('annotations.update');
     Route::delete('/api/annotations/{annotation}', [AnnotationController::class, 'destroy'])->name('annotations.destroy');
+
+    Route::get('/api/annotation-batches', [AnnotationBatchController::class, 'index'])->name('annotation-batches.index');
+    Route::post('/api/annotation-batches', [AnnotationBatchController::class, 'store'])->name('annotation-batches.store');
+    Route::get('/api/annotation-batches/{batch}', [AnnotationBatchController::class, 'show'])->name('annotation-batches.show');
+    Route::post('/api/annotation-batches/{batch}/entries', [AnnotationBatchController::class, 'storeEntry'])->name('annotation-batches.entries.store');
+    Route::delete('/api/annotation-batches/{batch}', [AnnotationBatchController::class, 'destroy'])->name('annotation-batches.destroy');
 
     Route::get('/api/pcd-images/export', [PcdAnnotationController::class, 'export'])->name('pcd-images.export');
     Route::get('/api/pcd-images', [PcdAnnotationController::class, 'index'])->name('pcd-images.index');

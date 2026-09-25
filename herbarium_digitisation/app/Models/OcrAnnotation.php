@@ -11,6 +11,8 @@ class OcrAnnotation extends Model
     protected $primaryKey = 'annotation_id';
 
     protected $fillable = [
+        'batch_id',
+        'status',
         'source_filename',
         'title',
         'raw_ocr_text',
@@ -23,6 +25,11 @@ class OcrAnnotation extends Model
     protected $casts = [
         'edited_details' => 'array',
     ];
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(AnnotationBatch::class, 'batch_id', 'batch_id');
+    }
 
     public function annotator(): BelongsTo
     {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AnnotationBatch;
 use App\Models\OcrAnnotation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,13 +16,19 @@ use ZipArchive;
 
 class AnnotationController extends Controller
 {
+    private const FIELD_KEYS = [
+        'species', 'genus', 'family', 'country', 'region', 'locality',
+        'elevation', 'coordinates', 'institution', 'collector', 'collection_date',
+    ];
+
     /**
      * Show the manual annotation workspace and the list of past annotations.
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $annotations = OcrAnnotation::query()
             ->with('annotator:user_id,name')
+            ->where('status', 'done')
             ->latest()
             ->get()
             ->map(fn (OcrAnnotation $annotation) => [
@@ -36,15 +43,19 @@ class AnnotationController extends Controller
 
         return Inertia::render('user/annotate', [
             'annotations' => $annotations,
+            'batches'     => AnnotationBatch::summariesFor($request->user()->user_id),
         ]);
     }
 
     /**
      * Return the full record (raw text, fields, image URLs) for editing.
      */
-    public function show(OcrAnnotation $annotation): JsonResponse
+    public function show(Request $request, OcrAnnotation $annotation): JsonResponse
     {
+        $this->authorizeBatchOwner($request, $annotation);
+
         return response()->json([
+            'status'          => $annotation->status,
             'id'              => $annotation->annotation_id,
             'sourceFilename'  => $annotation->source_filename,
             'title'           => $annotation->title,
@@ -70,6 +81,7 @@ class AnnotationController extends Controller
     {
         $annotations = OcrAnnotation::query()
             ->with('annotator:user_id,name')
+            ->where('status', 'done')
             ->orderBy('annotation_id')
             ->get();
 
@@ -93,8 +105,9 @@ class AnnotationController extends Controller
             $zip->addFromString(
                 "{$folder}/labels.json",
                 json_encode([
-                    'metadata'       => $this->toTrainingRecord($annotation)['metadata'],
-                    'edited_details' => $annotation->edited_details ?? [],
+                    'metadata'         => $this->toTrainingRecord($annotation)['metadata'],
+                    'edited_details'   => $annotation->edited_details ?? [],
+                    'field_validation' => $this->toFieldValidation($annotation->edited_details ?? []),
                 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
             );
 
@@ -158,8 +171,9 @@ class AnnotationController extends Controller
     /**
      * Download a single annotation as a JSON file.
      */
-    public function exportOne(OcrAnnotation $annotation): JsonResponse
+    public function exportOne(Request $request, OcrAnnotation $annotation): JsonResponse
     {
+        $this->authorizeBatchOwner($request, $annotation);
         $annotation->loadMissing('annotator:user_id,name');
 
         return response()->json(
@@ -186,9 +200,29 @@ class AnnotationController extends Controller
                 'created_at'      => $annotation->created_at?->toIso8601String(),
                 'updated_at'      => $annotation->updated_at?->toIso8601String(),
             ],
-            'raw_ocr_text'   => $annotation->raw_ocr_text,
-            'edited_details' => $annotation->edited_details ?? [],
+            'raw_text'         => preg_split('/\r\n|\r|\n/', $annotation->raw_ocr_text),
+            'edited_details'   => $annotation->edited_details ?? [],
+            'field_validation' => $this->toFieldValidation($annotation->edited_details ?? []),
         ];
+    }
+
+    /**
+     * Every canonical field always appears: "suggestion" is the annotator's
+     * value, "app_annotated" is whether they filled it in.
+     */
+    private function toFieldValidation(array $details): array
+    {
+        $validation = [];
+
+        foreach (self::FIELD_KEYS as $key) {
+            $value = trim((string) ($details[$key] ?? ''));
+            $validation[$key] = [
+                'suggestion'    => $value,
+                'app_annotated' => $value !== '',
+            ];
+        }
+
+        return $validation;
     }
 
     /**
@@ -263,7 +297,14 @@ class AnnotationController extends Controller
             'concat_image'          => ['nullable', 'image', 'max:10240'],
             'remove_original_image' => ['nullable', 'boolean'],
             'remove_concat_image'   => ['nullable', 'boolean'],
+            'status'                => ['nullable', 'in:draft,done'],
         ]);
+
+        $this->authorizeBatchOwner($request, $annotation);
+
+        if (isset($validated['status'])) {
+            $annotation->status = $validated['status'];
+        }
 
         $annotation->raw_ocr_text = $validated['raw_ocr_text'];
         $annotation->source_filename = $validated['source_filename'] ?? null;
@@ -318,8 +359,10 @@ class AnnotationController extends Controller
     /**
      * Delete a manual annotation.
      */
-    public function destroy(OcrAnnotation $annotation): JsonResponse
+    public function destroy(Request $request, OcrAnnotation $annotation): JsonResponse
     {
+        $this->authorizeBatchOwner($request, $annotation);
+
         if ($annotation->original_image_path) {
             Storage::disk('s3')->delete($annotation->original_image_path);
         }
@@ -331,6 +374,23 @@ class AnnotationController extends Controller
         $annotation->delete();
 
         return response()->json(['message' => 'Annotation deleted.']);
+    }
+
+    /**
+     * Annotations that belong to a batch can only be touched by the batch's
+     * owner; standalone annotations stay open to everyone as before.
+     */
+    private function authorizeBatchOwner(Request $request, OcrAnnotation $annotation): void
+    {
+        if ($annotation->batch_id === null) {
+            return;
+        }
+
+        abort_unless(
+            $annotation->batch?->owner_id === $request->user()->user_id,
+            403,
+            "This annotation belongs to another user's batch.",
+        );
     }
 
     private function normalizeEditableDetails(array $input): array

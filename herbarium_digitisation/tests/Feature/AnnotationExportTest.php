@@ -44,6 +44,8 @@ it('nests every annotation folder under one export session folder and adds raw_o
 
     $labels = json_decode($zip->getFromName("{$firstFolder}/labels.json"), true);
     expect($labels['edited_details'])->toBe(['family' => 'Dipterocarpaceae']);
+    expect($labels['field_validation']['family'])->toBe(['suggestion' => 'Dipterocarpaceae', 'app_annotated' => true]);
+    expect($labels['field_validation']['species'])->toBe(['suggestion' => '', 'app_annotated' => false]);
 
     $zip->close();
 });
