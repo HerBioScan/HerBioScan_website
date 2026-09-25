@@ -52,11 +52,16 @@ const SidebarContainer = styled.aside<CollapsibleProps & AdminAwareProps>`
 `;
 
 const Brand = styled.div<CollapsibleProps>`
-    padding: clamp(0.4rem, 2.5vh, 1.5rem) 1rem;
+    padding: ${(props) =>
+        props.$isCollapsed
+            ? 'clamp(0.4rem, 2.5vh, 1.5rem) 0'
+            : 'clamp(0.4rem, 2.5vh, 1.5rem) 1rem'};
     display: flex;
     align-items: center;
-    justify-content: flex-start;
-    gap: 0.75rem;
+    justify-content: ${(props) => (props.$isCollapsed ? 'center' : 'flex-start')};
+    gap: ${(props) => (props.$isCollapsed ? '0' : '0.75rem')};
+    width: ${(props) => (props.$isCollapsed ? '100%' : 'auto')};
+    box-sizing: border-box;
     align-self: center;
     position: relative;
 `;
@@ -186,8 +191,12 @@ const NavSection = styled.p<CollapsibleProps>`
 const NavLink = styled(Link)<CollapsibleProps>`
     display: flex;
     align-items: center;
-    gap: 1rem;
-    padding: clamp(0.3rem, 1.4vh, 0.8rem) 1rem;
+    gap: ${(props) => (props.$isCollapsed ? '0' : '1rem')};
+    padding: ${(props) =>
+        props.$isCollapsed
+            ? 'clamp(0.3rem, 1.4vh, 0.8rem) 0'
+            : 'clamp(0.3rem, 1.4vh, 0.8rem) 1rem'};
+    justify-content: ${(props) => (props.$isCollapsed ? 'center' : 'flex-start')};
     border-radius: 12px;
     font-weight: 700;
     font-size: ${typography.sizes.medium};
@@ -196,7 +205,6 @@ const NavLink = styled(Link)<CollapsibleProps>`
     opacity: 0.8;
     transition: all 0.2s ease-in-out;
     white-space: nowrap;
-    justify-content: flex-start;
 
     &:hover {
         background: ${(props) => props.theme.background};
@@ -247,9 +255,12 @@ const NavGroupWrapper = styled.div`
 const GroupTrigger = styled.button<CollapsibleProps & { $active?: boolean }>`
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: ${(props) => (props.$isCollapsed ? '0' : '1rem')};
     width: 100%;
-    padding: clamp(0.3rem, 1.4vh, 0.8rem) 1rem;
+    padding: ${(props) =>
+        props.$isCollapsed
+            ? 'clamp(0.3rem, 1.4vh, 0.8rem) 0'
+            : 'clamp(0.3rem, 1.4vh, 0.8rem) 1rem'};
     border-radius: 12px;
     border: none;
     background: ${(props) => (props.$active ? props.theme.accent : 'transparent')};
@@ -260,7 +271,7 @@ const GroupTrigger = styled.button<CollapsibleProps & { $active?: boolean }>`
     cursor: pointer;
     transition: all 0.2s ease-in-out;
     white-space: nowrap;
-    justify-content: flex-start;
+    justify-content: ${(props) => (props.$isCollapsed ? 'center' : 'flex-start')};
     box-shadow: ${(props) =>
         props.$active ? '0 4px 12px rgba(74, 103, 65, 0.2)' : 'none'};
 
@@ -281,7 +292,7 @@ const GroupTrigger = styled.button<CollapsibleProps & { $active?: boolean }>`
     }
 
     svg.chevron {
-        margin-left: auto;
+        margin-left: ${(props) => (props.$isCollapsed ? '0' : 'auto')};
         opacity: ${(props) => (props.$isCollapsed ? 0 : 0.6)};
         max-width: ${(props) => (props.$isCollapsed ? '0' : '1.1rem')};
         transition:
@@ -332,9 +343,12 @@ const BellButton = styled.button<CollapsibleProps>`
     position: relative;
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: ${(props) => (props.$isCollapsed ? '0' : '0.75rem')};
     width: 100%;
-    padding: clamp(0.3rem, 1.4vh, 0.8rem) 1rem;
+    padding: ${(props) =>
+        props.$isCollapsed
+            ? 'clamp(0.3rem, 1.4vh, 0.8rem) 0'
+            : 'clamp(0.3rem, 1.4vh, 0.8rem) 1rem'};
     margin-bottom: clamp(0.25rem, 1vh, 0.75rem);
     border-radius: 12px;
     border: none;
@@ -344,7 +358,7 @@ const BellButton = styled.button<CollapsibleProps>`
     cursor: pointer;
     font-weight: 700;
     font-size: ${typography.sizes.medium};
-    justify-content: flex-start;
+    justify-content: ${(props) => (props.$isCollapsed ? 'center' : 'flex-start')};
     transition: all 0.2s ease-in-out;
 
     &:hover {
@@ -360,10 +374,10 @@ const BellButton = styled.button<CollapsibleProps>`
     }
 `;
 
-const BellUnreadDot = styled.span<AdminAwareProps>`
+const BellUnreadDot = styled.span<AdminAwareProps & Partial<CollapsibleProps>>`
     position: absolute;
     top: 0.55rem;
-    left: 1.55rem;
+    left: ${(props) => (props.$isCollapsed ? '50%' : '1.55rem')};
     width: 0.5rem;
     height: 0.5rem;
     border-radius: 50%;
@@ -389,7 +403,7 @@ const AccountBox = styled(Link)<CollapsibleProps>`
     overflow: hidden;
     width: 100%;
     min-height: clamp(2.5rem, 6vh, 3.5rem);
-    justify-content: flex-start;
+    justify-content: ${(props) => (props.$isCollapsed ? 'center' : 'flex-start')};
     transition: all 0.2s ease-in-out;
 `;
 
@@ -793,7 +807,12 @@ export function AppSidebar() {
                     onClick={() => setIsPanelOpen((prev) => !prev)}
                 >
                     <Bell size={18} />
-                    {unreadCount > 0 && <BellUnreadDot $isAdmin={isAdmin} />}
+                    {unreadCount > 0 && (
+                        <BellUnreadDot
+                            $isAdmin={isAdmin}
+                            $isCollapsed={isVisuallyCollapsed}
+                        />
+                    )}
                     <LinkText $isCollapsed={isVisuallyCollapsed}>
                         {t('nav.notifications')}
                     </LinkText>
