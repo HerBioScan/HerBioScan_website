@@ -93,6 +93,15 @@ if (-not $SkipSeaweed) {
     Write-Host "[6/10] SeaweedFS object storage (S3 API :8333, filer UI :8888)" -ForegroundColor Yellow
     $weedExe = "$SeaweedPath/weed.exe"
     if (Test-Path $weedExe) {
+        # weed.exe does not create its -dir itself - it fails fast
+        # ("Check Meta Folder ... Writable: ... cannot find the file specified")
+        # if the directory doesn't already exist, and does so inside its own
+        # window, which opens and closes within about a second - easy to miss,
+        # making the rest of this script look like it started SeaweedFS when
+        # it actually crashed immediately. -Force makes this a no-op once the
+        # directory already exists.
+        New-Item -ItemType Directory -Force -Path "$SeaweedPath\data" | Out-Null
+
         # Kill any weed.exe left running from a previous session - otherwise it
         # squats on the S3/filer/master ports and the new instance below can't bind.
         $staleWeed = Get-Process -Name "weed" -ErrorAction SilentlyContinue
@@ -182,7 +191,7 @@ if (-not $SkipOcr) {
     Write-Host "[10/10] OCR pipeline - Tesseract (port 8002)" -ForegroundColor Yellow
     Start-Service -Name "OCR" `
         -WorkDir "$Root\digitisation_pipeline\app" `
-        -Command "..\ocr-env\Scripts\Activate.ps1; python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
+        -Command "..\.ocr-env\Scripts\Activate.ps1; python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
 } else {
     Write-Host "[10/10] OCR pipeline skipped (-SkipOcr)" -ForegroundColor DarkGray
 }

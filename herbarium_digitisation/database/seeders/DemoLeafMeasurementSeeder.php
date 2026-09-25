@@ -28,6 +28,11 @@ class DemoLeafMeasurementSeeder extends Seeder
         $sheets = HerbariumSheets::query()
             ->whereNotNull('plant_id')
             ->whereNull('source_image_id')
+            // sheet_original_path is null for mock sheets whose image isn't
+            // actually present in the storage bucket (MapsBucketImages
+            // resolves it to null in that case) — nothing to attach a demo
+            // digitisation job to for those.
+            ->whereNotNull('sheet_original_path')
             ->get();
 
         if ($sheets->isEmpty()) {

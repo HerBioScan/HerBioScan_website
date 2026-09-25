@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\ColourCorrectionCallbackController;
 use App\Http\Controllers\Api\DigitisationJobCallbackController;
 use App\Http\Controllers\Api\ImageQualityCheckCallbackController;
 use App\Http\Controllers\Api\OcrJobCallbackController;
+use App\Http\Controllers\Api\PcdRetrainCallbackController;
 use App\Http\Middleware\VerifyCallbackToken;
 use App\Http\Middleware\VerifyColourCorrectionCallbackToken;
 use App\Http\Middleware\VerifyIqcCallbackToken;
@@ -31,6 +32,17 @@ Route::middleware(VerifyCallbackToken::class)
     ->group(function () {
         Route::post('{jobId}/status', [DigitisationJobCallbackController::class, 'status'])
             ->name('herbascan.callback.status');
+    });
+
+// Sibling of the internal/herbascan/jobs group above, not nested under it —
+// that prefix's route shape is already {jobId}/status and nesting would
+// collide. Reuses VerifyCallbackToken::class as-is (same secret,
+// services.herbascan.callback_token — no new middleware/config needed).
+Route::middleware(VerifyCallbackToken::class)
+    ->prefix('internal/herbascan/pcd-retrain')
+    ->group(function () {
+        Route::post('{runId}/status', [PcdRetrainCallbackController::class, 'status'])
+            ->name('herbascan.pcd-retrain.callback.status');
     });
 
 Route::middleware(VerifyIqcCallbackToken::class)

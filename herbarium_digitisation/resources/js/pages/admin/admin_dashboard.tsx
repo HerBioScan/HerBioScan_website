@@ -12,7 +12,8 @@ import {
   Mail ,
   X,
   FolderInput,
-  ToggleLeft
+  ToggleLeft,
+  Cpu
 } from 'lucide-react';
 import {
   MainContent,
@@ -248,6 +249,13 @@ export default function AdminDashboard() {
                 alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
                 border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
                 <FolderInput size={18} style={{ flexShrink: 0 }} /> WFO Species Data
+              </PrimaryButton>
+            </Link>
+            <Link href="/admin/pcd-retrain" style={{ textDecoration: 'none' }}>
+              <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
+                alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
+                border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
+                <Cpu size={18} style={{ flexShrink: 0 }} /> PCD Retraining
               </PrimaryButton>
             </Link>
             <Link href="/admin/users/create" style={{ textDecoration: 'none' }}>
