@@ -449,10 +449,10 @@ export default function SpeciesGalleryPage() {
                             <thead>
                                 <tr>
                                     <ListTh>Species</ListTh>
-                                    <ListTh>Digitised Sheets</ListTh>
-                                    <ListTh style={{ textAlign: 'right' }}>Avg. Area ({COMPONENT_TYPES.find((ct) => ct.value === componentType)?.label})</ListTh>
-                                    <ListTh style={{ textAlign: 'right' }}>Avg. Perimeter</ListTh>
-                                    <ListTh style={{ textAlign: 'right' }}>Avg. Aspect Ratio</ListTh>
+                                    <ListTh>Digitised Records</ListTh>
+                                    <ListTh style={{ textAlign: 'left' }}>Avg. Area ({COMPONENT_TYPES.find((ct) => ct.value === componentType)?.label})</ListTh>
+                                    <ListTh style={{ textAlign: 'left' }}>Avg. Perimeter</ListTh>
+                                    <ListTh style={{ textAlign: 'left' }}>Avg. Aspect Ratio</ListTh>
                                 </tr>
                             </thead>
                             <tbody>
@@ -478,13 +478,13 @@ export default function SpeciesGalleryPage() {
                                                 </Tooltip>
                                             </ListTd>
                                             <ListTd>{s.sheets_count}</ListTd>
-                                            <ListTd style={{ textAlign: 'right' }}>
+                                            <ListTd style={{ textAlign: 'left' }}>
                                                 {avg ? formatMeasurementValue(avg.avg_area, 'cm²') : <span style={{ opacity: 0.5 }}>—</span>}
                                             </ListTd>
-                                            <ListTd style={{ textAlign: 'right' }}>
+                                            <ListTd style={{ textAlign: 'left' }}>
                                                 {avg ? formatMeasurementValue(avg.avg_perimeter, 'cm') : <span style={{ opacity: 0.5 }}>—</span>}
                                             </ListTd>
-                                            <ListTd style={{ textAlign: 'right' }}>
+                                            <ListTd style={{ textAlign: 'left' }}>
                                                 {avg ? avg.avg_aspect_ratio : <span style={{ opacity: 0.5 }}>—</span>}
                                             </ListTd>
                                         </ListRow>
