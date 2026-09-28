@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { LayoutGrid, List as ListIcon, Search } from 'lucide-react';
+import { LayoutGrid, List as ListIcon, RotateCcw, Search } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
@@ -12,6 +12,8 @@ import {
     PageContainer,
     MainContent,
     PageHeader as Header,
+    Card,
+    PillCount,
     HistoryCard,
     CardTitleArea,
     CardImageStage,
@@ -62,6 +64,9 @@ const MEASUREMENT_FIELDS: { field: MeasurementField; label: string; unit: string
 
 const FALLBACK_BOUNDS: RangeSliderValue = { min: 0, max: 1 };
 
+type FieldRanges = Record<MeasurementField, RangeSliderValue>;
+type OrganRanges = Record<ComponentType, FieldRanges>;
+
 const SpeciesGrid = styled.div`
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -85,14 +90,70 @@ const CardImagePreview = styled.img`
     object-fit: contain;
 `;
 
-const MeasurementFilterPanel = styled.div`
-    margin-bottom: 1.5rem;
+const FilterCardHeader = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+`;
+
+const OrganTrack = styled.div`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    background: ${(p) => p.theme.background};
+    border: 1px solid ${(p) => p.theme.mutedText}25;
+    border-radius: 0.9rem;
+`;
+
+const OrganButton = styled.button<{ $active: boolean }>`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.5rem 1.1rem;
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-radius: 0.65rem;
+    border: none;
+    background: ${(p) => (p.$active ? p.theme.accent : 'transparent')};
+    color: ${(p) => (p.$active ? '#ffffff' : p.theme.mutedText)};
+    cursor: pointer;
+    box-shadow: ${(p) => (p.$active ? '0 2px 6px rgba(0,0,0,0.15)' : 'none')};
+    transition: all 0.2s ease-in-out;
+    white-space: nowrap;
+
+    &:hover {
+        background: ${(p) => (p.$active ? p.theme.accent : p.theme.navHover)};
+        color: ${(p) => (p.$active ? '#ffffff' : p.theme.text)};
+    }
+`;
+
+const ResetButton = styled.button`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.5rem;
+    border: none;
+    background: none;
+    color: ${(p) => p.theme.mutedText};
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    cursor: pointer;
+    transition: color 0.2s;
+
+    &:hover {
+        color: ${(p) => p.theme.accent};
+    }
 `;
 
 const MeasurementSlidersGrid = styled.div`
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 0 2rem;
+    gap: 1rem 2.5rem;
 `;
 
 const Toolbar = styled.div`
@@ -268,34 +329,50 @@ export default function SpeciesGalleryPage() {
     const [page, setPage] = useState(1);
     const [componentType, setComponentType] = useState<ComponentType>('whole_leaf');
 
-    const measurementBounds = useMemo(() => {
-        const bounds = {} as Record<MeasurementField, RangeSliderValue>;
+    const boundsByOrgan = useMemo(() => {
+        const result = {} as OrganRanges;
 
-        MEASUREMENT_FIELDS.forEach(({ field }) => {
-            const values = species
-                .map((s) => s.measurements[componentType]?.[field])
-                .filter((v): v is number => typeof v === 'number');
+        COMPONENT_TYPES.forEach(({ value: organ }) => {
+            const bounds = {} as FieldRanges;
 
-            bounds[field] = values.length > 0
-                ? { min: Math.min(...values), max: Math.max(...values) }
-                : { ...FALLBACK_BOUNDS };
+            MEASUREMENT_FIELDS.forEach(({ field }) => {
+                const values = species
+                    .map((s) => s.measurements[organ]?.[field])
+                    .filter((v): v is number => typeof v === 'number');
+
+                bounds[field] = values.length > 0
+                    ? { min: Math.min(...values), max: Math.max(...values) }
+                    : { ...FALLBACK_BOUNDS };
+            });
+
+            result[organ] = bounds;
         });
 
-        return bounds;
-    }, [species, componentType]);
+        return result;
+    }, [species]);
 
-    const [measurementRange, setMeasurementRange] = useState(measurementBounds);
+    const [rangesByOrgan, setRangesByOrgan] = useState(boundsByOrgan);
 
     useEffect(() => {
-        setMeasurementRange(measurementBounds);
+        setRangesByOrgan(boundsByOrgan);
         setPage(1);
-    }, [measurementBounds]);
+    }, [boundsByOrgan]);
 
-    const isFilterActive = MEASUREMENT_FIELDS.some(
-        ({ field }) =>
-            measurementRange[field].min > measurementBounds[field].min ||
-            measurementRange[field].max < measurementBounds[field].max,
-    );
+    const activeFieldsByOrgan = useMemo(() => {
+        const result = {} as Record<ComponentType, MeasurementField[]>;
+
+        COMPONENT_TYPES.forEach(({ value: organ }) => {
+            result[organ] = MEASUREMENT_FIELDS.map(({ field }) => field).filter(
+                (field) =>
+                    rangesByOrgan[organ][field].min > boundsByOrgan[organ][field].min ||
+                    rangesByOrgan[organ][field].max < boundsByOrgan[organ][field].max,
+            );
+        });
+
+        return result;
+    }, [rangesByOrgan, boundsByOrgan]);
+
+    const anyFilterActive = COMPONENT_TYPES.some(({ value }) => activeFieldsByOrgan[value].length > 0);
 
     const visibleSpecies = useMemo(() => {
         const normalized = query.trim().toLowerCase();
@@ -305,16 +382,22 @@ export default function SpeciesGalleryPage() {
                 return false;
             }
 
-            if (!isFilterActive) return true;
+            // Filters from every organ apply together.
+            return COMPONENT_TYPES.every(({ value: organ }) => {
+                const activeFields = activeFieldsByOrgan[organ];
+                if (activeFields.length === 0) return true;
 
-            const avg = s.measurements[componentType];
-            if (!avg) return false;
+                const avg = s.measurements[organ];
+                if (!avg) return false;
 
-            return MEASUREMENT_FIELDS.every(
-                ({ field }) => avg[field] >= measurementRange[field].min && avg[field] <= measurementRange[field].max,
-            );
+                return activeFields.every(
+                    (field) =>
+                        avg[field] >= rangesByOrgan[organ][field].min &&
+                        avg[field] <= rangesByOrgan[organ][field].max,
+                );
+            });
         });
-    }, [species, query, isFilterActive, componentType, measurementRange]);
+    }, [species, query, activeFieldsByOrgan, rangesByOrgan]);
 
     const totalPages = Math.max(1, Math.ceil(visibleSpecies.length / PAGE_SIZE));
     const safePage = Math.min(page, totalPages);
@@ -363,23 +446,44 @@ export default function SpeciesGalleryPage() {
                     </FilterBar>
                 </Toolbar>
 
-                <MeasurementFilterPanel>
-                    <FilterBar style={{ marginBottom: '0.75rem' }}>
-                        {COMPONENT_TYPES.map((ct) => (
-                            <FilterPill
-                                key={ct.value}
-                                $active={componentType === ct.value}
-                                onClick={() => setComponentType(ct.value)}
+                <Card $isColumn $gap="1.25rem" $padding="1.25rem 1.5rem" style={{ marginBottom: '2rem' }}>
+                    <FilterCardHeader>
+                        <OrganTrack>
+                            {COMPONENT_TYPES.map((ct) => {
+                                const isActive = componentType === ct.value;
+                                const activeCount = activeFieldsByOrgan[ct.value].length;
+
+                                return (
+                                    <OrganButton
+                                        key={ct.value}
+                                        $active={isActive}
+                                        onClick={() => setComponentType(ct.value)}
+                                    >
+                                        {ct.label}
+                                        {activeCount > 0 && (
+                                            <PillCount
+                                                $active={isActive}
+                                                title={`${activeCount} active filter${activeCount > 1 ? 's' : ''}`}
+                                            >
+                                                {activeCount}
+                                            </PillCount>
+                                        )}
+                                    </OrganButton>
+                                );
+                            })}
+                        </OrganTrack>
+                        {anyFilterActive && (
+                            <ResetButton
+                                onClick={() => {
+                                    setRangesByOrgan(boundsByOrgan);
+                                    setPage(1);
+                                }}
                             >
-                                {ct.label}
-                            </FilterPill>
-                        ))}
-                        {isFilterActive && (
-                            <FilterPill $active={false} onClick={() => setMeasurementRange(measurementBounds)}>
-                                Reset Filters
-                            </FilterPill>
+                                <RotateCcw size={14} />
+                                Reset filters
+                            </ResetButton>
                         )}
-                    </FilterBar>
+                    </FilterCardHeader>
                     <MeasurementSlidersGrid>
                         {MEASUREMENT_FIELDS.map(({ field, label, unit, step }) => (
                             <RangeSlider
@@ -387,15 +491,19 @@ export default function SpeciesGalleryPage() {
                                 label={label}
                                 unit={unit}
                                 step={step}
-                                bounds={measurementBounds[field]}
-                                value={measurementRange[field]}
-                                onChange={(v) =>
-                                    setMeasurementRange((prev) => ({ ...prev, [field]: v }))
-                                }
+                                bounds={boundsByOrgan[componentType][field]}
+                                value={rangesByOrgan[componentType][field]}
+                                onChange={(v) => {
+                                    setRangesByOrgan((prev) => ({
+                                        ...prev,
+                                        [componentType]: { ...prev[componentType], [field]: v },
+                                    }));
+                                    setPage(1);
+                                }}
                             />
                         ))}
                     </MeasurementSlidersGrid>
-                </MeasurementFilterPanel>
+                </Card>
 
                 {viewMode === 'grid' ? (
                     paginatedSpecies.length === 0 ? (
