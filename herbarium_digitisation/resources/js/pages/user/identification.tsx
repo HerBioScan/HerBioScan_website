@@ -1,10 +1,18 @@
 import React, { useState, useRef, useEffect } from 'react';
-import styled from 'styled-components';
+import styled, { keyframes } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { resolveXsrfCookie } from '@/lib/csrf';
-import { ChevronRight, X, Maximize2, Lock, AlertCircle } from 'lucide-react';
+import {
+    ChevronRight,
+    ChevronDown,
+    X,
+    Maximize2,
+    Lock,
+    AlertCircle,
+    Info,
+} from 'lucide-react';
 import { usePage, router } from '@inertiajs/react';
 import {
     Card,
@@ -94,6 +102,95 @@ const TabButton = styled.button<{ $active: boolean }>`
             props.$active ? props.theme.accent : props.theme.navHover};
         color: ${(props) => (props.$active ? '#ffffff' : props.theme.text)};
     }
+`;
+
+const InfoToggle = styled.button`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    align-self: flex-start;
+    padding: 0.4rem 0.75rem;
+    background: ${(props) => props.theme.background};
+    border: 1px solid ${(props) => props.theme.mutedText}55;
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 0.85em;
+    font-weight: 700;
+    color: ${(props) => props.theme.text};
+    transition:
+        border-color 0.2s,
+        color 0.2s;
+
+    &:hover {
+        border-color: ${(props) => props.theme.accent};
+        color: ${(props) => props.theme.accent};
+    }
+`;
+
+const GlossarySection = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin: -1.25rem 0 1.75rem;
+`;
+
+const glossaryFadeIn = keyframes`
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+`;
+
+const InfoBox = styled.div`
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem 2rem;
+    padding: 1.25rem;
+    background: ${(props) => props.theme.cardBg};
+    border: 1px solid ${(props) => props.theme.mutedText}20;
+    border-radius: 1.25rem;
+    animation: ${glossaryFadeIn} 0.2s ease-out;
+`;
+
+const GlossaryItem = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    font-size: ${typography.sizes.small};
+    line-height: 1.5;
+    color: ${(props) => props.theme.text};
+`;
+
+const GlossaryTerm = styled.span`
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: ${(props) => props.theme.accent};
+`;
+
+const HeatmapLegendBar = styled.div`
+    height: 6px;
+    margin-top: 0.35rem;
+    border-radius: 999px;
+    background: linear-gradient(
+        to right,
+        #2c7bb6,
+        #abd9e9,
+        #ffffbf,
+        #fdae61,
+        #d7191c
+    );
+`;
+
+const HeatmapLegendLabels = styled.div`
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85em;
+    color: ${(props) => props.theme.mutedText};
 `;
 
 const Dropzone = styled.div<{ $canClick: boolean; $isHistoryView?: boolean }>`
@@ -789,6 +886,7 @@ export default function Identification() {
     const [jobMeta, setJobMeta] = useState<any>(null);
     const [speciesInfo, setSpeciesInfo] = useState<any>(null);
     const [speciesInfoLoading, setSpeciesInfoLoading] = useState(false);
+    const [showGlossary, setShowGlossary] = useState(false);
     const [confirmationMessage, setConfirmationMessage] = useState<
         string | null
     >(null);
@@ -1266,6 +1364,50 @@ export default function Identification() {
                     <h1>Species Identification</h1>
                     <p>Analyze and Save Specimen Data</p>
                 </Header>
+                <GlossarySection>
+                    <InfoToggle onClick={() => setShowGlossary((v) => !v)}>
+                        <Info size={14} />
+                        {showGlossary
+                            ? 'Hide explanation'
+                            : 'What do these mean?'}
+                        <ChevronDown
+                            size={14}
+                            style={{
+                                transform: showGlossary
+                                    ? 'rotate(180deg)'
+                                    : undefined,
+                            }}
+                        />
+                    </InfoToggle>
+                    {showGlossary && (
+                        <InfoBox>
+                            <GlossaryItem>
+                                <GlossaryTerm>Raw Image</GlossaryTerm>
+                                <span>
+                                    The original photo you uploaded, shown
+                                    exactly as captured. Click it to upload a
+                                    new photo.
+                                </span>
+                            </GlossaryItem>
+                            <GlossaryItem>
+                                <GlossaryTerm>GradCAM</GlossaryTerm>
+                                <span>
+                                    Gradient-weighted Class Activation Mapping:
+                                    a heatmap laid over your photo showing which
+                                    parts the AI model focused on to make its
+                                    prediction. Use it to check that the model
+                                    looked at the plant itself (leaves,
+                                    flowers) rather than the background.
+                                </span>
+                                <HeatmapLegendBar />
+                                <HeatmapLegendLabels>
+                                    <span>Low influence</span>
+                                    <span>High influence</span>
+                                </HeatmapLegendLabels>
+                            </GlossaryItem>
+                        </InfoBox>
+                    )}
+                </GlossarySection>
 
                 {serviceError && (
                     <ServiceErrorBanner>
