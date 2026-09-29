@@ -26,14 +26,6 @@ class PcdImage extends Model
         'height',
         'split',
         'uploaded_by',
-        'source',
-        'source_extract_job_image_id',
-        'verified_at',
-        'verified_by',
-    ];
-
-    protected $casts = [
-        'verified_at' => 'datetime',
     ];
 
     /** @var array<string, float> */
@@ -47,11 +39,6 @@ class PcdImage extends Model
     public function uploader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by', 'user_id');
-    }
-
-    public function sourceExtractJobImage(): BelongsTo
-    {
-        return $this->belongsTo(ExtractJobImage::class, 'source_extract_job_image_id', 'image_id');
     }
 
     /**

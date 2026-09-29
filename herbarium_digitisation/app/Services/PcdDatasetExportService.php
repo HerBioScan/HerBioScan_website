@@ -26,14 +26,13 @@ class PcdDatasetExportService
     {
         $images = PcdImage::query()
             ->whereNotNull('split')
-            ->whereNotNull('verified_at')
             ->has('annotations')
             ->with('annotations')
             ->get();
 
         if ($images->isEmpty()) {
             throw new RuntimeException(
-                'Nothing to export yet — assign a split and verify at least one annotated image first.'
+                'Nothing to export yet — assign a split and add at least one annotation to an image first.'
             );
         }
 

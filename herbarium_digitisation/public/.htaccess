@@ -1,11 +1,3 @@
-# Apache + mod_php only (XAMPP). `php artisan serve` ignores this: use `composer dev`.
-<IfModule mod_php.c>
-    php_value upload_max_filesize 200M
-    php_value post_max_size 200M
-    php_value memory_limit 1024M
-    php_value max_execution_time 300
-</IfModule>
-
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
         Options -MultiViews -Indexes

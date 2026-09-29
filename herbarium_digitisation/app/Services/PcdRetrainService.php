@@ -2,11 +2,7 @@
 
 namespace App\Services;
 
-use App\Jobs\DispatchPcdRetrainJob;
-use App\Models\PcdImage;
-use App\Models\PcdRetrainRun;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -21,31 +17,6 @@ class PcdRetrainService
     public function __construct()
     {
         $this->baseUrl = rtrim((string) config('services.herbascan.url'), '/');
-    }
-
-    /**
-     * Create a pending retrain run and dispatch it — shared by the
-     * admin-triggered "Start Retrain" button and the scheduled threshold
-     * check (PcdCheckRetrainThreshold).
-     *
-     * @throws RuntimeException when a run is already in progress
-     */
-    public function startRun(?int $triggeredBy): PcdRetrainRun
-    {
-        if (PcdRetrainRun::whereNotIn('status', ['failed', 'promoted', 'discarded'])->exists()) {
-            throw new RuntimeException('A retrain run is already in progress. Wait for it to finish before starting another.');
-        }
-
-        $run = PcdRetrainRun::create([
-            'external_run_id' => (string) Str::uuid(),
-            'status' => 'pending',
-            'triggered_by' => $triggeredBy,
-            'dataset_image_count_at_trigger' => PcdImage::whereNotNull('verified_at')->count(),
-        ]);
-
-        DispatchPcdRetrainJob::dispatch($run->id);
-
-        return $run;
     }
 
     /**
