@@ -18,13 +18,15 @@ SeaweedFS (S3-compatible object storage) serves ports **8333** (S3 API) / **8888
 
 ## 1. Prerequisites
 
-- [ ] PHP 8.4+, Composer
+- [ ] PHP 8.4+, Composer — see [§2](#2-main-app--install--configure) if Composer isn't installed yet
 - [ ] Node.js 20+, npm
 - [ ] PostgreSQL (local install **or** Docker) — see [§3](#3-database-postgresql)
 - [ ] SeaweedFS — see [§4](#4-seaweedfs-object-storage)
 - [ ] Python 3.11 + `venv` (for each microservice)
 - [ ] Docker Desktop — only if using the Docker Postgres option
 - [ ] R + RTools — only if regenerating SDM pipeline outputs from scratch (see [§10](#10-sdm-pipeline-regenerating-outputs-from-scratch))
+- [ ] Tesseract OCR binary — see [§7.3](#73-ocr-pipeline-port-8002--8003)
+- [ ] Ollama — see [§7.3](#73-ocr-pipeline-port-8002--8003)
 
 ---
 
@@ -221,6 +223,10 @@ php artisan serve
 
 Visit `http://localhost:8000`.
 
+> **Large uploads:** bare `php artisan serve` uses the default `php.ini` limits (2 MB uploads), so high-res
+> scans fail. Use `composer serve` (or `composer dev`) instead — it starts the server with
+> `upload_max_filesize`/`post_max_size` = 200M, no `php.ini` edits needed.
+
 For active frontend development, run these in separate terminals instead of `npm run build`:
 
 ```powershell
@@ -228,6 +234,7 @@ php artisan serve --host 0.0.0.0 --port 8000    # backend
 npm run dev                                       # Vite + React, hot reload
 php artisan queue:work --queue=iqc,cc,default     # required for IQC + colour correction jobs
 php artisan reverb:start                          # WebSocket server, port 8080 — real-time job status
+php artisan schedule:work                         # only for PCD auto-retrain (§7.5) — runs the hourly threshold check
 ```
 
 ### All-at-once (after first-time setup)
@@ -323,7 +330,15 @@ uvicorn app.main:app --host 0.0.0.0 --port 9002 --reload
 ```
 
 Requires the `queue:work --queue=iqc,cc,default` worker from §6 running, and
-`weights/herbarium_region.pt` present (already committed in this repo).
+`weights/herbarium_region.pt` — **not actually committed** (root `.gitignore` excludes
+`colour_correction/weights`) — get this file from a teammate and place it there.
+
+CC's detector also pulls `ultralytics/yolov5` from GitHub via `torch.hub.load()` on its
+first run. The first call triggers an interactive "trust this repository?" prompt, which
+hangs (`EOF when reading a line`) in any non-interactive launch (a background process, a
+service, this script). Run the service once **interactively** first (a normal terminal,
+not backgrounded) and answer `y`, or patch `colour_correct.py`'s `torch.hub.load(...)`
+call to add `trust_repo=True` so it never prompts.
 
 Only the `colorchecker_classic` profile (X-Rite ColorChecker Classic 24) is implemented —
 `qpcard` is a stub. A photo shot against any other card type is not auto-detected and comes
@@ -332,6 +347,21 @@ back `skipped` (no error).
 ### 7.3 OCR Pipeline (port 8002 / 8003)
 
 Runs OCR → RAG-guided LLM extraction/verification, async callbacks to Laravel. Request fields: `ocr_engine` (`tesseract` default, or `qwen`), `fallback_policy` (`per_image` default, or `none`).
+
+**Tesseract binary required** — `pytesseract` (installed via `requirements.txt`) is only a
+wrapper; it calls the actual `tesseract.exe`, which is a separate system install and is the
+**default** OCR engine. Without it every default-engine request fails with
+`TesseractNotFoundError`.
+
+1. Download the Windows installer from
+   [UB-Mannheim/tesseract releases](https://github.com/UB-Mannheim/tesseract/releases)
+   (e.g. `tesseract-ocr-w64-setup-5.4.0.20240606.exe`) and run it (silent: `<installer>.exe /S`).
+2. Add `C:\Program Files\Tesseract-OCR` to your PATH (user or machine) and open a new terminal.
+3. Verify: `tesseract --version`.
+
+**Ollama required** for the LLM cross-checking step — install it from
+[ollama.com/download](https://ollama.com/download) first (the app also runs a background
+server); the commands below assume it's already installed and running.
 
 ```powershell
 cd digitisation_pipeline
@@ -345,9 +375,13 @@ python cuda_check.py     # verify GPU — do not run Qwen without one
 python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 ```
 
+> First startup also auto-downloads `sentence-transformers/all-mpnet-base-v2` from
+> HuggingFace (used by the RAG feature) — not part of `requirements.txt`, just a runtime
+> download the first time the app boots. Expect extra time/bandwidth on first launch.
+
 * [ ] Qwen engine (GPU required): `python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003`
 
-LLM verification needs Ollama running with the model set in `.env`'s `LLM_MODEL` (currently `qwen2.5:7b-instruct` — not `llama3:8b`, changed after `llama3:8b` under-performed on schema compliance):
+Pull the LLM verification model (Ollama must already be installed and running — see above) with the model set in `.env`'s `LLM_MODEL` (currently `qwen2.5:7b-instruct` — not `llama3:8b`, changed after `llama3:8b` under-performed on schema compliance):
 
 ```bash
 ollama pull qwen2.5:7b-instruct
@@ -462,7 +496,13 @@ HERBASCAN_OUTPUT_DIR=D:\Github\Herbascan\data\outputs
 PORT=9000
 LARAVEL_CALLBACK_URL=http://<your-lan-ip>:8000/api/internal/herbascan/jobs
 LARAVEL_CALLBACK_TOKEN=<same value as HERBASCAN_CALLBACK_TOKEN — see §8>
+HERBASCAN_API_KEY=<same value as Laravel's HERBASCAN_API_KEY — see §7.5>
+LARAVEL_PCD_RETRAIN_CALLBACK_URL=http://<your-lan-ip>:8000/api/internal/herbascan/pcd-retrain
 ```
+
+`HERBASCAN_API_KEY` and `LARAVEL_PCD_RETRAIN_CALLBACK_URL` are only needed for the PCD
+features in §7.5 (assisted labelling, retraining, detection review). The service fails
+closed on those endpoints if the key is unset.
 
 The service refuses to start without `HERBASCAN_UPLOAD_DIR`/`HERBASCAN_OUTPUT_DIR` set.
 Use your machine's actual LAN IP in `LARAVEL_CALLBACK_URL`, not `localhost` — the phone/QR
@@ -482,11 +522,63 @@ uvicorn herbascan.api.main:app --reload --port 9000
 > Ollama for §7.3's LLM step) unless you're confident there's RAM/VRAM headroom for both
 > at once — see [`digitisation_pipeline`&#39;s Ollama note](#73-ocr-pipeline-port-8002--8003).
 
+### 7.5 PCD Annotation, Detection Review & Retraining
+
+The Plant Component Detector (PCD, a YOLO model in Herbascan) is improved from human-reviewed
+data. Two sources feed one dataset (`pcd_images` / `pcd_annotations`), and a human verifies
+every image before it can be used for training.
+
+```
+digitisation job ──► Herbascan YOLO detect ──► boxes posted to Laravel (paused here)
+                                                       │
+manual upload (Annotate → PCD tab) ─────────────────► review / correct boxes ──► Verify
+                                                       │
+              (digitisation images only) Verify also resumes segmentation + measurement
+                                                       │
+verified images ≥ threshold ──► auto retrain run ──► admin reviews metrics ──► Promote / Discard
+```
+
+**Setup — Laravel `.env`:**
+
+```
+HERBASCAN_SERVICE_URL=http://127.0.0.1:9000
+HERBASCAN_API_KEY=<generate; must match Herbascan's HERBASCAN_API_KEY>
+HERBASCAN_DETECTION_REVIEW=false     # true = pause digitisation jobs for box review (see below)
+```
+
+**What runs when:**
+
+| Piece | Needs |
+| ----- | ----- |
+| Assisted labelling, manual upload + Verify | Herbascan up, `HERBASCAN_API_KEY` set |
+| Retraining (`/admin/pcd-retrain`) | `php artisan queue:work` (default queue) — the dataset upload runs as a queued job |
+| Auto-retrain on a threshold | `php artisan schedule:work` (or a cron running `php artisan schedule:run` every minute) — this is the app's first scheduled job; it checks hourly |
+| Detection review of digitisation jobs | `HERBASCAN_DETECTION_REVIEW=true` **and** a Herbascan build with the detection-review endpoints (branch `hitl-api-intergration`) |
+
+**Using it:**
+
+1. **Threshold** — set it at `/admin/pipeline-settings` ("PCD Auto-Retrain Threshold"). `0` disables auto-retrain; a
+   run can always be started by hand at `/admin/pcd-retrain`. The count is *newly verified images since the last run*.
+2. **Verify** — on the Annotate page (PCD tab), an image only counts toward the threshold and only enters a training
+   export once it is **Verified**. Editing boxes on a verified image clears its verification. For digitisation images the
+   button reads "Accept & Resume Digitisation".
+3. **Detection review** (when enabled) — Herbascan pauses each image after YOLO detection and posts the boxes to Laravel;
+   they appear in the PCD tab as unverified images with the boxes pre-filled. Verifying resumes that image's pipeline using
+   the corrected boxes. Herbascan runs the rest of the job once every image is resumed.
+4. **Stuck reviews** — a job card on `/job` shows "Awaiting Detection Review" with a **Skip review — use detected boxes**
+   button, which continues with Herbascan's raw boxes. If Herbascan cannot reach Laravel to deliver an image's boxes, it
+   retries, then falls back to the raw boxes for that image automatically.
+5. **Promote / Discard** — a finished run (manual or automatic) always waits for an admin to review baseline-vs-candidate
+   metrics and click Promote or Discard. Nothing changes the live weights automatically.
+
+> Detection review is off by default and Herbascan only pauses jobs submitted with it on — existing jobs behave exactly as
+> before. Boxes a person accepts are not re-filtered by PlantSAM's size/shape heuristics; raw model boxes still are.
+
 ---
 
 ## 8. Security — Microservice Callback Tokens
 
-Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/colour-correction/jobs`, `/api/internal/ocr/jobs`, `/api/internal/herbascan/jobs`) require a shared-secret bearer token per microservice, or Laravel returns 401 (500 if the env var is missing/empty — treated as misconfigured, never silently accepted).
+Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/colour-correction/jobs`, `/api/internal/ocr/jobs`, `/api/internal/herbascan/jobs` — which also carries the PCD detection-review callback — and `/api/internal/herbascan/pcd-retrain`) require a shared-secret bearer token per microservice, or Laravel returns 401 (500 if the env var is missing/empty — treated as misconfigured, never silently accepted).
 
 1. **Generate** (run once, keep the output):
    ```powershell

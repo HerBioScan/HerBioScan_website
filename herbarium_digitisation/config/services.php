@@ -50,6 +50,9 @@ return [
         'url'            => env('HERBASCAN_SERVICE_URL', 'http://127.0.0.1:9000'),
         'api_key'        => env('HERBASCAN_API_KEY'),
         'callback_token' => env('HERBASCAN_CALLBACK_TOKEN'),
+        // Pause each image after YOLO detection for human review (needs the
+        // HerbaScan build that implements detection review — off by default).
+        'detection_review' => env('HERBASCAN_DETECTION_REVIEW', false),
     ],
 
     /*

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\ColourCorrectionCallbackController;
+use App\Http\Controllers\Api\DigitisationDetectionReviewController;
 use App\Http\Controllers\Api\DigitisationJobCallbackController;
 use App\Http\Controllers\Api\ImageQualityCheckCallbackController;
 use App\Http\Controllers\Api\OcrJobCallbackController;
@@ -32,6 +33,13 @@ Route::middleware(VerifyCallbackToken::class)
     ->group(function () {
         Route::post('{jobId}/status', [DigitisationJobCallbackController::class, 'status'])
             ->name('herbascan.callback.status');
+
+        // Stage 2 (Herbascan side) doesn't call this yet — Herbascan pauses
+        // each image after YOLO detection and before segmentation, ships
+        // the raw boxes here, and waits for HerbascanService::resumeDetectionReview()
+        // once a human accepts them in annotate.tsx.
+        Route::post('{jobId}/images/{imageId}/detections', [DigitisationDetectionReviewController::class, 'store'])
+            ->name('herbascan.callback.detections');
     });
 
 // Sibling of the internal/herbascan/jobs group above, not nested under it —
