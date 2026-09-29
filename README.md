@@ -30,8 +30,10 @@ python -m venv .venv
 pip install -r requirements.txt
 
 # 4. Start the microservice
-python -m uvicorn app.main:app --reload --port 8001
+python -m uvicorn app.main:app --host 0.0.0.0 --reload --port 8001
 ```
+
+> **Important:** always include `--host 0.0.0.0`. Without it, uvicorn binds to `127.0.0.1` only, and Laravel (which reaches this service via your LAN IP in `.env`'s `IDENTIFICATION_API_URL`) will fail to connect with a connection-refused/timeout error even though the service looks like it's running fine.
 
 ---
 

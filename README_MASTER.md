@@ -257,8 +257,10 @@ cd ai_service_identification
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-python -m uvicorn app.main:app --reload --port 8001
+python -m uvicorn app.main:app --host 0.0.0.0 --reload --port 8001
 ```
+
+> **Always include `--host 0.0.0.0`.** Without it, uvicorn binds to `127.0.0.1` only. Laravel reaches this service via the LAN IP in `.env`'s `IDENTIFICATION_API_URL` (not `127.0.0.1`), so a loopback-only bind means every identification request fails with a connection-refused/timeout error, even though the service itself looks healthy. `start-dev.ps1` already passes this flag — this only bites when starting the service manually.
 
 **Docker alternative** — skip the venv entirely if you'd rather pull a prebuilt image (still needs the same `models/` folder, mounted read-only):
 
