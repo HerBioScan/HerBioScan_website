@@ -17,6 +17,7 @@ import {
     Sprout,
     ChevronRight,
     Compass,
+    RefreshCw,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
@@ -24,6 +25,8 @@ import { NotificationPanel } from '@/components/notification-panel';
 import { useTranslation } from '@/lib/i18n';
 import type { AppNotification, NotificationsResponse } from '@/types/notification';
 import { resolveXsrfCookie } from '@/lib/csrf';
+import { useServiceStatus } from '@/hooks/use-service-status';
+import { rankServices, SERVICE_ICONS, statusToneFor } from '@/lib/serviceStatus';
 
 interface CollapsibleProps {
     $isCollapsed: boolean;
@@ -328,23 +331,28 @@ const ThemeToggleBtn = styled.button`
     }
 `;
 
-const BellButton = styled.button<CollapsibleProps>`
+const BellRow = styled.div`
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem;
+    width: 100%;
+    margin-bottom: clamp(0.25rem, 1vh, 0.75rem);
+`;
+
+const BellButton = styled.button`
     position: relative;
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    width: 100%;
-    padding: clamp(0.3rem, 1.4vh, 0.8rem) 1rem;
-    margin-bottom: clamp(0.25rem, 1vh, 0.75rem);
+    justify-content: center;
+    min-width: 0;
+    padding: clamp(0.3rem, 1.4vh, 0.8rem) 0;
     border-radius: 12px;
     border: none;
     background: transparent;
     color: ${(props) => props.theme.text};
     opacity: 0.8;
     cursor: pointer;
-    font-weight: 700;
-    font-size: ${typography.sizes.medium};
-    justify-content: flex-start;
     transition: all 0.2s ease-in-out;
 
     &:hover {
@@ -359,6 +367,123 @@ const BellButton = styled.button<CollapsibleProps>`
         flex-shrink: 0;
     }
 `;
+
+const StatusPopover = styled.div`
+    position: absolute;
+    left: calc(100% + 0.75rem);
+    bottom: 0;
+    width: 18rem;
+    max-height: 70vh;
+    overflow-y: auto;
+    background: ${(props) => props.theme.sidebar};
+    border: 1px solid ${(props) => props.theme.background};
+    border-radius: 12px;
+    padding: 0.4rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    z-index: 1200;
+`;
+
+const StatusHeader = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.4rem 0.6rem;
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    color: ${(props) => props.theme.text};
+`;
+
+const StatusRefreshBtn = styled.button<{ $spinning?: boolean }>`
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: ${(props) => props.theme.text};
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background: ${(props) => props.theme.background};
+        color: ${(props) => props.theme.accent};
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: default;
+    }
+
+    svg {
+        width: 0.9rem;
+        height: 0.9rem;
+        animation: ${(props) => (props.$spinning ? 'sidebar-status-spin 0.8s linear infinite' : 'none')};
+    }
+
+    @keyframes sidebar-status-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+`;
+
+const StatusRow = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: 8px;
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+    color: ${(props) => props.theme.text};
+
+    &:hover {
+        background: ${(props) => props.theme.background};
+    }
+
+    svg {
+        width: 1rem;
+        height: 1rem;
+        flex-shrink: 0;
+        color: ${(props) => props.theme.accent};
+    }
+
+    span:first-of-type {
+        flex: 1;
+    }
+`;
+
+const StatusText = styled.span<{ $tone: 'success' | 'warning' | 'error' }>`
+    font-weight: 700;
+    color: ${(props) =>
+        props.$tone === 'success' ? '#22c55e' : props.$tone === 'error' ? '#ef4444' : '#f59e0b'};
+`;
+
+const SERVICE_GREEN = '#22c55e';
+
+// Pie chart: grey disc with a green slice covering the share of services online.
+function ServicePie({ online, total, checked }: { online: number; total: number; checked: boolean }) {
+    const frac = checked && total > 0 ? online / total : 0;
+    const angle = frac * 2 * Math.PI;
+    const x = 10 + 9 * Math.sin(angle);
+    const y = 10 - 9 * Math.cos(angle);
+    return (
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="10" r="9" fill="currentColor" opacity="0.25" />
+            {frac >= 1 ? (
+                <circle cx="10" cy="10" r="9" fill={SERVICE_GREEN} />
+            ) : (
+                frac > 0 && (
+                    <path
+                        d={`M10 10 L10 1 A9 9 0 ${frac > 0.5 ? 1 : 0} 1 ${x} ${y} Z`}
+                        fill={SERVICE_GREEN}
+                    />
+                )
+            )}
+        </svg>
+    );
+}
 
 const BellUnreadDot = styled.span<AdminAwareProps>`
     position: absolute;
@@ -533,6 +658,17 @@ export function AppSidebar() {
             ],
         },
     ];
+
+    // Service status (pie chart button)
+    const {
+        services: serviceStatuses,
+        loading: statusLoading,
+        checked: statusChecked,
+        refresh: refreshServiceStatus,
+    } = useServiceStatus(true);
+    const [isStatusOpen, setIsStatusOpen] = useState(false);
+    const onlineCount = serviceStatuses.filter((s) => s.status === 'online').length;
+    const rankedServices = rankServices(serviceStatuses, statusChecked);
 
     // Notifications
     const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -785,20 +921,81 @@ export function AppSidebar() {
         {isDark ? 'Light Mode' : 'Dark Mode'}
       </ThemeToggleBtn> */}
 
-            {user && (
+            <BellRow>
+                {user && (
+                    <BellButton
+                        type="button"
+                        title={t('nav.notifications')}
+                        aria-label={t('nav.notifications')}
+                        onClick={() => setIsPanelOpen((prev) => !prev)}
+                    >
+                        <Bell size={18} />
+                        {unreadCount > 0 && <BellUnreadDot $isAdmin={isAdmin} />}
+                    </BellButton>
+                )}
                 <BellButton
                     type="button"
-                    title={t('nav.notifications')}
-                    $isCollapsed={isVisuallyCollapsed}
-                    onClick={() => setIsPanelOpen((prev) => !prev)}
+                    title={
+                        statusChecked
+                            ? t('dashboard.serviceStatus.summary', {
+                                  online: onlineCount,
+                                  total: serviceStatuses.length,
+                              })
+                            : t('dashboard.serviceStatus.pending')
+                    }
+                    aria-expanded={isStatusOpen}
+                    onClick={() => setIsStatusOpen((v) => !v)}
+                    style={user ? undefined : { gridColumn: '1 / -1' }}
                 >
-                    <Bell size={18} />
-                    {unreadCount > 0 && <BellUnreadDot $isAdmin={isAdmin} />}
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        {t('nav.notifications')}
-                    </LinkText>
+                    <ServicePie
+                        online={onlineCount}
+                        total={serviceStatuses.length}
+                        checked={statusChecked}
+                    />
                 </BellButton>
-            )}
+
+                {isStatusOpen && (
+                    <StatusPopover>
+                        <StatusHeader>
+                            <span>
+                                {statusChecked
+                                    ? t('dashboard.serviceStatus.summary', {
+                                          online: onlineCount,
+                                          total: serviceStatuses.length,
+                                      })
+                                    : t('dashboard.serviceStatus.pending')}
+                            </span>
+                            <StatusRefreshBtn
+                                type="button"
+                                onClick={refreshServiceStatus}
+                                disabled={statusLoading}
+                                $spinning={statusLoading}
+                                aria-label={t('dashboard.serviceStatus.refresh')}
+                            >
+                                <RefreshCw />
+                            </StatusRefreshBtn>
+                        </StatusHeader>
+                        {rankedServices.map(({ key, status }) => {
+                            const Icon = SERVICE_ICONS[key];
+                            return (
+                                <StatusRow key={key}>
+                                    <Icon />
+                                    <span>{t(`dashboard.serviceStatus.services.${key}`)}</span>
+                                    <StatusText
+                                        $tone={
+                                            status === 'checking'
+                                                ? 'warning'
+                                                : (statusToneFor(status) as 'success' | 'warning' | 'error')
+                                        }
+                                    >
+                                        {t(`dashboard.serviceStatus.status.${status}`)}
+                                    </StatusText>
+                                </StatusRow>
+                            );
+                        })}
+                    </StatusPopover>
+                )}
+            </BellRow>
 
             <NotificationPanel
                 isOpen={isPanelOpen}
