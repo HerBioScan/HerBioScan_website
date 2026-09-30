@@ -305,6 +305,7 @@ const ImageStage = styled.div`
     display: flex;
     align-items: center;
     justify-content: center;
+    container-type: size;
 `;
 
 const PlaceholderText = styled.p`
@@ -322,8 +323,8 @@ const StageImage = styled.img<{
     $y: number;
     $isDragging: boolean;
 }>`
-    width: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84%')};
-    height: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '84%')};
+    width: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '98cqh')};
+    height: ${({ $rotation }) => ($rotation % 180 === 0 ? '100%' : '98cqw')};
     object-fit: contain;
     transform: ${({ $rotation, $scale, $x, $y }) =>
         `translate(${$x}px, ${$y}px) rotate(${$rotation}deg) scale(${$scale})`};

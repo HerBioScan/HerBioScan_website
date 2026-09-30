@@ -901,8 +901,10 @@ php artisan reverb:start
 ```powershell
 cd ai_service_identification
 .\.venv\Scripts\activate
-python -m uvicorn app.main:app --reload --port 8001
+python -m uvicorn app.main:app --host 0.0.0.0 --reload --port 8001
 ```
+
+> **Always include `--host 0.0.0.0`.** Without it, uvicorn binds to `127.0.0.1` only, and Laravel — which reaches this service via the LAN IP configured in `.env`'s `IDENTIFICATION_API_URL` — fails to connect (connection refused/timeout) even though the service looks like it's running fine.
 
 **IQC:**
 ```powershell

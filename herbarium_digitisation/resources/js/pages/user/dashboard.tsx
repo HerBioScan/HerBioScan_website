@@ -4,14 +4,16 @@ import {
     ChevronLeft,
     ChevronRight,
     ScanText,
+    ScanLine,
     Microscope,
-    PieChart,
+    BarChart3,
     Mail,
     BookOpen,
 } from 'lucide-react';
 import React, { useRef, useState, useEffect } from 'react';
 import styled, { useTheme } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
+import { ServiceStatusBadge } from '@/components/service-status-badge';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
 import {
@@ -422,6 +424,13 @@ const PipelineTryButton = styled.button`
     }
 `;
 
+const HeaderRow = styled.div`
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+`;
+
 export default function Home() {
     const scrollRef = useRef<HTMLDivElement>(null);
     const recentScrollRef = useRef<HTMLDivElement>(null);
@@ -474,12 +483,24 @@ export default function Home() {
             <AppSidebar />
 
             <DashboardMainContent style={{ gap: '3rem' }}>
-                <PageHeader>
-                    <h1>
-                        {t('dashboard.hero.welcome')} <span>{userName}</span>
-                    </h1>
-                    <p>{t('dashboard.hero.subtitle')}</p>
-                </PageHeader>
+                <HeaderRow>
+                    <PageHeader>
+                        <h1>
+                            {t('dashboard.hero.welcome')}{' '}
+                            <span>{userName}</span>
+                        </h1>
+                        <p>{t('dashboard.hero.subtitle')}</p>
+                    </PageHeader>
+                    <ServiceStatusBadge
+                        services={[
+                            'vite',
+                            'laravel',
+                            'database',
+                            'seaweedfs',
+                            'reverb',
+                        ]}
+                    />
+                </HeaderRow>
 
                 <PipelineSection>
                     <SectionTitle>
@@ -494,7 +515,7 @@ export default function Home() {
                     <PipelineGrid>
                         <PipelineCard>
                             <PipelineIconCircle>
-                                <ScanText size={32} />
+                                <ScanLine size={32} />
                             </PipelineIconCircle>
                             <PipelineStepTitle>
                                 {t('dashboard.pipeline.ocr.title')}
@@ -526,7 +547,7 @@ export default function Home() {
                         </PipelineCard>
                         <PipelineCard>
                             <PipelineIconCircle>
-                                <PieChart size={32} />
+                                <BarChart3 size={32} />
                             </PipelineIconCircle>
                             <PipelineStepTitle>
                                 {t('dashboard.pipeline.analytics.title')}

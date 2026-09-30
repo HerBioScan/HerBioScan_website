@@ -199,6 +199,12 @@ Create `C:\seaweedfs\s3.json`:
 
 **3. Start SeaweedFS**
 
+`-dir` below must already exist — this build of `weed.exe` does not create it automatically and fails immediately (`Check Meta Folder ... Writable: ... The system cannot find the file specified`) if it's missing. Since `weed.exe` runs in its own window, this crash is easy to miss — it opens and closes within about a second, so `start-dev.ps1`'s stack looks like it started fine even when SeaweedFS didn't. Create it once, it persists across restarts:
+
+```powershell
+mkdir C:\seaweedfs\data
+```
+
 ```powershell
 C:\seaweedfs\weed.exe server -filer -s3 -s3.config=C:\seaweedfs\s3.json -dir=C:\seaweedfs\data -volume.port=8081 -master.port=9333 -filer.port=8888 -s3.port=8333
 ```

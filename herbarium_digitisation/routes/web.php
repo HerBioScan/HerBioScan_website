@@ -1,7 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminAccountController;
-use App\Http\Controllers\AnnotationBatchController;
+use App\Http\Controllers\AdminPcdRetrainController;
 use App\Http\Controllers\AnnotationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DetailsController;
@@ -124,6 +124,22 @@ Route::get('/admin/wfo-import', [WfoImportController::class, 'index'])
 Route::post('/admin/wfo-import', [WfoImportController::class, 'store'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.wfo_import.store');
+
+Route::get('/admin/pcd-retrain', [AdminPcdRetrainController::class, 'index'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pcd_retrain');
+
+Route::post('/admin/pcd-retrain', [AdminPcdRetrainController::class, 'store'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pcd_retrain.store');
+
+Route::post('/admin/pcd-retrain/{run}/promote', [AdminPcdRetrainController::class, 'promote'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pcd_retrain.promote');
+
+Route::post('/admin/pcd-retrain/{run}/discard', [AdminPcdRetrainController::class, 'discard'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pcd_retrain.discard');
 
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');

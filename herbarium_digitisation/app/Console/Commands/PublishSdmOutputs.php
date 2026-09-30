@@ -204,9 +204,14 @@ class PublishSdmOutputs extends Command
         }
 
         $stream = fopen($localPath, 'r');
-        Storage::disk($disk)->writeStream($destPath, $stream);
+        // The s3 disk is configured with 'throw' => false, so a failed write
+        // (e.g. SeaweedFS out of volume space) only returns false -- surface it.
+        $written = Storage::disk($disk)->writeStream($destPath, $stream);
         if (is_resource($stream)) {
             fclose($stream);
+        }
+        if ($written === false) {
+            throw new \RuntimeException("Upload failed: {$destPath}");
         }
     }
 

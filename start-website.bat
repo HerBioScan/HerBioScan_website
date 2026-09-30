@@ -45,10 +45,12 @@ echo [3/3] SeaweedFS object storage (S3 API :8333, filer UI :8888)
 if exist "%SEAWEED_PATH%\weed.exe" (
     REM Kill any weed.exe left running from a previous session - otherwise it
     REM squats on the S3/filer/master ports and the new instance can't bind.
+    REM -volume.max=20 below: weed's default of 8 volumes (30 GB each) fills up
+    REM once the SDM rasters are published, and writes then fail silently.
     taskkill /F /IM weed.exe >nul 2>&1
     timeout /t 1 /nobreak >nul
     if defined SEAWEED_IP (echo   SeaweedFS advertised IP: %SEAWEED_IP%) else (echo   No local SeaweedFS IP found in AWS_TEMPORARY_URL - weed will auto-detect)
-    start "SeaweedFS" cmd /k "cd /d "%SEAWEED_PATH%" && weed.exe server -filer -s3 %WEED_IP_ARG% -ip.bind=0.0.0.0 -s3.config=%SEAWEED_PATH%\s3.json -dir=%SEAWEED_PATH%\data -volume.port=8081 -master.port=9333 -filer.port=8888 -s3.port=8333"
+    start "SeaweedFS" cmd /k "cd /d "%SEAWEED_PATH%" && weed.exe server -filer -s3 %WEED_IP_ARG% -ip.bind=0.0.0.0 -s3.config=%SEAWEED_PATH%\s3.json -dir=%SEAWEED_PATH%\data -volume.port=8081 -master.port=9333 -filer.port=8888 -s3.port=8333 -volume.max=20"
 ) else (
     echo   weed.exe not found at %SEAWEED_PATH% - see README "SeaweedFS (Object Storage)"
     echo   ^(set SEAWEED_PATH before running this script to override^)

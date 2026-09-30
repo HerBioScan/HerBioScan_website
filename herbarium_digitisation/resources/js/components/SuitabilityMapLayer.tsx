@@ -37,6 +37,9 @@ interface SuitabilityMapLayerProps {
     // distribution.futureScenarios. Omit (or leave undefined) for current
     // climate, the default every existing caller (plantdetail.tsx) relies on.
     scenarioName?: string;
+    // Leaflet pane to draw into (used by the swipe-compare view, which clips
+    // one pane per side). Omit for the default tile pane.
+    pane?: string;
 }
 
 // Compact approximation of R's hcl.colors("Viridis") palette, so the raw
@@ -74,10 +77,63 @@ function interpolateStops(stops: string[], t: number): string {
     return `rgb(${r},${g},${b})`;
 }
 
-function colorForContinuous(value: number): string | null {
+export function colorForContinuous(value: number): string | null {
     if (value === null || value === undefined || Number.isNaN(value))
         return null;
     return interpolateStops(VIRIDIS_STOPS, value);
+}
+
+// Change map (future - current suitability): diverging red (loss) / blue
+// (gain), symmetric around zero. Differences below CHANGE_THRESHOLD are left
+// transparent so only real change stands out; CHANGE_CLAMP is where the
+// colour saturates (>99% of observed differences fall within it).
+export const CHANGE_THRESHOLD = 0.02;
+export const CHANGE_CLAMP = 0.3;
+export const CHANGE_LOSS_COLOR = '#b2182b';
+export const CHANGE_GAIN_COLOR = '#2166ac';
+const CHANGE_NEUTRAL_COLOR = '#f7f7f7';
+
+export function colorForChange(diff: number): string | null {
+    if (!Number.isFinite(diff) || Math.abs(diff) < CHANGE_THRESHOLD)
+        return null;
+    const t = Math.min(1, Math.abs(diff) / CHANGE_CLAMP);
+    return interpolateStops(
+        [
+            CHANGE_NEUTRAL_COLOR,
+            diff < 0 ? CHANGE_LOSS_COLOR : CHANGE_GAIN_COLOR,
+        ],
+        t,
+    );
+}
+
+// Small cache so the compare/change views (which need both the current and a
+// scenario raster) don't refetch and re-decode ~40 MB GeoTIFFs that are
+// already loaded. Kept to 2 entries: the current raster + the latest scenario.
+const GEORASTER_CACHE_MAX = 2;
+const georasterCache = new Map<string, Promise<any>>();
+
+export function loadGeoRaster(url: string): Promise<any> {
+    const cached = georasterCache.get(url);
+    if (cached) {
+        georasterCache.delete(url);
+        georasterCache.set(url, cached);
+        return cached;
+    }
+    const promise = (async () => {
+        const { default: parseGeoraster } = await import('georaster');
+        const response = await fetch(url);
+        if (!response.ok)
+            throw new Error(`Failed to load raster (${response.status})`);
+        return parseGeoraster(await response.arrayBuffer());
+    })();
+    georasterCache.set(url, promise);
+    promise.catch(() => georasterCache.delete(url));
+    while (georasterCache.size > GEORASTER_CACHE_MAX) {
+        const oldest = georasterCache.keys().next().value;
+        if (oldest === undefined) break;
+        georasterCache.delete(oldest);
+    }
+    return promise;
 }
 
 // Renders the continuous suitability layer as a client-side GeoTIFF overlay
@@ -91,6 +147,7 @@ export default function SuitabilityMapLayer({
     distribution,
     opacity = 0.75,
     scenarioName,
+    pane,
 }: SuitabilityMapLayerProps) {
     const map = useMap();
     const layerRef = useRef<any>(null);
@@ -115,20 +172,17 @@ export default function SuitabilityMapLayer({
         }
 
         (async () => {
-            const [{ default: parseGeoraster }, { default: GeoRasterLayer }] =
-                await Promise.all([
-                    import('georaster'),
-                    import('georaster-layer-for-leaflet'),
-                ]);
-            const response = await fetch(url);
-            const arrayBuffer = await response.arrayBuffer();
-            const georaster = await parseGeoraster(arrayBuffer);
+            const [georaster, { default: GeoRasterLayer }] = await Promise.all([
+                loadGeoRaster(url),
+                import('georaster-layer-for-leaflet'),
+            ]);
             // A newer opacity/url change started while this fetch was in
             // flight -- discard this result rather than adding a stale layer.
             if (requestId !== requestIdRef.current) return;
 
             const georasterLayer = new GeoRasterLayer({
                 georaster,
+                ...(pane ? { pane } : {}),
                 opacity,
                 resolution: 256,
                 caching: false,
@@ -139,7 +193,7 @@ export default function SuitabilityMapLayer({
             georasterLayer.addTo(map);
             layerRef.current = georasterLayer;
         })();
-    }, [url, opacity, map]);
+    }, [url, opacity, pane, map]);
 
     // Final cleanup only on actual unmount.
     useEffect(() => {
@@ -251,6 +305,12 @@ const TickLabel = styled.span`
     opacity: 0.7;
 `;
 
+const LegendNote = styled.span`
+    font-size: 0.75em;
+    line-height: 1.35;
+    opacity: 0.7;
+`;
+
 const LegendDivider = styled.div`
     height: 1px;
     background: ${(props) => props.theme.mutedText}30;
@@ -278,12 +338,16 @@ function gradientCss(stops: string[]): string {
 
 export function SuitabilityLegend({
     title = 'Continuous Suitability',
+    accent,
 }: {
     title?: string;
+    accent?: string;
 }) {
     return (
         <LegendWrap>
-            <LegendTitle>{title}</LegendTitle>
+            <LegendTitle style={accent ? { color: accent } : undefined}>
+                {title}
+            </LegendTitle>
             <GradientBar $background={gradientCss(VIRIDIS_STOPS)} />
             <TickRow>
                 <TickItem $align="start">
@@ -300,6 +364,47 @@ export function SuitabilityLegend({
                 </TickItem>
             </TickRow>
             <LegendDivider />
+            <PointLegendRow>
+                <PointSwatch />
+                <TickLabel>Occurrence records</TickLabel>
+            </PointLegendRow>
+        </LegendWrap>
+    );
+}
+
+export function ChangeLegend({
+    title = 'Change from current climate',
+    accent,
+}: {
+    title?: string;
+    accent?: string;
+}) {
+    return (
+        <LegendWrap style={{ maxWidth: 240 }}>
+            <LegendTitle style={accent ? { color: accent } : undefined}>
+                {title}
+            </LegendTitle>
+            <GradientBar
+                $background={gradientCss([
+                    CHANGE_LOSS_COLOR,
+                    CHANGE_NEUTRAL_COLOR,
+                    CHANGE_GAIN_COLOR,
+                ])}
+            />
+            <TickRow>
+                <TickItem $align="start">
+                    <TickValue>Less suitable</TickValue>
+                    <TickLabel>than today</TickLabel>
+                </TickItem>
+                <TickItem $align="end">
+                    <TickValue>More suitable</TickValue>
+                    <TickLabel>than today</TickLabel>
+                </TickItem>
+            </TickRow>
+            <LegendDivider />
+            <LegendNote>
+                Stronger colour = bigger change. Clear = little or no change.
+            </LegendNote>
             <PointLegendRow>
                 <PointSwatch />
                 <TickLabel>Occurrence records</TickLabel>

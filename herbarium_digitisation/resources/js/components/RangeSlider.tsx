@@ -2,26 +2,30 @@ import styled from 'styled-components';
 import { typography } from '@/styles/shared';
 
 const Wrapper = styled.div`
-    padding: 1rem 0;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0.6rem;
 
     label {
         font-size: ${typography.sizes.small};
         font-weight: 700;
         text-transform: uppercase;
-        color: ${(props) => props.theme.text};
+        letter-spacing: 0.05em;
+        color: ${(props) => props.theme.mutedText};
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 0.75rem;
 
         span.value-badge {
             font-size: ${typography.sizes.small};
+            text-transform: none;
+            letter-spacing: normal;
             color: ${(props) => props.theme.accent};
             background: ${(props) => props.theme.background};
             padding: 4px 10px;
             border-radius: 8px;
+            white-space: nowrap;
         }
     }
 `;
@@ -34,9 +38,14 @@ const DualSliderContainer = styled.div`
     align-items: center;
 `;
 
+// Native thumbs travel from THUMB_SIZE / 2 to (width - THUMB_SIZE / 2), so the
+// track and fill are inset by the same amount to line up with thumb centres.
+const THUMB_SIZE = 18;
+
 const SliderTrack = styled.div`
     position: absolute;
-    width: 100%;
+    left: ${THUMB_SIZE / 2}px;
+    width: calc(100% - ${THUMB_SIZE}px);
     height: 6px;
     background: ${(props) => props.theme.mutedText}35;
     border-radius: 10px;
@@ -46,8 +55,10 @@ const SliderTrack = styled.div`
 const SliderRange = styled.div<{ $left: number; $width: number }>`
     position: absolute;
     height: 6px;
-    left: ${(props) => props.$left}%;
-    width: ${(props) => props.$width}%;
+    left: calc(
+        ${THUMB_SIZE / 2}px + (100% - ${THUMB_SIZE}px) * ${(props) => props.$left / 100}
+    );
+    width: calc((100% - ${THUMB_SIZE}px) * ${(props) => props.$width / 100});
     background: linear-gradient(90deg, ${(props) => props.theme.accent}, #c48b32);
     border-radius: 10px;
     z-index: 1;
@@ -66,8 +77,8 @@ const MultiRangeInput = styled.input<{ $isLeft?: boolean }>`
     &::-webkit-slider-thumb {
         appearance: none;
         pointer-events: auto;
-        width: 18px;
-        height: 18px;
+        width: ${THUMB_SIZE}px;
+        height: ${THUMB_SIZE}px;
         border-radius: 50%;
         border: 2px solid white;
         background: ${(props) => (props.$isLeft ? props.theme.accent : '#c48b32')};
@@ -77,38 +88,14 @@ const MultiRangeInput = styled.input<{ $isLeft?: boolean }>`
 
     &::-moz-range-thumb {
         pointer-events: auto;
-        width: 18px;
-        height: 18px;
+        width: ${THUMB_SIZE}px;
+        height: ${THUMB_SIZE}px;
+        box-sizing: border-box;
         border-radius: 50%;
         border: 2px solid white;
         background: ${(props) => (props.$isLeft ? props.theme.accent : '#c48b32')};
         cursor: pointer;
     }
-`;
-
-const Legend = styled.div`
-    display: flex;
-    justify-content: space-between;
-    margin-top: 4px;
-`;
-
-const LegendEntry = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 4px;
-`;
-
-const LegendDot = styled.div<{ $color: string }>`
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: ${(props) => props.$color};
-`;
-
-const LegendLabel = styled.span<{ $color: string }>`
-    font-size: ${typography.sizes.small};
-    color: ${(props) => props.$color};
-    font-weight: 700;
 `;
 
 export interface RangeSliderValue {
@@ -125,10 +112,17 @@ interface RangeSliderProps {
     onChange: (value: RangeSliderValue) => void;
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
-
 export function RangeSlider({ label, bounds, value, step = 1, unit = '', onChange }: RangeSliderProps) {
-    const formatValue = (n: number) => `${n.toFixed(2)}${unit ? ` ${unit}` : ''}`;
+    const decimals = step >= 1 ? 0 : Math.ceil(-Math.log10(step));
+    const formatNumber = (n: number) => n.toFixed(decimals);
+
+    // Ends keep the exact bounds so an untouched slider never counts as a filter;
+    // values in between are rounded to the step's precision.
+    const snap = (n: number) => {
+        if (n >= bounds.max) return bounds.max;
+        if (n <= bounds.min) return bounds.min;
+        return Number(n.toFixed(decimals));
+    };
 
     const span = bounds.max - bounds.min;
     const toPercent = (n: number) => (span > 0 ? ((n - bounds.min) / span) * 100 : 0);
@@ -140,50 +134,38 @@ export function RangeSlider({ label, bounds, value, step = 1, unit = '', onChang
             <label>
                 <span>{label}</span>
                 <span className="value-badge">
-                    {formatValue(value.min)} – {formatValue(value.max)}
+                    {formatNumber(value.min)} – {formatNumber(value.max)}
+                    {unit ? ` ${unit}` : ''}
                 </span>
             </label>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '8px' }}>
-                <DualSliderContainer>
-                    <SliderTrack />
-                    <SliderRange $left={rangeLeft} $width={rangeWidth} />
-                    <MultiRangeInput
-                        $isLeft
-                        type="range"
-                        min={bounds.min}
-                        max={bounds.max}
-                        step={step}
-                        value={value.min}
-                        onChange={(e) => {
-                            const val = round2(Math.min(parseFloat(e.target.value), value.max - step));
-                            onChange({ ...value, min: val });
-                        }}
-                    />
-                    <MultiRangeInput
-                        type="range"
-                        min={bounds.min}
-                        max={bounds.max}
-                        step={step}
-                        value={value.max}
-                        onChange={(e) => {
-                            const val = round2(Math.max(parseFloat(e.target.value), value.min + step));
-                            onChange({ ...value, max: val });
-                        }}
-                    />
-                </DualSliderContainer>
-
-                <Legend>
-                    <LegendEntry>
-                        <LegendDot $color="#365533" />
-                        <LegendLabel $color="#365533">FROM: {formatValue(value.min)}</LegendLabel>
-                    </LegendEntry>
-                    <LegendEntry>
-                        <LegendLabel $color="#c48b32">TO: {formatValue(value.max)}</LegendLabel>
-                        <LegendDot $color="#c48b32" />
-                    </LegendEntry>
-                </Legend>
-            </div>
+            <DualSliderContainer>
+                <SliderTrack />
+                <SliderRange $left={rangeLeft} $width={rangeWidth} />
+                <MultiRangeInput
+                    $isLeft
+                    type="range"
+                    min={bounds.min}
+                    max={bounds.max}
+                    step="any"
+                    value={value.min}
+                    onChange={(e) => {
+                        const val = snap(Math.min(parseFloat(e.target.value), value.max - step));
+                        onChange({ ...value, min: val });
+                    }}
+                />
+                <MultiRangeInput
+                    type="range"
+                    min={bounds.min}
+                    max={bounds.max}
+                    step="any"
+                    value={value.max}
+                    onChange={(e) => {
+                        const val = snap(Math.max(parseFloat(e.target.value), value.min + step));
+                        onChange({ ...value, max: val });
+                    }}
+                />
+            </DualSliderContainer>
         </Wrapper>
     );
 }

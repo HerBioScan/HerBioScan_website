@@ -4,7 +4,6 @@ import {
     Home,
     Microscope,
     Leaf,
-    FileText,
     MapPinned,
     Archive,
     History,
@@ -16,17 +15,25 @@ import {
     PenLine,
     Sprout,
     ChevronRight,
-    Compass,
     RefreshCw,
+    BarChart3,
+    ScanLine,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
 import { NotificationPanel } from '@/components/notification-panel';
 import { useTranslation } from '@/lib/i18n';
-import type { AppNotification, NotificationsResponse } from '@/types/notification';
+import type {
+    AppNotification,
+    NotificationsResponse,
+} from '@/types/notification';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useServiceStatus } from '@/hooks/use-service-status';
-import { rankServices, SERVICE_ICONS, statusToneFor } from '@/lib/serviceStatus';
+import {
+    rankServices,
+    SERVICE_ICONS,
+    statusToneFor,
+} from '@/lib/serviceStatus';
 
 interface CollapsibleProps {
     $isCollapsed: boolean;
@@ -36,17 +43,38 @@ interface AdminAwareProps {
     $isAdmin?: boolean;
 }
 
+// Layout never changes between collapsed/expanded (icons stay on a fixed rail and
+// the sidebar simply clips its content while its width animates). Only the text
+// opacity changes: it fades in after the width animation, fades out before it.
+const revealTransition = (isCollapsed: boolean) =>
+    isCollapsed ? 'opacity 0.12s ease-out' : 'opacity 0.2s ease-in 0.25s';
+
+// Icons sit at the centre of the collapsed 5rem rail: (4rem - 1.1rem) / 2
+const ICON_RAIL_PADDING = '1.45rem';
+
+// Fixed-width slot keeps page content from reflowing; the sidebar overlays it.
+const SidebarSlot = styled.div`
+    width: 5rem;
+    height: 100vh;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    left: 0;
+    z-index: 1000;
+`;
+
 const SidebarContainer = styled.aside<CollapsibleProps & AdminAwareProps>`
-    width: ${(props) => (props.$isCollapsed ? '5rem' : '16rem')};
+    width: ${(props) => (props.$isCollapsed ? '5rem' : '15rem')};
     height: 100vh;
     /* Dynamic Background */
-    background: ${(props) => (props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar)};
-    position: sticky;
+    background: ${(props) =>
+        props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar};
+    position: absolute;
     top: 0;
     left: 0;
     display: flex;
     flex-direction: column;
-    padding: clamp(0.4rem, 2vh, 1rem) 0.75rem;
+    padding: clamp(0.4rem, 2vh, 1rem) 0.5rem;
     box-sizing: border-box;
     overflow: visible;
     transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -54,14 +82,18 @@ const SidebarContainer = styled.aside<CollapsibleProps & AdminAwareProps>`
     z-index: 1000;
 `;
 
-const Brand = styled.div<CollapsibleProps>`
-    padding: clamp(0.4rem, 2.5vh, 1.5rem) 1rem;
+const Brand = styled(Link)<CollapsibleProps>`
+    padding: clamp(0.4rem, 2.5vh, 1.5rem) 0.75rem;
     display: flex;
     align-items: center;
     justify-content: flex-start;
     gap: 0.75rem;
-    align-self: center;
+    width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
     position: relative;
+    text-decoration: none;
+    cursor: pointer;
 `;
 
 const BrandIconWrapper = styled.div`
@@ -125,11 +157,7 @@ const BrandText = styled.div<CollapsibleProps>`
     line-height: 1.2;
     white-space: nowrap;
     opacity: ${(props) => (props.$isCollapsed ? 0 : 1)};
-    max-width: ${(props) => (props.$isCollapsed ? '0px' : '200px')};
-    overflow: hidden;
-    transition:
-        opacity 0.2s ease-in-out,
-        max-width 0.2s ease-in-out;
+    transition: ${(props) => revealTransition(props.$isCollapsed)};
 
     span:first-child {
         color: ${(props) => props.theme.accent};
@@ -183,14 +211,17 @@ const NavSection = styled.p<CollapsibleProps>`
     text-transform: uppercase;
     letter-spacing: 0.05em;
     white-space: nowrap;
-    transition: opacity 0.2s;
+    transition: ${(props) => revealTransition(props.$isCollapsed)};
 `;
 
 const NavLink = styled(Link)<CollapsibleProps>`
     display: flex;
     align-items: center;
-    gap: 1rem;
-    padding: clamp(0.3rem, 1.4vh, 0.8rem) 1rem;
+    gap: 0.75rem;
+    padding: clamp(0.3rem, 1.4vh, 0.8rem) 0.75rem clamp(0.3rem, 1.4vh, 0.8rem)
+        ${ICON_RAIL_PADDING};
+    justify-content: flex-start;
+    overflow: hidden;
     border-radius: 12px;
     font-weight: 700;
     font-size: ${typography.sizes.medium};
@@ -199,7 +230,6 @@ const NavLink = styled(Link)<CollapsibleProps>`
     opacity: 0.8;
     transition: all 0.2s ease-in-out;
     white-space: nowrap;
-    justify-content: flex-start;
 
     &:hover {
         background: ${(props) => props.theme.background};
@@ -234,13 +264,13 @@ const NavLink = styled(Link)<CollapsibleProps>`
 `;
 
 const LinkText = styled.span<CollapsibleProps>`
+    flex: 0 1 auto;
+    min-width: 0;
+    text-align: left;
     opacity: ${(props) => (props.$isCollapsed ? 0 : 1)};
-    max-width: ${(props) => (props.$isCollapsed ? '0' : '200px')};
-    overflow: hidden;
     white-space: nowrap;
-    transition:
-        opacity 0.2s,
-        max-width 0.2s ease-in-out;
+    line-height: 1.25;
+    transition: ${(props) => revealTransition(props.$isCollapsed)};
 `;
 
 const NavGroupWrapper = styled.div`
@@ -250,12 +280,15 @@ const NavGroupWrapper = styled.div`
 const GroupTrigger = styled.button<CollapsibleProps & { $active?: boolean }>`
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.75rem;
     width: 100%;
-    padding: clamp(0.3rem, 1.4vh, 0.8rem) 1rem;
+    padding: clamp(0.3rem, 1.4vh, 0.8rem) 0.75rem clamp(0.3rem, 1.4vh, 0.8rem)
+        ${ICON_RAIL_PADDING};
+    overflow: hidden;
     border-radius: 12px;
     border: none;
-    background: ${(props) => (props.$active ? props.theme.accent : 'transparent')};
+    background: ${(props) =>
+        props.$active ? props.theme.accent : 'transparent'};
     font-weight: 700;
     font-size: ${typography.sizes.medium};
     color: ${(props) => (props.$active ? 'white' : props.theme.text)};
@@ -268,7 +301,8 @@ const GroupTrigger = styled.button<CollapsibleProps & { $active?: boolean }>`
         props.$active ? '0 4px 12px rgba(74, 103, 65, 0.2)' : 'none'};
 
     &:hover {
-        background: ${(props) => (props.$active ? props.theme.accent : props.theme.background)};
+        background: ${(props) =>
+            props.$active ? props.theme.accent : props.theme.background};
         color: ${(props) => (props.$active ? 'white' : props.theme.accent)};
         opacity: 1;
         svg {
@@ -283,13 +317,21 @@ const GroupTrigger = styled.button<CollapsibleProps & { $active?: boolean }>`
         flex-shrink: 0;
     }
 
+    /* Group labels wrap onto a second line instead of running under the
+       chevron. The width is fixed (not state-dependent) so the row height is
+       identical when collapsed and expanded - no layout shift on hover. */
+    > span {
+        flex: none;
+        width: 7.8rem;
+        white-space: normal;
+        line-height: 1.15;
+        text-align: left;
+    }
+
     svg.chevron {
         margin-left: auto;
         opacity: ${(props) => (props.$isCollapsed ? 0 : 0.6)};
-        max-width: ${(props) => (props.$isCollapsed ? '0' : '1.1rem')};
-        transition:
-            opacity 0.2s,
-            max-width 0.2s ease-in-out;
+        transition: ${(props) => revealTransition(props.$isCollapsed)};
     }
 `;
 
@@ -308,6 +350,10 @@ const SubMenu = styled.div`
     flex-direction: column;
     gap: 0.15rem;
     z-index: 1200;
+
+    a {
+        padding-left: 0.75rem;
+    }
 `;
 
 /* Dark Mode Toggle Styles */
@@ -418,7 +464,10 @@ const StatusRefreshBtn = styled.button<{ $spinning?: boolean }>`
     svg {
         width: 0.9rem;
         height: 0.9rem;
-        animation: ${(props) => (props.$spinning ? 'sidebar-status-spin 0.8s linear infinite' : 'none')};
+        animation: ${(props) =>
+            props.$spinning
+                ? 'sidebar-status-spin 0.8s linear infinite'
+                : 'none'};
     }
 
     @keyframes sidebar-status-spin {
@@ -457,13 +506,25 @@ const StatusRow = styled.div`
 const StatusText = styled.span<{ $tone: 'success' | 'warning' | 'error' }>`
     font-weight: 700;
     color: ${(props) =>
-        props.$tone === 'success' ? '#22c55e' : props.$tone === 'error' ? '#ef4444' : '#f59e0b'};
+        props.$tone === 'success'
+            ? '#22c55e'
+            : props.$tone === 'error'
+              ? '#ef4444'
+              : '#f59e0b'};
 `;
 
 const SERVICE_GREEN = '#22c55e';
 
 // Pie chart: grey disc with a green slice covering the share of services online.
-function ServicePie({ online, total, checked }: { online: number; total: number; checked: boolean }) {
+function ServicePie({
+    online,
+    total,
+    checked,
+}: {
+    online: number;
+    total: number;
+    checked: boolean;
+}) {
     const frac = checked && total > 0 ? online / total : 0;
     const angle = frac * 2 * Math.PI;
     const x = 10 + 9 * Math.sin(angle);
@@ -487,23 +548,22 @@ function ServicePie({ online, total, checked }: { online: number; total: number;
 
 const BellUnreadDot = styled.span<AdminAwareProps>`
     position: absolute;
-    top: 0.55rem;
-    left: 1.55rem;
+    top: calc(50% - 0.7rem);
+    left: calc(50% + 0.3rem);
     width: 0.5rem;
     height: 0.5rem;
     border-radius: 50%;
     background: #dc2626;
-    border: 1.5px solid ${(props) => (props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar)};
+    border: 1.5px solid
+        ${(props) =>
+            props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar};
 `;
 
 const AccountBox = styled(Link)<CollapsibleProps>`
-    padding: ${(props) =>
-        props.$isCollapsed
-            ? 'clamp(0.3rem, 1.4vh, 0.75rem)'
-            : 'clamp(0.3rem, 1.4vh, 0.75rem) 1rem'};
+    padding: clamp(0.3rem, 1.4vh, 0.75rem) 0.75rem;
     display: flex;
     align-items: center;
-    gap: ${(props) => (props.$isCollapsed ? '0' : '0.75rem')};
+    gap: 0.75rem;
     border-radius: 1.25rem;
     background: ${(props) => props.theme.background};
     cursor: pointer;
@@ -515,7 +575,6 @@ const AccountBox = styled(Link)<CollapsibleProps>`
     width: 100%;
     min-height: clamp(2.5rem, 6vh, 3.5rem);
     justify-content: flex-start;
-    transition: all 0.2s ease-in-out;
 `;
 
 const Avatar = styled.div`
@@ -548,12 +607,10 @@ const Info = styled.div<CollapsibleProps>`
     flex-direction: column;
     line-height: 1.3;
     opacity: ${(props) => (props.$isCollapsed ? 0 : 1)};
-    max-width: ${(props) => (props.$isCollapsed ? '0' : '200px')};
+    min-width: 0;
     overflow: hidden;
     white-space: nowrap;
-    transition:
-        opacity 0.2s,
-        max-width 0.2s ease-in-out;
+    transition: ${(props) => revealTransition(props.$isCollapsed)};
     p:first-child {
         font-size: ${typography.sizes.medium};
         font-weight: 700;
@@ -583,7 +640,9 @@ export function AppSidebar() {
     const homeHref = isAdmin ? '/admin/admin_dashboard' : '/';
     const isGuest = !user?.name && !sessionStorage.getItem('loggedUserName');
     const fullName =
-        user?.name || sessionStorage.getItem('loggedUserName') || t('common.guest');
+        user?.name ||
+        sessionStorage.getItem('loggedUserName') ||
+        t('common.guest');
     const email =
         user?.email ||
         sessionStorage.getItem('loggedUserEmail') ||
@@ -604,7 +663,9 @@ export function AppSidebar() {
     const isVisuallyCollapsed = !isHovered;
 
     const [openGroupId, setOpenGroupId] = useState<string | null>(null);
-    const closeGroupTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const closeGroupTimeout = useRef<ReturnType<typeof setTimeout> | null>(
+        null,
+    );
 
     const openGroup = (id: string) => {
         if (closeGroupTimeout.current) {
@@ -632,10 +693,14 @@ export function AppSidebar() {
         {
             id: 'analytics',
             label: t('nav.analyticsGroup'),
-            icon: Compass,
+            icon: BarChart3,
             items: [
                 { href: '/map', label: t('nav.map'), icon: MapPinned },
-                { href: '/species-distribution', label: t('nav.speciesDistribution'), icon: Trees },
+                {
+                    href: '/species-distribution',
+                    label: t('nav.speciesDistribution'),
+                    icon: Trees,
+                },
             ],
         },
         {
@@ -643,18 +708,30 @@ export function AppSidebar() {
             label: t('nav.identificationGroup'),
             icon: Microscope,
             items: [
-                { href: '/identification', label: t('nav.identification'), icon: Microscope },
+                {
+                    href: '/identification',
+                    label: t('nav.identification'),
+                    icon: Microscope,
+                },
                 { href: '/history', label: t('nav.history'), icon: History },
             ],
         },
         {
             id: 'digitisation',
             label: t('nav.digitisationGroup'),
-            icon: FileText,
+            icon: ScanLine,
             items: [
-                { href: '/digitisation', label: t('nav.digitisation'), icon: FileText },
+                {
+                    href: '/digitisation',
+                    label: t('nav.digitisation'),
+                    icon: ScanLine,
+                },
                 { href: '/job', label: t('nav.job'), icon: Archive },
-                { href: '/manual-annotation', label: t('nav.manualAnnotation'), icon: PenLine },
+                {
+                    href: '/manual-annotation',
+                    label: t('nav.manualAnnotation'),
+                    icon: PenLine,
+                },
             ],
         },
     ];
@@ -667,7 +744,9 @@ export function AppSidebar() {
         refresh: refreshServiceStatus,
     } = useServiceStatus(true);
     const [isStatusOpen, setIsStatusOpen] = useState(false);
-    const onlineCount = serviceStatuses.filter((s) => s.status === 'online').length;
+    const onlineCount = serviceStatuses.filter(
+        (s) => s.status === 'online',
+    ).length;
     const rankedServices = rankServices(serviceStatuses, statusChecked);
 
     // Notifications
@@ -696,12 +775,13 @@ export function AppSidebar() {
 
         if (!window.Echo) return;
 
-        window.Echo
-            .private(`notifications.user.${userId}`)
-            .listen('.NotificationUpdated', (data: NotificationsResponse) => {
+        window.Echo.private(`notifications.user.${userId}`).listen(
+            '.NotificationUpdated',
+            (data: NotificationsResponse) => {
                 setNotifications(data.notifications || []);
                 setUnreadCount(data.unread_count || 0);
-            });
+            },
+        );
 
         return () => {
             window.Echo?.leave(`notifications.user.${userId}`);
@@ -715,7 +795,9 @@ export function AppSidebar() {
         // Optimistic update
         setUnreadCount((c) => Math.max(0, c - 1));
         setNotifications((prev) =>
-            prev.map((n) => n.id === id ? { ...n, read_at: new Date().toISOString() } : n),
+            prev.map((n) =>
+                n.id === id ? { ...n, read_at: new Date().toISOString() } : n,
+            ),
         );
 
         try {
@@ -732,7 +814,10 @@ export function AppSidebar() {
     const handleMarkAllRead = async () => {
         setUnreadCount(0);
         setNotifications((prev) =>
-            prev.map((n) => ({ ...n, read_at: n.read_at ?? new Date().toISOString() })),
+            prev.map((n) => ({
+                ...n,
+                read_at: n.read_at ?? new Date().toISOString(),
+            })),
         );
         try {
             await fetch('/api/user/notifications/mark-read', {
@@ -779,18 +864,21 @@ export function AppSidebar() {
     };
 
     return (
-        <SidebarContainer
-            $isCollapsed={isVisuallyCollapsed}
-            $isAdmin={isAdmin}
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-            style={
-                {
-                    '--sidebar-width': isVisuallyCollapsed ? '5rem' : '16rem',
-                } as React.CSSProperties
-            }
-        >
-            {/* <MiniToggle
+        <SidebarSlot>
+            <SidebarContainer
+                $isCollapsed={isVisuallyCollapsed}
+                $isAdmin={isAdmin}
+                onMouseEnter={() => setIsHovered(true)}
+                onMouseLeave={() => setIsHovered(false)}
+                style={
+                    {
+                        '--sidebar-width': isVisuallyCollapsed
+                            ? '5rem'
+                            : '15rem',
+                    } as React.CSSProperties
+                }
+            >
+                {/* <MiniToggle
                 $isCollapsed={isCollapsed}
                 onClick={toggleCollapse}
                 title={
@@ -807,227 +895,259 @@ export function AppSidebar() {
                 {isCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
             </MiniToggle> */}
 
-            <Brand $isCollapsed={isVisuallyCollapsed}>
-                <BrandIconWrapper>
-                    <BrandIcon>
-                        <Leaf strokeWidth={2.5} />
-                    </BrandIcon>
-                </BrandIconWrapper>
-
-                <BrandText $isCollapsed={isVisuallyCollapsed}>
-                    <span>HERBASCAN</span>
-                </BrandText>
-            </Brand>
-
-            <Nav>
-                <NavSection $isCollapsed={isVisuallyCollapsed}>
-                    {t('nav.mainMenu')}
-                </NavSection>
-
-                <NavLink
+                <Brand
                     href={homeHref}
                     title={t('nav.home')}
-                    className={url === homeHref ? 'active' : ''}
                     $isCollapsed={isVisuallyCollapsed}
                 >
-                    <Home size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        {t('nav.home')}
-                    </LinkText>
-                </NavLink>
+                    <BrandIconWrapper>
+                        <BrandIcon>
+                            <Leaf strokeWidth={2.5} />
+                        </BrandIcon>
+                    </BrandIconWrapper>
 
-                <NavLink
-                    href="/species"
-                    title={t('nav.species')}
-                    className={url === '/species' || url.startsWith('/species/') ? 'active' : ''}
-                    $isCollapsed={isVisuallyCollapsed}
-                >
-                    <Sprout size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        {t('nav.species')}
-                    </LinkText>
-                </NavLink>
+                    <BrandText $isCollapsed={isVisuallyCollapsed}>
+                        <span>HERBASCAN</span>
+                    </BrandText>
+                </Brand>
 
-                <NavLink
-                    href="/stats"
-                    title={t('nav.statistics')}
-                    className={url === '/stats' ? 'active' : ''}
-                    $isCollapsed={isVisuallyCollapsed}
-                >
-                    <PieChart size={18} />
-                    <LinkText $isCollapsed={isVisuallyCollapsed}>
-                        {t('nav.statistics')}
-                    </LinkText>
-                </NavLink>
+                <Nav>
+                    <NavSection $isCollapsed={isVisuallyCollapsed}>
+                        {t('nav.mainMenu')}
+                    </NavSection>
 
-                {navGroups.map((group) => {
-                    const GroupIcon = group.icon;
-                    const isGroupActive = group.items.some(
-                        (item) => url === item.href || url.startsWith(`${item.href}/`),
-                    );
+                    <NavLink
+                        href={homeHref}
+                        title={t('nav.home')}
+                        className={url === homeHref ? 'active' : ''}
+                        $isCollapsed={isVisuallyCollapsed}
+                    >
+                        <Home size={18} />
+                        <LinkText $isCollapsed={isVisuallyCollapsed}>
+                            {t('nav.home')}
+                        </LinkText>
+                    </NavLink>
 
-                    return (
-                        <NavGroupWrapper
-                            key={group.id}
-                            onMouseEnter={() => openGroup(group.id)}
-                            onMouseLeave={scheduleCloseGroup}
-                        >
-                            <GroupTrigger
-                                type="button"
-                                title={group.label}
-                                $isCollapsed={isVisuallyCollapsed}
-                                $active={isGroupActive}
+                    <NavLink
+                        href="/species"
+                        title={t('nav.species')}
+                        className={
+                            url === '/species' || url.startsWith('/species/')
+                                ? 'active'
+                                : ''
+                        }
+                        $isCollapsed={isVisuallyCollapsed}
+                    >
+                        <Sprout size={18} />
+                        <LinkText $isCollapsed={isVisuallyCollapsed}>
+                            {t('nav.species')}
+                        </LinkText>
+                    </NavLink>
+
+                    <NavLink
+                        href="/stats"
+                        title={t('nav.statistics')}
+                        className={url === '/stats' ? 'active' : ''}
+                        $isCollapsed={isVisuallyCollapsed}
+                    >
+                        <PieChart size={18} />
+                        <LinkText $isCollapsed={isVisuallyCollapsed}>
+                            {t('nav.statistics')}
+                        </LinkText>
+                    </NavLink>
+
+                    {navGroups.map((group) => {
+                        const GroupIcon = group.icon;
+                        const isGroupActive = group.items.some(
+                            (item) =>
+                                url === item.href ||
+                                url.startsWith(`${item.href}/`),
+                        );
+
+                        return (
+                            <NavGroupWrapper
+                                key={group.id}
+                                onMouseEnter={() => openGroup(group.id)}
+                                onMouseLeave={scheduleCloseGroup}
                             >
-                                <GroupIcon size={18} />
-                                <LinkText $isCollapsed={isVisuallyCollapsed}>
-                                    {group.label}
-                                </LinkText>
-                                <ChevronRight size={14} className="chevron" />
-                            </GroupTrigger>
+                                <GroupTrigger
+                                    type="button"
+                                    title={group.label}
+                                    $isCollapsed={isVisuallyCollapsed}
+                                    $active={isGroupActive}
+                                >
+                                    <GroupIcon size={18} />
+                                    <LinkText
+                                        $isCollapsed={isVisuallyCollapsed}
+                                    >
+                                        {group.label}
+                                    </LinkText>
+                                    <ChevronRight
+                                        size={14}
+                                        className="chevron"
+                                    />
+                                </GroupTrigger>
 
-                            {openGroupId === group.id && (
-                                <SubMenu>
-                                    {group.items.map((item) => {
-                                        const ItemIcon = item.icon;
-                                        return (
-                                            <NavLink
-                                                key={item.href}
-                                                href={item.href}
-                                                title={item.label}
-                                                className={
-                                                    url === item.href || url.startsWith(`${item.href}/`)
-                                                        ? 'active'
-                                                        : ''
-                                                }
-                                                $isCollapsed={false}
-                                            >
-                                                <ItemIcon size={18} />
-                                                <LinkText $isCollapsed={false}>
-                                                    {item.label}
-                                                </LinkText>
-                                            </NavLink>
-                                        );
-                                    })}
-                                </SubMenu>
-                            )}
-                        </NavGroupWrapper>
-                    );
-                })}
-            </Nav>
+                                {openGroupId === group.id && (
+                                    <SubMenu>
+                                        {group.items.map((item) => {
+                                            const ItemIcon = item.icon;
+                                            return (
+                                                <NavLink
+                                                    key={item.href}
+                                                    href={item.href}
+                                                    title={item.label}
+                                                    className={
+                                                        url === item.href ||
+                                                        url.startsWith(
+                                                            `${item.href}/`,
+                                                        )
+                                                            ? 'active'
+                                                            : ''
+                                                    }
+                                                    $isCollapsed={false}
+                                                >
+                                                    <ItemIcon size={18} />
+                                                    <LinkText
+                                                        $isCollapsed={false}
+                                                    >
+                                                        {item.label}
+                                                    </LinkText>
+                                                </NavLink>
+                                            );
+                                        })}
+                                    </SubMenu>
+                                )}
+                            </NavGroupWrapper>
+                        );
+                    })}
+                </Nav>
 
-            {/* Theme Toggle Button */}
-            {/* <ThemeToggleBtn onClick={toggleTheme}>
+                {/* Theme Toggle Button */}
+                {/* <ThemeToggleBtn onClick={toggleTheme}>
         {isDark ? <Sun size={16} /> : <Moon size={16} />}
         {isDark ? 'Light Mode' : 'Dark Mode'}
       </ThemeToggleBtn> */}
 
-            <BellRow>
-                {user && (
+                <BellRow>
+                    {user && (
+                        <BellButton
+                            type="button"
+                            title={t('nav.notifications')}
+                            aria-label={t('nav.notifications')}
+                            onClick={() => setIsPanelOpen((prev) => !prev)}
+                        >
+                            <Bell size={18} />
+                            {unreadCount > 0 && (
+                                <BellUnreadDot $isAdmin={isAdmin} />
+                            )}
+                        </BellButton>
+                    )}
                     <BellButton
                         type="button"
-                        title={t('nav.notifications')}
-                        aria-label={t('nav.notifications')}
-                        onClick={() => setIsPanelOpen((prev) => !prev)}
+                        title={
+                            statusChecked
+                                ? t('dashboard.serviceStatus.summary', {
+                                      online: onlineCount,
+                                      total: serviceStatuses.length,
+                                  })
+                                : t('dashboard.serviceStatus.pending')
+                        }
+                        aria-expanded={isStatusOpen}
+                        onClick={() => setIsStatusOpen((v) => !v)}
+                        style={user ? undefined : { gridColumn: '1 / -1' }}
                     >
-                        <Bell size={18} />
-                        {unreadCount > 0 && <BellUnreadDot $isAdmin={isAdmin} />}
-                    </BellButton>
-                )}
-                <BellButton
-                    type="button"
-                    title={
-                        statusChecked
-                            ? t('dashboard.serviceStatus.summary', {
-                                  online: onlineCount,
-                                  total: serviceStatuses.length,
-                              })
-                            : t('dashboard.serviceStatus.pending')
-                    }
-                    aria-expanded={isStatusOpen}
-                    onClick={() => setIsStatusOpen((v) => !v)}
-                    style={user ? undefined : { gridColumn: '1 / -1' }}
-                >
-                    <ServicePie
-                        online={onlineCount}
-                        total={serviceStatuses.length}
-                        checked={statusChecked}
-                    />
-                </BellButton>
-
-                {isStatusOpen && (
-                    <StatusPopover>
-                        <StatusHeader>
-                            <span>
-                                {statusChecked
-                                    ? t('dashboard.serviceStatus.summary', {
-                                          online: onlineCount,
-                                          total: serviceStatuses.length,
-                                      })
-                                    : t('dashboard.serviceStatus.pending')}
-                            </span>
-                            <StatusRefreshBtn
-                                type="button"
-                                onClick={refreshServiceStatus}
-                                disabled={statusLoading}
-                                $spinning={statusLoading}
-                                aria-label={t('dashboard.serviceStatus.refresh')}
-                            >
-                                <RefreshCw />
-                            </StatusRefreshBtn>
-                        </StatusHeader>
-                        {rankedServices.map(({ key, status }) => {
-                            const Icon = SERVICE_ICONS[key];
-                            return (
-                                <StatusRow key={key}>
-                                    <Icon />
-                                    <span>{t(`dashboard.serviceStatus.services.${key}`)}</span>
-                                    <StatusText
-                                        $tone={
-                                            status === 'checking'
-                                                ? 'warning'
-                                                : (statusToneFor(status) as 'success' | 'warning' | 'error')
-                                        }
-                                    >
-                                        {t(`dashboard.serviceStatus.status.${status}`)}
-                                    </StatusText>
-                                </StatusRow>
-                            );
-                        })}
-                    </StatusPopover>
-                )}
-            </BellRow>
-
-            <NotificationPanel
-                isOpen={isPanelOpen}
-                onClose={() => setIsPanelOpen(false)}
-                notifications={notifications}
-                unreadCount={unreadCount}
-                onMarkAllRead={handleMarkAllRead}
-                onMarkOneRead={handleMarkOneRead}
-            />
-
-            <AccountBox
-                href={isGuest ? '/register' : '/profile'}
-                title={
-                    isGuest ? t('nav.register') : t('nav.profile')
-                }
-                $isCollapsed={isVisuallyCollapsed}
-            >
-                <Avatar>
-                    {user?.profile_photo_url ? (
-                        <img
-                            src={user.profile_photo_url as string}
-                            alt={fullName}
+                        <ServicePie
+                            online={onlineCount}
+                            total={serviceStatuses.length}
+                            checked={statusChecked}
                         />
-                    ) : (
-                        fullName.substring(0, 2).toUpperCase()
+                    </BellButton>
+
+                    {isStatusOpen && (
+                        <StatusPopover>
+                            <StatusHeader>
+                                <span>
+                                    {statusChecked
+                                        ? t('dashboard.serviceStatus.summary', {
+                                              online: onlineCount,
+                                              total: serviceStatuses.length,
+                                          })
+                                        : t('dashboard.serviceStatus.pending')}
+                                </span>
+                                <StatusRefreshBtn
+                                    type="button"
+                                    onClick={refreshServiceStatus}
+                                    disabled={statusLoading}
+                                    $spinning={statusLoading}
+                                    aria-label={t(
+                                        'dashboard.serviceStatus.refresh',
+                                    )}
+                                >
+                                    <RefreshCw />
+                                </StatusRefreshBtn>
+                            </StatusHeader>
+                            {rankedServices.map(({ key, status }) => {
+                                const Icon = SERVICE_ICONS[key];
+                                return (
+                                    <StatusRow key={key}>
+                                        <Icon />
+                                        <span>
+                                            {t(
+                                                `dashboard.serviceStatus.services.${key}`,
+                                            )}
+                                        </span>
+                                        <StatusText
+                                            $tone={
+                                                status === 'checking'
+                                                    ? 'warning'
+                                                    : (statusToneFor(status) as
+                                                          | 'success'
+                                                          | 'warning'
+                                                          | 'error')
+                                            }
+                                        >
+                                            {t(
+                                                `dashboard.serviceStatus.status.${status}`,
+                                            )}
+                                        </StatusText>
+                                    </StatusRow>
+                                );
+                            })}
+                        </StatusPopover>
                     )}
-                </Avatar>
-                <Info $isCollapsed={isVisuallyCollapsed}>
-                    <p>{fullName}</p>
-                    <p>{email}</p>
-                </Info>
-            </AccountBox>
-        </SidebarContainer>
+                </BellRow>
+
+                <NotificationPanel
+                    isOpen={isPanelOpen}
+                    onClose={() => setIsPanelOpen(false)}
+                    notifications={notifications}
+                    unreadCount={unreadCount}
+                    onMarkAllRead={handleMarkAllRead}
+                    onMarkOneRead={handleMarkOneRead}
+                />
+
+                <AccountBox
+                    href={isGuest ? '/register' : '/profile'}
+                    title={isGuest ? t('nav.register') : t('nav.profile')}
+                    $isCollapsed={isVisuallyCollapsed}
+                >
+                    <Avatar>
+                        {user?.profile_photo_url ? (
+                            <img
+                                src={user.profile_photo_url as string}
+                                alt={fullName}
+                            />
+                        ) : (
+                            fullName.substring(0, 2).toUpperCase()
+                        )}
+                    </Avatar>
+                    <Info $isCollapsed={isVisuallyCollapsed}>
+                        <p>{fullName}</p>
+                        <p>{email}</p>
+                    </Info>
+                </AccountBox>
+            </SidebarContainer>
+        </SidebarSlot>
     );
 }

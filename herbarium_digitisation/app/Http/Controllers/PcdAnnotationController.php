@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PcdAnnotation;
 use App\Models\PcdImage;
+use App\Services\PcdDatasetExportService;
 use App\Services\PcdInferenceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,8 +14,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Intervention\Image\Drivers\Gd\Driver;
 use Intervention\Image\ImageManager;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
-use ZipArchive;
 
 /**
  * Fixed PCD (Plant Component Detector) class list, matching
@@ -266,53 +267,13 @@ class PcdAnnotationController extends Controller
      * train/val/test folders. Images with no assigned split, or with no
      * annotations yet, are excluded.
      */
-    public function export(): BinaryFileResponse|JsonResponse
+    public function export(PcdDatasetExportService $exportService): BinaryFileResponse|JsonResponse
     {
-        $images = PcdImage::query()
-            ->whereNotNull('split')
-            ->has('annotations')
-            ->with('annotations')
-            ->get();
-
-        if ($images->isEmpty()) {
-            return response()->json([
-                'message' => 'Nothing to export yet — assign a split and add at least one annotation to an image first.',
-            ], 422);
+        try {
+            ['path' => $zipPath] = $exportService->buildZip();
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
         }
-
-        $tmpDir = storage_path('app/tmp');
-        if (! is_dir($tmpDir)) {
-            mkdir($tmpDir, 0755, true);
-        }
-
-        $zipPath = $tmpDir.'/pcd-yolo-export-'.now()->format('Ymd-His').'-'.Str::random(8).'.zip';
-
-        $zip = new ZipArchive;
-        $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
-
-        foreach ($images as $image) {
-            $extension = pathinfo($image->storage_path, PATHINFO_EXTENSION) ?: 'jpg';
-            $contents = Storage::disk('s3')->get($image->storage_path);
-
-            if ($contents === null) {
-                continue;
-            }
-
-            $zip->addFromString("images/{$image->split}/{$image->image_id}.{$extension}", $contents);
-
-            $lines = $image->annotations->map(fn (PcdAnnotation $annotation) => sprintf(
-                '%d %.6f %.6f %.6f %.6f',
-                $annotation->class_id,
-                $annotation->x_center,
-                $annotation->y_center,
-                $annotation->width,
-                $annotation->height,
-            ))->implode("\n");
-
-            $zip->addFromString("labels/{$image->split}/{$image->image_id}.txt", $lines);
-        }
-
-        $zip->close();
 
         return response()
             ->download($zipPath, 'pcd-yolo-export-'.now()->format('Ymd-His').'.zip')
