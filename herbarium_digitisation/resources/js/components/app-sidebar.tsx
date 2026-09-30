@@ -4,7 +4,6 @@ import {
     Home,
     Microscope,
     Leaf,
-    FileText,
     MapPinned,
     Archive,
     History,
@@ -16,13 +15,17 @@ import {
     PenLine,
     Sprout,
     ChevronRight,
-    Compass,
+    BarChart3,
+    ScanLine,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
 import { NotificationPanel } from '@/components/notification-panel';
 import { useTranslation } from '@/lib/i18n';
-import type { AppNotification, NotificationsResponse } from '@/types/notification';
+import type {
+    AppNotification,
+    NotificationsResponse,
+} from '@/types/notification';
 import { resolveXsrfCookie } from '@/lib/csrf';
 
 interface CollapsibleProps {
@@ -34,16 +37,17 @@ interface AdminAwareProps {
 }
 
 const SidebarContainer = styled.aside<CollapsibleProps & AdminAwareProps>`
-    width: ${(props) => (props.$isCollapsed ? '5rem' : '16rem')};
+    width: ${(props) => (props.$isCollapsed ? '5rem' : '15rem')};
     height: 100vh;
     /* Dynamic Background */
-    background: ${(props) => (props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar)};
+    background: ${(props) =>
+        props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar};
     position: sticky;
     top: 0;
     left: 0;
     display: flex;
     flex-direction: column;
-    padding: clamp(0.4rem, 2vh, 1rem) 0.75rem;
+    padding: clamp(0.4rem, 2vh, 1rem) 0.5rem;
     box-sizing: border-box;
     overflow: visible;
     transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -51,19 +55,22 @@ const SidebarContainer = styled.aside<CollapsibleProps & AdminAwareProps>`
     z-index: 1000;
 `;
 
-const Brand = styled.div<CollapsibleProps>`
+const Brand = styled(Link)<CollapsibleProps>`
     padding: ${(props) =>
         props.$isCollapsed
             ? 'clamp(0.4rem, 2.5vh, 1.5rem) 0'
             : 'clamp(0.4rem, 2.5vh, 1.5rem) 1rem'};
     display: flex;
     align-items: center;
-    justify-content: ${(props) => (props.$isCollapsed ? 'center' : 'flex-start')};
+    justify-content: ${(props) =>
+        props.$isCollapsed ? 'center' : 'flex-start'};
     gap: ${(props) => (props.$isCollapsed ? '0' : '0.75rem')};
     width: ${(props) => (props.$isCollapsed ? '100%' : 'auto')};
     box-sizing: border-box;
     align-self: center;
     position: relative;
+    text-decoration: none;
+    cursor: pointer;
 `;
 
 const BrandIconWrapper = styled.div`
@@ -191,12 +198,13 @@ const NavSection = styled.p<CollapsibleProps>`
 const NavLink = styled(Link)<CollapsibleProps>`
     display: flex;
     align-items: center;
-    gap: ${(props) => (props.$isCollapsed ? '0' : '1rem')};
+    gap: ${(props) => (props.$isCollapsed ? '0' : '0.75rem')};
     padding: ${(props) =>
         props.$isCollapsed
             ? 'clamp(0.3rem, 1.4vh, 0.8rem) 0'
-            : 'clamp(0.3rem, 1.4vh, 0.8rem) 1rem'};
-    justify-content: ${(props) => (props.$isCollapsed ? 'center' : 'flex-start')};
+            : 'clamp(0.3rem, 1.4vh, 0.8rem) 0.75rem'};
+    justify-content: ${(props) =>
+        props.$isCollapsed ? 'center' : 'flex-start'};
     border-radius: 12px;
     font-weight: 700;
     font-size: ${typography.sizes.medium};
@@ -239,10 +247,15 @@ const NavLink = styled(Link)<CollapsibleProps>`
 `;
 
 const LinkText = styled.span<CollapsibleProps>`
+    flex: 0 1 auto;
+    min-width: 0;
+    text-align: left;
     opacity: ${(props) => (props.$isCollapsed ? 0 : 1)};
-    max-width: ${(props) => (props.$isCollapsed ? '0' : '200px')};
+    max-width: ${(props) => (props.$isCollapsed ? '0' : '999px')};
     overflow: hidden;
-    white-space: nowrap;
+    white-space: ${(props) => (props.$isCollapsed ? 'nowrap' : 'normal')};
+    word-break: break-word;
+    line-height: 1.25;
     transition:
         opacity 0.2s,
         max-width 0.2s ease-in-out;
@@ -255,15 +268,16 @@ const NavGroupWrapper = styled.div`
 const GroupTrigger = styled.button<CollapsibleProps & { $active?: boolean }>`
     display: flex;
     align-items: center;
-    gap: ${(props) => (props.$isCollapsed ? '0' : '1rem')};
+    gap: ${(props) => (props.$isCollapsed ? '0' : '0.75rem')};
     width: 100%;
     padding: ${(props) =>
         props.$isCollapsed
             ? 'clamp(0.3rem, 1.4vh, 0.8rem) 0'
-            : 'clamp(0.3rem, 1.4vh, 0.8rem) 1rem'};
+            : 'clamp(0.3rem, 1.4vh, 0.8rem) 0.75rem'};
     border-radius: 12px;
     border: none;
-    background: ${(props) => (props.$active ? props.theme.accent : 'transparent')};
+    background: ${(props) =>
+        props.$active ? props.theme.accent : 'transparent'};
     font-weight: 700;
     font-size: ${typography.sizes.medium};
     color: ${(props) => (props.$active ? 'white' : props.theme.text)};
@@ -271,12 +285,14 @@ const GroupTrigger = styled.button<CollapsibleProps & { $active?: boolean }>`
     cursor: pointer;
     transition: all 0.2s ease-in-out;
     white-space: nowrap;
-    justify-content: ${(props) => (props.$isCollapsed ? 'center' : 'flex-start')};
+    justify-content: ${(props) =>
+        props.$isCollapsed ? 'center' : 'flex-start'};
     box-shadow: ${(props) =>
         props.$active ? '0 4px 12px rgba(74, 103, 65, 0.2)' : 'none'};
 
     &:hover {
-        background: ${(props) => (props.$active ? props.theme.accent : props.theme.background)};
+        background: ${(props) =>
+            props.$active ? props.theme.accent : props.theme.background};
         color: ${(props) => (props.$active ? 'white' : props.theme.accent)};
         opacity: 1;
         svg {
@@ -358,7 +374,8 @@ const BellButton = styled.button<CollapsibleProps>`
     cursor: pointer;
     font-weight: 700;
     font-size: ${typography.sizes.medium};
-    justify-content: ${(props) => (props.$isCollapsed ? 'center' : 'flex-start')};
+    justify-content: ${(props) =>
+        props.$isCollapsed ? 'center' : 'flex-start'};
     transition: all 0.2s ease-in-out;
 
     &:hover {
@@ -382,7 +399,9 @@ const BellUnreadDot = styled.span<AdminAwareProps & Partial<CollapsibleProps>>`
     height: 0.5rem;
     border-radius: 50%;
     background: #dc2626;
-    border: 1.5px solid ${(props) => (props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar)};
+    border: 1.5px solid
+        ${(props) =>
+            props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar};
 `;
 
 const AccountBox = styled(Link)<CollapsibleProps>`
@@ -403,7 +422,8 @@ const AccountBox = styled(Link)<CollapsibleProps>`
     overflow: hidden;
     width: 100%;
     min-height: clamp(2.5rem, 6vh, 3.5rem);
-    justify-content: ${(props) => (props.$isCollapsed ? 'center' : 'flex-start')};
+    justify-content: ${(props) =>
+        props.$isCollapsed ? 'center' : 'flex-start'};
     transition: all 0.2s ease-in-out;
 `;
 
@@ -472,7 +492,9 @@ export function AppSidebar() {
     const homeHref = isAdmin ? '/admin/admin_dashboard' : '/';
     const isGuest = !user?.name && !sessionStorage.getItem('loggedUserName');
     const fullName =
-        user?.name || sessionStorage.getItem('loggedUserName') || t('common.guest');
+        user?.name ||
+        sessionStorage.getItem('loggedUserName') ||
+        t('common.guest');
     const email =
         user?.email ||
         sessionStorage.getItem('loggedUserEmail') ||
@@ -493,7 +515,9 @@ export function AppSidebar() {
     const isVisuallyCollapsed = !isHovered;
 
     const [openGroupId, setOpenGroupId] = useState<string | null>(null);
-    const closeGroupTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const closeGroupTimeout = useRef<ReturnType<typeof setTimeout> | null>(
+        null,
+    );
 
     const openGroup = (id: string) => {
         if (closeGroupTimeout.current) {
@@ -521,10 +545,14 @@ export function AppSidebar() {
         {
             id: 'analytics',
             label: t('nav.analyticsGroup'),
-            icon: Compass,
+            icon: BarChart3,
             items: [
                 { href: '/map', label: t('nav.map'), icon: MapPinned },
-                { href: '/species-distribution', label: t('nav.speciesDistribution'), icon: Trees },
+                {
+                    href: '/species-distribution',
+                    label: t('nav.speciesDistribution'),
+                    icon: Trees,
+                },
             ],
         },
         {
@@ -532,18 +560,30 @@ export function AppSidebar() {
             label: t('nav.identificationGroup'),
             icon: Microscope,
             items: [
-                { href: '/identification', label: t('nav.identification'), icon: Microscope },
+                {
+                    href: '/identification',
+                    label: t('nav.identification'),
+                    icon: Microscope,
+                },
                 { href: '/history', label: t('nav.history'), icon: History },
             ],
         },
         {
             id: 'digitisation',
             label: t('nav.digitisationGroup'),
-            icon: FileText,
+            icon: ScanLine,
             items: [
-                { href: '/digitisation', label: t('nav.digitisation'), icon: FileText },
+                {
+                    href: '/digitisation',
+                    label: t('nav.digitisation'),
+                    icon: ScanLine,
+                },
                 { href: '/job', label: t('nav.job'), icon: Archive },
-                { href: '/manual-annotation', label: t('nav.manualAnnotation'), icon: PenLine },
+                {
+                    href: '/manual-annotation',
+                    label: t('nav.manualAnnotation'),
+                    icon: PenLine,
+                },
             ],
         },
     ];
@@ -574,12 +614,13 @@ export function AppSidebar() {
 
         if (!window.Echo) return;
 
-        window.Echo
-            .private(`notifications.user.${userId}`)
-            .listen('.NotificationUpdated', (data: NotificationsResponse) => {
+        window.Echo.private(`notifications.user.${userId}`).listen(
+            '.NotificationUpdated',
+            (data: NotificationsResponse) => {
                 setNotifications(data.notifications || []);
                 setUnreadCount(data.unread_count || 0);
-            });
+            },
+        );
 
         return () => {
             window.Echo?.leave(`notifications.user.${userId}`);
@@ -593,7 +634,9 @@ export function AppSidebar() {
         // Optimistic update
         setUnreadCount((c) => Math.max(0, c - 1));
         setNotifications((prev) =>
-            prev.map((n) => n.id === id ? { ...n, read_at: new Date().toISOString() } : n),
+            prev.map((n) =>
+                n.id === id ? { ...n, read_at: new Date().toISOString() } : n,
+            ),
         );
 
         try {
@@ -610,7 +653,10 @@ export function AppSidebar() {
     const handleMarkAllRead = async () => {
         setUnreadCount(0);
         setNotifications((prev) =>
-            prev.map((n) => ({ ...n, read_at: n.read_at ?? new Date().toISOString() })),
+            prev.map((n) => ({
+                ...n,
+                read_at: n.read_at ?? new Date().toISOString(),
+            })),
         );
         try {
             await fetch('/api/user/notifications/mark-read', {
@@ -664,7 +710,7 @@ export function AppSidebar() {
             onMouseLeave={() => setIsHovered(false)}
             style={
                 {
-                    '--sidebar-width': isVisuallyCollapsed ? '5rem' : '16rem',
+                    '--sidebar-width': isVisuallyCollapsed ? '5rem' : '15rem',
                 } as React.CSSProperties
             }
         >
@@ -685,7 +731,11 @@ export function AppSidebar() {
                 {isCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
             </MiniToggle> */}
 
-            <Brand $isCollapsed={isVisuallyCollapsed}>
+            <Brand
+                href={homeHref}
+                title={t('nav.home')}
+                $isCollapsed={isVisuallyCollapsed}
+            >
                 <BrandIconWrapper>
                     <BrandIcon>
                         <Leaf strokeWidth={2.5} />
@@ -717,7 +767,11 @@ export function AppSidebar() {
                 <NavLink
                     href="/species"
                     title={t('nav.species')}
-                    className={url === '/species' || url.startsWith('/species/') ? 'active' : ''}
+                    className={
+                        url === '/species' || url.startsWith('/species/')
+                            ? 'active'
+                            : ''
+                    }
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <Sprout size={18} />
@@ -741,7 +795,9 @@ export function AppSidebar() {
                 {navGroups.map((group) => {
                     const GroupIcon = group.icon;
                     const isGroupActive = group.items.some(
-                        (item) => url === item.href || url.startsWith(`${item.href}/`),
+                        (item) =>
+                            url === item.href ||
+                            url.startsWith(`${item.href}/`),
                     );
 
                     return (
@@ -773,7 +829,10 @@ export function AppSidebar() {
                                                 href={item.href}
                                                 title={item.label}
                                                 className={
-                                                    url === item.href || url.startsWith(`${item.href}/`)
+                                                    url === item.href ||
+                                                    url.startsWith(
+                                                        `${item.href}/`,
+                                                    )
                                                         ? 'active'
                                                         : ''
                                                 }
@@ -830,9 +889,7 @@ export function AppSidebar() {
 
             <AccountBox
                 href={isGuest ? '/register' : '/profile'}
-                title={
-                    isGuest ? t('nav.register') : t('nav.profile')
-                }
+                title={isGuest ? t('nav.register') : t('nav.profile')}
                 $isCollapsed={isVisuallyCollapsed}
             >
                 <Avatar>
