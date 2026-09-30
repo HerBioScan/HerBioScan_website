@@ -5,9 +5,9 @@ import {
     ChevronRight,
     ChevronDown,
     ChevronUp,
-    ScanText,
+    ScanLine,
     Microscope,
-    PieChart,
+    BarChart3,
     Mail,
     BookOpen,
     RefreshCw,
@@ -659,7 +659,7 @@ export default function Home() {
                     <PipelineGrid>
                         <PipelineCard>
                             <PipelineIconCircle>
-                                <ScanText size={32} />
+                                <ScanLine size={32} />
                             </PipelineIconCircle>
                             <PipelineStepTitle>
                                 {t('dashboard.pipeline.ocr.title')}
@@ -691,7 +691,7 @@ export default function Home() {
                         </PipelineCard>
                         <PipelineCard>
                             <PipelineIconCircle>
-                                <PieChart size={32} />
+                                <BarChart3 size={32} />
                             </PipelineIconCircle>
                             <PipelineStepTitle>
                                 {t('dashboard.pipeline.analytics.title')}
