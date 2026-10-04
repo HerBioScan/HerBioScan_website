@@ -2,14 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\DispatchPcdRetrainJob;
 use App\Models\PcdRetrainRun;
 use App\Services\PcdRetrainRunStateService;
 use App\Services\PcdRetrainService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -31,7 +29,7 @@ class AdminPcdRetrainController extends Controller
                     'baselineMetrics' => $run->baseline_metrics,
                     'candidateMetrics' => $run->candidate_metrics,
                     'errorMessage' => $run->error_message,
-                    'triggeredBy' => $run->triggeredBy?->name,
+                    'triggeredBy' => $run->triggered_by === null ? 'Automatic (threshold)' : $run->triggeredBy?->name,
                     'promotedBy' => $run->promotedBy?->name,
                     'createdAt' => $run->created_at?->format('d/m/Y H:i'),
                 ]),
@@ -39,21 +37,13 @@ class AdminPcdRetrainController extends Controller
         ]);
     }
 
-    public function store(): RedirectResponse
+    public function store(PcdRetrainService $retrainService): RedirectResponse
     {
-        if (PcdRetrainRun::whereNotIn('status', ['failed', 'promoted', 'discarded'])->exists()) {
-            return back()->withErrors([
-                'run' => 'A retrain run is already in progress. Wait for it to finish before starting another.',
-            ]);
+        try {
+            $run = $retrainService->startRun(Auth::id());
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['run' => $e->getMessage()]);
         }
-
-        $run = PcdRetrainRun::create([
-            'external_run_id' => (string) Str::uuid(),
-            'status' => 'pending',
-            'triggered_by' => Auth::id(),
-        ]);
-
-        DispatchPcdRetrainJob::dispatch($run->id);
 
         return back()->with('runId', $run->id);
     }

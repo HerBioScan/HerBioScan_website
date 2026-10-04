@@ -18,6 +18,8 @@ export type PcdUploadedImage = {
     height: number;
     split: 'train' | 'val' | 'test' | null;
     annotationCount: number;
+    source: 'upload' | 'digitisation';
+    verifiedAt: string | null;
     createdAt: string | null;
 };
 
