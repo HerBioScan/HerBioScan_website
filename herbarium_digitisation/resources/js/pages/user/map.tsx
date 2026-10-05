@@ -29,6 +29,7 @@ import {
     SpecimenMarkerGlobalStyle,
 } from '@/components/SpecimenMarker';
 import { SpecimenDetailPanel } from '@/components/SpecimenDetailPanel';
+import { useTranslation } from '@/lib/i18n';
 
 declare module 'leaflet' {
     function heatLayer(
@@ -768,6 +769,7 @@ function MapRecenter({ markers, reset }: { markers: any[]; reset?: boolean }) {
 }
 
 export default function PlantDetails() {
+    const { t } = useTranslation();
     // const theme = useTheme() as any;
     const [allSpecies, setAllSpecies] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -942,7 +944,7 @@ export default function PlantDetails() {
                         </MapContainer>
                         <MapToolbar $align="left">
                             <ToolbarBtn onClick={handleReset}>
-                                <RotateCcw size={14} /> RESET VIEW
+                                <RotateCcw size={14} /> {t('map.resetView')}
                             </ToolbarBtn>
                             <ToolbarBtn
                                 $active={basemapStyle === 'terrain'}
@@ -954,8 +956,8 @@ export default function PlantDetails() {
                             >
                                 <Mountain size={14} />
                                 {basemapStyle === 'terrain'
-                                    ? 'TERRAIN'
-                                    : 'VECTOR'}
+                                    ? t('map.terrain')
+                                    : t('map.vector')}
                             </ToolbarBtn>
                         </MapToolbar>
 
@@ -969,7 +971,7 @@ export default function PlantDetails() {
                                 ) : (
                                     <Flame size={14} />
                                 )}
-                                {showHeatmap ? 'PINS' : 'HEATMAP'}
+                                {showHeatmap ? t('map.pins') : t('map.heatmap')}
                             </ToolbarBtn>
                         </MapToolbar>
                     </MapSection>
@@ -980,7 +982,7 @@ export default function PlantDetails() {
                                 <Search size={18} opacity={0.5} />
                                 <input
                                     type="text"
-                                    placeholder="Search species..."
+                                    placeholder={t('map.searchPlaceholder')}
                                     value={searchTerm}
                                     onFocus={() => setIsDropdownOpen(true)}
                                     onChange={(e) => {
@@ -1054,7 +1056,7 @@ export default function PlantDetails() {
 
                         <SliderWrapper>
                             <label>
-                                <span>Timeline Range</span>
+                                <span>{t('map.timelineRange')}</span>
                                 <span className="year-badge">
                                     {range.min} – {range.max}
                                 </span>
@@ -1131,7 +1133,7 @@ export default function PlantDetails() {
                                                 fontWeight: 700,
                                             }}
                                         >
-                                            FROM: {range.min}
+                                            {t('map.from', { year: range.min })}
                                         </span>
                                     </div>
 
@@ -1150,7 +1152,7 @@ export default function PlantDetails() {
                                                 fontWeight: 700,
                                             }}
                                         >
-                                            TO: {range.max}
+                                            {t('map.to', { year: range.max })}
                                         </span>
                                         <div
                                             style={{

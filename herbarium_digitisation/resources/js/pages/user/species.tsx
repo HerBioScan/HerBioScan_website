@@ -7,6 +7,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { RangeSlider, RangeSliderValue } from '@/components/RangeSlider';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatScientificName } from '@/lib/formatScientificName';
+import { useTranslation } from '@/lib/i18n';
 import { imageNotFoundPlaceholder } from '@/lib/utils';
 import {
     PageContainer,
@@ -27,10 +28,10 @@ const PAGE_SIZE = 10;
 
 type ComponentType = 'whole_leaf' | 'blade' | 'petiole';
 
-const COMPONENT_TYPES: { value: ComponentType; label: string }[] = [
-    { value: 'whole_leaf', label: 'Whole Leaf' },
-    { value: 'blade', label: 'Blade' },
-    { value: 'petiole', label: 'Petiole' },
+const COMPONENT_TYPES: { value: ComponentType }[] = [
+    { value: 'whole_leaf' },
+    { value: 'blade' },
+    { value: 'petiole' },
 ];
 
 interface MeasurementAverage {
@@ -56,10 +57,10 @@ interface SpeciesPageProps {
 
 type MeasurementField = 'avg_perimeter' | 'avg_area' | 'avg_aspect_ratio';
 
-const MEASUREMENT_FIELDS: { field: MeasurementField; label: string; unit: string; step: number }[] = [
-    { field: 'avg_perimeter', label: 'Perimeter', unit: 'cm', step: 0.1 },
-    { field: 'avg_area', label: 'Area', unit: 'cm²', step: 0.1 },
-    { field: 'avg_aspect_ratio', label: 'Aspect Ratio', unit: '', step: 0.01 },
+const MEASUREMENT_FIELDS: { field: MeasurementField; unit: string; step: number }[] = [
+    { field: 'avg_perimeter', unit: 'cm', step: 0.1 },
+    { field: 'avg_area', unit: 'cm²', step: 0.1 },
+    { field: 'avg_aspect_ratio', unit: '', step: 0.01 },
 ];
 
 const FALLBACK_BOUNDS: RangeSliderValue = { min: 0, max: 1 };
@@ -314,16 +315,18 @@ function formatMeasurementValue(value: number, unit: string) {
 }
 
 function MeasurementSummary({ avg }: { avg?: MeasurementAverage }) {
+    const { t } = useTranslation();
     if (!avg) return <span style={{ opacity: 0.5 }}>—</span>;
     return (
         <span>
-            Area: {formatMeasurementValue(avg.avg_area, 'cm²')} · Perimeter: {formatMeasurementValue(avg.avg_perimeter, 'cm')} · AR: {avg.avg_aspect_ratio}
+            {t('species.fields.avg_area')}: {formatMeasurementValue(avg.avg_area, 'cm²')} · {t('species.fields.avg_perimeter')}: {formatMeasurementValue(avg.avg_perimeter, 'cm')} · {t('species.summaryAr')}: {avg.avg_aspect_ratio}
         </span>
     );
 }
 
 export default function SpeciesGalleryPage() {
     const { species } = usePage().props as unknown as SpeciesPageProps;
+    const { t } = useTranslation();
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
     const [query, setQuery] = useState('');
     const [page, setPage] = useState(1);
@@ -412,11 +415,18 @@ export default function SpeciesGalleryPage() {
             <AppSidebar />
             <MainContent>
                 <Header>
-                    <h1>Species Catalog</h1>
+                    <h1>{t('species.title')}</h1>
                     <p>
                         {viewMode === 'grid'
-                            ? `Showing ${paginatedSpecies.length ? (safePage - 1) * PAGE_SIZE + 1 : 0}–${(safePage - 1) * PAGE_SIZE + paginatedSpecies.length} of ${visibleSpecies.length} species`
-                            : `Showing all ${visibleSpecies.length} of ${species.length} species`}
+                            ? t('species.showingRange', {
+                                  from: paginatedSpecies.length ? (safePage - 1) * PAGE_SIZE + 1 : 0,
+                                  to: (safePage - 1) * PAGE_SIZE + paginatedSpecies.length,
+                                  total: visibleSpecies.length,
+                              })
+                            : t('species.showingAll', {
+                                  shown: visibleSpecies.length,
+                                  total: species.length,
+                              })}
                     </p>
                 </Header>
 
@@ -425,7 +435,7 @@ export default function SpeciesGalleryPage() {
                         <Search size={16} />
                         <SearchInput
                             type="text"
-                            placeholder="Search species..."
+                            placeholder={t('species.searchPlaceholder')}
                             value={query}
                             onChange={(e) => {
                                 setQuery(e.target.value);
@@ -437,11 +447,11 @@ export default function SpeciesGalleryPage() {
                     <FilterBar style={{ marginBottom: 0 }}>
                         <FilterPill $active={viewMode === 'grid'} onClick={() => setViewMode('grid')}>
                             <LayoutGrid size={14} />
-                            Grid
+                            {t('species.grid')}
                         </FilterPill>
                         <FilterPill $active={viewMode === 'list'} onClick={() => setViewMode('list')}>
                             <ListIcon size={14} />
-                            List
+                            {t('species.list')}
                         </FilterPill>
                     </FilterBar>
                 </Toolbar>
@@ -459,11 +469,11 @@ export default function SpeciesGalleryPage() {
                                         $active={isActive}
                                         onClick={() => setComponentType(ct.value)}
                                     >
-                                        {ct.label}
+                                        {t(`species.organs.${ct.value}`)}
                                         {activeCount > 0 && (
                                             <PillCount
                                                 $active={isActive}
-                                                title={`${activeCount} active filter${activeCount > 1 ? 's' : ''}`}
+                                                title={t('species.activeFilters', { n: activeCount })}
                                             >
                                                 {activeCount}
                                             </PillCount>
@@ -480,15 +490,15 @@ export default function SpeciesGalleryPage() {
                                 }}
                             >
                                 <RotateCcw size={14} />
-                                Reset filters
+                                {t('species.resetFilters')}
                             </ResetButton>
                         )}
                     </FilterCardHeader>
                     <MeasurementSlidersGrid>
-                        {MEASUREMENT_FIELDS.map(({ field, label, unit, step }) => (
+                        {MEASUREMENT_FIELDS.map(({ field, unit, step }) => (
                             <RangeSlider
                                 key={field}
-                                label={label}
+                                label={t(`species.fields.${field}`)}
                                 unit={unit}
                                 step={step}
                                 bounds={boundsByOrgan[componentType][field]}
@@ -507,7 +517,7 @@ export default function SpeciesGalleryPage() {
 
                 {viewMode === 'grid' ? (
                     paginatedSpecies.length === 0 ? (
-                        <EmptyStateText>No species match your search.</EmptyStateText>
+                        <EmptyStateText>{t('species.noMatch')}</EmptyStateText>
                     ) : (
                         <>
                             <SpeciesGrid>
@@ -524,18 +534,18 @@ export default function SpeciesGalleryPage() {
                                                         s.thumbnail_url ??
                                                         s.sample_sheet_image_path ??
                                                         s.sample_field_photo_path ??
-                                                        imageNotFoundPlaceholder(300, 220, 'No Image')
+                                                        imageNotFoundPlaceholder(300, 220, t('species.noImage'))
                                                     }
                                                     alt={s.scientific_name}
                                                     loading="lazy"
                                                     onError={(e) => {
                                                         (e.target as HTMLImageElement).src =
-                                                            imageNotFoundPlaceholder(300, 220, 'No Image');
+                                                            imageNotFoundPlaceholder(300, 220, t('species.noImage'));
                                                     }}
                                                 />
                                             </CardImageStage>
                                             <SpeciesCardTitleArea>
-                                                <div className="species-label">Species</div>
+                                                <div className="species-label">{t('species.speciesLabel')}</div>
                                                 <h3>{formatScientificName(s.scientific_name)}</h3>
                                                 <div style={{ fontSize: typography.sizes.small, opacity: 0.75 }}>
                                                     <MeasurementSummary avg={s.measurements[componentType]} />
@@ -550,17 +560,17 @@ export default function SpeciesGalleryPage() {
                         </>
                     )
                 ) : visibleSpecies.length === 0 ? (
-                    <EmptyStateText>No species match your search.</EmptyStateText>
+                    <EmptyStateText>{t('species.noMatch')}</EmptyStateText>
                 ) : (
                     <ListScrollArea>
                         <ListTable>
                             <thead>
                                 <tr>
-                                    <ListTh>Species</ListTh>
-                                    <ListTh>Digitised Records</ListTh>
-                                    <ListTh style={{ textAlign: 'left' }}>Avg. Area ({COMPONENT_TYPES.find((ct) => ct.value === componentType)?.label})</ListTh>
-                                    <ListTh style={{ textAlign: 'left' }}>Avg. Perimeter</ListTh>
-                                    <ListTh style={{ textAlign: 'left' }}>Avg. Aspect Ratio</ListTh>
+                                    <ListTh>{t('species.table.species')}</ListTh>
+                                    <ListTh>{t('species.table.digitisedRecords')}</ListTh>
+                                    <ListTh style={{ textAlign: 'left' }}>{t('species.table.avgArea', { organ: t(`species.organs.${componentType}`) })}</ListTh>
+                                    <ListTh style={{ textAlign: 'left' }}>{t('species.table.avgPerimeter')}</ListTh>
+                                    <ListTh style={{ textAlign: 'left' }}>{t('species.table.avgAspectRatio')}</ListTh>
                                 </tr>
                             </thead>
                             <tbody>
@@ -575,11 +585,11 @@ export default function SpeciesGalleryPage() {
                                                     </TooltipTrigger>
                                                     <TooltipContent side="right">
                                                         <ThumbTooltipImg
-                                                            src={s.thumbnail_url ?? imageNotFoundPlaceholder(160, 120, 'No Image')}
+                                                            src={s.thumbnail_url ?? imageNotFoundPlaceholder(160, 120, t('species.noImage'))}
                                                             alt={s.scientific_name}
                                                             onError={(e) => {
                                                                 (e.target as HTMLImageElement).src =
-                                                                    imageNotFoundPlaceholder(160, 120, 'No Image');
+                                                                    imageNotFoundPlaceholder(160, 120, t('species.noImage'));
                                                             }}
                                                         />
                                                     </TooltipContent>

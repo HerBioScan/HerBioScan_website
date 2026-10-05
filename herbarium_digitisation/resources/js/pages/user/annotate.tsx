@@ -43,6 +43,7 @@ import {
     subscribeBatchUpload,
 } from '@/lib/annotationBatchUploadManager';
 import { resolveXsrfCookie } from '@/lib/csrf';
+import { useTranslation } from '@/lib/i18n';
 import {
     getPcdUploadSnapshot,
     setPcdImageUploadedListener,
@@ -87,20 +88,6 @@ const FIELD_ORDER: CanonicalFieldKey[] = [
     'collector',
     'collection_date',
 ];
-
-const FIELD_LABELS: Record<CanonicalFieldKey, string> = {
-    species: 'Species',
-    genus: 'Genus',
-    family: 'Family',
-    country: 'Country',
-    region: 'Region',
-    locality: 'Locality',
-    elevation: 'Elevation',
-    coordinates: 'Coordinates',
-    institution: 'Institution',
-    collector: 'Collector',
-    collection_date: 'Collection Date',
-};
 
 const emptyFields = (): Record<CanonicalFieldKey, string> =>
     FIELD_ORDER.reduce(
@@ -232,33 +219,47 @@ type PageProps = {
 const PCD_PAGE_SIZE = 10;
 
 // Matches herbascan/detection/detectors.py's PLANT_CLASSES in the Herbascan
-// repo (D:\Github\Herbascan) — the PCD model's fixed class list.
-const PCD_CLASSES: { id: number; name: string; color: string; description: string }[] = [
-    { id: 0, name: 'leaf_whole', color: '#22c55e', description: 'Outline fully traceable, even if tape or a stem crosses over it' },
-    { id: 1, name: 'leaf_partial', color: '#84cc16', description: 'Edge hidden by overlap, folding, or cropping' },
-    { id: 2, name: 'leaflet', color: '#10b981', description: 'One segment of a compound leaf — box each leaflet separately' },
-    { id: 3, name: 'seed_fruit_one', color: '#f59e0b', description: 'A single seed or fruit' },
-    { id: 4, name: 'seed_fruit_many', color: '#d97706', description: 'A cluster of seeds or fruits on a shared stalk' },
-    { id: 5, name: 'flower_one', color: '#ec4899', description: 'A single flower' },
-    { id: 6, name: 'flower_many', color: '#db2777', description: 'A cluster or inflorescence' },
-    { id: 7, name: 'bud', color: '#f472b6', description: 'An unopened flower or leaf bud' },
-    { id: 8, name: 'specimen', color: '#3b82f6', description: 'The whole mounted sheet as one object' },
-    { id: 9, name: 'roots', color: '#a16207', description: 'The root system' },
-    { id: 10, name: 'wood', color: '#78350f', description: 'A woody, non-herbaceous stem segment' },
+// repo (D:\Github\Herbascan) — the PCD model's fixed class list. Each class's
+// description lives in the i18n dictionaries under annotate.pcd.classDesc.<name>.
+type PcdClassName =
+    | 'leaf_whole'
+    | 'leaf_partial'
+    | 'leaflet'
+    | 'seed_fruit_one'
+    | 'seed_fruit_many'
+    | 'flower_one'
+    | 'flower_many'
+    | 'bud'
+    | 'specimen'
+    | 'roots'
+    | 'wood';
+
+const PCD_CLASSES: { id: number; name: PcdClassName; color: string }[] = [
+    { id: 0, name: 'leaf_whole', color: '#22c55e' },
+    { id: 1, name: 'leaf_partial', color: '#84cc16' },
+    { id: 2, name: 'leaflet', color: '#10b981' },
+    { id: 3, name: 'seed_fruit_one', color: '#f59e0b' },
+    { id: 4, name: 'seed_fruit_many', color: '#d97706' },
+    { id: 5, name: 'flower_one', color: '#ec4899' },
+    { id: 6, name: 'flower_many', color: '#db2777' },
+    { id: 7, name: 'bud', color: '#f472b6' },
+    { id: 8, name: 'specimen', color: '#3b82f6' },
+    { id: 9, name: 'roots', color: '#a16207' },
+    { id: 10, name: 'wood', color: '#78350f' },
 ];
 
 const pcdClassById = (id: number) => PCD_CLASSES.find((c) => c.id === id) ?? PCD_CLASSES[0];
 
 // Condensed from the LeafMachine2 PLANT ontology field guide — edge cases for
 // telling leaf_whole/leaf_partial/leaflet apart, the classes that aren't
-// unambiguous by sight alone.
-const PCD_EDGE_CASES: { seen: string; cls: string }[] = [
-    { seen: 'Tape or a stem crosses the leaf, edge visible around it', cls: 'leaf_whole' },
-    { seen: 'Another leaf, petal, or object hides part of the edge', cls: 'leaf_partial' },
-    { seen: 'Leaf is cropped by the photo border', cls: 'leaf_partial' },
-    { seen: 'Leaf is folded or curled over itself', cls: 'leaf_partial' },
-    { seen: 'Less than ~10% of the leaf is visible', cls: 'skip' },
-    { seen: 'One leaflet of a compound (pinnate/palmate) leaf', cls: 'leaflet' },
+// unambiguous by sight alone. The "seen" text is annotate.pcd.edge.<key>.
+const PCD_EDGE_CASES: { key: 'e1' | 'e2' | 'e3' | 'e4' | 'e5' | 'e6'; cls: string }[] = [
+    { key: 'e1', cls: 'leaf_whole' },
+    { key: 'e2', cls: 'leaf_partial' },
+    { key: 'e3', cls: 'leaf_partial' },
+    { key: 'e4', cls: 'leaf_partial' },
+    { key: 'e5', cls: 'skip' },
+    { key: 'e6', cls: 'leaflet' },
 ];
 
 type PcdBox = {
@@ -1103,6 +1104,7 @@ function annotationZipFolder(item: AnnotationListItem): string {
 }
 
 export default function AdminAnnotate() {
+    const { t } = useTranslation();
     const page = usePage<PageProps>();
     const annotations = page.props.annotations ?? [];
     const batches = page.props.batches ?? [];
@@ -1265,9 +1267,7 @@ export default function AdminAnnotate() {
 
         if (!fileList || fileList.length === 0) {
             setBatchEntries([]);
-            setBatchFolderMessage(
-                'No files were returned by the browser for that folder — the selection may have been cancelled, or the folder may be empty.',
-            );
+            setBatchFolderMessage(t('annotate.msg.noFiles'));
             if (folderInputRef.current) folderInputRef.current.value = '';
             return;
         }
@@ -1277,7 +1277,10 @@ export default function AdminAnnotate() {
         if (entries.length > 0) setBatchName(entries[0].path.split('/')[0]);
         setBatchFolderMessage(
             entries.length === 0
-                ? `Scanned ${fileList.length} file(s), but none of the subfolders contained a ${RAW_OCR_FILENAME} file.`
+                ? t('annotate.msg.noRawOcr', {
+                      n: fileList.length,
+                      file: RAW_OCR_FILENAME,
+                  })
                 : null,
         );
         if (folderInputRef.current) folderInputRef.current.value = '';
@@ -1292,7 +1295,7 @@ export default function AdminAnnotate() {
                 credentials: 'same-origin',
             });
             if (!response.ok) {
-                throw new Error('Failed to load annotation.');
+                throw new Error(t('annotate.msg.loadFailed'));
             }
             const detail = (await response.json()) as AnnotationDetail;
 
@@ -1329,7 +1332,7 @@ export default function AdminAnnotate() {
                 text:
                     error instanceof Error
                         ? error.message
-                        : 'Failed to load annotation.',
+                        : t('annotate.msg.loadFailed'),
             });
         } finally {
             setIsLoadingDetail(false);
@@ -1350,7 +1353,7 @@ export default function AdminAnnotate() {
         if (!rawText.trim()) {
             setStatusMsg({
                 type: 'error',
-                text: 'Raw OCR text is required.',
+                text: t('annotate.msg.rawRequired'),
             });
             return;
         }
@@ -1402,7 +1405,7 @@ export default function AdminAnnotate() {
             const payload = await response.json().catch(() => ({}));
 
             if (!response.ok) {
-                throw new Error(payload.message || 'Failed to save annotation.');
+                throw new Error(payload.message || t('annotate.msg.saveFailed'));
             }
 
             if (screen === 'job' && selectedId !== null) {
@@ -1411,7 +1414,7 @@ export default function AdminAnnotate() {
                 resetForm();
                 setStatusMsg({
                     type: 'success',
-                    text: payload.message || 'Annotation saved.',
+                    text: payload.message || t('annotate.msg.saved'),
                 });
                 router.reload({ only: ['annotations'] });
             }
@@ -1421,7 +1424,7 @@ export default function AdminAnnotate() {
                 text:
                     error instanceof Error
                         ? error.message
-                        : 'Failed to save annotation.',
+                        : t('annotate.msg.saveFailed'),
             });
         } finally {
             setIsSaving(false);
@@ -1429,7 +1432,7 @@ export default function AdminAnnotate() {
     };
 
     const handleDelete = async (id: number) => {
-        if (!window.confirm('Delete this annotation? This cannot be undone.')) {
+        if (!window.confirm(t('annotate.msg.deleteConfirm'))) {
             return;
         }
 
@@ -1444,7 +1447,7 @@ export default function AdminAnnotate() {
             });
 
             if (!response.ok) {
-                throw new Error('Failed to delete annotation.');
+                throw new Error(t('annotate.msg.deleteFailed'));
             }
 
             if (selectedId === id) resetForm();
@@ -1455,7 +1458,7 @@ export default function AdminAnnotate() {
                 text:
                     error instanceof Error
                         ? error.message
-                        : 'Failed to delete annotation.',
+                        : t('annotate.msg.deleteFailed'),
             });
         }
     };
@@ -1476,7 +1479,7 @@ export default function AdminAnnotate() {
     }, [upload.isUploading]);
 
     const startJobUpload = () => {
-        const name = batchName.trim() || 'Untitled batch';
+        const name = batchName.trim() || t('annotate.msg.untitledBatch');
         startBatchUpload(name, batchEntries, prefillKey);
         setBatchEntries([]);
         setBatchName('');
@@ -1544,7 +1547,7 @@ export default function AdminAnnotate() {
         } catch (error) {
             setStatusMsg({
                 type: 'error',
-                text: error instanceof Error ? error.message : 'Failed to open batch.',
+                text: error instanceof Error ? error.message : t('annotate.msg.openBatchFailed'),
             });
         }
     };
@@ -1580,15 +1583,15 @@ export default function AdminAnnotate() {
             entries.find((entry) => entry.status === 'draft');
         if (next) {
             await loadAnnotation(next.id);
-            setStatusMsg({ type: 'success', text: 'Marked done — moved to the next draft.' });
+            setStatusMsg({ type: 'success', text: t('annotate.msg.doneNext') });
         } else {
             resetForm();
-            setStatusMsg({ type: 'success', text: 'Marked done — every uploaded entry in this batch is finished.' });
+            setStatusMsg({ type: 'success', text: t('annotate.msg.doneAll') });
         }
     };
 
     const deleteJob = async (id: number) => {
-        if (!window.confirm('Delete this whole batch, including every entry and image in it? This cannot be undone.')) {
+        if (!window.confirm(t('annotate.msg.deleteBatchConfirm'))) {
             return;
         }
         try {
@@ -1597,7 +1600,7 @@ export default function AdminAnnotate() {
         } catch (error) {
             setStatusMsg({
                 type: 'error',
-                text: error instanceof Error ? error.message : 'Failed to delete batch.',
+                text: error instanceof Error ? error.message : t('annotate.msg.deleteBatchFailed'),
             });
         }
     };
@@ -1720,7 +1723,7 @@ export default function AdminAnnotate() {
                 return filtered.size === prev.size ? prev : filtered;
             });
         } catch (error) {
-            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : 'Failed to load images.' });
+            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : t('annotate.pcd.msg.loadImagesFailed') });
         }
     };
 
@@ -1746,13 +1749,21 @@ export default function AdminAnnotate() {
             if (pcdWasUploadingRef.current && !snapshot.isUploading) {
                 const succeeded = snapshot.total - snapshot.failures.length;
                 if (snapshot.failures.length === 0) {
-                    setPcdStatusMsg({ type: 'success', text: `Uploaded ${succeeded} image(s).` });
+                    setPcdStatusMsg({ type: 'success', text: t('annotate.pcd.msg.uploadedN', { n: succeeded }) });
                 } else {
                     const shown = snapshot.failures.slice(0, 3).join('; ');
-                    const more = snapshot.failures.length > 3 ? ` and ${snapshot.failures.length - 3} more` : '';
+                    const more =
+                        snapshot.failures.length > 3
+                            ? t('annotate.pcd.msg.more', { n: snapshot.failures.length - 3 })
+                            : '';
                     setPcdStatusMsg({
                         type: 'error',
-                        text: `Uploaded ${succeeded} of ${snapshot.total} image(s). Failed: ${shown}${more}`,
+                        text: t('annotate.pcd.msg.uploadedPartial', {
+                            done: succeeded,
+                            total: snapshot.total,
+                            list: shown,
+                            more,
+                        }),
                     });
                 }
             }
@@ -1769,7 +1780,7 @@ export default function AdminAnnotate() {
             unsubscribe();
             setPcdImageUploadedListener(null);
         };
-    }, []);
+    }, [t]);
 
     useEffect(() => {
         sessionStorage.setItem('annotate.annotationType', annotationType);
@@ -1805,7 +1816,7 @@ export default function AdminAnnotate() {
             resetPcdHistory();
             setPcdScreen('editor');
         } catch (error) {
-            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : 'Failed to load image.' });
+            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : t('annotate.pcd.msg.loadImageFailed') });
         } finally {
             setPcdIsLoadingDetail(false);
         }
@@ -1829,7 +1840,7 @@ export default function AdminAnnotate() {
         if (pcdFolderInputRef.current) pcdFolderInputRef.current.value = '';
 
         if (getPcdUploadSnapshot().isUploading) {
-            setPcdStatusMsg({ type: 'error', text: 'An upload is already in progress — wait for it to finish.' });
+            setPcdStatusMsg({ type: 'error', text: t('annotate.pcd.msg.alreadyUploading') });
             return;
         }
 
@@ -1845,15 +1856,18 @@ export default function AdminAnnotate() {
             setPcdStatusMsg({
                 type: 'error',
                 text: skipped > 0
-                    ? `All ${skipped} image(s) in that selection are already uploaded.`
-                    : 'No image files found in that selection.',
+                    ? t('annotate.pcd.msg.allAlreadyUploaded', { n: skipped })
+                    : t('annotate.pcd.msg.noImageFiles'),
             });
             return;
         }
 
         setPcdStatusMsg(
             skipped > 0
-                ? { type: 'success', text: `Uploading ${files.length} image(s) (${skipped} already uploaded, skipped)…` }
+                ? {
+                      type: 'success',
+                      text: t('annotate.pcd.msg.uploadingSkipped', { n: files.length, skipped }),
+                  }
                 : null,
         );
         setPcdScreen('list');
@@ -1879,9 +1893,9 @@ export default function AdminAnnotate() {
                 body: JSON.stringify({ boxes: pcdBoxesToPayload(pcdBoxes) }),
             });
             await loadPcdImages();
-            setPcdStatusMsg({ type: 'success', text: 'Annotations saved.' });
+            setPcdStatusMsg({ type: 'success', text: t('annotate.pcd.msg.saved') });
         } catch (error) {
-            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : 'Save failed.' });
+            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : t('annotate.pcd.msg.saveFailed') });
         } finally {
             setPcdIsSaving(false);
         }
@@ -1900,16 +1914,16 @@ export default function AdminAnnotate() {
                 ...prev,
                 ...data.boxes.map((b) => ({ id: nextPcdId('inferred'), ...b })),
             ]);
-            setPcdStatusMsg({ type: 'success', text: `Plant Component Detector inference added ${data.boxes.length} box(es) — review and correct them before saving.` });
+            setPcdStatusMsg({ type: 'success', text: t('annotate.pcd.msg.inferAdded', { n: data.boxes.length }) });
         } catch (error) {
-            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : 'Inference failed.' });
+            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : t('annotate.pcd.msg.inferFailed') });
         } finally {
             setPcdIsInferring(false);
         }
     };
 
     const handlePcdDeleteImage = async (id: number) => {
-        if (!window.confirm('Delete this image and all its annotations? This cannot be undone.')) return;
+        if (!window.confirm(t('annotate.pcd.msg.deleteConfirm'))) return;
         try {
             await apiFetch(`/api/pcd-images/${id}`, { method: 'DELETE' });
             if (pcdSelectedImageId === id) resetPcdEditor();
@@ -1921,7 +1935,7 @@ export default function AdminAnnotate() {
             });
             await loadPcdImages();
         } catch (error) {
-            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : 'Delete failed.' });
+            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : t('annotate.pcd.msg.deleteFailed') });
         }
     };
 
@@ -1985,7 +1999,7 @@ export default function AdminAnnotate() {
     const handleBulkDeletePcdImages = async () => {
         const ids = Array.from(pcdSelectedIds);
         if (ids.length === 0) return;
-        if (!window.confirm(`Delete ${ids.length} image(s) and all their annotations? This cannot be undone.`)) return;
+        if (!window.confirm(t('annotate.pcd.msg.bulkDeleteConfirm', { n: ids.length }))) return;
 
         setPcdIsBulkActing(true);
         setPcdStatusMsg(null);
@@ -1999,7 +2013,7 @@ export default function AdminAnnotate() {
             await loadPcdImages();
             setPcdStatusMsg({ type: 'success', text: data.message });
         } catch (error) {
-            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : 'Bulk delete failed.' });
+            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : t('annotate.pcd.msg.bulkDeleteFailed') });
         } finally {
             setPcdIsBulkActing(false);
         }
@@ -2128,7 +2142,7 @@ export default function AdminAnnotate() {
 
     const clearAllPcdBoxes = () => {
         if (pcdBoxes.length === 0) return;
-        if (!window.confirm(`Remove all ${pcdBoxes.length} box(es) from this image? This isn't saved until you click Save.`)) return;
+        if (!window.confirm(t('annotate.pcd.msg.clearConfirm', { n: pcdBoxes.length }))) return;
         pushPcdHistory(pcdBoxes);
         setPcdBoxes([]);
         setPcdSelectedBoxId(null);
@@ -2183,13 +2197,13 @@ export default function AdminAnnotate() {
         activeJob?.entries.find((entry) => entry.id === selectedId)?.status === 'done';
     const autosaveLabel =
         autosaveState === 'saving'
-            ? 'Saving draft…'
+            ? t('annotate.autosave.saving')
             : autosaveState === 'error'
-              ? 'Autosave failed — it will retry on your next edit'
+              ? t('annotate.autosave.error')
               : hasUnsavedJobEdits
-                ? 'Unsaved changes…'
+                ? t('annotate.autosave.unsaved')
                 : autosaveState === 'saved'
-                  ? 'Draft autosaved'
+                  ? t('annotate.autosave.saved')
                   : '';
 
     return (
@@ -2197,8 +2211,8 @@ export default function AdminAnnotate() {
             <AppSidebar />
             <MainContent $gap="2rem" $overflowY="auto">
                 <Header>
-                    <h1>Manual Annotation</h1>
-                    <p>Hand-label training data for the OCR and Plant Component Detector models</p>
+                    <h1>{t('annotate.title')}</h1>
+                    <p>{t('annotate.subtitle')}</p>
                 </Header>
 
                 <ModeToggleRow>
@@ -2207,14 +2221,14 @@ export default function AdminAnnotate() {
                         $active={annotationType === 'ocr'}
                         onClick={() => setAnnotationType('ocr')}
                     >
-                        OCR Annotation
+                        {t('annotate.tabs.ocr')}
                     </ModeButton>
                     <ModeButton
                         type="button"
                         $active={annotationType === 'pcd'}
                         onClick={() => setAnnotationType('pcd')}
                     >
-                        Plant Component Detector Annotation
+                        {t('annotate.tabs.pcd')}
                     </ModeButton>
                 </ModeToggleRow>
 
@@ -2226,7 +2240,7 @@ export default function AdminAnnotate() {
                         onClick={() => void (screen === 'job' ? closeJob() : setScreen('landing'))}
                     >
                         <ArrowLeft size={16} />
-                        {screen === 'job' ? 'Back to batches' : 'Back to menu'}
+                        {screen === 'job' ? t('annotate.backToBatches') : t('annotate.backToMenu')}
                     </BackButton>
                 )}
 
@@ -2236,10 +2250,9 @@ export default function AdminAnnotate() {
                             <MenuIcon>
                                 <FilePlus2 size={22} />
                             </MenuIcon>
-                            <MenuTitle>Start Annotation</MenuTitle>
+                            <MenuTitle>{t('annotate.menu.startTitle')}</MenuTitle>
                             <MenuDescription>
-                                Paste raw OCR text or import a batch folder,
-                                then hand-label the structured fields.
+                                {t('annotate.menu.startDesc')}
                             </MenuDescription>
                         </MenuCard>
 
@@ -2250,13 +2263,12 @@ export default function AdminAnnotate() {
                             <MenuIcon>
                                 <List size={22} />
                             </MenuIcon>
-                            <MenuTitle>View All Annotations</MenuTitle>
+                            <MenuTitle>{t('annotate.menu.viewAllTitle')}</MenuTitle>
                             <MenuDescription>
-                                Browse, edit, or delete previously saved
-                                annotations.
+                                {t('annotate.menu.viewAllDesc')}
                             </MenuDescription>
                             <MenuCount>
-                                {annotations.length} saved
+                                {t('annotate.menu.savedCount', { n: annotations.length })}
                             </MenuCount>
                         </MenuCard>
 
@@ -2264,13 +2276,14 @@ export default function AdminAnnotate() {
                             <MenuIcon>
                                 <Layers size={22} />
                             </MenuIcon>
-                            <MenuTitle>My Batches</MenuTitle>
+                            <MenuTitle>{t('annotate.menu.batchesTitle')}</MenuTitle>
                             <MenuDescription>
-                                Resume an uploaded batch folder where you left
-                                off — drafts are autosaved.
+                                {t('annotate.menu.batchesDesc')}
                             </MenuDescription>
                             <MenuCount>
-                                {batches.length} {batches.length === 1 ? 'batch' : 'batches'}
+                                {batches.length === 1
+                                    ? t('annotate.menu.batchCountOne')
+                                    : t('annotate.menu.batchCountMany', { n: batches.length })}
                             </MenuCount>
                         </MenuCard>
                     </MenuGrid>
@@ -2283,7 +2296,8 @@ export default function AdminAnnotate() {
                         <BatchHeaderRow>
                             <SectionTitle style={{ margin: 0 }}>{activeJob.name}</SectionTitle>
                             <span style={{ fontWeight: 800 }}>
-                                {jobDone}/{jobTotal} done{jobEta ? ` · ${jobEta}` : ''}
+                                {t('annotate.job.doneProgress', { done: jobDone, total: jobTotal })}
+                                {jobEta ? ` · ${jobEta}` : ''}
                             </span>
                         </BatchHeaderRow>
                         <PcdProgressTrack style={{ marginTop: 0, marginBottom: '1rem' }}>
@@ -2293,8 +2307,11 @@ export default function AdminAnnotate() {
                             <StatusBanner $type="error" style={{ marginTop: 0, marginBottom: '1rem' }}>
                                 <span>
                                     {upload.isUploading && upload.batchId === activeJob.id
-                                        ? 'Still uploading — more entries will appear as they arrive.'
-                                        : `Upload incomplete: only ${activeJob.entries.length} of ${jobTotal} entries reached the server.`}
+                                        ? t('annotate.job.stillUploading')
+                                        : t('annotate.job.uploadIncomplete', {
+                                              n: activeJob.entries.length,
+                                              total: jobTotal,
+                                          })}
                                 </span>
                             </StatusBanner>
                         )}
@@ -2311,7 +2328,7 @@ export default function AdminAnnotate() {
                                         {entry.title || entry.sourceFilename || `#${entry.id}`}
                                     </span>
                                     <EntryBadge $saved={entry.status === 'done'}>
-                                        {entry.status === 'done' ? 'Done' : 'Draft'}
+                                        {entry.status === 'done' ? t('annotate.job.done') : t('annotate.job.draft')}
                                     </EntryBadge>
                                 </EntryRow>
                             ))}
@@ -2326,14 +2343,14 @@ export default function AdminAnnotate() {
                         $active={mode === 'single'}
                         onClick={() => setMode('single')}
                     >
-                        Paste / Upload Single
+                        {t('annotate.editor.pasteSingle')}
                     </ModeButton>
                     <ModeButton
                         type="button"
                         $active={mode === 'batch'}
                         onClick={() => setMode('batch')}
                     >
-                        Import Batch Folder
+                        {t('annotate.editor.importBatch')}
                     </ModeButton>
                 </ModeToggleRow>
                 )}
@@ -2342,7 +2359,7 @@ export default function AdminAnnotate() {
                     <BatchPanel>
                         <BatchHeaderRow>
                             <SectionTitle style={{ margin: 0 }}>
-                                Batch Folder ({batchEntries.length} found)
+                                {t('annotate.editor.batchFolder', { n: batchEntries.length })}
                             </SectionTitle>
                             <PrimaryButton
                                 type="button"
@@ -2356,7 +2373,7 @@ export default function AdminAnnotate() {
                                         verticalAlign: 'text-bottom',
                                     }}
                                 />
-                                Choose Folder
+                                {t('annotate.editor.chooseFolder')}
                             </PrimaryButton>
                             <input
                                 type="file"
@@ -2371,7 +2388,7 @@ export default function AdminAnnotate() {
                         {batchFolderMessage && (
                             <StatusBanner $type="error" style={{ marginTop: 0, marginBottom: '1rem' }}>
                                 <span>{batchFolderMessage}</span>
-                                <StatusBannerCloseBtn type="button" onClick={() => setBatchFolderMessage(null)} aria-label="Close message">
+                                <StatusBannerCloseBtn type="button" onClick={() => setBatchFolderMessage(null)} aria-label={t('annotate.closeMessage')}>
                                     <X size={14} />
                                 </StatusBannerCloseBtn>
                             </StatusBanner>
@@ -2390,7 +2407,9 @@ export default function AdminAnnotate() {
                                         >
                                             <span className="path">{entry.path}</span>
                                             <EntryBadge $saved={false}>
-                                                {entry.originalFile || entry.concatFile ? 'Images' : 'Text only'}
+                                                {entry.originalFile || entry.concatFile
+                                                    ? t('annotate.editor.images')
+                                                    : t('annotate.editor.textOnly')}
                                             </EntryBadge>
                                         </EntryRow>
                                     ))}
@@ -2408,15 +2427,15 @@ export default function AdminAnnotate() {
                                         type="text"
                                         value={batchName}
                                         onChange={(e) => setBatchName(e.target.value)}
-                                        placeholder="Batch name"
+                                        placeholder={t('annotate.editor.batchNamePlaceholder')}
                                         style={{ flex: 1, minWidth: '220px' }}
                                     />
                                     <FieldInput
                                         type="text"
                                         value={prefillKey}
                                         onChange={(e) => setPrefillKey(e.target.value)}
-                                        placeholder="Prefill JSON key (blank = no prefill)"
-                                        title="Top-level key in each folder's .json file whose field rows prefill the structured fields"
+                                        placeholder={t('annotate.editor.prefillPlaceholder')}
+                                        title={t('annotate.editor.prefillTitle')}
                                         style={{ flex: 1, minWidth: '220px' }}
                                     />
                                     <PrimaryButton
@@ -2429,12 +2448,12 @@ export default function AdminAnnotate() {
                                             size={16}
                                             style={{ marginRight: '0.4rem', verticalAlign: 'text-bottom' }}
                                         />
-                                        Upload {batchEntries.length} entries as a batch
+                                        {t('annotate.editor.uploadBatch', { n: batchEntries.length })}
                                     </PrimaryButton>
                                 </div>
                                 {upload.isUploading && (
                                     <MenuDescription style={{ marginTop: '0.75rem' }}>
-                                        Another batch is still uploading — wait for it to finish first.
+                                        {t('annotate.editor.anotherUploading')}
                                     </MenuDescription>
                                 )}
                             </>
@@ -2445,11 +2464,11 @@ export default function AdminAnnotate() {
                 {screen === 'editor' && selectedId !== null && (
                     <EditingBanner>
                         <span>
-                            Editing annotation #{selectedId}
+                            {t('annotate.editor.editing', { id: selectedId })}
                             {sourceFilename ? ` — ${sourceFilename}` : ''}
                         </span>
                         <button type="button" onClick={resetForm}>
-                            Start New Annotation
+                            {t('annotate.editor.startNew')}
                         </button>
                     </EditingBanner>
                 )}
@@ -2457,7 +2476,7 @@ export default function AdminAnnotate() {
                 {(screen === 'editor' || selectedId !== null) && (
                 <LayoutGrid>
                     <LeftColumn>
-                        <SectionTitle>Specimen Image</SectionTitle>
+                        <SectionTitle>{t('annotate.editor.specimenImage')}</SectionTitle>
 
                         <ImageStage
                             onMouseDown={handleMouseDown}
@@ -2470,14 +2489,14 @@ export default function AdminAnnotate() {
                                     <ZoomControls>
                                         <ZoomButton
                                             onClick={handleZoomIn}
-                                            title="Zoom In"
+                                            title={t('annotate.zoomIn')}
                                             disabled={zoomScale >= 3}
                                         >
                                             +
                                         </ZoomButton>
                                         <ZoomButton
                                             onClick={handleZoomOut}
-                                            title="Zoom Out"
+                                            title={t('annotate.zoomOut')}
                                             disabled={zoomScale <= 1}
                                         >
                                             −
@@ -2487,20 +2506,25 @@ export default function AdminAnnotate() {
                                                 setZoomScale(1);
                                                 setPosition({ x: 0, y: 0 });
                                             }}
-                                            title="Reset Zoom"
+                                            title={t('annotate.resetZoom')}
                                             disabled={
                                                 zoomScale === 1 &&
                                                 position.x === 0 &&
                                                 position.y === 0
                                             }
                                         >
-                                            RESET
+                                            {t('annotate.reset')}
                                         </ResetZoomButton>
                                     </ZoomControls>
 
                                     <StageImage
                                         src={activePreview}
-                                        alt={`${activeImageVersion} specimen`}
+                                        alt={t('annotate.editor.imageAlt', {
+                                            version:
+                                                activeImageVersion === 'original'
+                                                    ? t('annotate.editor.versionOriginal')
+                                                    : t('annotate.editor.versionConcat'),
+                                        })}
                                         $scale={zoomScale}
                                         $x={position.x}
                                         $y={position.y}
@@ -2510,7 +2534,12 @@ export default function AdminAnnotate() {
                                 </>
                             ) : (
                                 <PlaceholderLabel>
-                                    No {activeImageVersion} image
+                                    {t('annotate.editor.noImage', {
+                                        version:
+                                            activeImageVersion === 'original'
+                                                ? t('annotate.editor.versionOriginal')
+                                                : t('annotate.editor.versionConcat'),
+                                    })}
                                 </PlaceholderLabel>
                             )}
 
@@ -2534,8 +2563,8 @@ export default function AdminAnnotate() {
                                     onClick={triggerActiveImageInput}
                                     title={
                                         activePreview
-                                            ? 'Replace image'
-                                            : 'Attach image'
+                                            ? t('annotate.editor.replaceImage')
+                                            : t('annotate.editor.attachImage')
                                     }
                                 >
                                     <ImagePlus size={16} />
@@ -2544,7 +2573,7 @@ export default function AdminAnnotate() {
                                     <RemoveToolbarButton
                                         type="button"
                                         onClick={handleRemoveActiveImage}
-                                        title="Remove image"
+                                        title={t('annotate.editor.removeImage')}
                                     >
                                         <X size={16} />
                                     </RemoveToolbarButton>
@@ -2557,46 +2586,48 @@ export default function AdminAnnotate() {
                                     $active={activeImageVersion === 'original'}
                                     onClick={() => setActiveImageVersion('original')}
                                 >
-                                    Original{originalImagePreview ? '' : ' (empty)'}
+                                    {t('annotate.editor.versionOriginal')}
+                                    {originalImagePreview ? '' : t('annotate.editor.empty')}
                                 </VersionPill>
                                 <VersionPill
                                     type="button"
                                     $active={activeImageVersion === 'concat'}
                                     onClick={() => setActiveImageVersion('concat')}
                                 >
-                                    Concat{concatImagePreview ? '' : ' (empty)'}
+                                    {t('annotate.editor.versionConcat')}
+                                    {concatImagePreview ? '' : t('annotate.editor.empty')}
                                 </VersionPill>
                             </VersionToggleRow>
                         </ImageStage>
                     </LeftColumn>
 
                     <RightColumn>
-                        <SectionTitle>Title / Label</SectionTitle>
+                        <SectionTitle>{t('annotate.editor.titleLabel')}</SectionTitle>
                         <FieldInput
                             type="text"
                             value={title}
                             onChange={(e) => setTitle(e.target.value)}
-                            placeholder="Relabel or tag this entry, e.g. species + collector"
+                            placeholder={t('annotate.editor.titlePlaceholder')}
                             style={{ marginBottom: '1.25rem' }}
                         />
 
-                        <SectionTitle>Raw OCR Text</SectionTitle>
+                        <SectionTitle>{t('annotate.editor.rawOcr')}</SectionTitle>
 
                         <RawTextArea
                             value={rawText}
                             onChange={(e) => setRawText(e.target.value)}
-                            placeholder="Paste raw OCR text here, or pick an entry from a batch folder…"
+                            placeholder={t('annotate.editor.rawPlaceholder')}
                             disabled={isLoadingDetail}
                             style={{ marginBottom: '1.5rem' }}
                         />
 
-                        <SectionTitle>Structured Fields</SectionTitle>
+                        <SectionTitle>{t('annotate.editor.structured')}</SectionTitle>
 
                         <FieldGrid>
                             {FIELD_ORDER.map((key) => (
                                 <div key={key}>
                                     <FieldLabel htmlFor={`field-${key}`}>
-                                        {FIELD_LABELS[key]}
+                                        {t(`annotate.fields.${key}`)}
                                     </FieldLabel>
                                     <FieldInput
                                         id={`field-${key}`}
@@ -2615,14 +2646,14 @@ export default function AdminAnnotate() {
                             disabled={isSaving || isLoadingDetail}
                         >
                             {isSaving
-                                ? 'Saving…'
+                                ? t('annotate.saving')
                                 : screen === 'job'
                                   ? selectedJobEntryDone
-                                      ? 'Save & Next Draft'
-                                      : 'Mark Done & Next'
+                                      ? t('annotate.editor.saveNextDraft')
+                                      : t('annotate.editor.markDoneNext')
                                   : selectedId !== null
-                                    ? 'Update Annotation'
-                                    : 'Save Annotation'}
+                                    ? t('annotate.editor.update')
+                                    : t('annotate.editor.save')}
                         </PrimaryButton>
 
                         {screen === 'job' && autosaveLabel && (
@@ -2632,7 +2663,7 @@ export default function AdminAnnotate() {
                         {statusMsg && (
                             <StatusBanner $type={statusMsg.type}>
                                 <span>{statusMsg.text}</span>
-                                <StatusBannerCloseBtn type="button" onClick={() => setStatusMsg(null)} aria-label="Close message">
+                                <StatusBannerCloseBtn type="button" onClick={() => setStatusMsg(null)} aria-label={t('annotate.closeMessage')}>
                                     <X size={14} />
                                 </StatusBannerCloseBtn>
                             </StatusBanner>
@@ -2643,7 +2674,7 @@ export default function AdminAnnotate() {
 
                 {screen === 'job' && selectedId === null && (
                     <MenuDescription>
-                        {statusMsg ? statusMsg.text : 'Pick an entry above to start annotating.'}
+                        {statusMsg ? statusMsg.text : t('annotate.job.pickEntry')}
                     </MenuDescription>
                 )}
                 </>
@@ -2653,7 +2684,7 @@ export default function AdminAnnotate() {
                 <GlassCard style={{ overflow: 'hidden' }}>
                     <ListHeaderRow>
                         <SectionTitle style={{ margin: 0 }}>
-                            Saved Annotations
+                            {t('annotate.list.title')}
                         </SectionTitle>
                         {annotations.length > 0 && (
                             <DownloadAllButton
@@ -2661,7 +2692,7 @@ export default function AdminAnnotate() {
                                 onClick={() => setShowExportPreview(true)}
                             >
                                 <Download size={14} />
-                                Download All
+                                {t('annotate.list.downloadAll')}
                             </DownloadAllButton>
                         )}
                     </ListHeaderRow>
@@ -2669,18 +2700,18 @@ export default function AdminAnnotate() {
                     <ListTable>
                         <thead>
                             <tr>
-                                <th>Entry</th>
-                                <th>Annotator</th>
-                                <th>Images</th>
-                                <th>Created</th>
-                                <th>Actions</th>
+                                <th>{t('annotate.list.entry')}</th>
+                                <th>{t('annotate.list.annotator')}</th>
+                                <th>{t('annotate.list.images')}</th>
+                                <th>{t('annotate.created')}</th>
+                                <th>{t('annotate.actions')}</th>
                             </tr>
                         </thead>
                         <tbody>
                             {annotations.length === 0 ? (
                                 <tr>
                                     <td colSpan={5} style={{ textAlign: 'center', padding: '2rem' }}>
-                                        No annotations saved yet.
+                                        {t('annotate.list.empty')}
                                     </td>
                                 </tr>
                             ) : (
@@ -2697,7 +2728,7 @@ export default function AdminAnnotate() {
                                                 />
                                                 {item.title ||
                                                     item.sourceFilename ||
-                                                    'Pasted text'}
+                                                    t('annotate.list.pastedText')}
                                             </EntryTitle>
                                             {item.title && item.sourceFilename && (
                                                 <EntrySource>
@@ -2708,8 +2739,8 @@ export default function AdminAnnotate() {
                                         <td>{item.annotatorName ?? '—'}</td>
                                         <td>
                                             {[
-                                                item.hasOriginalImage && 'Original',
-                                                item.hasConcatImage && 'Concat',
+                                                item.hasOriginalImage && t('annotate.editor.versionOriginal'),
+                                                item.hasConcatImage && t('annotate.editor.versionConcat'),
                                             ]
                                                 .filter(Boolean)
                                                 .join(', ') || '—'}
@@ -2719,13 +2750,13 @@ export default function AdminAnnotate() {
                                             <RowActions>
                                                 <a
                                                     href={`/api/annotations/${item.id}/export`}
-                                                    title="Download JSON"
+                                                    title={t('annotate.list.downloadJson')}
                                                 >
                                                     <Download size={16} />
                                                 </a>
                                                 <button
                                                     type="button"
-                                                    title="Edit"
+                                                    title={t('annotate.edit')}
                                                     onClick={() =>
                                                         void editAnnotationFromList(item.id)
                                                     }
@@ -2734,7 +2765,7 @@ export default function AdminAnnotate() {
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    title="Delete"
+                                                    title={t('annotate.delete')}
                                                     onClick={() => void handleDelete(item.id)}
                                                 >
                                                     <Trash2 size={16} />
@@ -2752,27 +2783,27 @@ export default function AdminAnnotate() {
                 {screen === 'jobs' && (
                 <GlassCard style={{ overflow: 'hidden' }}>
                     <ListHeaderRow>
-                        <SectionTitle style={{ margin: 0 }}>My Batches</SectionTitle>
+                        <SectionTitle style={{ margin: 0 }}>{t('annotate.batches.title')}</SectionTitle>
                         <DownloadAllButton type="button" onClick={startNewAnnotation}>
                             <Upload size={14} />
-                            New Batch
+                            {t('annotate.batches.newBatch')}
                         </DownloadAllButton>
                     </ListHeaderRow>
 
                     {upload.isUploading && upload.batchId === null && (
                         <MenuDescription style={{ padding: '1rem 1.25rem 0' }}>
-                            Creating batch…
+                            {t('annotate.batches.creating')}
                         </MenuDescription>
                     )}
 
                     {!upload.isUploading && upload.failures.length > 0 && (
                         <StatusBanner $type="error" style={{ margin: '1rem 1.25rem 0' }}>
                             <span>
-                                {upload.failures.length} upload problem(s):{' '}
+                                {t('annotate.batches.problems', { n: upload.failures.length })}
                                 {upload.failures.slice(0, 3).join('; ')}
                                 {upload.failures.length > 3 ? '…' : ''}
                             </span>
-                            <StatusBannerCloseBtn type="button" onClick={dismissBatchUploadResult} aria-label="Dismiss">
+                            <StatusBannerCloseBtn type="button" onClick={dismissBatchUploadResult} aria-label={t('annotate.dismiss')}>
                                 <X size={14} />
                             </StatusBannerCloseBtn>
                         </StatusBanner>
@@ -2781,7 +2812,7 @@ export default function AdminAnnotate() {
                     {statusMsg && (
                         <StatusBanner $type={statusMsg.type} style={{ margin: '1rem 1.25rem 0' }}>
                             <span>{statusMsg.text}</span>
-                            <StatusBannerCloseBtn type="button" onClick={() => setStatusMsg(null)} aria-label="Close message">
+                            <StatusBannerCloseBtn type="button" onClick={() => setStatusMsg(null)} aria-label={t('annotate.closeMessage')}>
                                 <X size={14} />
                             </StatusBannerCloseBtn>
                         </StatusBanner>
@@ -2790,17 +2821,17 @@ export default function AdminAnnotate() {
                     <ListTable>
                         <thead>
                             <tr>
-                                <th>Batch</th>
-                                <th>Progress</th>
-                                <th>Created</th>
-                                <th>Actions</th>
+                                <th>{t('annotate.batches.batch')}</th>
+                                <th>{t('annotate.batches.progress')}</th>
+                                <th>{t('annotate.created')}</th>
+                                <th>{t('annotate.actions')}</th>
                             </tr>
                         </thead>
                         <tbody>
                             {batches.length === 0 ? (
                                 <tr>
                                     <td colSpan={4} style={{ textAlign: 'center', padding: '2rem' }}>
-                                        No batches yet — start one by importing a batch folder.
+                                        {t('annotate.batches.empty')}
                                     </td>
                                 </tr>
                             ) : (
@@ -2823,14 +2854,23 @@ export default function AdminAnnotate() {
                                             </td>
                                             <td style={{ minWidth: '220px' }}>
                                                 {uploading
-                                                    ? `Uploading ${upload.completed}/${upload.total}${eta ? ` · ${eta}` : ''}`
-                                                    : `${batch.done}/${batch.total} annotated`}
+                                                    ? `${t('annotate.batches.uploading', {
+                                                          done: upload.completed,
+                                                          total: upload.total,
+                                                      })}${eta ? ` · ${eta}` : ''}`
+                                                    : t('annotate.batches.annotated', {
+                                                          done: batch.done,
+                                                          total: batch.total,
+                                                      })}
                                                 <PcdProgressTrack>
                                                     <PcdProgressFill $percent={percent} />
                                                 </PcdProgressTrack>
                                                 {incomplete && (
                                                     <EntrySource>
-                                                        Upload incomplete — {batch.uploaded}/{batch.total} uploaded
+                                                        {t('annotate.batches.incomplete', {
+                                                            uploaded: batch.uploaded,
+                                                            total: batch.total,
+                                                        })}
                                                     </EntrySource>
                                                 )}
                                             </td>
@@ -2839,7 +2879,7 @@ export default function AdminAnnotate() {
                                                 <RowActions>
                                                     <button
                                                         type="button"
-                                                        title="Open"
+                                                        title={t('annotate.open')}
                                                         onClick={() => void openJob(batch.id)}
                                                         disabled={uploading}
                                                     >
@@ -2847,7 +2887,7 @@ export default function AdminAnnotate() {
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        title="Delete"
+                                                        title={t('annotate.delete')}
                                                         onClick={() => void deleteJob(batch.id)}
                                                         disabled={uploading}
                                                     >
@@ -2873,11 +2913,11 @@ export default function AdminAnnotate() {
                         >
                             <div className="modal-header">
                                 <h3>
-                                    Export Preview ({annotations.length}{' '}
                                     {annotations.length === 1
-                                        ? 'annotation'
-                                        : 'annotations'}
-                                    )
+                                        ? t('annotate.export.titleOne')
+                                        : t('annotate.export.titleMany', {
+                                              n: annotations.length,
+                                          })}
                                 </h3>
                                 <ToolbarButton
                                     type="button"
@@ -2928,7 +2968,7 @@ export default function AdminAnnotate() {
                                         setShowExportPreview(false)
                                     }
                                 >
-                                    Cancel
+                                    {t('annotate.export.cancel')}
                                 </ExportCancelButton>
                                 <PrimaryButton
                                     type="button"
@@ -2938,7 +2978,7 @@ export default function AdminAnnotate() {
                                         setShowExportPreview(false);
                                     }}
                                 >
-                                    Download ZIP
+                                    {t('annotate.export.downloadZip')}
                                 </PrimaryButton>
                             </ExportModalFooter>
                         </ExportModalContent>
@@ -2969,14 +3009,14 @@ export default function AdminAnnotate() {
                 {pcdScreen === 'editor' && (
                     <BackButton type="button" onClick={() => setPcdScreen('list')}>
                         <ArrowLeft size={16} />
-                        Back to images
+                        {t('annotate.backToImages')}
                     </BackButton>
                 )}
 
                 {pcdScreen === 'list' && (
                     <BackButton type="button" onClick={() => setPcdScreen('landing')}>
                         <ArrowLeft size={16} />
-                        Back to menu
+                        {t('annotate.backToMenu')}
                     </BackButton>
                 )}
 
@@ -2986,9 +3026,9 @@ export default function AdminAnnotate() {
                             <MenuIcon>
                                 <FilePlus2 size={22} />
                             </MenuIcon>
-                            <MenuTitle>Upload Images</MenuTitle>
+                            <MenuTitle>{t('annotate.pcd.uploadImagesTitle')}</MenuTitle>
                             <MenuDescription>
-                                Upload one or more raw specimen images from your device to annotate.
+                                {t('annotate.pcd.uploadImagesDesc')}
                             </MenuDescription>
                         </MenuCard>
 
@@ -2996,9 +3036,9 @@ export default function AdminAnnotate() {
                             <MenuIcon>
                                 <FolderOpen size={22} />
                             </MenuIcon>
-                            <MenuTitle>Upload Folder</MenuTitle>
+                            <MenuTitle>{t('annotate.pcd.uploadFolderTitle')}</MenuTitle>
                             <MenuDescription>
-                                Select a folder of images to upload every image inside it at once.
+                                {t('annotate.pcd.uploadFolderDesc')}
                             </MenuDescription>
                         </MenuCard>
 
@@ -3006,18 +3046,21 @@ export default function AdminAnnotate() {
                             <MenuIcon>
                                 <List size={22} />
                             </MenuIcon>
-                            <MenuTitle>Browse Images</MenuTitle>
+                            <MenuTitle>{t('annotate.pcd.browseTitle')}</MenuTitle>
                             <MenuDescription>
-                                Annotate images, or export the YOLO dataset.
+                                {t('annotate.pcd.browseDesc')}
                             </MenuDescription>
-                            <MenuCount>{pcdImages.length} uploaded</MenuCount>
+                            <MenuCount>{t('annotate.pcd.uploadedCount', { n: pcdImages.length })}</MenuCount>
                         </MenuCard>
                     </MenuGrid>
                 )}
 
                 {pcdIsUploading && pcdUploadProgress && (
                     <StatusBanner $type="success">
-                        Uploading {pcdUploadProgress.completed} of {pcdUploadProgress.total}…
+                        {t('annotate.pcd.uploadingProgress', {
+                            done: pcdUploadProgress.completed,
+                            total: pcdUploadProgress.total,
+                        })}
                         <PcdProgressTrack>
                             <PcdProgressFill $percent={(pcdUploadProgress.completed / pcdUploadProgress.total) * 100} />
                         </PcdProgressTrack>
@@ -3031,9 +3074,9 @@ export default function AdminAnnotate() {
 
                             <PcdEditorToolbar>
                                 <ToggleGroup type="single" value={pcdMode} onValueChange={(v) => v && setPcdMode(v as PcdMode)}>
-                                    <ToggleGroupItem value="draw">Draw</ToggleGroupItem>
-                                    <ToggleGroupItem value="edit">Select / Edit</ToggleGroupItem>
-                                    <ToggleGroupItem value="pan">Pan</ToggleGroupItem>
+                                    <ToggleGroupItem value="draw">{t('annotate.pcd.draw')}</ToggleGroupItem>
+                                    <ToggleGroupItem value="edit">{t('annotate.pcd.selectEdit')}</ToggleGroupItem>
+                                    <ToggleGroupItem value="pan">{t('annotate.pcd.pan')}</ToggleGroupItem>
                                 </ToggleGroup>
 
                                 <PrimaryButton
@@ -3042,28 +3085,27 @@ export default function AdminAnnotate() {
                                     disabled={pcdIsInferring}
                                 >
                                     <Sparkles size={14} style={{ marginRight: '0.35rem', verticalAlign: 'text-bottom' }} />
-                                    {pcdIsInferring ? 'Running Plant Component Detector…' : 'Run Plant Component Detector Inference'}
+                                    {pcdIsInferring ? t('annotate.pcd.running') : t('annotate.pcd.runInference')}
                                 </PrimaryButton>
 
                                 <Sheet>
                                     <SheetTrigger asChild>
-                                        <ToolbarButton type="button" title="Class guide">
+                                        <ToolbarButton type="button" title={t('annotate.pcd.classGuide')}>
                                             <HelpCircle size={16} />
                                         </ToolbarButton>
                                     </SheetTrigger>
                                     <SheetContent className="overflow-y-auto">
                                         <SheetHeader>
-                                            <SheetTitle>Plant Component Detector class guide</SheetTitle>
+                                            <SheetTitle>{t('annotate.pcd.guideTitle')}</SheetTitle>
                                             <SheetDescription>
-                                                The 11 Plant Component Detector classes, plus the rule for telling leaf_whole,
-                                                leaf_partial, and leaflet apart.
+                                                {t('annotate.pcd.guideDesc')}
                                             </SheetDescription>
                                         </SheetHeader>
 
                                         <div style={{ padding: '0 1rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                                             <div>
                                                 <h3 style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.6rem' }}>
-                                                    Classes
+                                                    {t('annotate.pcd.classes')}
                                                 </h3>
                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
                                                     {PCD_CLASSES.map((c) => (
@@ -3073,7 +3115,9 @@ export default function AdminAnnotate() {
                                                                 <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>
                                                                     {c.id} · {c.name}
                                                                 </div>
-                                                                <div style={{ fontSize: '0.8rem', opacity: 0.75 }}>{c.description}</div>
+                                                                <div style={{ fontSize: '0.8rem', opacity: 0.75 }}>
+                                                                    {t(`annotate.pcd.classDesc.${c.name}`)}
+                                                                </div>
                                                             </div>
                                                         </div>
                                                     ))}
@@ -3082,25 +3126,29 @@ export default function AdminAnnotate() {
 
                                             <div>
                                                 <h3 style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.6rem' }}>
-                                                    Can you trace the leaf's entire edge?
+                                                    {t('annotate.pcd.traceQuestion')}
                                                 </h3>
                                                 <p style={{ fontSize: '0.85rem', margin: '0 0 0.3rem' }}>
-                                                    <b>Yes</b> — leaf_whole, even if tape or a stem crosses over it.
+                                                    <b>{t('annotate.pcd.yes')}</b>
+                                                    {t('annotate.pcd.yesBody')}
                                                 </p>
                                                 <p style={{ fontSize: '0.85rem', margin: 0 }}>
-                                                    <b>No</b> — leaf_partial, if part of the edge is hidden behind another leaf or object.
+                                                    <b>{t('annotate.pcd.no')}</b>
+                                                    {t('annotate.pcd.noBody')}
                                                 </p>
                                             </div>
 
                                             <div>
                                                 <h3 style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.6rem' }}>
-                                                    Edge cases
+                                                    {t('annotate.pcd.edgeCases')}
                                                 </h3>
                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                                                     {PCD_EDGE_CASES.map((ec) => (
-                                                        <div key={ec.seen} style={{ fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
-                                                            <span style={{ opacity: 0.85 }}>{ec.seen}</span>
-                                                            <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{ec.cls}</span>
+                                                        <div key={ec.key} style={{ fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
+                                                            <span style={{ opacity: 0.85 }}>{t(`annotate.pcd.edge.${ec.key}`)}</span>
+                                                            <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                                                {ec.cls === 'skip' ? t('annotate.pcd.skip') : ec.cls}
+                                                            </span>
                                                         </div>
                                                     ))}
                                                 </div>
@@ -3117,14 +3165,14 @@ export default function AdminAnnotate() {
                                 onMouseLeave={finishPcdDrag}
                             >
                                 {pcdIsLoadingDetail ? (
-                                    <PlaceholderLabel>Loading…</PlaceholderLabel>
+                                    <PlaceholderLabel>{t('annotate.pcd.loading')}</PlaceholderLabel>
                                 ) : (
                                     <>
                                         <ZoomControls>
-                                            <ZoomButton onClick={() => setPcdZoomScale((p) => Math.min(p + 0.25, 3))} title="Zoom In" disabled={pcdZoomScale >= 3}>
+                                            <ZoomButton onClick={() => setPcdZoomScale((p) => Math.min(p + 0.25, 3))} title={t('annotate.zoomIn')} disabled={pcdZoomScale >= 3}>
                                                 +
                                             </ZoomButton>
-                                            <ZoomButton onClick={() => setPcdZoomScale((p) => Math.max(p - 0.25, 0.25))} title="Zoom Out" disabled={pcdZoomScale <= 0.25}>
+                                            <ZoomButton onClick={() => setPcdZoomScale((p) => Math.max(p - 0.25, 0.25))} title={t('annotate.zoomOut')} disabled={pcdZoomScale <= 0.25}>
                                                 −
                                             </ZoomButton>
                                             <ResetZoomButton
@@ -3132,10 +3180,10 @@ export default function AdminAnnotate() {
                                                     setPcdZoomScale(1);
                                                     setPcdPosition({ x: 0, y: 0 });
                                                 }}
-                                                title="Reset Zoom"
+                                                title={t('annotate.resetZoom')}
                                                 disabled={pcdZoomScale === 1 && pcdPosition.x === 0 && pcdPosition.y === 0}
                                             >
-                                                RESET
+                                                {t('annotate.reset')}
                                             </ResetZoomButton>
                                         </ZoomControls>
 
@@ -3204,9 +3252,9 @@ export default function AdminAnnotate() {
 
                         <RightColumn>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', marginBottom: '0.9rem' }}>
-                                <SectionTitle style={{ margin: 0 }}>Boxes ({pcdBoxes.length})</SectionTitle>
+                                <SectionTitle style={{ margin: 0 }}>{t('annotate.pcd.boxes', { n: pcdBoxes.length })}</SectionTitle>
                                 {pcdBoxes.length > 0 && (
-                                    <RemoveToolbarButton type="button" onClick={clearAllPcdBoxes} title="Remove all boxes">
+                                    <RemoveToolbarButton type="button" onClick={clearAllPcdBoxes} title={t('annotate.pcd.removeAll')}>
                                         <Trash2 size={16} />
                                     </RemoveToolbarButton>
                                 )}
@@ -3218,7 +3266,7 @@ export default function AdminAnnotate() {
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="all">Show all classes</SelectItem>
+                                        <SelectItem value="all">{t('annotate.pcd.showAll')}</SelectItem>
                                         {PCD_CLASSES.map((c) => (
                                             <SelectItem key={c.id} value={String(c.id)}>
                                                 {c.name}
@@ -3229,13 +3277,12 @@ export default function AdminAnnotate() {
                             )}
 
                             {pcdBoxes.length === 0 ? (
-                                <PcdEmptyBoxHint>
-                                    Draw mode is active by default — click and drag on the image to add a box, or
-                                    run Plant Component Detector inference to pre-populate boxes.
-                                </PcdEmptyBoxHint>
+                                <PcdEmptyBoxHint>{t('annotate.pcd.emptyHint')}</PcdEmptyBoxHint>
                             ) : pcdVisibleBoxes.length === 0 ? (
                                 <PcdEmptyBoxHint>
-                                    No boxes match the "{pcdClassById(pcdClassFilter as number).name}" filter.
+                                    {t('annotate.pcd.noMatch', {
+                                        name: pcdClassById(pcdClassFilter as number).name,
+                                    })}
                                 </PcdEmptyBoxHint>
                             ) : (
                                 <PcdBoxList>
@@ -3258,7 +3305,7 @@ export default function AdminAnnotate() {
                                                     ))}
                                                 </SelectContent>
                                             </Select>
-                                            <button type="button" onClick={() => deletePcdBox(box.id)} title="Delete box">
+                                            <button type="button" onClick={() => deletePcdBox(box.id)} title={t('annotate.pcd.deleteBox')}>
                                                 <Trash2 size={14} />
                                             </button>
                                         </PcdBoxRow>
@@ -3267,13 +3314,13 @@ export default function AdminAnnotate() {
                             )}
 
                             <PrimaryButton onClick={() => void handlePcdSave()} disabled={pcdIsSaving || pcdIsLoadingDetail}>
-                                {pcdIsSaving ? 'Saving…' : 'Save'}
+                                {pcdIsSaving ? t('annotate.saving') : t('annotate.pcd.save')}
                             </PrimaryButton>
 
                             {pcdStatusMsg && (
                                 <StatusBanner $type={pcdStatusMsg.type}>
                                     <span>{pcdStatusMsg.text}</span>
-                                    <StatusBannerCloseBtn type="button" onClick={() => setPcdStatusMsg(null)} aria-label="Close message">
+                                    <StatusBannerCloseBtn type="button" onClick={() => setPcdStatusMsg(null)} aria-label={t('annotate.closeMessage')}>
                                         <X size={14} />
                                     </StatusBannerCloseBtn>
                                 </StatusBanner>
@@ -3285,7 +3332,7 @@ export default function AdminAnnotate() {
                 {pcdScreen === 'list' && (
                     <GlassCard style={{ overflow: 'hidden' }}>
                         <ListHeaderRow>
-                            <SectionTitle style={{ margin: 0 }}>Images</SectionTitle>
+                            <SectionTitle style={{ margin: 0 }}>{t('annotate.pcd.images')}</SectionTitle>
                             <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
                                 {pcdFolderNames.length > 0 && (
                                     <Select
@@ -3299,14 +3346,14 @@ export default function AdminAnnotate() {
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="all">All folders</SelectItem>
+                                            <SelectItem value="all">{t('annotate.pcd.allFolders')}</SelectItem>
                                             {pcdFolderNames.map((folder) => (
                                                 <SelectItem key={folder} value={folder}>
                                                     {folder}
                                                 </SelectItem>
                                             ))}
                                             {pcdImages.some((img) => img.uploadFolder === null) && (
-                                                <SelectItem value="__none__">No folder</SelectItem>
+                                                <SelectItem value="__none__">{t('annotate.pcd.noFolder')}</SelectItem>
                                             )}
                                         </SelectContent>
                                     </Select>
@@ -3315,19 +3362,19 @@ export default function AdminAnnotate() {
                                     style={{ padding: '0.5rem 1rem', width: 'auto' }}
                                     onClick={() => pcdUploadInputRef.current?.click()}
                                 >
-                                    Upload
+                                    {t('annotate.pcd.upload')}
                                 </PrimaryButton>
                                 <PrimaryButton
                                     style={{ padding: '0.5rem 1rem', width: 'auto' }}
                                     onClick={() => pcdFolderInputRef.current?.click()}
                                 >
                                     <FolderOpen size={14} style={{ marginRight: '0.35rem', verticalAlign: 'text-bottom' }} />
-                                    Upload Folder
+                                    {t('annotate.pcd.uploadFolder')}
                                 </PrimaryButton>
                                 {pcdImages.length > 0 && (
                                     <DownloadAllLink href="/api/pcd-images/export">
                                         <Download size={14} />
-                                        Download YOLO Dataset
+                                        {t('annotate.pcd.downloadYolo')}
                                     </DownloadAllLink>
                                 )}
                             </div>
@@ -3336,13 +3383,13 @@ export default function AdminAnnotate() {
                         {pcdSelectedIds.size > 0 && (
                             <div style={{ padding: '0 1.25rem' }}>
                                 <EditingBanner>
-                                    <span>{pcdSelectedIds.size} selected</span>
+                                    <span>{t('annotate.pcd.selected', { n: pcdSelectedIds.size })}</span>
                                     <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
                                         <button type="button" onClick={() => void handleBulkDeletePcdImages()} disabled={pcdIsBulkActing}>
-                                            Delete Selected
+                                            {t('annotate.pcd.deleteSelected')}
                                         </button>
                                         <button type="button" onClick={() => setPcdSelectedIds(new Set())}>
-                                            Clear
+                                            {t('annotate.pcd.clear')}
                                         </button>
                                     </div>
                                 </EditingBanner>
@@ -3353,7 +3400,7 @@ export default function AdminAnnotate() {
                             <div style={{ padding: '0 1.25rem' }}>
                                 <StatusBanner $type={pcdStatusMsg.type}>
                                     <span>{pcdStatusMsg.text}</span>
-                                    <StatusBannerCloseBtn type="button" onClick={() => setPcdStatusMsg(null)} aria-label="Close message">
+                                    <StatusBannerCloseBtn type="button" onClick={() => setPcdStatusMsg(null)} aria-label={t('annotate.closeMessage')}>
                                         <X size={14} />
                                     </StatusBannerCloseBtn>
                                 </StatusBanner>
@@ -3368,23 +3415,25 @@ export default function AdminAnnotate() {
                                             type="checkbox"
                                             checked={pcdAllOnPageSelected}
                                             onChange={togglePcdSelectAllOnPage}
-                                            aria-label="Select all images on this page"
+                                            aria-label={t('annotate.pcd.selectAllAria')}
                                         />
                                     </th>
-                                    <th>Image</th>
-                                    <th>Dimensions</th>
-                                    <th>Boxes</th>
-                                    <th>Split</th>
-                                    <th>Folder</th>
-                                    <th>Uploaded</th>
-                                    <th>Actions</th>
+                                    <th>{t('annotate.pcd.colImage')}</th>
+                                    <th>{t('annotate.pcd.dimensions')}</th>
+                                    <th>{t('annotate.pcd.colBoxes')}</th>
+                                    <th>{t('annotate.pcd.split')}</th>
+                                    <th>{t('annotate.pcd.folder')}</th>
+                                    <th>{t('annotate.pcd.uploaded')}</th>
+                                    <th>{t('annotate.actions')}</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {pcdPagedImages.length === 0 ? (
                                     <tr>
                                         <td colSpan={8} style={{ textAlign: 'center', padding: '2rem' }}>
-                                            {pcdImages.length === 0 ? 'No images uploaded yet.' : 'No images in this folder.'}
+                                            {pcdImages.length === 0
+                                                ? t('annotate.pcd.noImages')
+                                                : t('annotate.pcd.noImagesFolder')}
                                         </td>
                                     </tr>
                                 ) : (
@@ -3395,7 +3444,7 @@ export default function AdminAnnotate() {
                                                     type="checkbox"
                                                     checked={pcdSelectedIds.has(item.id)}
                                                     onChange={() => togglePcdSelection(item.id)}
-                                                    aria-label={`Select ${item.originalFilename}`}
+                                                    aria-label={t('annotate.pcd.selectAria', { name: item.originalFilename })}
                                                 />
                                             </td>
                                             <td style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -3409,10 +3458,14 @@ export default function AdminAnnotate() {
                                             <td>{item.createdAt ?? '—'}</td>
                                             <td>
                                                 <RowActions>
-                                                    <button type="button" title="Annotate" onClick={() => void openPcdImage(item.id)}>
-                                                        Annotate
+                                                    <button
+                                                        type="button"
+                                                        title={t('annotate.pcd.annotate')}
+                                                        onClick={() => void openPcdImage(item.id)}
+                                                    >
+                                                        {t('annotate.pcd.annotate')}
                                                     </button>
-                                                    <button type="button" title="Delete" onClick={() => void handlePcdDeleteImage(item.id)}>
+                                                    <button type="button" title={t('annotate.delete')} onClick={() => void handlePcdDeleteImage(item.id)}>
                                                         <Trash2 size={16} />
                                                     </button>
                                                 </RowActions>
@@ -3426,23 +3479,25 @@ export default function AdminAnnotate() {
                         {pcdFilteredImages.length > 0 && (
                             <PaginationRow>
                                 <span>
-                                    Showing {(pcdPage - 1) * PCD_PAGE_SIZE + 1}–
-                                    {Math.min(pcdPage * PCD_PAGE_SIZE, pcdFilteredImages.length)} of{' '}
-                                    {pcdFilteredImages.length}
+                                    {t('annotate.pcd.showing', {
+                                        from: (pcdPage - 1) * PCD_PAGE_SIZE + 1,
+                                        to: Math.min(pcdPage * PCD_PAGE_SIZE, pcdFilteredImages.length),
+                                        total: pcdFilteredImages.length,
+                                    })}
                                 </span>
                                 <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                                     <button type="button" onClick={() => setPcdPageRaw(pcdPage - 1)} disabled={pcdPage <= 1}>
-                                        Previous
+                                        {t('annotate.pcd.previous')}
                                     </button>
                                     <span>
-                                        Page {pcdPage} of {pcdTotalPages}
+                                        {t('annotate.pcd.pageOf', { page: pcdPage, total: pcdTotalPages })}
                                     </span>
                                     <button
                                         type="button"
                                         onClick={() => setPcdPageRaw(pcdPage + 1)}
                                         disabled={pcdPage >= pcdTotalPages}
                                     >
-                                        Next
+                                        {t('annotate.pcd.next')}
                                     </button>
                                 </div>
                             </PaginationRow>

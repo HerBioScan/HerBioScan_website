@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import styled from 'styled-components';
 import { CircleMarker, useMap } from 'react-leaflet';
 import { typography } from '@/styles/shared';
+import { useTranslation } from '@/lib/i18n';
 
 export interface SuitabilityBounds {
     west: number;
@@ -337,52 +338,56 @@ function gradientCss(stops: string[]): string {
 }
 
 export function SuitabilityLegend({
-    title = 'Continuous Suitability',
+    title,
     accent,
 }: {
     title?: string;
     accent?: string;
 }) {
+    const { t } = useTranslation();
     return (
         <LegendWrap>
             <LegendTitle style={accent ? { color: accent } : undefined}>
-                {title}
+                {title ?? t('distribution.legend.continuousSuitability')}
             </LegendTitle>
             <GradientBar $background={gradientCss(VIRIDIS_STOPS)} />
             <TickRow>
                 <TickItem $align="start">
                     <TickValue>0</TickValue>
-                    <TickLabel>Low</TickLabel>
+                    <TickLabel>{t('distribution.legend.low')}</TickLabel>
                 </TickItem>
                 <TickItem $align="center">
                     <TickValue>0.5</TickValue>
-                    <TickLabel>Moderate</TickLabel>
+                    <TickLabel>{t('distribution.legend.moderate')}</TickLabel>
                 </TickItem>
                 <TickItem $align="end">
                     <TickValue>1.0</TickValue>
-                    <TickLabel>High</TickLabel>
+                    <TickLabel>{t('distribution.legend.high')}</TickLabel>
                 </TickItem>
             </TickRow>
             <LegendDivider />
             <PointLegendRow>
                 <PointSwatch />
-                <TickLabel>Occurrence records</TickLabel>
+                <TickLabel>
+                    {t('distribution.legend.occurrenceRecords')}
+                </TickLabel>
             </PointLegendRow>
         </LegendWrap>
     );
 }
 
 export function ChangeLegend({
-    title = 'Change from current climate',
+    title,
     accent,
 }: {
     title?: string;
     accent?: string;
 }) {
+    const { t } = useTranslation();
     return (
         <LegendWrap style={{ maxWidth: 240 }}>
             <LegendTitle style={accent ? { color: accent } : undefined}>
-                {title}
+                {title ?? t('distribution.legendChange')}
             </LegendTitle>
             <GradientBar
                 $background={gradientCss([
@@ -393,21 +398,25 @@ export function ChangeLegend({
             />
             <TickRow>
                 <TickItem $align="start">
-                    <TickValue>Less suitable</TickValue>
-                    <TickLabel>than today</TickLabel>
+                    <TickValue>
+                        {t('distribution.legend.lessSuitable')}
+                    </TickValue>
+                    <TickLabel>{t('distribution.legend.thanToday')}</TickLabel>
                 </TickItem>
                 <TickItem $align="end">
-                    <TickValue>More suitable</TickValue>
-                    <TickLabel>than today</TickLabel>
+                    <TickValue>
+                        {t('distribution.legend.moreSuitable')}
+                    </TickValue>
+                    <TickLabel>{t('distribution.legend.thanToday')}</TickLabel>
                 </TickItem>
             </TickRow>
             <LegendDivider />
-            <LegendNote>
-                Stronger colour = bigger change. Clear = little or no change.
-            </LegendNote>
+            <LegendNote>{t('distribution.legend.changeNote')}</LegendNote>
             <PointLegendRow>
                 <PointSwatch />
-                <TickLabel>Occurrence records</TickLabel>
+                <TickLabel>
+                    {t('distribution.legend.occurrenceRecords')}
+                </TickLabel>
             </PointLegendRow>
         </LegendWrap>
     );

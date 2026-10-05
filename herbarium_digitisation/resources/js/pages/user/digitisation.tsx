@@ -15,6 +15,7 @@ import { WorkflowStepper } from '@/components/workflow-stepper';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { buildMainWorkflowProgress } from '@/lib/workflow-progress';
 import { resolveXsrfCookie } from '@/lib/csrf';
+import { useTranslation } from '@/lib/i18n';
 import {
     PageContainer,
     MainContent,
@@ -478,6 +479,8 @@ const OverrideBadge = styled.div`
 `;
 
 export default function Digitisation() {
+    const { t } = useTranslation();
+
     type OcrConfigProps = {
         default_engine?: string | null;
         engines?: string[] | null;
@@ -642,8 +645,8 @@ export default function Digitisation() {
             if (!response.ok) {
                 throw new Error(
                     response.status === 401
-                        ? 'You need to be logged in to upload from your phone.'
-                        : 'Could not create an upload link. Please try again.',
+                        ? t('digitisation.msg.phoneLoginRequired')
+                        : t('digitisation.msg.phoneLinkFailed'),
                 );
             }
 
@@ -652,14 +655,16 @@ export default function Digitisation() {
             setScanQrImage(await QRCode.toDataURL(data.url, { width: 220 }));
         } catch (err) {
             setPhoneUploadError(
-                err instanceof Error ? err.message : 'Something went wrong.',
+                err instanceof Error
+                    ? err.message
+                    : t('digitisation.msg.somethingWrong'),
             );
         } finally {
             setPhoneUploadLoading(false);
         }
     };
     const [slotFailureStages, setSlotFailureStages] = useState<
-        Record<number, string>
+        Record<number, FailureStage>
     >({});
     const [slotRotationCorrections, setSlotRotationCorrections] = useState<
         Record<number, number>
@@ -806,49 +811,59 @@ export default function Digitisation() {
         void patchImageCorrection(activeIndex, { override_decision: 'accept' });
     };
 
+    type FailureStage =
+        | 'decode'
+        | 'resolution'
+        | 'blur'
+        | 'brisque'
+        | 'brisqueScoring'
+        | 'quality';
+
     const failureStageFromReasons = (
         reasons?: JobImageResult['iqc_reasons'],
-    ) => {
+    ): FailureStage => {
         const codes = (Array.isArray(reasons) ? reasons : []).map((reason) =>
             (reason?.code ?? '').toLowerCase(),
         );
 
-        if (codes.includes('decode_failed')) return 'decode check';
-        if (codes.includes('resolution_hard_fail')) return 'resolution check';
-        if (codes.includes('blur_detected')) return 'blur check';
-        if (codes.includes('brisque_threshold_fail')) return 'BRISQUE check';
+        if (codes.includes('decode_failed')) return 'decode';
+        if (codes.includes('resolution_hard_fail')) return 'resolution';
+        if (codes.includes('blur_detected')) return 'blur';
+        if (codes.includes('brisque_threshold_fail')) return 'brisque';
         if (
             codes.includes('brisque_failed') ||
             codes.includes('brisque_unavailable')
         )
-            return 'BRISQUE scoring';
+            return 'brisqueScoring';
 
-        return 'quality checks';
+        return 'quality';
     };
 
-    const badgeLabelForFailureStage = (stage?: string) => {
-        if (!stage) return 'Rejected';
-        if (stage === 'resolution check') return 'Resolution Fail';
-        if (stage === 'blur check') return 'Blur Fail';
-        if (stage === 'BRISQUE check') return 'BRISQUE Fail';
-        if (stage === 'BRISQUE scoring') return 'BRISQUE Error';
-        if (stage === 'decode check') return 'Decode Fail';
-
-        return 'Rejected';
+    const badgeLabelForFailureStage = (stage?: FailureStage) => {
+        if (!stage) return t('digitisation.badge.rejected');
+        return t(`digitisation.badge.${stage}`);
     };
 
     const labelForState = (state: SlotIqcState) => {
         if (state === 'accepted')
-            return { text: 'Clear', tone: 'success' as const };
+            return {
+                text: t('digitisation.badge.clear'),
+                tone: 'success' as const,
+            };
         if (state === 'rejected')
             return {
                 text: badgeLabelForFailureStage(slotFailureStages[activeIndex]),
                 tone: 'danger' as const,
             };
         if (state === 'running' || state === 'queued')
-            return { text: 'Checking', tone: 'neutral' as const };
+            return {
+                text: t('digitisation.badge.checking'),
+                tone: 'neutral' as const,
+            };
         return {
-            text: files[activeIndex] ? 'Waiting' : 'No Image',
+            text: files[activeIndex]
+                ? t('digitisation.badge.waiting')
+                : t('digitisation.badge.noImage'),
             tone: 'neutral' as const,
         };
     };
@@ -864,10 +879,10 @@ export default function Digitisation() {
     };
 
     const formatRotationCorrection = (value: number): string => {
-        if (value === 90) return '90 deg clockwise';
-        if (value === 180) return '180 deg';
-        if (value === 270) return '90 deg counterclockwise';
-        return `${value} deg`;
+        if (value === 90) return t('digitisation.rotation.cw');
+        if (value === 180) return t('digitisation.rotation.half');
+        if (value === 270) return t('digitisation.rotation.ccw');
+        return t('digitisation.rotation.other', { n: value });
     };
 
     const pollIqcStatus = (jobId: string, activeSlots: number[]) => {
@@ -890,7 +905,7 @@ export default function Digitisation() {
                 if (!response.ok) {
                     throw new Error(
                         payload.message ||
-                            'Failed to retrieve quality-check status.',
+                            t('digitisation.msg.iqcStatusFailed'),
                     );
                 }
 
@@ -922,7 +937,7 @@ export default function Digitisation() {
                 });
 
                 const nextStates: Record<number, SlotIqcState> = {};
-                const nextFailureStages: Record<number, string> = {};
+                const nextFailureStages: Record<number, FailureStage> = {};
                 const nextRotationCorrections: Record<number, number> = {};
                 const nextImageIds: Record<number, number> = {};
                 const nextManualRotations: Record<number, number | null> = {};
@@ -1005,12 +1020,17 @@ export default function Digitisation() {
                                 typeof img.original_filename === 'string' &&
                                 img.original_filename !== ''
                                     ? img.original_filename
-                                    : `Image ${index + 1}`;
+                                    : t('digitisation.msg.imageN', {
+                                          n: index + 1,
+                                      });
                             const stage = failureStageFromReasons(
                                 img.iqc_reasons,
                             );
 
-                            return `${name} (failed at ${stage})`;
+                            return t('digitisation.msg.failedAt', {
+                                name,
+                                stage: t(`digitisation.stage.${stage}`),
+                            });
                         })
                         .filter((value): value is string => value !== null);
 
@@ -1023,12 +1043,14 @@ export default function Digitisation() {
                         if (rejectedDetails.length > 0) {
                             setStatusMsg({
                                 type: 'error',
-                                text: `Rejected images: ${rejectedDetails.join(', ')}. Accepted images are ready for batch submission.`,
+                                text: t('digitisation.msg.rejectedSomeAccepted', {
+                                    list: rejectedDetails.join(', '),
+                                }),
                             });
                         } else {
                             setStatusMsg({
                                 type: 'success',
-                                text: 'All images passed quality validation. Press Next Step to submit the batch.',
+                                text: t('digitisation.msg.allPassed'),
                             });
                         }
                     } else {
@@ -1036,9 +1058,11 @@ export default function Digitisation() {
                             type: 'error',
                             text:
                                 rejectedDetails.length > 0
-                                    ? `Rejected images: ${rejectedDetails.join(', ')}.`
+                                    ? t('digitisation.msg.rejectedList', {
+                                          list: rejectedDetails.join(', '),
+                                      })
                                     : payload.error_message ||
-                                      'All uploaded images were rejected. Please reupload clearer images.',
+                                      t('digitisation.msg.allRejected'),
                         });
                     }
                 }
@@ -1050,7 +1074,7 @@ export default function Digitisation() {
                     text:
                         error instanceof Error
                             ? error.message
-                            : 'Unable to track quality check status.',
+                            : t('digitisation.msg.trackFailed'),
                 });
             }
         };
@@ -1074,14 +1098,17 @@ export default function Digitisation() {
             resetIqcState();
             setStatusMsg({
                 type: 'error',
-                text: 'Please upload at least one image.',
+                text: t('digitisation.msg.uploadAtLeastOne'),
             });
             return;
         }
 
         const activeSlots = uploadEntries.map((entry) => entry.index);
         const name =
-            runName.trim() || `Run ${formatDisplayDateTime(new Date())}`;
+            runName.trim() ||
+            t('digitisation.msg.runFallback', {
+                date: formatDisplayDateTime(new Date()),
+            });
         const csrfToken = resolveXsrfCookie();
         const data = new FormData();
 
@@ -1093,7 +1120,9 @@ export default function Digitisation() {
         setIsValidating(true);
         setStatusMsg({
             type: 'success',
-            text: `Uploaded ${uploadEntries.length} image(s). Running quality check...`,
+            text: t('digitisation.msg.uploadedRunning', {
+                n: uploadEntries.length,
+            }),
         });
         setSlotStates(
             Object.fromEntries(
@@ -1128,16 +1157,14 @@ export default function Digitisation() {
 
             if (!response.ok) {
                 throw new Error(
-                    payload.message || 'Upload failed. Please try again.',
+                    payload.message || t('digitisation.msg.uploadFailed'),
                 );
             }
 
             const newJobId = payload.job_id as string | undefined;
 
             if (!newJobId) {
-                throw new Error(
-                    'Upload succeeded, but no job id was returned.',
-                );
+                throw new Error(t('digitisation.msg.noJobId'));
             }
 
             setCurrentJobId(newJobId);
@@ -1149,7 +1176,7 @@ export default function Digitisation() {
                 text:
                     error instanceof Error
                         ? error.message
-                        : 'Upload failed. Please try again.',
+                        : t('digitisation.msg.uploadFailed'),
             });
         }
     };
@@ -1196,7 +1223,7 @@ export default function Digitisation() {
         if (!hasAccepted) {
             setStatusMsg({
                 type: 'error',
-                text: 'Wait until quality validation is accepted before proceeding.',
+                text: t('digitisation.msg.waitValidation'),
             });
             return;
         }
@@ -1204,7 +1231,7 @@ export default function Digitisation() {
         if (!currentJobId) {
             setStatusMsg({
                 type: 'error',
-                text: 'No validated batch found. Please upload images again.',
+                text: t('digitisation.msg.noValidatedBatch'),
             });
             return;
         }
@@ -1245,7 +1272,7 @@ export default function Digitisation() {
                 const payload = await response.json().catch(() => ({}));
                 if (!response.ok) {
                     throw new Error(
-                        payload.message || 'Batch submission failed.',
+                        payload.message || t('digitisation.msg.batchFailed'),
                     );
                 }
 
@@ -1259,21 +1286,23 @@ export default function Digitisation() {
                 if (rejectedImages.length > 0 || warnings.length > 0) {
                     const notices = [
                         rejectedImages.length > 0
-                            ? `Rejected images: ${rejectedImages.join(', ')}. Please reupload clearer images.`
+                            ? t('digitisation.msg.rejectedReupload', {
+                                  list: rejectedImages.join(', '),
+                              })
                             : null,
                         ...warnings,
                     ].filter((notice): notice is string => notice !== null);
 
                     setStatusMsg({
                         type: 'error',
-                        text: `${notices.join(' ')} Accepted images were submitted as one batch.`,
+                        text: `${notices.join(' ')} ${t('digitisation.msg.acceptedSubmittedSuffix')}`,
                     });
                 } else {
                     setStatusMsg({
                         type: 'success',
                         text:
                             payload.message ||
-                            'Accepted images submitted as one batch.',
+                            t('digitisation.msg.acceptedSubmitted'),
                     });
                 }
 
@@ -1287,7 +1316,7 @@ export default function Digitisation() {
                     text:
                         error instanceof Error
                             ? error.message
-                            : 'Batch submission failed.',
+                            : t('digitisation.msg.batchFailed'),
                 });
             })
             .finally(() => {
@@ -1381,7 +1410,7 @@ export default function Digitisation() {
 
         setStatusMsg({
             type: 'error',
-            text: 'Image set changed. Quality check will rerun for the updated batch.',
+            text: t('digitisation.msg.imageSetChanged'),
         });
         void submitForIqc(newFiles);
     };
@@ -1471,10 +1500,15 @@ export default function Digitisation() {
             <AppSidebar />
             <MainContent>
                 <Header>
-                    <h1>Plant Digitisation</h1>
-                    <p>Upload a specimen image</p>
+                    <h1>{t('digitisation.title')}</h1>
+                    <p>{t('digitisation.subtitle')}</p>
 
-                    <WorkflowStepper steps={workflowProgress.steps} />
+                    <WorkflowStepper
+                        steps={workflowProgress.steps.map((step) => ({
+                            ...step,
+                            label: t(`digitisation.steps.s${step.id}`),
+                        }))}
+                    />
                 </Header>
 
                 <LayoutGrid>
@@ -1493,14 +1527,14 @@ export default function Digitisation() {
                                     <ZoomControls>
                                         <ZoomButton
                                             onClick={handleZoomIn}
-                                            title="Zoom In"
+                                            title={t('digitisation.zoomIn')}
                                             disabled={zoomScale >= 3}
                                         >
                                             +
                                         </ZoomButton>
                                         <ZoomButton
                                             onClick={handleZoomOut}
-                                            title="Zoom Out"
+                                            title={t('digitisation.zoomOut')}
                                             disabled={zoomScale <= 1}
                                         >
                                             −
@@ -1510,20 +1544,22 @@ export default function Digitisation() {
                                                 setZoomScale(1);
                                                 setPosition({ x: 0, y: 0 });
                                             }}
-                                            title="Reset Zoom"
+                                            title={t('digitisation.resetZoom')}
                                             disabled={
                                                 zoomScale === 1 &&
                                                 position.x === 0 &&
                                                 position.y === 0
                                             }
                                         >
-                                            RESET
+                                            {t('digitisation.reset')}
                                         </ResetZoomButton>
                                         {showRotationControls && (
                                             <>
                                                 <ZoomButton
                                                     onClick={handleRotateCCW}
-                                                    title="Rotate 90° counter-clockwise"
+                                                    title={t(
+                                                        'digitisation.rotateCcw',
+                                                    )}
                                                     style={{
                                                         fontSize:
                                                             typography.sizes
@@ -1534,7 +1570,9 @@ export default function Digitisation() {
                                                 </ZoomButton>
                                                 <ZoomButton
                                                     onClick={handleRotateCW}
-                                                    title="Rotate 90° clockwise"
+                                                    title={t(
+                                                        'digitisation.rotateCw',
+                                                    )}
                                                     style={{
                                                         fontSize:
                                                             typography.sizes
@@ -1549,7 +1587,9 @@ export default function Digitisation() {
 
                                     <PreviewImage
                                         src={images[activeIndex]!}
-                                        alt={`Uploaded image ${activeIndex + 1}`}
+                                        alt={t('digitisation.uploadedImageAlt', {
+                                            n: activeIndex + 1,
+                                        })}
                                         $rotation={activeRotationCorrection}
                                         $scale={zoomScale}
                                         $x={position.x}
@@ -1562,21 +1602,27 @@ export default function Digitisation() {
                                         draggable={false}
                                     />
                                     <ImageLabel>
-                                        IMAGE {activeIndex + 1}
+                                        {t('digitisation.imageLabel', {
+                                            n: activeIndex + 1,
+                                        })}
                                     </ImageLabel>
                                 </>
                             ) : (
                                 <EmptyPreviewText>
-                                    Image {activeIndex + 1}
+                                    {t('digitisation.emptyImage', {
+                                        n: activeIndex + 1,
+                                    })}
                                 </EmptyPreviewText>
                             )}
 
                             <ValidationBadge>
-                                <ValidationTitle>Validation</ValidationTitle>
+                                <ValidationTitle>
+                                    {t('digitisation.validation')}
+                                </ValidationTitle>
 
                                 <StatusText $tone={badge.tone}>
                                     <span className="dot" />
-                                    Quality:
+                                    {t('digitisation.quality')}
                                     <span className="highlight">
                                         {badge.text}
                                     </span>
@@ -1584,11 +1630,21 @@ export default function Digitisation() {
 
                                 {activeRotationCorrection > 0 ? (
                                     <OrientationText>
-                                        Orientation:
+                                        {t('digitisation.orientation')}
                                         <span className="value">
                                             {activeManualRotation !== null
-                                                ? `Manual (${formatRotationCorrection(activeManualRotation)})`
-                                                : `Corrected (${formatRotationCorrection(activeRotationCorrection)})`}
+                                                ? t('digitisation.manual', {
+                                                      rotation:
+                                                          formatRotationCorrection(
+                                                              activeManualRotation,
+                                                          ),
+                                                  })
+                                                : t('digitisation.corrected', {
+                                                      rotation:
+                                                          formatRotationCorrection(
+                                                              activeRotationCorrection,
+                                                          ),
+                                                  })}
                                         </span>
                                     </OrientationText>
                                 ) : null}
@@ -1603,7 +1659,7 @@ export default function Digitisation() {
                                                     typography.sizes.small,
                                             }}
                                         >
-                                            IQC:
+                                            {t('digitisation.iqc')}
                                             <span>
                                                 {activeIqcRotation > 0
                                                     ? formatRotationCorrection(
@@ -1617,16 +1673,16 @@ export default function Digitisation() {
                                 {showForceAccept && (
                                     <ForceAcceptButton
                                         onClick={handleForceAccept}
-                                        title="Override IQC rejection and proceed with this image"
+                                        title={t('digitisation.forceAcceptTitle')}
                                     >
-                                        Override — proceed anyway
+                                        {t('digitisation.forceAccept')}
                                     </ForceAcceptButton>
                                 )}
 
                                 {activeUserOverride === 'accept' &&
                                     activeState === 'accepted' && (
                                         <OverrideBadge>
-                                            Quality override active
+                                            {t('digitisation.overrideActive')}
                                         </OverrideBadge>
                                     )}
                             </ValidationBadge>
@@ -1634,7 +1690,9 @@ export default function Digitisation() {
                     </LeftColumn>
 
                     <RightColumn>
-                        <SectionTitle>Single or Multiple Image</SectionTitle>
+                        <SectionTitle>
+                            {t('digitisation.singleOrMultiple')}
+                        </SectionTitle>
 
                         <ThumbnailRow>
                             {images.map((img, i) => (
@@ -1646,7 +1704,9 @@ export default function Digitisation() {
                                     {img ? (
                                         <ThumbImage
                                             src={img}
-                                            alt={`Specimen ${i + 1}`}
+                                            alt={t('digitisation.specimenAlt', {
+                                                n: i + 1,
+                                            })}
                                             $rotation={
                                                 slotRotationCorrections[i] ?? 0
                                             }
@@ -1678,7 +1738,7 @@ export default function Digitisation() {
                             <span className="icon">
                                 📸
                                 <span className="text">
-                                    Click to upload specimen photo
+                                    {t('digitisation.clickToUpload')}
                                 </span>
                             </span>
                         </DropzoneLabel>
@@ -1690,10 +1750,10 @@ export default function Digitisation() {
                             title={
                                 currentUser
                                     ? undefined
-                                    : 'Log in to upload from your phone'
+                                    : t('digitisation.phoneLoginTitle')
                             }
                         >
-                            📱 Upload from phone
+                            {t('digitisation.uploadFromPhone')}
                         </PhoneUploadButton>
 
                         <Dialog
@@ -1703,16 +1763,16 @@ export default function Digitisation() {
                             <DialogContent>
                                 <DialogHeader>
                                     <DialogTitle>
-                                        Scan to upload from your phone
+                                        {t('digitisation.scanTitle')}
                                     </DialogTitle>
                                     <DialogDescription>
-                                        Open your phone's camera, scan the code,
-                                        then take or choose photos there. The
-                                        link expires in 60 minutes.
+                                        {t('digitisation.scanDesc')}
                                     </DialogDescription>
                                 </DialogHeader>
 
-                                {phoneUploadLoading && <p>Generating link…</p>}
+                                {phoneUploadLoading && (
+                                    <p>{t('digitisation.generatingLink')}</p>
+                                )}
                                 {phoneUploadError && (
                                     <p style={{ color: '#c0392b' }}>
                                         {phoneUploadError}
@@ -1722,18 +1782,22 @@ export default function Digitisation() {
                                     <>
                                         <QrImage
                                             src={scanQrImage}
-                                            alt="QR code for phone upload"
+                                            alt={t('digitisation.qrAlt')}
                                         />
                                         <ScanLinkText>{scanUrl}</ScanLinkText>
                                         <p style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}>
                                             {scanStatus.connected
-                                                ? `📱 Phone connected — ${scanStatus.photoCount} photo${scanStatus.photoCount === 1 ? '' : 's'} taken`
-                                                : 'Waiting for phone to connect…'}
+                                                ? scanStatus.photoCount === 1
+                                                    ? t('digitisation.phoneConnectedOne')
+                                                    : t('digitisation.phoneConnectedMany', {
+                                                          n: scanStatus.photoCount,
+                                                      })
+                                                : t('digitisation.waitingPhone')}
                                         </p>
                                         {scanStatus.thumbnail && (
                                             <img
                                                 src={scanStatus.thumbnail}
-                                                alt="Live view from phone"
+                                                alt={t('digitisation.liveViewAlt')}
                                                 style={{
                                                     width: 240,
                                                     height: 240,
@@ -1754,8 +1818,8 @@ export default function Digitisation() {
                                         >
                                             📸{' '}
                                             {captureRequesting
-                                                ? 'Capturing…'
-                                                : 'Capture from here'}
+                                                ? t('digitisation.capturing')
+                                                : t('digitisation.captureFromHere')}
                                         </button>
                                     </>
                                 )}
@@ -1764,13 +1828,13 @@ export default function Digitisation() {
 
                         <RunNameInput
                             type="text"
-                            placeholder="Run name (optional)"
+                            placeholder={t('digitisation.runNamePlaceholder')}
                             value={runName}
                             onChange={(e) => setRunName(e.target.value)}
                         />
 
                         <SelectLabel htmlFor="ocr-engine-select">
-                            OCR Engine
+                            {t('digitisation.ocrEngine')}
                         </SelectLabel>
                         <OcrEngineSelect
                             id="ocr-engine-select"
@@ -1802,12 +1866,12 @@ export default function Digitisation() {
                             }
                         >
                             {isSubmittingBatch
-                                ? 'Submitting Batch…'
+                                ? t('digitisation.submittingBatch')
                                 : canProceed
-                                  ? 'Next Step'
+                                  ? t('digitisation.nextStep')
                                   : isValidatingAny
-                                    ? 'Validating…'
-                                    : 'Waiting For Validation'}
+                                    ? t('digitisation.validating')
+                                    : t('digitisation.waitingValidation')}
                         </NextButton>
 
                         {statusMsg && (
@@ -1825,8 +1889,11 @@ export default function Digitisation() {
                                     fontWeight: 700,
                                 }}
                             >
-                                Accepted: {acceptedSlots} | Rejected:{' '}
-                                {rejectedSlots} | Checking: {pendingSlots}
+                                {t('digitisation.counts', {
+                                    accepted: acceptedSlots,
+                                    rejected: rejectedSlots,
+                                    checking: pendingSlots,
+                                })}
                             </div>
                         )}
                     </RightColumn>
