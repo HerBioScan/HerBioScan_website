@@ -276,8 +276,12 @@ function JobCard({
             <StatusBadge $tone={tone}>{statusLabel}</StatusBadge>
 
             <CardTitleArea>
-                <div className="species-label">{t('history.jobId')}</div>
-                <h3>#{job.id}</h3>
+                <div className="species-label">{t('job.runName')}</div>
+                <h3>
+                    {t('digitisation.msg.runFallback', {
+                        date: formatDisplayDateTime(job.created_at),
+                    })}
+                </h3>
             </CardTitleArea>
 
             <CardImageStage $height="400px">
@@ -383,7 +387,7 @@ function JobCard({
                     </ErrorBlock>
                 ) : null}
 
-                {job.status === 'failed' || job.is_stuck ? (
+                {!job.is_shared && (job.status === 'failed' || job.is_stuck) ? (
                     <SmallBtn
                         $variant="neutral"
                         disabled={retrying}

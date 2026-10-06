@@ -1562,7 +1562,10 @@ export default function Identification() {
 
                     {!!imageUrl && (
                         <RightColumn>
-                            {imageUrl && !predictionloading && !jobFailed && (
+                            {imageUrl &&
+                                !predictionloading &&
+                                !jobFailed &&
+                                !jobMeta?.is_shared && (
                                 <VerificationCard $isColumn>
                                     {Boolean(jobMeta?.is_corrected) && (
                                         <CorrectedSpeciesBanner>

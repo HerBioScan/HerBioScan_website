@@ -11,7 +11,7 @@ class PredictionDashboardController extends Controller
     public function index()
     {
         $jobs = IdentificationRequest::with('predictions')
-            ->where('user_id', Auth::id())
+            ->where(fn ($q) => $q->where('user_id', Auth::id())->orWhere('is_shared', true))
             ->orderBy('created_at', 'desc')
             ->get();
 
