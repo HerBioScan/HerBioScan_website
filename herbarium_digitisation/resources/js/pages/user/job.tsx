@@ -811,11 +811,12 @@ function JobCard({
     const canOpenDetails =
         item.iqc_status === 'completed' || ocrProgress > 0 || herbascanProgress > 0;
     const notYetSubmitted = ocrProgress === 0 && herbascanProgress === 0;
-    const detailsHref = canOpenDetails
-        ? notYetSubmitted
-            ? `/digitisation/review?job_id=${encodeURIComponent(item.job_id)}`
-            : `/digitisation1?job_id=${encodeURIComponent(item.job_id)}`
-        : '#';
+    const buildDetailsHref = (section: 'ocr' | 'herbascan') =>
+        !canOpenDetails
+            ? '#'
+            : notYetSubmitted
+              ? `/digitisation/review?job_id=${encodeURIComponent(item.job_id)}`
+              : `/digitisation1?job_id=${encodeURIComponent(item.job_id)}#${section === 'herbascan' ? 'persisted-outputs' : 'plant-digitisation'}`;
 
     let badgeTone: 'ready' | 'processing' | 'failed' = 'processing';
     if (workflow.isCompleted) badgeTone = 'ready';
@@ -864,7 +865,7 @@ function JobCard({
                 )}
                 <InlineMeta>{t('job.ocrEngine', { engine: engineLabel })}</InlineMeta>
 
-                <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
+                <ClickableModule href={buildDetailsHref('ocr')} $enabled={canOpenDetails}>
                     <label>
                         <span>{t('job.ocrModule')} {(isOcrDone || workflow.isFailed) && '→'}</span>
                         <span className="action-text">
@@ -876,7 +877,7 @@ function JobCard({
                     </BarBg>
                 </ClickableModule>
 
-                <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
+                <ClickableModule href={buildDetailsHref('herbascan')} $enabled={canOpenDetails}>
                     <label>
                         <span>{t('job.herbascanModule')} {(isHerbascanDone || workflow.isFailed) && '→'}</span>
                         <span className="action-text">

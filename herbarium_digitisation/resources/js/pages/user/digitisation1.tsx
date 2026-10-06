@@ -623,6 +623,7 @@ const OutputsSection = styled.section`
     border: 1px solid ${(props) => props.theme.mutedText}30;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
     padding: 1.5rem;
+    scroll-margin-top: 1rem;
 `;
 
 const OutputsTitle = styled.h3`
@@ -1876,6 +1877,8 @@ export default function Digitisation1() {
         return params.get('job_id');
     }, []);
 
+    const didScrollToSection = useRef(false);
+
     const [data, setData] = useState<OcrResultsResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -2499,6 +2502,21 @@ export default function Digitisation1() {
     const [position, setPosition] = useState({ x: 0, y: 0 });
     const [isDragging, setIsDragging] = useState(false);
 
+    // Inertia jumps to the #hash section on arrival; re-snap once after data loads
+    // because the content above it grows and pushes the section down
+    useEffect(() => {
+        if (loading || didScrollToSection.current) return;
+        didScrollToSection.current = true;
+
+        const hash = window.location.hash.slice(1);
+        if (!hash) return;
+        requestAnimationFrame(() => {
+            document
+                .getElementById(hash)
+                ?.scrollIntoView({ behavior: 'auto', block: 'start' });
+        });
+    }, [loading]);
+
     // Reset zoom and position when switching between images
     useEffect(() => {
         setZoomScale(1);
@@ -2549,7 +2567,7 @@ export default function Digitisation1() {
 
             <MainContent>
                 <ContentWrapper $maxWidth="88rem">
-                    <Header>
+                    <Header id="plant-digitisation">
                         <h1>Plant Digitisation</h1>
                         <p>Analyze and Save Specimen Data</p>
                     </Header>
@@ -2969,7 +2987,7 @@ export default function Digitisation1() {
                         </DetailsSidebar>
                     </LayoutGrid>
 
-                    <OutputsSection>
+                    <OutputsSection id="persisted-outputs">
                         <OutputsTitle>Persisted Outputs</OutputsTitle>
                         <FilterCaption>
                             {selectedCard
