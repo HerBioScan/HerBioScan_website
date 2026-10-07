@@ -349,13 +349,36 @@ export default function SpeciesGalleryPage() {
     const { species, specimens, auth } = usePage().props as unknown as SpeciesPageProps;
     const { t } = useTranslation();
     const currentUserId = auth?.user?.user_id ?? null;
-    const [catalogMode, setCatalogMode] = useState<CatalogMode>('species');
+    const initialParams = useMemo(
+        () => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search)),
+        [],
+    );
+    const [catalogMode, setCatalogMode] = useState<CatalogMode>(() =>
+        initialParams?.get('tab') === 'specimens' ? 'specimens' : 'species',
+    );
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
     const [query, setQuery] = useState('');
     const [page, setPage] = useState(1);
     const [specimenPage, setSpecimenPage] = useState(1);
     const [mineOnly, setMineOnly] = useState(false);
     const [componentType, setComponentType] = useState<ComponentType>('whole_leaf');
+    // Set when we were sent here from the annotation editor's "Save & Update
+    // Sheet" / "Save Draft" actions, so the just-saved specimen is easy to
+    // find again instead of landing on an unremarkable list.
+    const [highlightSheetId] = useState<number | null>(() => {
+        const raw = initialParams?.get('highlight');
+        return raw ? Number(raw) : null;
+    });
+    const [showSavedBanner] = useState(() => initialParams?.get('saved') === '1');
+
+    useEffect(() => {
+        if (!initialParams?.has('saved') && !initialParams?.has('highlight')) return;
+        const url = new URL(window.location.href);
+        url.searchParams.delete('saved');
+        url.searchParams.delete('highlight');
+        window.history.replaceState({}, '', url.toString());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const boundsByOrgan = useMemo(() => {
         const result = {} as OrganRanges;
@@ -454,6 +477,14 @@ export default function SpeciesGalleryPage() {
         });
     }, [specimens, query, mineOnly, currentUserId]);
 
+    useEffect(() => {
+        if (highlightSheetId === null) return;
+        const idx = visibleSpecimens.findIndex((s) => s.sheet_id === highlightSheetId);
+        if (idx === -1) return;
+        setSpecimenPage(Math.floor(idx / PAGE_SIZE) + 1);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [highlightSheetId, visibleSpecimens]);
+
     const specimenTotalPages = Math.max(1, Math.ceil(visibleSpecimens.length / PAGE_SIZE));
     const safeSpecimenPage = Math.min(specimenPage, specimenTotalPages);
 
@@ -492,6 +523,22 @@ export default function SpeciesGalleryPage() {
                                 })}
                     </p>
                 </Header>
+
+                {showSavedBanner && (
+                    <div
+                        style={{
+                            margin: '0 0 1.5rem',
+                            padding: '0.65rem 0.9rem',
+                            borderRadius: '0.6rem',
+                            background: '#d1fae5',
+                            color: '#065f46',
+                            fontWeight: 700,
+                            fontSize: typography.sizes.small,
+                        }}
+                    >
+                        Annotation saved — the updated specimen is highlighted below.
+                    </div>
+                )}
 
                 <FilterBar style={{ marginBottom: '1.5rem' }}>
                     <FilterPill $active={catalogMode === 'species'} onClick={() => setCatalogMode('species')}>
@@ -717,7 +764,14 @@ export default function SpeciesGalleryPage() {
                                             href={`/manual-annotation?sheet_id=${s.sheet_id}`}
                                             style={{ textDecoration: 'none', display: 'block', height: '100%' }}
                                         >
-                                            <HistoryCard style={{ cursor: 'pointer' }}>
+                                            <HistoryCard
+                                                style={{
+                                                    cursor: 'pointer',
+                                                    ...(s.sheet_id === highlightSheetId
+                                                        ? { boxShadow: '0 0 0 3px #16a34a', borderColor: '#16a34a' }
+                                                        : {}),
+                                                }}
+                                            >
                                                 <CardImageStage $height="220px">
                                                     <CardImagePreview
                                                         src={s.thumbnail_url ?? imageNotFoundPlaceholder(300, 220, 'No Image')}
@@ -782,6 +836,11 @@ export default function SpeciesGalleryPage() {
                                         <ListRow
                                             key={s.sheet_id}
                                             onClick={() => router.get(`/manual-annotation?sheet_id=${s.sheet_id}`)}
+                                            style={
+                                                s.sheet_id === highlightSheetId
+                                                    ? { boxShadow: 'inset 0 0 0 2px #16a34a', background: '#16a34a1a' }
+                                                    : undefined
+                                            }
                                         >
                                             <ListTd>
                                                 <Tooltip>

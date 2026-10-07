@@ -546,12 +546,11 @@ const RawTextArea = styled.textarea`
     width: 100%;
     min-height: 340px;
     resize: vertical;
-    padding: 0.9rem;
-    border-radius: 0.9rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: 0.6rem;
     border: 1.5px solid ${(p) => p.theme.mutedText}40;
-    background: ${(p) => p.theme.background};
+    background: ${(p) => p.theme.cardBg};
     color: ${(p) => p.theme.text};
-    font-family: 'Consolas', 'Courier New', monospace;
     font-size: ${typography.sizes.small};
     line-height: 1.5;
     outline: none;
@@ -1142,6 +1141,11 @@ export default function AdminAnnotate() {
     const [batchName, setBatchName] = useState('');
     const [prefillKey, setPrefillKey] = useState('field_validation');
     const [activeJob, setActiveJob] = useState<ActiveJob | null>(null);
+    // 'done' filters the entry list below to just what's been saved so far,
+    // so hitting "View saved entries" shows exactly that instead of the
+    // mixed draft/done list.
+    const [entryFilter, setEntryFilter] = useState<'all' | 'done'>('all');
+    const entryListRef = useRef<HTMLDivElement>(null);
     const [autosaveState, setAutosaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
     const [batchFolderMessage, setBatchFolderMessage] = useState<
         string | null
@@ -1438,15 +1442,18 @@ export default function AdminAnnotate() {
 
             if (screen === 'job' && selectedId !== null) {
                 await finishJobEntry(selectedId);
+            } else if (linkedSheetId !== null) {
+                // Opened from a specimen's gallery card — go back to it
+                // (highlighted) rather than resetting into a blank "new
+                // annotation" form, which has nothing to do with that sheet.
+                router.visit(`/species?tab=specimens&highlight=${linkedSheetId}&saved=1`);
             } else {
-                const wasLinkedSheetSave = options?.markDone && linkedSheetId !== null;
                 resetForm();
                 setStatusMsg({
                     type: 'success',
-                    text: wasLinkedSheetSave
-                        ? t('annotate.msg.savedSheetUpdated')
-                        : payload.message || t('annotate.msg.saved'),
+                    text: payload.message || t('annotate.msg.saved'),
                 });
+                setScreen('list');
                 router.reload({ only: ['annotations'] });
             }
         } catch (error) {
@@ -2346,8 +2353,19 @@ export default function AdminAnnotate() {
                                 </span>
                             </StatusBanner>
                         )}
-                        <EntryList>
-                            {activeJob.entries.map((entry) => (
+                        <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                            <ModeButton type="button" $active={entryFilter === 'all'} onClick={() => setEntryFilter('all')}>
+                                {t('annotate.job.filterAll', { n: activeJob.entries.length })}
+                            </ModeButton>
+                            <ModeButton type="button" $active={entryFilter === 'done'} onClick={() => setEntryFilter('done')}>
+                                {t('annotate.job.filterSaved', { n: jobDone })}
+                            </ModeButton>
+                        </div>
+                        <EntryList ref={entryListRef}>
+                            {(entryFilter === 'done'
+                                ? activeJob.entries.filter((entry) => entry.status === 'done')
+                                : activeJob.entries
+                            ).map((entry) => (
                                 <EntryRow
                                     key={entry.id}
                                     type="button"
@@ -2363,6 +2381,11 @@ export default function AdminAnnotate() {
                                     </EntryBadge>
                                 </EntryRow>
                             ))}
+                            {entryFilter === 'done' && jobDone === 0 && (
+                                <MenuDescription style={{ padding: '0.75rem 0.9rem' }}>
+                                    {t('annotate.job.noSavedYet')}
+                                </MenuDescription>
+                            )}
                         </EntryList>
                     </BatchPanel>
                 )}
@@ -2704,6 +2727,21 @@ export default function AdminAnnotate() {
                                 </PrimaryButton>
                             )}
                         </div>
+
+                        {screen === 'job' && (
+                            <EditingBanner style={{ marginTop: '0.75rem', marginBottom: 0 }}>
+                                <span>{t('annotate.job.savedProgress', { done: jobDone, total: jobTotal })}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setEntryFilter('done');
+                                        entryListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                    }}
+                                >
+                                    {t('annotate.job.viewSaved')}
+                                </button>
+                            </EditingBanner>
+                        )}
 
                         {screen === 'job' && autosaveLabel && (
                             <MenuDescription style={{ marginTop: '0.6rem' }}>{autosaveLabel}</MenuDescription>

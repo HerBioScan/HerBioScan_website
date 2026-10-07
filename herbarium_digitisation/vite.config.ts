@@ -33,7 +33,7 @@ export default defineConfig({
           port: 5173,
         },
         cors: true,
-      },
+    },
     esbuild: {
         jsx: 'automatic',
     },

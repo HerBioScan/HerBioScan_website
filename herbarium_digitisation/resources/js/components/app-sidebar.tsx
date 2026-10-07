@@ -47,7 +47,7 @@ interface AdminAwareProps {
 // the sidebar simply clips its content while its width animates). Only the text
 // opacity changes: it fades in after the width animation, fades out before it.
 const revealTransition = (isCollapsed: boolean) =>
-    isCollapsed ? 'opacity 0.12s ease-out' : 'opacity 0.2s ease-in 0.25s';
+    isCollapsed ? 'opacity 0.12s ease-out' : 'opacity 0.12s ease-in 0.05s';
 
 // Icons sit at the centre of the collapsed 5rem rail: (4rem - 1.1rem) / 2
 const ICON_RAIL_PADDING = '1.45rem';

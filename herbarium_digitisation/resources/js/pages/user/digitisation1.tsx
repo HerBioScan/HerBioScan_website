@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import { RotateCcw } from 'lucide-react';
 import React, {
     useCallback,
@@ -23,7 +24,7 @@ import {
     MainContent,
     ContentWrapper,
     PageHeader as Header,
-    StatusBadge,
+    PrimaryButton,
     ResetZoomButton,
     ZoomButton,
     typography,
@@ -99,7 +100,6 @@ type PersistedOutputsResponse = {
 };
 
 type EditableDetails = Record<string, string>;
-type TranslateFn = ReturnType<typeof useTranslation>['t'];
 type CanonicalOcrDetailKey =
     | 'species'
     | 'genus'
@@ -185,12 +185,6 @@ const OCR_META_DETAIL_KEYS = new Set([
     'edited_details',
 ]);
 
-const pulse = keyframes`
-  0% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.2); opacity: 0.7; }
-  100% { transform: scale(1); opacity: 1; }
-`;
-
 const shimmer = keyframes`
   0% { background-position: -400px 0; }
   100% { background-position: 400px 0; }
@@ -223,39 +217,48 @@ const StatusPanel = styled.section`
 `;
 
 const StatusPanelBody = styled.div`
-    display: flex;
+    display: grid;
+    grid-template-columns: 1.4fr 1fr auto;
     gap: 2rem;
-    align-items: flex-start;
+    align-items: start;
+
+    @media (max-width: 900px) {
+        grid-template-columns: 1fr;
+    }
 `;
 
-const StatusPanelLeft = styled.div`
-    flex: 1;
+const DetailsTable = styled.div`
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 1rem;
+    row-gap: 0.5rem;
+`;
+
+const RunDetailsTable = styled.div`
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    border-radius: 0.65rem;
+    overflow: hidden;
+    margin-left: 1.25rem;
+
+    @media (max-width: 900px) {
+        margin-left: 0;
+    }
 `;
 
-const StatusPanelRight = styled.div`
+const RunDetailRow = styled.div`
     display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    align-items: flex-end;
-    min-width: 220px;
-`;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.55rem 0.9rem;
+    border-bottom: 1px solid ${(props) => props.theme.mutedText}20;
+    background: ${(props) => props.theme.background};
 
-const StatusBadgeRow = styled.div`
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-`;
-
-const InfoRow = styled.div`
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    font-size: ${typography.sizes.small};
-    color: ${(props) => props.theme.text};
+    &:last-child {
+        border-bottom: none;
+    }
 
     label {
         font-size: ${typography.sizes.small};
@@ -264,6 +267,42 @@ const InfoRow = styled.div`
         text-transform: uppercase;
         letter-spacing: 0.06em;
         white-space: nowrap;
+    }
+`;
+
+const RunDetailValue = styled.span<{ $color?: string }>`
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-align: right;
+    color: ${(props) => props.$color ?? props.theme.text};
+`;
+
+const GalleryColumn = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 10rem;
+`;
+
+const InfoRow = styled.div`
+    display: contents;
+
+    label {
+        font-size: ${typography.sizes.small};
+        font-weight: 800;
+        color: ${(props) => props.theme.mutedText};
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        white-space: nowrap;
+        align-self: baseline;
+    }
+
+    span {
+        font-size: ${typography.sizes.small};
+        color: ${(props) => props.theme.text};
+        align-self: baseline;
     }
 `;
 
@@ -351,79 +390,6 @@ const ZoomControls = styled.div`
     flex-direction: column;
     gap: 0.5rem;
     z-index: 20;
-`;
-
-const ValidationOverlay = styled.div`
-    position: absolute;
-    bottom: 1.5rem;
-    right: 1.5rem;
-    background: ${(props) => props.theme.cardBg}E6;
-    backdrop-filter: blur(10px);
-    border: 1px solid ${(props) => props.theme.mutedText}40;
-    padding: 1rem;
-    border-radius: 1.25rem;
-    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
-    min-width: 160px;
-    z-index: 10;
-    text-align: right;
-`;
-
-const StatusText = styled.div<{ $tone: 'ok' | 'warn' | 'error' }>`
-    font-size: ${typography.sizes.small};
-    font-weight: 800;
-    text-transform: uppercase;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem;
-    color: ${(props) => props.theme.text};
-    margin-top: 0.3rem;
-
-    .dot {
-        width: 8px;
-        height: 8px;
-        background: ${({ $tone }) =>
-            $tone === 'ok'
-                ? '#22c55e'
-                : $tone === 'error'
-                  ? '#ef4444'
-                  : '#f59e0b'};
-        border-radius: 50%;
-        box-shadow: 0 0 8px
-            ${({ $tone }) =>
-                $tone === 'ok'
-                    ? '#22c55e'
-                    : $tone === 'error'
-                      ? '#ef4444'
-                      : '#f59e0b'};
-        animation: ${pulse} 2s infinite ease-in-out;
-    }
-
-    .highlight {
-        color: ${({ $tone }) =>
-            $tone === 'ok'
-                ? '#16a34a'
-                : $tone === 'error'
-                  ? '#dc2626'
-                  : '#b45309'};
-    }
-`;
-
-const ValidationMetaText = styled.div`
-    margin-top: 0.45rem;
-    font-size: ${typography.sizes.small};
-    font-weight: 700;
-    text-transform: uppercase;
-    color: #64748b;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem;
-
-    .value {
-        color: #166534;
-        font-weight: 800;
-    }
 `;
 
 const DetailsSidebar = styled.div`
@@ -980,9 +946,6 @@ const EmptyOutputText = styled.p`
     color: ${(props) => props.theme.mutedText};
 `;
 
-const RAW_OCR_FONT_STACK =
-    "'Cascadia Code', 'SF Mono', Menlo, Consolas, 'Courier New', monospace";
-
 const RawOcrGroup = styled.div`
     border-bottom: 1px solid ${(props) => props.theme.mutedText}30;
     padding-bottom: 0.5rem;
@@ -1004,16 +967,24 @@ const RawOcrPanel = styled.pre`
     margin: 0;
     overflow-y: auto;
     box-sizing: border-box;
-    border: 1.5px solid ${(props) => props.theme.mutedText}25;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
     border-radius: 0.65rem;
     padding: 0.85rem 1rem;
-    font-family: ${RAW_OCR_FONT_STACK};
+    font-family: inherit;
     font-size: ${typography.sizes.small};
     line-height: 1.6;
     color: ${(props) => props.theme.text};
     background: ${(props) => props.theme.background};
     white-space: pre-wrap;
     word-break: break-word;
+
+    &::-webkit-scrollbar {
+        width: 5px;
+    }
+    &::-webkit-scrollbar-thumb {
+        background: ${(props) => props.theme.mutedText}40;
+        border-radius: 10px;
+    }
 `;
 
 const RawOcrPlaceholder = styled.span`
@@ -1032,6 +1003,12 @@ function toneForStatus(status: string): 'ok' | 'warn' | 'error' {
     if (status === 'completed') return 'ok';
     if (status === 'failed') return 'error';
     return 'warn';
+}
+
+function toneHex(tone: 'ok' | 'warn' | 'error'): string {
+    if (tone === 'ok') return '#16a34a';
+    if (tone === 'error') return '#dc2626';
+    return '#b45309';
 }
 
 function normalizeEditableDetails(payload: unknown): EditableDetails {
@@ -1740,13 +1717,6 @@ function normalizeRotationDegrees(value: number | null | undefined): number {
     }
 
     return ((Math.round(value) % 360) + 360) % 360;
-}
-
-function formatRotationCorrection(value: number, t: TranslateFn): string {
-    if (value === 90) return t('digitisation.rotation.cw');
-    if (value === 180) return t('digitisation.rotation.half');
-    if (value === 270) return t('digitisation.rotation.ccw');
-    return t('digitisation.rotation.other', { n: value });
 }
 
 function normalizeSegmentationGroupKey(value: string): string {
@@ -2611,7 +2581,7 @@ export default function Digitisation1() {
 
                     <StatusPanel>
                         <StatusPanelBody>
-                            <StatusPanelLeft>
+                            <DetailsTable>
                                 <InfoRow>
                                     <label>{t('ocrResults.job')}</label>
                                     <span>{jobId ?? '-'}</span>
@@ -2651,54 +2621,78 @@ export default function Digitisation1() {
                                         </span>
                                     </InfoRow>
                                 ) : null}
-                            </StatusPanelLeft>
-
-                            <StatusPanelRight>
-                                <StatusBadgeRow>
-                                    <StatusBadge $tone="info" $inline>
-                                        {t('ocrResults.engine', {
-                                            engine:
-                                                data?.ocr_engine === 'qwen'
-                                                    ? 'Qwen OCR'
-                                                    : data?.ocr_engine === 'tesseract'
-                                                      ? 'Tesseract OCR'
-                                                      : (data?.ocr_engine ?? t('job.defaultEngine')),
-                                        })}
-                                    </StatusBadge>
-                                    <StatusBadge
-                                        $tone={toneForStatus(statusText)}
-                                        $inline
-                                    >
-                                        {t('ocrResults.ocrBadge', { status: translateStatus(statusText) })}
-                                    </StatusBadge>
-                                    <StatusBadge
-                                        $tone={herbascanTone}
-                                        $inline
-                                    >
-                                        {t('ocrResults.herbascanBadge', { status: translateStatus(herbascanStatus) })}
-                                    </StatusBadge>
-                                </StatusBadgeRow>
-
                                 {stalledServices.length > 0 ? (
-                                    <StallWarning>
-                                        <span>&#9888;</span>
+                                    <InfoRow>
+                                        <label>{t('ocrResults.warningLabel')}</label>
                                         <span>
-                                            <strong>
-                                                {t('ocrResults.stallTitle', {
-                                                    services: stalledServices.join(t('ocrResults.stallJoin')),
-                                                })}
-                                            </strong>{' '}
-                                            {t('ocrResults.stallBody')}
+                                            <StallWarning>
+                                                <span>&#9888;</span>
+                                                <span>
+                                                    <strong>
+                                                        {t('ocrResults.stallTitle', {
+                                                            services: stalledServices.join(t('ocrResults.stallJoin')),
+                                                        })}
+                                                    </strong>{' '}
+                                                    {t('ocrResults.stallBody')}
+                                                </span>
+                                            </StallWarning>
                                         </span>
-                                    </StallWarning>
+                                    </InfoRow>
                                 ) : null}
-                                {error ? <ErrorText>{error}</ErrorText> : null}
+                                {error ? (
+                                    <InfoRow>
+                                        <label>{t('ocrResults.errorLabel')}</label>
+                                        <span>
+                                            <ErrorText>{error}</ErrorText>
+                                        </span>
+                                    </InfoRow>
+                                ) : null}
                                 {!error && data?.ocr_error_message ? (
-                                    <ErrorText>
-                                        {data.ocr_error_message}
-                                    </ErrorText>
+                                    <InfoRow>
+                                        <label>{t('ocrResults.errorLabel')}</label>
+                                        <span>
+                                            <ErrorText>{data.ocr_error_message}</ErrorText>
+                                        </span>
+                                    </InfoRow>
                                 ) : null}
-                            </StatusPanelRight>
+                            </DetailsTable>
+
+                            <RunDetailsTable>
+                                <RunDetailRow>
+                                    <label>{t('ocrResults.engineLabel')}</label>
+                                    <RunDetailValue>
+                                        {data?.ocr_engine === 'qwen'
+                                            ? 'Qwen OCR'
+                                            : data?.ocr_engine === 'tesseract'
+                                              ? 'Tesseract OCR'
+                                              : (data?.ocr_engine ?? t('job.defaultEngine'))}
+                                    </RunDetailValue>
+                                </RunDetailRow>
+                                <RunDetailRow>
+                                    <label>{t('ocrResults.ocrLabel')}</label>
+                                    <RunDetailValue $color={toneHex(toneForStatus(statusText))}>
+                                        {translateStatus(statusText)}
+                                    </RunDetailValue>
+                                </RunDetailRow>
+                                <RunDetailRow>
+                                    <label>{t('ocrResults.herbascanLabel')}</label>
+                                    <RunDetailValue $color={toneHex(herbascanTone)}>
+                                        {translateStatus(herbascanStatus)}
+                                    </RunDetailValue>
+                                </RunDetailRow>
+                            </RunDetailsTable>
+
+                            <GalleryColumn>
+                                {workflowProgress.isCompleted && (
+                                    <PrimaryButton
+                                        type="button"
+                                        style={{ width: 'auto', padding: '0.6rem 1.1rem' }}
+                                        onClick={() => router.visit('/species?tab=specimens')}
+                                    >
+                                        {t('ocrResults.viewInGallery')}
+                                    </PrimaryButton>
+                                )}
+                            </GalleryColumn>
                         </StatusPanelBody>
                     </StatusPanel>
 
@@ -2772,48 +2766,6 @@ export default function Digitisation1() {
                                     </PlaceholderText>
                                 )}
                             </ImageStage>
-
-                            <ValidationOverlay>
-                                <p
-                                    style={{
-                                        fontSize: typography.sizes.small,
-                                        color: '#64748b',
-                                        fontWeight: 800,
-                                        textTransform: 'uppercase',
-                                        letterSpacing: '0.1em',
-                                        marginBottom: '4px',
-                                        borderBottom: '1px solid #f3f4f6',
-                                        paddingBottom: '2px',
-                                    }}
-                                >
-                                    {t('ocrResults.ocrValidation')}
-                                </p>
-                                <StatusText
-                                    $tone={toneForStatus(
-                                        selectedCard?.ocr_status ?? statusText,
-                                    )}
-                                >
-                                    {t('ocrResults.status')}{' '}
-                                    <span className="highlight">
-                                        {translateStatus(selectedCard?.ocr_status ?? statusText)}
-                                    </span>
-                                    <span className="dot" />
-                                </StatusText>
-
-                                {selectedRotationCorrection > 0 ? (
-                                    <ValidationMetaText>
-                                        {t('digitisation.orientation')}
-                                        <span className="value">
-                                            {t('digitisation.corrected', {
-                                                rotation: formatRotationCorrection(
-                                                    selectedRotationCorrection,
-                                                    t,
-                                                ),
-                                            })}
-                                        </span>
-                                    </ValidationMetaText>
-                                ) : null}
-                            </ValidationOverlay>
                         </PreviewCard>
 
                         <DetailsSidebar>

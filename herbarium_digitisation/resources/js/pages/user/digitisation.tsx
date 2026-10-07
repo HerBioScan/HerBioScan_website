@@ -1728,7 +1728,15 @@ export default function Digitisation() {
                                             {badge.text}
                                         </span>
                                     </StatusText>
-                                ) : null}
+                                ) : (
+                                    <StatusText $tone="neutral">
+                                        <span className="dot" />
+                                        {t('digitisation.quality')}
+                                        <span className="highlight">
+                                            {t('digitisation.badge.disabled')}
+                                        </span>
+                                    </StatusText>
+                                )}
 
                                 {activeRotationCorrection > 0 ? (
                                     <OrientationText>
