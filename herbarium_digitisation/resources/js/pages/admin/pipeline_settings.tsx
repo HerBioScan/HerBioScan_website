@@ -3,6 +3,7 @@ import styled from "styled-components";
 import { usePage, router } from '@inertiajs/react';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { useTranslation } from '@/lib/i18n';
 import {
   Card,
   MainContent,
@@ -77,6 +78,7 @@ const SwitchThumb = styled.span`
 type ServiceKey = 'iqc' | 'cc' | 'ocr' | 'herbascan';
 
 export default function PipelineSettings() {
+  const { t } = useTranslation();
   const { iqcEnabled, ccEnabled, ocrEnabled, herbascanEnabled } = usePage().props as unknown as {
     iqcEnabled: boolean;
     ccEnabled: boolean;
@@ -103,36 +105,19 @@ export default function PipelineSettings() {
     label: string;
     description: string;
     enabled: boolean;
-  }> = [
-    {
-      key: 'iqc',
-      label: 'Image Quality Check',
-      description:
-        'Screens uploaded images and rejects blurry or unusable ones before extraction. When off, all uploads are auto-accepted.',
-      enabled: iqcEnabled,
-    },
-    {
-      key: 'cc',
-      label: 'Colour Correction',
-      description:
-        'Corrects colour using a reference colour card before images are sent for extraction. When off, original images are used as-is.',
-      enabled: ccEnabled,
-    },
-    {
-      key: 'ocr',
-      label: 'OCR Extraction',
-      description:
-        'Extracts text from accepted images after submission. When off, submissions skip OCR without blocking HerbaScan.',
-      enabled: ocrEnabled,
-    },
-    {
-      key: 'herbascan',
-      label: 'HerbaScan',
-      description:
-        'Sends accepted images to HerbaScan for measurement and segmentation. When off, submissions skip HerbaScan without blocking OCR.',
-      enabled: herbascanEnabled,
-    },
-  ];
+  }> = (
+    [
+      ['iqc', iqcEnabled],
+      ['cc', ccEnabled],
+      ['ocr', ocrEnabled],
+      ['herbascan', herbascanEnabled],
+    ] as const
+  ).map(([key, enabled]) => ({
+    key,
+    label: t(`pipeline.services.${key}.label`),
+    description: t(`pipeline.services.${key}.description`),
+    enabled,
+  }));
 
   return (
     <PageContainer>
@@ -140,11 +125,8 @@ export default function PipelineSettings() {
 
       <MainContent $gap="2rem" $overflowY="auto">
         <div>
-          <PageTitle>Pipeline Settings</PageTitle>
-          <MutedText>
-            Turn digitisation services on or off. Disabled services are skipped automatically —
-            the flow keeps working either way.
-          </MutedText>
+          <PageTitle>{t('admin.pipelineSettings')}</PageTitle>
+          <MutedText>{t('pipeline.subtitle')}</MutedText>
         </div>
 
         <SettingsGrid>
@@ -157,14 +139,14 @@ export default function PipelineSettings() {
                 </ServiceInfo>
                 <ServiceControls>
                   <StatusBadge $inline $tone={service.enabled ? 'active' : 'inactive'}>
-                    {service.enabled ? 'Active' : 'Disabled'}
+                    {service.enabled ? t('pipeline.active') : t('pipeline.disabled')}
                   </StatusBadge>
                   <SwitchTrack
                     $on={service.enabled}
                     disabled={pending === service.key}
                     role="switch"
                     aria-checked={service.enabled}
-                    aria-label={`Toggle ${service.label}`}
+                    aria-label={t('pipeline.toggle', { service: service.label })}
                     onClick={() => toggle(service.key, service.enabled)}
                   >
                     <SwitchThumb />

@@ -58,8 +58,8 @@ class WfoImportController extends Controller
         if (!is_dir($directory) || !empty($missing)) {
             return back()->withErrors([
                 'source_directory' => is_dir($directory)
-                    ? 'Missing required file(s) in that directory: ' . implode(', ', $missing)
-                    : 'That directory does not exist on the server.',
+                    ? __('Missing required file(s) in that directory: :files', ['files' => implode(', ', $missing)])
+                    : __('That directory does not exist on the server.'),
             ]);
         }
 
