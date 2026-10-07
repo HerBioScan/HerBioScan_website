@@ -47,7 +47,7 @@ class AuthController extends Controller
             'remember_token'     => Str::random(10),
         ]);
 
-        return redirect('/login')->with('success', 'Account created successfully. Please sign in.');
+        return redirect('/login')->with('success', __('Account created successfully. Please sign in.'));
         // Auth::login($user);
 
         // return redirect('/dashboard');
@@ -65,19 +65,19 @@ class AuthController extends Controller
 
         if (!$user) {
             return back()->withErrors([
-                'email' => 'This email is not registered in our system.',
+                'email' => __('This email is not registered in our system.'),
             ]);
         }
 
         if (!Hash::check($request->password, $user->password)) {
             return back()->withErrors([
-                'password' => 'The password you entered is incorrect.',
+                'password' => __('The password you entered is incorrect.'),
             ]);
         }
 
         if ($user->status === 'inactive') {
             return back()->withErrors([
-                'email' => 'Your account has been deactivated. Please contact an administrator.',
+                'email' => __('Your account has been deactivated. Please contact an administrator.'),
             ]);
         }
 
@@ -149,7 +149,7 @@ class AuthController extends Controller
         );
 
         if ($status === Password::PASSWORD_RESET) {
-            return redirect('/login')->with('success', 'Password reset successfully. Please sign in.');
+            return redirect('/login')->with('success', __('Password reset successfully. Please sign in.'));
         }
 
         return back()->withErrors(['email' => __($status)]);
