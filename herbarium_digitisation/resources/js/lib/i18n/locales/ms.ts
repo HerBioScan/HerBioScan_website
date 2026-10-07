@@ -203,7 +203,10 @@ export const ms: Dictionary = {
         title: 'Katalog Spesies',
         showingRange: 'Memaparkan {{from}}–{{to}} daripada {{total}} spesies',
         showingAll: 'Memaparkan kesemua {{shown}} daripada {{total}} spesies',
+        showingRangeSpecimens: 'Memaparkan {{from}}–{{to}} daripada {{total}} spesimen',
+        showingAllSpecimens: 'Memaparkan kesemua {{shown}} daripada {{total}} spesimen',
         searchPlaceholder: 'Cari spesies...',
+        searchPlaceholderSpecimens: 'Cari spesimen mengikut spesies atau pengumpul...',
         grid: 'Grid',
         list: 'Senarai',
         resetFilters: 'Set semula penapis',
@@ -622,6 +625,14 @@ export const ms: Dictionary = {
             s3: 'Pengekstrakan',
             s4: 'Selesai',
         },
+        pipeline: {
+            iqc: 'Semakan Kualiti Imej',
+            cc: 'Pembetulan Warna',
+            ocr: 'OCR',
+            herbascan: 'HerbaScan',
+            on: 'Hidup',
+            offAdmin: 'Dimatikan (dilumpuhkan oleh pentadbir)',
+        },
         stage: {
             decode: 'semakan nyahkod',
             resolution: 'semakan resolusi',
@@ -670,6 +681,9 @@ export const ms: Dictionary = {
             runFallback: 'Larian {{date}}',
             uploadedRunning:
                 '{{n}} imej dimuat naik. Menjalankan semakan kualiti...',
+            uploadingOnly: 'Memuat naik {{n}} imej...',
+            allUploadedNoIqc:
+                'Imej berjaya dimuat naik. Tekan Langkah Seterusnya untuk menghantar kelompok.',
             uploadFailed: 'Muat naik gagal. Sila cuba lagi.',
             noJobId: 'Muat naik berjaya, tetapi tiada ID kerja dikembalikan.',
             waitValidation:
@@ -727,6 +741,8 @@ export const ms: Dictionary = {
         nextStep: 'Langkah Seterusnya',
         validating: 'Mengesahkan…',
         waitingValidation: 'Menunggu Pengesahan',
+        uploading: 'Memuat naik…',
+        waitingUpload: 'Menunggu Muat Naik',
         counts: 'Diterima: {{accepted}} | Ditolak: {{rejected}} | Menyemak: {{checking}}',
     },
     annotate: {
@@ -824,6 +840,9 @@ export const ms: Dictionary = {
             markDoneNext: 'Tanda Selesai & Seterusnya',
             update: 'Kemas Kini Anotasi',
             save: 'Simpan Anotasi',
+            saveDraft: 'Simpan Draf',
+            saveAndUpdateSheet: 'Simpan & Kemas Kini Helaian',
+            updateSheetTitle: 'Menandakan anotasi ini selesai dan menghantar medan yang disunting ke helaian spesimen',
         },
         autosave: {
             saving: 'Menyimpan draf…',
@@ -868,6 +887,7 @@ export const ms: Dictionary = {
             rawRequired: 'Teks OCR mentah diperlukan.',
             saveFailed: 'Gagal menyimpan anotasi.',
             saved: 'Anotasi disimpan.',
+            savedSheetUpdated: 'Disimpan — helaian spesimen telah dikemas kini.',
             deleteConfirm: 'Padam anotasi ini? Tindakan ini tidak boleh dibuat asal.',
             deleteFailed: 'Gagal memadam anotasi.',
             untitledBatch: 'Kelompok tanpa nama',
