@@ -32,6 +32,7 @@ import SuitabilityMapLayer, {
     SuitabilityDistribution,
     SuitabilityLegend,
 } from '@/components/SuitabilityMapLayer';
+import { useTranslation } from '@/lib/i18n';
 
 // The pipeline stores raw CMIP6/CHELSA codes (e.g. "ssp585", "2041-2070",
 // "GFDL-ESM4"); everything below is display-only plain-language metadata,
@@ -39,47 +40,48 @@ import SuitabilityMapLayer, {
 const CURRENT_ACCENT = '#2563eb';
 const FUTURE_ACCENT = '#d97706';
 
-const PERIOD_INFO: Record<string, { label: string; years: string }> = {
-    '2011-2040': { label: 'Near future', years: '2011–2040' },
-    '2041-2070': { label: 'Mid-century', years: '2041–2070' },
-    '2071-2100': { label: 'End of century', years: '2071–2100' },
+// Labels/descriptions live in the i18n dictionaries under `distribution.*`;
+// these tables only map the raw codes to dictionary keys and fixed metadata.
+const PERIOD_INFO: Record<
+    string,
+    { key: 'nearFuture' | 'midCentury' | 'endOfCentury'; years: string }
+> = {
+    '2011-2040': { key: 'nearFuture', years: '2011–2040' },
+    '2041-2070': { key: 'midCentury', years: '2041–2070' },
+    '2071-2100': { key: 'endOfCentury', years: '2071–2100' },
 };
 
 const SSP_INFO: Record<
     string,
-    { label: string; code: string; description: string }
+    { key: 'ssp126' | 'ssp370' | 'ssp585'; code: string }
 > = {
-    ssp126: {
-        label: 'Low emissions',
-        code: 'SSP1-2.6',
-        description: 'Strong climate action',
-    },
-    ssp370: {
-        label: 'Medium-high emissions',
-        code: 'SSP3-7.0',
-        description: 'Limited climate action',
-    },
-    ssp585: {
-        label: 'High emissions',
-        code: 'SSP5-8.5',
-        description: 'Fossil-fuel heavy, strongest warming',
-    },
+    ssp126: { key: 'ssp126', code: 'SSP1-2.6' },
+    ssp370: { key: 'ssp370', code: 'SSP3-7.0' },
+    ssp585: { key: 'ssp585', code: 'SSP5-8.5' },
 };
 
-const GCM_FULL_NAME: Record<string, string> = {
-    'GFDL-ESM4':
-        'Geophysical Fluid Dynamics Laboratory Earth System Model, version 4',
-    'IPSL-CM6A-LR':
-        'Institut Pierre-Simon Laplace Climate Model 6A, low resolution',
-    'MPI-ESM1-2-HR':
-        'Max Planck Institute Earth System Model 1.2, high resolution',
-    'MRI-ESM2-0':
-        'Meteorological Research Institute Earth System Model, version 2.0',
-    'UKESM1-0-LL': 'UK Earth System Model, version 1.0, low resolution',
+const GCM_KEY: Record<string, 'gfdl' | 'ipsl' | 'mpi' | 'mri' | 'ukesm'> = {
+    'GFDL-ESM4': 'gfdl',
+    'IPSL-CM6A-LR': 'ipsl',
+    'MPI-ESM1-2-HR': 'mpi',
+    'MRI-ESM2-0': 'mri',
+    'UKESM1-0-LL': 'ukesm',
 };
 
-const periodLabel = (p: string) => PERIOD_INFO[p]?.label ?? p;
-const sspLabel = (s: string) => SSP_INFO[s]?.label ?? s;
+const ENV_VAR_CODES = [
+    'bio2',
+    'bio4',
+    'bio10',
+    'bio16',
+    'bio18',
+    'bio19',
+    'soc',
+    'sand',
+    'nitrogen',
+] as const;
+type EnvVarCode = (typeof ENV_VAR_CODES)[number];
+const isEnvVarCode = (code: string): code is EnvVarCode =>
+    (ENV_VAR_CODES as readonly string[]).includes(code);
 
 const unique = (values: string[]) => Array.from(new Set(values)).sort();
 
@@ -542,6 +544,26 @@ interface EnvQuery {
 }
 
 export default function SpeciesDistribution() {
+    const { t } = useTranslation();
+    const periodLabel = (p: string) => {
+        const info = PERIOD_INFO[p];
+        return info ? t(`distribution.periods.${info.key}`) : p;
+    };
+    const periodLabelLower = (p: string) => {
+        const info = PERIOD_INFO[p];
+        return info ? t(`distribution.periodsLower.${info.key}`) : p;
+    };
+    const sspLabel = (s: string) => {
+        const info = SSP_INFO[s];
+        return info ? t(`distribution.ssp.${info.key}`) : s;
+    };
+    const sspLabelLower = (s: string) => {
+        const info = SSP_INFO[s];
+        return info ? t(`distribution.sspLower.${info.key}`) : s;
+    };
+    const envVarLabel = (v: EnvVariable) =>
+        isEnvVarCode(v.code) ? t(`distribution.env.vars.${v.code}`) : v.label;
+
     const [species, setSpecies] = useState<SpeciesOption[]>([]);
     const [selectedPlantId, setSelectedPlantId] = useState<number | null>(null);
     const [distribution, setDistribution] =
@@ -587,7 +609,7 @@ export default function SpeciesDistribution() {
                     loading: false,
                     error:
                         err.response?.data?.error ??
-                        'Failed to load environmental data.',
+                        t('distribution.env.loadError'),
                 }),
             );
     };
@@ -644,33 +666,43 @@ export default function SpeciesDistribution() {
         ? `${periodLabel(selectedScenarioObj.period)} · ${sspLabel(selectedScenarioObj.ssp)}`
         : '';
     const legendTitle = selectedScenarioObj
-        ? `Future suitability · ${scenarioShort}`
-        : 'Current climate suitability';
+        ? t('distribution.legendFuture', { scenario: scenarioShort })
+        : t('distribution.legendCurrent');
     const badgeTitle =
         effView === 'swipe'
-            ? 'Comparing'
+            ? t('distribution.badge.comparing')
             : effView === 'change'
-              ? 'Change vs current'
+              ? t('distribution.badge.changeVsCurrent')
               : isFuture
-                ? 'Future projection'
-                : 'Current climate';
+                ? t('distribution.badge.futureProjection')
+                : t('distribution.badge.currentClimate');
     const badgeDetail =
         effView === 'swipe'
-            ? `Current climate ⟷ ${scenarioShort}`
+            ? t('distribution.badge.currentVsScenario', {
+                  scenario: scenarioShort,
+              })
             : effView === 'change'
-              ? `${scenarioShort}, minus current climate`
+              ? t('distribution.badge.minusCurrent', {
+                    scenario: scenarioShort,
+                })
               : selectedScenarioObj
                 ? `${periodLabel(selectedScenarioObj.period)} (${PERIOD_INFO[selectedScenarioObj.period]?.years ?? selectedScenarioObj.period}) · ${sspLabel(selectedScenarioObj.ssp)}`
-                : 'Baseline (historical) climate';
+                : t('distribution.badge.baseline');
     const scenarioDescription = selectedScenarioObj
-        ? `the ${periodLabel(selectedScenarioObj.period).toLowerCase()} (${PERIOD_INFO[selectedScenarioObj.period]?.years ?? selectedScenarioObj.period}) under ${sspLabel(selectedScenarioObj.ssp).toLowerCase()}`
+        ? t('distribution.scenarioDesc', {
+              period: periodLabelLower(selectedScenarioObj.period),
+              years:
+                  PERIOD_INFO[selectedScenarioObj.period]?.years ??
+                  selectedScenarioObj.period,
+              ssp: sspLabelLower(selectedScenarioObj.ssp),
+          })
         : '';
     const scenarioSummary =
         effView === 'swipe'
-            ? `Left: current climate. Right: ${scenarioDescription}. Drag the handle on the map.`
+            ? t('distribution.summarySwipe', { desc: scenarioDescription })
             : effView === 'change'
-              ? `Red = less suitable than today, blue = more suitable, for ${scenarioDescription}.`
-              : `Habitat suitability for ${scenarioDescription}.`;
+              ? t('distribution.summaryChange', { desc: scenarioDescription })
+              : t('distribution.summarySingle', { desc: scenarioDescription });
 
     return (
         <>
@@ -775,7 +807,9 @@ export default function SpeciesDistribution() {
                                     );
                                 }}
                             >
-                                <SwipeLabel $side="left">Current</SwipeLabel>
+                                <SwipeLabel $side="left">
+                                    {t('distribution.swipeCurrent')}
+                                </SwipeLabel>
                                 <SwipeLabel $side="right">
                                     {scenarioShort}
                                 </SwipeLabel>
@@ -788,14 +822,14 @@ export default function SpeciesDistribution() {
                             <ToolbarBtn
                                 onClick={() => setResetSignal((v) => v + 1)}
                             >
-                                <RotateCcw size={14} /> RESET VIEW
+                                <RotateCcw size={14} /> {t('map.resetView')}
                             </ToolbarBtn>
                         </MapToolbar>
                         {distribution && (
                             <MapLegend>
                                 {effView === 'change' ? (
                                     <ChangeLegend
-                                        title="Change from current climate"
+                                        title={t('distribution.legendChange')}
                                         accent={accent}
                                     />
                                 ) : (
@@ -810,7 +844,7 @@ export default function SpeciesDistribution() {
 
                     <ControlPanel>
                         <PanelSection>
-                            <PanelLabel>Species</PanelLabel>
+                            <PanelLabel>{t('distribution.species')}</PanelLabel>
                             <SelectWrapper>
                                 <Select
                                     value={selectedPlantId ?? ''}
@@ -833,43 +867,44 @@ export default function SpeciesDistribution() {
                             </SelectWrapper>
                             {species.length === 0 && !loading && (
                                 <EmptyState>
-                                    No published distribution models yet.
+                                    {t('distribution.noModels')}
                                 </EmptyState>
                             )}
                         </PanelSection>
 
                         {distribution && futureScenarios.length > 0 && (
                             <PanelSection>
-                                <PanelLabel>Climate Scenario</PanelLabel>
+                                <PanelLabel>
+                                    {t('distribution.climateScenario')}
+                                </PanelLabel>
                                 <ModeToggle>
                                     <ModeButton
                                         $active={mode === 'current'}
                                         $accent={CURRENT_ACCENT}
                                         onClick={() => setMode('current')}
                                     >
-                                        Current climate
+                                        {t('distribution.currentClimate')}
                                     </ModeButton>
                                     <ModeButton
                                         $active={mode === 'future'}
                                         $accent={FUTURE_ACCENT}
                                         onClick={() => setMode('future')}
                                     >
-                                        Future projection
+                                        {t('distribution.futureProjection')}
                                     </ModeButton>
                                 </ModeToggle>
 
                                 {mode === 'current' && (
                                     <HelperText>
-                                        Where the species is suitable under
-                                        today&apos;s (baseline) climate. Switch
-                                        to &quot;Future projection&quot; to see
-                                        how that may change.
+                                        {t('distribution.currentHelp')}
                                     </HelperText>
                                 )}
 
                                 {mode === 'future' && (
                                     <>
-                                        <StepLabel>1. Time period</StepLabel>
+                                        <StepLabel>
+                                            {t('distribution.step1Period')}
+                                        </StepLabel>
                                         <OptionGrid
                                             $columns={periodOptions.length}
                                         >
@@ -892,7 +927,7 @@ export default function SpeciesDistribution() {
                                         </OptionGrid>
 
                                         <StepLabel>
-                                            2. Emissions level
+                                            {t('distribution.step2Emissions')}
                                         </StepLabel>
                                         <OptionGrid $columns={1}>
                                             {sspOptions.map((s) => (
@@ -909,17 +944,18 @@ export default function SpeciesDistribution() {
                                                     </OptionTitle>
                                                     {SSP_INFO[s] && (
                                                         <OptionSub>
-                                                            {
-                                                                SSP_INFO[s]
-                                                                    .description
-                                                            }
+                                                            {t(
+                                                                `distribution.sspDescription.${SSP_INFO[s].key}`,
+                                                            )}
                                                         </OptionSub>
                                                     )}
                                                 </OptionButton>
                                             ))}
                                         </OptionGrid>
 
-                                        <StepLabel>3. Climate model</StepLabel>
+                                        <StepLabel>
+                                            {t('distribution.step3Model')}
+                                        </StepLabel>
                                         <SelectWrapper>
                                             <Select
                                                 value={effGcm}
@@ -936,11 +972,16 @@ export default function SpeciesDistribution() {
                                             <SelectChevron size={16} />
                                         </SelectWrapper>
                                         <HelperText>
-                                            {GCM_FULL_NAME[effGcm] ??
-                                                'Which research model simulated the future climate.'}
+                                            {GCM_KEY[effGcm]
+                                                ? t(
+                                                      `distribution.gcm.${GCM_KEY[effGcm]}`,
+                                                  )
+                                                : t('distribution.modelHelp')}
                                         </HelperText>
 
-                                        <StepLabel>Map view</StepLabel>
+                                        <StepLabel>
+                                            {t('distribution.mapView')}
+                                        </StepLabel>
                                         <OptionGrid $columns={3}>
                                             <OptionButton
                                                 $active={effView === 'single'}
@@ -950,10 +991,14 @@ export default function SpeciesDistribution() {
                                                 }
                                             >
                                                 <OptionTitle>
-                                                    Scenario only
+                                                    {t(
+                                                        'distribution.scenarioOnly',
+                                                    )}
                                                 </OptionTitle>
                                                 <OptionSub>
-                                                    Suitability map
+                                                    {t(
+                                                        'distribution.suitabilityMap',
+                                                    )}
                                                 </OptionSub>
                                             </OptionButton>
                                             <OptionButton
@@ -962,10 +1007,12 @@ export default function SpeciesDistribution() {
                                                 onClick={() => setView('swipe')}
                                             >
                                                 <OptionTitle>
-                                                    Compare
+                                                    {t('distribution.compare')}
                                                 </OptionTitle>
                                                 <OptionSub>
-                                                    Drag to swipe
+                                                    {t(
+                                                        'distribution.dragToSwipe',
+                                                    )}
                                                 </OptionSub>
                                             </OptionButton>
                                             <OptionButton
@@ -976,16 +1023,20 @@ export default function SpeciesDistribution() {
                                                 }
                                             >
                                                 <OptionTitle>
-                                                    Change map
+                                                    {t(
+                                                        'distribution.changeMap',
+                                                    )}
                                                 </OptionTitle>
                                                 <OptionSub>
-                                                    Gain / loss
+                                                    {t('distribution.gainLoss')}
                                                 </OptionSub>
                                             </OptionButton>
                                         </OptionGrid>
                                         <InfoBox>
                                             <strong>
-                                                What you&apos;re seeing
+                                                {t(
+                                                    'distribution.whatYoureSeeing',
+                                                )}
                                             </strong>
                                             <span>{scenarioSummary}</span>
                                         </InfoBox>
@@ -1001,8 +1052,8 @@ export default function SpeciesDistribution() {
                                     >
                                         <Info size={14} />
                                         {showGlossary
-                                            ? 'Hide explanation'
-                                            : 'What do these mean?'}
+                                            ? t('distribution.hideExplanation')
+                                            : t('distribution.whatDoTheseMean')}
                                         <ChevronDown
                                             size={14}
                                             style={{
@@ -1019,42 +1070,33 @@ export default function SpeciesDistribution() {
                                             <>
                                                 <span>
                                                     <strong>
-                                                        Time period:
+                                                        {t(
+                                                            'distribution.glossary.periodLabel',
+                                                        )}
                                                     </strong>{' '}
-                                                    the 30-year window of future
-                                                    climate used for the
-                                                    projection.
+                                                    {t(
+                                                        'distribution.glossary.periodBody',
+                                                    )}
                                                 </span>
                                                 <span>
                                                     <strong>
-                                                        Emissions level:
+                                                        {t(
+                                                            'distribution.glossary.emissionsLabel',
+                                                        )}
                                                     </strong>{' '}
-                                                    an assumed future path of
-                                                    greenhouse-gas emissions (a
-                                                    Shared Socioeconomic
-                                                    Pathway, SSP). The code
-                                                    number is the extra heating
-                                                    by 2100 in W/m². Official
-                                                    names: SSP1-2.6
-                                                    &quot;Sustainability&quot;,
-                                                    SSP3-7.0 &quot;Regional
-                                                    rivalry&quot;, SSP5-8.5
-                                                    &quot;Fossil-fuelled
-                                                    development&quot;.
-                                                    Differences between levels
-                                                    are small in the near future
-                                                    and grow later in the
-                                                    century.
+                                                    {t(
+                                                        'distribution.glossary.emissionsBody',
+                                                    )}
                                                 </span>
                                                 <span>
                                                     <strong>
-                                                        Climate model:
+                                                        {t(
+                                                            'distribution.glossary.modelLabel',
+                                                        )}
                                                     </strong>{' '}
-                                                    a computer simulation of the
-                                                    global climate, built by a
-                                                    research centre. Each model
-                                                    gives slightly different
-                                                    results.
+                                                    {t(
+                                                        'distribution.glossary.modelBody',
+                                                    )}
                                                 </span>
                                             </>
                                         }
@@ -1064,11 +1106,12 @@ export default function SpeciesDistribution() {
                         )}
 
                         <PanelSection>
-                            <PanelLabel>Environmental Conditions</PanelLabel>
+                            <PanelLabel>
+                                {t('distribution.env.title')}
+                            </PanelLabel>
                             {!envQuery && (
                                 <EmptyState>
-                                    Click anywhere on the map to see the
-                                    climatic and edaphic conditions there.
+                                    {t('distribution.env.clickHint')}
                                 </EmptyState>
                             )}
                             {envQuery && (
@@ -1076,19 +1119,24 @@ export default function SpeciesDistribution() {
                                     <EnvHeader>
                                         <EnvCoords>
                                             <MapPin size={12} />
-                                            Lat {envQuery.lat.toFixed(4)}, Lon{' '}
-                                            {envQuery.lng.toFixed(4)}
+                                            {t('distribution.env.coords', {
+                                                lat: envQuery.lat.toFixed(4),
+                                                lng: envQuery.lng.toFixed(4),
+                                            })}
                                         </EnvCoords>
                                         <ClearButton
                                             onClick={() => setEnvQuery(null)}
-                                            title="Remove the marker and readings"
+                                            title={t(
+                                                'distribution.env.clearTitle',
+                                            )}
                                         >
-                                            <X size={12} /> Clear
+                                            <X size={12} />{' '}
+                                            {t('distribution.env.clear')}
                                         </ClearButton>
                                     </EnvHeader>
                                     {envQuery.loading ? (
                                         <EmptyState>
-                                            Loading environmental conditions…
+                                            {t('distribution.env.loading')}
                                         </EmptyState>
                                     ) : envQuery.error ? (
                                         <EmptyState>
@@ -1099,12 +1147,14 @@ export default function SpeciesDistribution() {
                                             {envQuery.variables?.map((v) => (
                                                 <Fragment key={v.code}>
                                                     <EnvVariableTerm>
-                                                        {v.label}
+                                                        {envVarLabel(v)}
                                                     </EnvVariableTerm>
                                                     <EnvVariableValue>
                                                         {v.value !== null
                                                             ? `${v.value}${v.unit ? ' ' + v.unit : ''}`
-                                                            : 'N/A'}
+                                                            : t(
+                                                                  'distribution.env.na',
+                                                              )}
                                                     </EnvVariableValue>
                                                 </Fragment>
                                             ))}

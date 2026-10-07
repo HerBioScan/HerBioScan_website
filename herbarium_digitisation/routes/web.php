@@ -72,6 +72,7 @@ Route::middleware('auth')->group(function () {
         ]);
     })->name('profile.two-factor.password-confirmed');
     Route::post('/profile', [UserProfileController::class, 'update'])->name('profile.update.user');
+    Route::patch('/profile/locale', [UserProfileController::class, 'updateLocale'])->name('profile.locale');
     Route::inertia('/stats', 'user/stats')->name('stats');
 
     Route::get('/manual-annotation', [AnnotationController::class, 'index'])->name('annotation');

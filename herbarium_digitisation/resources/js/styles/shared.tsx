@@ -500,7 +500,7 @@ export const StatusBadge = styled.span<{
 export const HistoryCard = styled.div`
     background: ${(p) => p.theme.cardBg};
     border-radius: 1.5rem;
-    border: 1px solid ${(p) => p.theme.background};
+    border: 1px solid #cbd5e1;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
     display: flex;
     flex-direction: column;
@@ -510,7 +510,7 @@ export const HistoryCard = styled.div`
 
     &:hover {
         box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
-        border-color: ${(p) => p.theme.accent};
+        border: 2px solid ${(p) => p.theme.accent};
     }
 `;
 

@@ -32,7 +32,8 @@ import {
     DialogFooter,
     DialogClose,
 } from '@/components/ui/dialog';
-import { useLocale, SUPPORTED_LOCALES  } from '@/hooks/use-locale';
+import { useChangeLocale } from '@/components/language-switcher';
+import { SUPPORTED_LOCALES } from '@/hooks/use-locale';
 import type {Locale} from '@/hooks/use-locale';
 import { useServiceStatus } from '@/hooks/use-service-status';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
@@ -721,7 +722,7 @@ function TwoFactorSection({ twoFactorEnabled, twoFactorConfirmed }: {
 export default function ProfilePage() {
     const { props } = usePage();
     const { t } = useTranslation();
-    const { locale, updateLocale } = useLocale();
+    const { locale, changeLocale } = useChangeLocale();
     const twoFactorEnabled = (props.twoFactorEnabled as boolean) ?? false;
     const twoFactorConfirmed = (props.twoFactorConfirmed as boolean) ?? false;
     const user = props.auth?.user;
@@ -845,7 +846,6 @@ export default function ProfilePage() {
         post('/profile', {
             preserveScroll: true,
             onSuccess: () => {
-                updateLocale(data.locale);
                 reset('current_password', 'password', 'password_confirmation');
                 setPasswordPending(false);
                 alert('Profile Updated!');
@@ -1109,9 +1109,10 @@ export default function ProfilePage() {
                                             <ModeBtn
                                                 key={code}
                                                 type="button"
-                                                active={data.locale === code}
+                                                active={locale === code}
                                                 onClick={() => {
                                                     setData('locale', code);
+                                                    changeLocale(code);
                                                 }}
                                             >
                                                 {

@@ -9,6 +9,7 @@ import {
     serviceProgressPercent,
 } from '@/lib/workflow-progress';
 import { resolveXsrfCookie } from '@/lib/csrf';
+import { useTranslation } from '@/lib/i18n';
 import {
     PageContainer,
     MainContent,
@@ -83,15 +84,18 @@ type JobStatusDetail = {
     images: ReviewImage[];
 };
 
-function ccBadgeLabel(image: ReviewImage): string | null {
+function ccBadgeLabel(
+    image: ReviewImage,
+    t: ReturnType<typeof useTranslation>['t'],
+): string | null {
     if (!image.accepted_for_submission) return null;
     switch (image.cc_decision) {
         case 'corrected':
-            return '🎨 Colour corrected';
+            return t('job.cc.corrected');
         case 'skipped':
-            return '🎨 No colour card detected';
+            return t('job.cc.skipped');
         case 'failed':
-            return '🎨 Colour correction failed';
+            return t('job.cc.failed');
         default:
             return null;
     }
@@ -113,20 +117,9 @@ type JobsSummaryResponse = {
 
 const POLL_INTERVAL_MS = 4000;
 
-const FILTERS: { key: FilterKey; label: string }[] = [
-    { key: 'all', label: 'All' },
-    { key: 'pending_review', label: 'Pending Review' },
-    { key: 'successful', label: 'Completed' },
-    { key: 'processing', label: 'In Progress' },
-    { key: 'failed', label: 'Failed' },
-];
+const FILTERS: FilterKey[] = ['all', 'pending_review', 'successful', 'processing', 'failed'];
 
-const SECTIONS: { key: Exclude<FilterKey, 'all'>; label: string }[] = [
-    { key: 'pending_review', label: 'Pending Review' },
-    { key: 'successful', label: 'Completed' },
-    { key: 'processing', label: 'In Progress' },
-    { key: 'failed', label: 'Failed' },
-];
+const SECTIONS: Exclude<FilterKey, 'all'>[] = ['pending_review', 'successful', 'processing', 'failed'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -474,6 +467,7 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
     onClose: () => void;
     onStarted: () => void;
 }) {
+    const { t } = useTranslation();
     const [detail, setDetail] = useState<JobStatusDetail | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
@@ -569,11 +563,11 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                 },
             );
             const payload = await res.json();
-            if (!res.ok) throw new Error(payload.message || 'Submit failed.');
+            if (!res.ok) throw new Error(payload.message || t('job.review.submitFailed'));
             onStarted();
             router.visit(`/digitisation1?job_id=${encodeURIComponent(jobId)}`);
         } catch (err) {
-            setSubmitError(err instanceof Error ? err.message : 'Submit failed.');
+            setSubmitError(err instanceof Error ? err.message : t('job.review.submitFailed'));
             setSubmitting(false);
         }
     };
@@ -590,32 +584,34 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
             <ModalBox>
                 <ModalHeader>
                     <div>
-                        <ModalTitle>{runNameInput || `Job ${jobId.slice(0, 8)}`}</ModalTitle>
+                        <ModalTitle>
+                            {runNameInput || t('job.jobFallback', { id: jobId.slice(0, 8) })}
+                        </ModalTitle>
                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.4rem' }}>
                             <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#6b7280' }}>
-                                IQC Status:
+                                {t('job.review.iqcStatus')}
                             </span>
                             <StatusBadge $inline $tone={iqcDone ? 'ready' : 'processing'}>
-                                {detail?.iqc_status ?? 'loading…'}
+                                {detail?.iqc_status ?? t('job.review.loading')}
                             </StatusBadge>
                         </div>
                     </div>
-                    <CloseBtn onClick={onClose} aria-label="Close review">✕</CloseBtn>
+                    <CloseBtn onClick={onClose} aria-label={t('job.review.closeAriaLabel')}>✕</CloseBtn>
                 </ModalHeader>
 
                 <ModalFields>
                     <div>
-                        <FieldLabel htmlFor="review-run-name">Run Name</FieldLabel>
+                        <FieldLabel htmlFor="review-run-name">{t('job.review.runName')}</FieldLabel>
                         <RunNameInput
                             id="review-run-name"
                             type="text"
-                            placeholder="Run name"
+                            placeholder={t('job.review.runNamePlaceholder')}
                             value={runNameInput}
                             onChange={(e) => setRunNameInput(e.target.value)}
                         />
                     </div>
                     <div>
-                        <FieldLabel htmlFor="review-ocr-engine">OCR Engine</FieldLabel>
+                        <FieldLabel htmlFor="review-ocr-engine">{t('job.review.ocrEngine')}</FieldLabel>
                         <OcrEngineSelect
                             id="review-ocr-engine"
                             value={selectedEngine}
@@ -636,7 +632,7 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
 
                 {!iqcDone && (
                     <Banner $tone="info">
-                        Quality check is running — images appear as they finish. This updates automatically.
+                        {t('job.review.iqcRunning')}
                     </Banner>
                 )}
 
@@ -654,15 +650,15 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                                 <ImgThumbStage>
                                     <ImgThumb
                                         src={`/api/digitisation/jobs/${encodeURIComponent(jobId)}/images/${image.image_id}/preview`}
-                                        alt={image.original_filename ?? 'specimen'}
+                                        alt={image.original_filename ?? t('job.review.specimenAlt')}
                                         $rotation={rotation}
                                     />
                                 </ImgThumbStage>
                                 <ImgName>{image.original_filename ?? `#${image.image_id}`}</ImgName>
                                 <ImgStatus $accepted={effectivelyAccepted}>
-                                    {effectivelyAccepted ? '✓ Accepted' : '✗ Rejected'}
-                                    {isOverrideAccepted && ' (manually)'}
-                                    {isOverrideRejected && ' (manually)'}
+                                    {effectivelyAccepted ? t('job.review.accepted') : t('job.review.rejected')}
+                                    {isOverrideAccepted && t('job.review.manually')}
+                                    {isOverrideRejected && t('job.review.manually')}
                                 </ImgStatus>
                                 {(image.iqc_reasons?.length ?? 0) > 0 && (
                                     <IqcReasons>
@@ -671,23 +667,23 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                                         ))}
                                     </IqcReasons>
                                 )}
-                                {ccBadgeLabel(image) && (
-                                    <IqcReasons>{ccBadgeLabel(image)}</IqcReasons>
+                                {ccBadgeLabel(image, t) && (
+                                    <IqcReasons>{ccBadgeLabel(image, t)}</IqcReasons>
                                 )}
                                 <ImgActions>
                                     <SmallBtn
                                         $variant="neutral"
                                         onClick={() => rotateImage(image.image_id)}
-                                        title="Rotate 90° clockwise"
+                                        title={t('job.review.rotateTitle')}
                                     >
-                                        ↻ Rotate
+                                        {t('job.review.rotate')}
                                     </SmallBtn>
                                     {!effectivelyAccepted && (
                                         <SmallBtn
                                             $variant="success"
                                             onClick={() => overrideDecision(image.image_id, 'accept')}
                                         >
-                                            ✓ Accept
+                                            {t('job.review.accept')}
                                         </SmallBtn>
                                     )}
                                     {effectivelyAccepted && (
@@ -695,7 +691,7 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                                             $variant="danger"
                                             onClick={() => overrideDecision(image.image_id, 'reject')}
                                         >
-                                            ✗ Reject
+                                            {t('job.review.reject')}
                                         </SmallBtn>
                                     )}
                                 </ImgActions>
@@ -706,7 +702,7 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
 
                 {submitError && (
                     <ErrorBlock>
-                        <ErrorLabel>Error</ErrorLabel>
+                        <ErrorLabel>{t('job.review.error')}</ErrorLabel>
                         <ErrorText>{submitError}</ErrorText>
                     </ErrorBlock>
                 )}
@@ -714,15 +710,19 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                 <ModalFooter>
                     <FooterNote>
                         {iqcDone
-                            ? `${acceptedCount} image${acceptedCount === 1 ? '' : 's'} will be submitted`
-                            : 'Waiting for quality check to complete…'}
+                            ? acceptedCount === 1
+                                ? t('job.review.imageWillBeSubmitted')
+                                : t('job.review.imagesWillBeSubmitted', { n: acceptedCount })
+                            : t('job.review.waitingIqc')}
                     </FooterNote>
                     <PrimaryButton
                         type="button"
                         disabled={!iqcDone || acceptedCount === 0 || submitting}
                         onClick={() => { void handleStart(); }}
                     >
-                        {submitting ? 'Starting…' : `Start Job (${acceptedCount} images)`}
+                        {submitting
+                            ? t('job.review.starting')
+                            : t('job.review.startJob', { n: acceptedCount })}
                     </PrimaryButton>
                 </ModalFooter>
             </ModalBox>
@@ -733,15 +733,16 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
 // ─── Pending Review Card ───────────────────────────────────────────────────────
 
 function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () => void }) {
+    const { t } = useTranslation();
     const rotation = normalizeRotationDegrees(item.preview_rotation);
     return (
         <HistoryCard>
             {/* ponytail: badge tone 'warning' not in StatusTone — use processing as orange proxy */}
-            <StatusBadge $tone="processing">Pending Review</StatusBadge>
+            <StatusBadge $tone="processing">{t('job.status.pendingReview')}</StatusBadge>
 
             <CardTitleArea>
-                <div className="species-label">Run Name</div>
-                <h3>{item.run_name || `Job ${item.job_id.slice(0, 8)}`}</h3>
+                <div className="species-label">{t('job.runName')}</div>
+                <h3>{item.run_name || t('job.jobFallback', { id: item.job_id.slice(0, 8) })}</h3>
             </CardTitleArea>
 
             <CardImageStage $height="280px">
@@ -752,19 +753,22 @@ function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () 
                         $rotation={rotation}
                     />
                 ) : (
-                    <EmptyImageText>No preview yet</EmptyImageText>
+                    <EmptyImageText>{t('job.noPreviewYet')}</EmptyImageText>
                 )}
             </CardImageStage>
 
             <ProgressFooter $gap="8px">
                 <InlineMeta>
-                    {item.uploaded_images_count} image{item.uploaded_images_count === 1 ? '' : 's'} uploaded
-                    {' '}· IQC: {item.iqc_status}
+                    {item.uploaded_images_count === 1
+                        ? t('job.imageUploaded')
+                        : t('job.imagesUploaded', { n: item.uploaded_images_count })}
+                    {' · '}
+                    {t('job.iqc', { status: item.iqc_status })}
                 </InlineMeta>
 
                 <ReviewCardButton type="button" onClick={onOpen}>
                     <PrimaryButton as="span" style={{ display: 'block', textAlign: 'center', marginTop: '0.5rem' }}>
-                        Review &amp; Start Job
+                        {t('job.reviewAndStart')}
                     </PrimaryButton>
                 </ReviewCardButton>
             </ProgressFooter>
@@ -783,6 +787,7 @@ function JobCard({
     onRetry: (jobId: string) => void;
     retrying: boolean;
 }) {
+    const { t } = useTranslation();
     const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
     const herbascanProgress = serviceProgressPercent(item.herbascan_status, item.herbascan_progress_step);
     const engineLabel =
@@ -790,7 +795,7 @@ function JobCard({
             ? 'Qwen OCR'
             : item.ocr_engine === 'tesseract'
               ? 'Tesseract OCR'
-              : (item.ocr_engine ?? 'Default');
+              : (item.ocr_engine ?? t('job.defaultEngine'));
 
     const workflow = buildMainWorkflowProgress({
         hasUploadedImages: item.uploaded_images_count > 0,
@@ -806,25 +811,30 @@ function JobCard({
     const canOpenDetails =
         item.iqc_status === 'completed' || ocrProgress > 0 || herbascanProgress > 0;
     const notYetSubmitted = ocrProgress === 0 && herbascanProgress === 0;
-    const detailsHref = canOpenDetails
-        ? notYetSubmitted
-            ? `/digitisation/review?job_id=${encodeURIComponent(item.job_id)}`
-            : `/digitisation1?job_id=${encodeURIComponent(item.job_id)}`
-        : '#';
+    const buildDetailsHref = (section: 'ocr' | 'herbascan') =>
+        !canOpenDetails
+            ? '#'
+            : notYetSubmitted
+              ? `/digitisation/review?job_id=${encodeURIComponent(item.job_id)}`
+              : `/digitisation1?job_id=${encodeURIComponent(item.job_id)}#${section === 'herbascan' ? 'persisted-outputs' : 'plant-digitisation'}`;
 
     let badgeTone: 'ready' | 'processing' | 'failed' = 'processing';
     if (workflow.isCompleted) badgeTone = 'ready';
     else if (workflow.isFailed) badgeTone = 'failed';
 
-    const statusText = workflow.isCompleted ? 'Ready' : workflow.isFailed ? 'Failed' : 'Processing';
+    const statusText = workflow.isCompleted
+        ? t('job.status.ready')
+        : workflow.isFailed
+          ? t('job.status.failed')
+          : t('job.status.processing');
 
     return (
         <HistoryCard key={item.job_id}>
             <StatusBadge $tone={badgeTone}>{statusText}</StatusBadge>
 
             <CardTitleArea>
-                <div className="species-label">Run Name</div>
-                <h3>{item.run_name || `Job ${item.job_id.slice(0, 8)}`}</h3>
+                <div className="species-label">{t('job.runName')}</div>
+                <h3>{item.run_name || t('job.jobFallback', { id: item.job_id.slice(0, 8) })}</h3>
             </CardTitleArea>
 
             <CardImageStage $height="400px">
@@ -835,28 +845,31 @@ function JobCard({
                         $rotation={normalizeRotationDegrees(item.preview_rotation)}
                     />
                 ) : (
-                    <EmptyImageText>No preview</EmptyImageText>
+                    <EmptyImageText>{t('job.noPreview')}</EmptyImageText>
                 )}
             </CardImageStage>
 
             <ProgressFooter $gap="8px">
                 <InlineMeta>
-                    Accepted: {item.accepted_images_count} | Rejected: {item.rejected_images_count}
+                    {t('job.acceptedRejected', {
+                        accepted: item.accepted_images_count,
+                        rejected: item.rejected_images_count,
+                    })}
                 </InlineMeta>
                 {item.accepted_images_count > 0 && (
                     <InlineMeta>
-                        Colour corrected: {item.corrected_images_count}
-                        {item.skipped_images_count > 0 && ` · Skipped: ${item.skipped_images_count}`}
-                        {item.failed_images_count > 0 && ` · Failed: ${item.failed_images_count}`}
+                        {t('job.colourCorrected', { n: item.corrected_images_count })}
+                        {item.skipped_images_count > 0 && t('job.skippedCount', { n: item.skipped_images_count })}
+                        {item.failed_images_count > 0 && t('job.failedCount', { n: item.failed_images_count })}
                     </InlineMeta>
                 )}
-                <InlineMeta>OCR Engine: {engineLabel}</InlineMeta>
+                <InlineMeta>{t('job.ocrEngine', { engine: engineLabel })}</InlineMeta>
 
-                <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
+                <ClickableModule href={buildDetailsHref('ocr')} $enabled={canOpenDetails}>
                     <label>
-                        <span>OCR Module {(isOcrDone || workflow.isFailed) && '→'}</span>
+                        <span>{t('job.ocrModule')} {(isOcrDone || workflow.isFailed) && '→'}</span>
                         <span className="action-text">
-                            {canOpenDetails ? 'VIEW DETAILS' : `${ocrProgress}%`}
+                            {canOpenDetails ? t('job.viewDetails') : `${ocrProgress}%`}
                         </span>
                     </label>
                     <BarBg>
@@ -864,11 +877,11 @@ function JobCard({
                     </BarBg>
                 </ClickableModule>
 
-                <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
+                <ClickableModule href={buildDetailsHref('herbascan')} $enabled={canOpenDetails}>
                     <label>
-                        <span>HerbaScan Module {(isHerbascanDone || workflow.isFailed) && '→'}</span>
+                        <span>{t('job.herbascanModule')} {(isHerbascanDone || workflow.isFailed) && '→'}</span>
                         <span className="action-text">
-                            {canOpenDetails ? 'VIEW DETAILS' : `${herbascanProgress}%`}
+                            {canOpenDetails ? t('job.viewDetails') : `${herbascanProgress}%`}
                         </span>
                     </label>
                     <BarBg>
@@ -878,16 +891,18 @@ function JobCard({
 
                 {workflow.isFailed && (item.ocr_error_message || item.error_message) ? (
                     <ErrorBlock>
-                        <ErrorLabel>Failure Reason</ErrorLabel>
-                        {item.ocr_error_message ? <ErrorText>OCR: {item.ocr_error_message}</ErrorText> : null}
+                        <ErrorLabel>{t('job.failureReason')}</ErrorLabel>
+                        {item.ocr_error_message ? (
+                            <ErrorText>{t('job.ocrError', { message: item.ocr_error_message })}</ErrorText>
+                        ) : null}
                         {item.error_message ? <ErrorText>{item.error_message}</ErrorText> : null}
                     </ErrorBlock>
                 ) : null}
 
                 {!workflow.isFailed && item.is_stuck ? (
                     <ErrorBlock>
-                        <ErrorLabel>No Progress</ErrorLabel>
-                        <ErrorText>This job hasn&apos;t updated in a while and may be stuck.</ErrorText>
+                        <ErrorLabel>{t('job.noProgress')}</ErrorLabel>
+                        <ErrorText>{t('job.stuckBody')}</ErrorText>
                     </ErrorBlock>
                 ) : null}
 
@@ -898,7 +913,7 @@ function JobCard({
                         onClick={() => onRetry(item.job_id)}
                         style={{ width: '100%', textAlign: 'center', marginTop: '0.4rem' }}
                     >
-                        {retrying ? 'Retrying…' : '↻ Retry Job'}
+                        {retrying ? t('job.retrying') : t('job.retryJob')}
                     </SmallBtn>
                 ) : null}
             </ProgressFooter>
@@ -909,6 +924,7 @@ function JobCard({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function HistoryPage() {
+    const { t } = useTranslation();
     const [jobs, setJobs] = useState<JobSummaryItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -952,7 +968,7 @@ export default function HistoryPage() {
                 });
                 const payload = await response.json().catch(() => ({}));
                 if (!response.ok) {
-                    throw new Error((payload as { message?: string }).message || 'Failed to load jobs.');
+                    throw new Error((payload as { message?: string }).message || t('job.loadFailed'));
                 }
                 if (cancelled) return;
                 const nextJobs = Array.isArray((payload as JobsSummaryResponse).data)
@@ -967,7 +983,7 @@ export default function HistoryPage() {
                 }
             } catch (err) {
                 if (!cancelled) {
-                    setError(err instanceof Error ? err.message : 'Failed to load jobs.');
+                    setError(err instanceof Error ? err.message : t('job.loadFailed'));
                     timerId = window.setTimeout(() => { void poll(); }, POLL_INTERVAL_MS);
                 }
             } finally {
@@ -980,7 +996,7 @@ export default function HistoryPage() {
             cancelled = true;
             if (timerId !== null) window.clearTimeout(timerId);
         };
-    }, []);
+    }, [t]);
 
     const handleRetry = useCallback(async (jobId: string) => {
         setRetryingJobId(jobId);
@@ -996,13 +1012,13 @@ export default function HistoryPage() {
                 credentials: 'same-origin',
             });
             const payload = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(payload.message || 'Retry failed.');
+            if (!res.ok) throw new Error(payload.message || t('job.retryFailed'));
             router.visit(`/digitisation1?job_id=${encodeURIComponent(jobId)}`);
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Retry failed.');
+            setError(err instanceof Error ? err.message : t('job.retryFailed'));
             setRetryingJobId(null);
         }
-    }, []);
+    }, [t]);
 
     const counts: Record<Exclude<FilterKey, 'all'>, number> = {
         pending_review: 0,
@@ -1022,27 +1038,24 @@ export default function HistoryPage() {
             <AppSidebar />
             <MainContent>
                 <Header>
-                    <h1>Digitisation Job</h1>
-                    <p>Review and access specific module details</p>
+                    <h1>{t('job.title')}</h1>
+                    <p>{t('job.subtitle')}</p>
                 </Header>
 
                 {error ? <Banner $tone="error">{error}</Banner> : null}
 
                 {loading && jobs.length === 0 ? (
-                    <Banner $tone="info">Loading job cards…</Banner>
+                    <Banner $tone="info">{t('job.loading')}</Banner>
                 ) : null}
 
                 {!loading && jobs.length === 0 ? (
-                    <Banner $tone="info">
-                        No jobs yet. Submit a batch from the digitisation page or scan a QR code
-                        to create your first job.
-                    </Banner>
+                    <Banner $tone="info">{t('job.empty')}</Banner>
                 ) : null}
 
                 {jobs.length > 0 ? (
                     <>
                         <FilterBar>
-                            {FILTERS.map(({ key, label }) => {
+                            {FILTERS.map((key) => {
                                 const count = key === 'all' ? jobs.length : counts[key];
                                 if (key !== 'all' && count === 0) return null;
                                 return (
@@ -1051,7 +1064,7 @@ export default function HistoryPage() {
                                         $active={activeFilter === key}
                                         onClick={() => setActiveFilter(key)}
                                     >
-                                        {label}
+                                        {t(`job.filters.${key}`)}
                                         <PillCount $active={activeFilter === key}>{count}</PillCount>
                                     </FilterPill>
                                 );
@@ -1060,13 +1073,15 @@ export default function HistoryPage() {
 
                         {activeFilter === 'all' ? (
                             <>
-                                {SECTIONS.map(({ key, label }) => {
+                                {SECTIONS.map((key) => {
                                     const sectionJobs = jobs.filter((j) => getJobCategory(j) === key);
                                     if (sectionJobs.length === 0) return null;
                                     return (
                                         <SectionBlock key={key}>
                                             <SectionHeading>
-                                                <span>{label} ({sectionJobs.length})</span>
+                                                <span>
+                                                    {t(`job.filters.${key}`)} ({sectionJobs.length})
+                                                </span>
                                             </SectionHeading>
                                             <HistoryGrid>
                                                 {sectionJobs.map((item) =>
@@ -1113,7 +1128,7 @@ export default function HistoryPage() {
 
                         {activeFilter !== 'all' && visibleJobs.length === 0 ? (
                             <Banner $tone="info">
-                                No {FILTERS.find((f) => f.key === activeFilter)?.label} jobs.
+                                {t('job.noJobsOfType', { type: t(`job.filters.${activeFilter}`) })}
                             </Banner>
                         ) : null}
                     </>

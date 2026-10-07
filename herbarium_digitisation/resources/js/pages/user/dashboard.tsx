@@ -13,6 +13,7 @@ import {
 import React, { useRef, useState, useEffect } from 'react';
 import styled, { useTheme } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LanguageSwitcher } from '@/components/language-switcher';
 import { ServiceStatusBadge } from '@/components/service-status-badge';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
@@ -431,6 +432,13 @@ const HeaderRow = styled.div`
     gap: 1rem;
 `;
 
+const HeaderActions = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-shrink: 0;
+`;
+
 export default function Home() {
     const scrollRef = useRef<HTMLDivElement>(null);
     const recentScrollRef = useRef<HTMLDivElement>(null);
@@ -491,15 +499,18 @@ export default function Home() {
                         </h1>
                         <p>{t('dashboard.hero.subtitle')}</p>
                     </PageHeader>
-                    <ServiceStatusBadge
-                        services={[
-                            'vite',
-                            'laravel',
-                            'database',
-                            'seaweedfs',
-                            'reverb',
-                        ]}
-                    />
+                    <HeaderActions>
+                        <LanguageSwitcher />
+                        <ServiceStatusBadge
+                            services={[
+                                'vite',
+                                'laravel',
+                                'database',
+                                'seaweedfs',
+                                'reverb',
+                            ]}
+                        />
+                    </HeaderActions>
                 </HeaderRow>
 
                 <PipelineSection>
