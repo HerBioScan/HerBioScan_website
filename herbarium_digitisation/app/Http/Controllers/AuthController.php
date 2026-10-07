@@ -100,7 +100,9 @@ class AuthController extends Controller
     // Show forgot password page
     public function forgotPasswordPage()
     {
-        return Inertia::render('auth/forgot-password');
+        return Inertia::render('auth/forgot-password', [
+            'status' => session('status'),
+        ]);
     }
 
     // Send reset link email
