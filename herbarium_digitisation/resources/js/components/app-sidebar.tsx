@@ -335,13 +335,14 @@ const GroupTrigger = styled.button<CollapsibleProps & { $active?: boolean }>`
     }
 `;
 
-const SubMenu = styled.div`
+const SubMenu = styled.div<AdminAwareProps>`
     position: absolute;
     left: 100%;
     top: 0;
     margin-left: 0;
     min-width: 12rem;
-    background: ${(props) => props.theme.sidebar};
+    background: ${(props) =>
+        props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar};
     border: 1px solid ${(props) => props.theme.background};
     border-radius: 12px;
     padding: 0.4rem;
@@ -414,14 +415,15 @@ const BellButton = styled.button`
     }
 `;
 
-const StatusPopover = styled.div`
+const StatusPopover = styled.div<AdminAwareProps>`
     position: absolute;
     left: calc(100% + 0.75rem);
     bottom: 0;
     width: 18rem;
     max-height: 70vh;
     overflow-y: auto;
-    background: ${(props) => props.theme.sidebar};
+    background: ${(props) =>
+        props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar};
     border: 1px solid ${(props) => props.theme.background};
     border-radius: 12px;
     padding: 0.4rem;
@@ -989,7 +991,7 @@ export function AppSidebar() {
                                 </GroupTrigger>
 
                                 {openGroupId === group.id && (
-                                    <SubMenu>
+                                    <SubMenu $isAdmin={isAdmin}>
                                         {group.items.map((item) => {
                                             const ItemIcon = item.icon;
                                             return (
@@ -1065,7 +1067,7 @@ export function AppSidebar() {
                     </BellButton>
 
                     {isStatusOpen && (
-                        <StatusPopover>
+                        <StatusPopover $isAdmin={isAdmin}>
                             <StatusHeader>
                                 <span>
                                     {statusChecked

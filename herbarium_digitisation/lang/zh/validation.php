@@ -1,11 +1,14 @@
 <?php
 
-// Only the rules used by the login and register forms are translated here;
+// Only the rules used by the login, register and admin user forms are translated here;
 // any other key falls back to Laravel's built-in English messages.
 return [
     'confirmed' => ':attribute两次输入不一致。',
     'email' => ':attribute必须是有效的电子邮件地址。',
+    'image' => ':attribute必须是图片。',
+    'in' => '所选的:attribute无效。',
     'max' => [
+        'file' => ':attribute不能大于 :max KB。',
         'string' => ':attribute不能超过 :max 个字符。',
     ],
     'min' => [
@@ -26,5 +29,8 @@ return [
         'email' => '电子邮件',
         'password' => '密码',
         'password_confirmation' => '确认密码',
+        'role' => '角色',
+        'status' => '状态',
+        'photo' => '照片',
     ],
 ];

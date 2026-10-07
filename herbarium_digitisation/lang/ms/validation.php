@@ -1,11 +1,14 @@
 <?php
 
-// Only the rules used by the login and register forms are translated here;
+// Only the rules used by the login, register and admin user forms are translated here;
 // any other key falls back to Laravel's built-in English messages.
 return [
     'confirmed' => 'Pengesahan :attribute tidak sepadan.',
     'email' => 'Medan :attribute mestilah alamat e-mel yang sah.',
+    'image' => 'Medan :attribute mestilah imej.',
+    'in' => 'Pilihan :attribute tidak sah.',
     'max' => [
+        'file' => 'Medan :attribute tidak boleh melebihi :max kilobait.',
         'string' => 'Medan :attribute tidak boleh melebihi :max aksara.',
     ],
     'min' => [
@@ -26,5 +29,8 @@ return [
         'email' => 'e-mel',
         'password' => 'kata laluan',
         'password_confirmation' => 'pengesahan kata laluan',
+        'role' => 'peranan',
+        'status' => 'status',
+        'photo' => 'foto',
     ],
 ];

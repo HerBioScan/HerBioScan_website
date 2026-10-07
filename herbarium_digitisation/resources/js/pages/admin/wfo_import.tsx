@@ -4,6 +4,8 @@ import styled from 'styled-components';
 import { ArrowLeft, DatabaseZap, FolderInput } from 'lucide-react';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppFooter } from '@/components/app-footer';
+import { useTranslation } from '@/lib/i18n';
+import type { TranslationKey } from '@/lib/i18n';
 import {
     Card,
     FormLabel,
@@ -200,6 +202,14 @@ function toneFor(status: string): 'ready' | 'processing' | 'failed' {
 }
 
 export default function WfoImport({ currentCounts, runs }: Props) {
+    const { t } = useTranslation();
+
+    const translateStatus = (status: string): string => {
+        const key = `wfoImport.status.${status}`;
+        const text = t(key as TranslationKey);
+        return text === key ? status : text;
+    };
+
     const userId = (usePage().props as any).auth?.user?.user_id as number | undefined;
 
     const { data, setData, post, processing, errors } = useForm({
@@ -259,48 +269,38 @@ export default function WfoImport({ currentCounts, runs }: Props) {
                     <div>
                         <BackLink href="/admin/admin_dashboard">
                             <ArrowLeft size={16} strokeWidth={3} />
-                            Back to Admin Dashboard
+                            {t('admin.backToDashboard')}
                         </BackLink>
-                        <PageTitle>WFO Species Data</PageTitle>
-                        <MutedText>
-                            Refresh the World Flora Online (Dipterocarpus) name/synonym
-                            records from a newer backbone dump.
-                        </MutedText>
+                        <PageTitle>{t('admin.wfoSpeciesData')}</PageTitle>
+                        <MutedText>{t('wfoImport.subtitle')}</MutedText>
                     </div>
 
                     <StatsRow>
                         <StatCard>
-                            <span>Names</span>
+                            <span>{t('wfoImport.names')}</span>
                             <h4>{currentCounts.names}</h4>
                         </StatCard>
                         <StatCard>
-                            <span>Taxa</span>
+                            <span>{t('wfoImport.taxa')}</span>
                             <h4>{currentCounts.taxa}</h4>
                         </StatCard>
                         <StatCard>
-                            <span>Synonyms</span>
+                            <span>{t('wfoImport.synonyms')}</span>
                             <h4>{currentCounts.synonyms}</h4>
                         </StatCard>
                     </StatsRow>
 
                     <FormCard as="form" onSubmit={handleSubmit}>
                         <FieldGroup>
-                            <FormLabel>
-                                Full WFO backbone folder (server-side path)
-                            </FormLabel>
+                            <FormLabel>{t('wfoImport.folderLabel')}</FormLabel>
                             <Input
                                 value={data.source_directory}
                                 onChange={(e) =>
                                     setData('source_directory', e.target.value)
                                 }
-                                placeholder="e.g. C:\Users\user\Downloads\WFO\full"
+                                placeholder={t('wfoImport.folderPlaceholder')}
                             />
-                            <MutedText>
-                                Must contain name.tsv, taxon.tsv, synonym.tsv,
-                                reference.tsv and typematerial.tsv. It will be
-                                filtered to Dipterocarpus automatically, then imported
-                                — this replaces all current WFO data.
-                            </MutedText>
+                            <MutedText>{t('wfoImport.folderHelp')}</MutedText>
                             {errors.source_directory && (
                                 <FieldError>{errors.source_directory}</FieldError>
                             )}
@@ -320,18 +320,17 @@ export default function WfoImport({ currentCounts, runs }: Props) {
                                 }}
                             >
                                 <FolderInput size={18} />
-                                {processing ? 'Starting...' : 'Filter & Import'}
+                                {processing ? t('admin.starting') : t('wfoImport.filterImport')}
                             </PrimaryButton>
                         )}
 
                         {confirmingImport && (
                             <ConfirmBanner>
-                                This will replace ALL current WFO Dipterocarpus
-                                data ({currentCounts.names} names,{' '}
-                                {currentCounts.taxa} taxa,{' '}
-                                {currentCounts.synonyms} synonyms) with data
-                                filtered from the folder you provided.
-                                Continue?
+                                {t('wfoImport.confirmText', {
+                                    names: currentCounts.names,
+                                    taxa: currentCounts.taxa,
+                                    synonyms: currentCounts.synonyms,
+                                })}
                                 <ConfirmActions>
                                     <PrimaryButton
                                         type="button"
@@ -343,8 +342,8 @@ export default function WfoImport({ currentCounts, runs }: Props) {
                                         }}
                                     >
                                         {processing
-                                            ? 'Starting...'
-                                            : 'Confirm & Import'}
+                                            ? t('admin.starting')
+                                            : t('wfoImport.confirmImport')}
                                     </PrimaryButton>
                                     <SecondaryButton
                                         type="button"
@@ -353,7 +352,7 @@ export default function WfoImport({ currentCounts, runs }: Props) {
                                             setConfirmingImport(false)
                                         }
                                     >
-                                        Cancel
+                                        {t('common.cancel')}
                                     </SecondaryButton>
                                 </ConfirmActions>
                             </ConfirmBanner>
@@ -370,13 +369,17 @@ export default function WfoImport({ currentCounts, runs }: Props) {
                                 }
                             >
                                 {liveStatus.status === 'filtering' &&
-                                    'Filtering the backbone to Dipterocarpus…'}
+                                    t('wfoImport.live.filtering')}
                                 {liveStatus.status === 'importing' &&
-                                    'Importing filtered data into the database…'}
+                                    t('wfoImport.live.importing')}
                                 {liveStatus.status === 'completed' &&
-                                    `Done — ${liveStatus.nameCount} names, ${liveStatus.taxonCount} taxa, ${liveStatus.synonymCount} synonyms.`}
+                                    t('wfoImport.live.completed', {
+                                        names: liveStatus.nameCount ?? 0,
+                                        taxa: liveStatus.taxonCount ?? 0,
+                                        synonyms: liveStatus.synonymCount ?? 0,
+                                    })}
                                 {liveStatus.status === 'failed' &&
-                                    `Failed: ${liveStatus.errorMessage}`}
+                                    t('admin.failedWith', { message: liveStatus.errorMessage ?? '' })}
                             </LiveStatusBanner>
                         )}
                     </FormCard>
@@ -391,24 +394,24 @@ export default function WfoImport({ currentCounts, runs }: Props) {
                             }}
                         >
                             <DatabaseZap size={18} />
-                            Recent Import Runs
+                            {t('wfoImport.recentRuns')}
                         </h3>
                         <TableContainer>
                             <RunsTable>
                                 <thead>
                                     <tr>
-                                        <th>Source</th>
-                                        <th>Status</th>
-                                        <th>Counts</th>
-                                        <th>By</th>
-                                        <th>When</th>
+                                        <th>{t('wfoImport.table.source')}</th>
+                                        <th>{t('wfoImport.table.status')}</th>
+                                        <th>{t('wfoImport.table.counts')}</th>
+                                        <th>{t('admin.table.by')}</th>
+                                        <th>{t('admin.table.when')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {runs.length === 0 && (
                                         <tr>
                                             <td colSpan={5}>
-                                                <MutedText>No import runs yet.</MutedText>
+                                                <MutedText>{t('wfoImport.noRuns')}</MutedText>
                                             </td>
                                         </tr>
                                     )}
@@ -420,7 +423,7 @@ export default function WfoImport({ currentCounts, runs }: Props) {
                                                     $inline
                                                     $tone={toneFor(run.status)}
                                                 >
-                                                    {run.status}
+                                                    {translateStatus(run.status)}
                                                 </StatusBadge>
                                                 {run.status === 'failed' &&
                                                     run.errorMessage && (
@@ -433,7 +436,11 @@ export default function WfoImport({ currentCounts, runs }: Props) {
                                             </td>
                                             <td>
                                                 {run.nameCount !== null
-                                                    ? `${run.nameCount} names, ${run.taxonCount} taxa, ${run.synonymCount} synonyms`
+                                                    ? t('wfoImport.counts', {
+                                                          names: run.nameCount,
+                                                          taxa: run.taxonCount ?? 0,
+                                                          synonyms: run.synonymCount ?? 0,
+                                                      })
                                                     : '—'}
                                             </td>
                                             <td>{run.initiatedBy ?? '—'}</td>

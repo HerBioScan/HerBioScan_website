@@ -4,6 +4,7 @@ import styled from 'styled-components';
 import { ArrowLeft, Mail, Shield, User as UserIcon, UserPlus } from 'lucide-react';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppFooter } from '@/components/app-footer';
+import { useTranslation } from '@/lib/i18n';
 import {
   Card,
   FormLabel,
@@ -125,6 +126,7 @@ const CancelLink = styled(Link)`
 `;
 
 export default function CreateUser() {
+  const { t } = useTranslation();
   const { data, setData, post, processing, errors } = useForm({
     name: '',
     email: '',
@@ -144,58 +146,58 @@ export default function CreateUser() {
           <div>
             <BackLink href="/admin/admin_dashboard">
               <ArrowLeft size={16} strokeWidth={3} />
-              Back to Account Management
+              {t('admin.backToAccounts')}
             </BackLink>
-            <PageTitle>Create New User</PageTitle>
-            <MutedText>Add a new admin or FDS staff account to the system.</MutedText>
+            <PageTitle>{t('admin.createTitle')}</PageTitle>
+            <MutedText>{t('admin.createSubtitle')}</MutedText>
           </div>
 
           <FormCard as="form" onSubmit={handleSubmit}>
             <FieldGroup>
-              <FormLabel>Full Name</FormLabel>
+              <FormLabel>{t('admin.fullName')}</FormLabel>
               <FieldWrapper>
                 <UserIcon size={18} />
                 <Input
                   value={data.name}
                   onChange={(e) => setData('name', e.target.value)}
-                  placeholder="e.g. John Doe"
+                  placeholder={t('admin.namePlaceholder')}
                 />
               </FieldWrapper>
               {errors.name && <FieldError>{errors.name}</FieldError>}
             </FieldGroup>
 
             <FieldGroup>
-              <FormLabel>Email Address</FormLabel>
+              <FormLabel>{t('admin.email')}</FormLabel>
               <FieldWrapper>
                 <Mail size={18} />
                 <Input
                   type="email"
                   value={data.email}
                   onChange={(e) => setData('email', e.target.value)}
-                  placeholder="e.g. john@example.com"
+                  placeholder={t('admin.emailPlaceholder')}
                 />
               </FieldWrapper>
               {errors.email && <FieldError>{errors.email}</FieldError>}
             </FieldGroup>
 
             <FieldGroup>
-              <FormLabel>Role</FormLabel>
+              <FormLabel>{t('admin.role')}</FormLabel>
               <FieldWrapper>
                 <Shield size={18} />
                 <Select value={data.role} onChange={(e) => setData('role', e.target.value)}>
-                  <option value="fds_staff">FDS Staff</option>
-                  <option value="admin">Admin</option>
+                  <option value="fds_staff">{t('profile.fdsStaff')}</option>
+                  <option value="admin">{t('profile.admin')}</option>
                 </Select>
               </FieldWrapper>
               {errors.role && <FieldError>{errors.role}</FieldError>}
             </FieldGroup>
 
             <MutedText>
-              The new user will receive an email with a link to set their own password.
+              {t('admin.inviteNote')}
             </MutedText>
 
             <Actions>
-              <CancelLink href="/admin/admin_dashboard">Cancel</CancelLink>
+              <CancelLink href="/admin/admin_dashboard">{t('common.cancel')}</CancelLink>
               <PrimaryButton
                 type="submit"
                 disabled={processing}
@@ -209,7 +211,7 @@ export default function CreateUser() {
                 }}
               >
                 <UserPlus size={18} />
-                {processing ? 'Creating...' : 'Create User'}
+                {processing ? t('auth.creating') : t('admin.createUser')}
               </PrimaryButton>
             </Actions>
           </FormCard>
