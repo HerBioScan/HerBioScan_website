@@ -13,6 +13,7 @@ import {
     Lock,
     AlertCircle,
     Info,
+    RotateCcw,
 } from 'lucide-react';
 import { usePage, router } from '@inertiajs/react';
 import {
@@ -1510,13 +1511,16 @@ export default function Identification() {
                                                 title={t(
                                                     'identification.resetZoom',
                                                 )}
+                                                aria-label={t(
+                                                    'identification.resetZoom',
+                                                )}
                                                 disabled={
                                                     zoomScale === 1 &&
                                                     zoomPosition.x === 0 &&
                                                     zoomPosition.y === 0
                                                 }
                                             >
-                                                {t('identification.reset')}
+                                                <RotateCcw size={14} />
                                             </ResetZoomButton>
                                         </ZoomControls>
 

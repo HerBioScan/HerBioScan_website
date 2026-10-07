@@ -1,4 +1,5 @@
 import styled from 'styled-components';
+import { useTranslation } from '@/lib/i18n';
 import { typography } from '@/styles/shared';
 
 const FooterBar = styled.footer`
@@ -21,9 +22,11 @@ type AppFooterProps = {
 };
 
 export function AppFooter({ className }: AppFooterProps) {
+    const { t } = useTranslation();
+
     return (
         <FooterBar className={className}>
-            &copy; {new Date().getFullYear()} HerbaScan. All rights reserved.
+            {t('common.copyright', { year: new Date().getFullYear() })}
         </FooterBar>
     );
 }

@@ -3,6 +3,7 @@ import { createGlobalStyle } from 'styled-components';
 import { Marker, Tooltip, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { formatScientificName } from '@/lib/formatScientificName';
+import { useTranslation } from '@/lib/i18n';
 import { typography } from '@/styles/shared';
 
 // SmartMarker's tooltip needs .custom-tooltip's wrapping/width rule (Leaflet
@@ -54,6 +55,7 @@ export function SmartMarker({
     onGroupClick,
 }: SmartMarkerProps) {
     const map = useMap();
+    const { t } = useTranslation();
     const rep = group[0];
     const count = group.length;
     const markerRef = useRef<L.Marker>(null);
@@ -187,7 +189,7 @@ export function SmartMarker({
                                     color: '#333',
                                 }}
                             >
-                                {count} specimens at this location
+                                {t('specimenPanel.specimensAtLocation', { n: count })}
                             </strong>
                             <div style={{ width: '100%', textAlign: 'left' }}>
                                 {group.slice(0, 4).map((s) => (
@@ -213,7 +215,7 @@ export function SmartMarker({
                                             marginTop: '4px',
                                         }}
                                     >
-                                        +{count - 4} more
+                                        {t('map.moreCount', { n: count - 4 })}
                                     </div>
                                 )}
                             </div>
