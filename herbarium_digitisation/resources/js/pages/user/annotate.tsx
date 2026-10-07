@@ -10,6 +10,7 @@ import {
     Layers,
     List,
     Pencil,
+    RotateCcw,
     Sparkles,
     Trash2,
     Upload,
@@ -2507,13 +2508,14 @@ export default function AdminAnnotate() {
                                                 setPosition({ x: 0, y: 0 });
                                             }}
                                             title={t('annotate.resetZoom')}
+                                            aria-label={t('annotate.resetZoom')}
                                             disabled={
                                                 zoomScale === 1 &&
                                                 position.x === 0 &&
                                                 position.y === 0
                                             }
                                         >
-                                            {t('annotate.reset')}
+                                            <RotateCcw size={14} />
                                         </ResetZoomButton>
                                     </ZoomControls>
 
@@ -3181,9 +3183,10 @@ export default function AdminAnnotate() {
                                                     setPcdPosition({ x: 0, y: 0 });
                                                 }}
                                                 title={t('annotate.resetZoom')}
+                                                aria-label={t('annotate.resetZoom')}
                                                 disabled={pcdZoomScale === 1 && pcdPosition.x === 0 && pcdPosition.y === 0}
                                             >
-                                                {t('annotate.reset')}
+                                                <RotateCcw size={14} />
                                             </ResetZoomButton>
                                         </ZoomControls>
 

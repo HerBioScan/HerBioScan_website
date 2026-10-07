@@ -1,3 +1,4 @@
+import { RotateCcw } from 'lucide-react';
 import React, {
     useCallback,
     useEffect,
@@ -11,6 +12,8 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { resolveXsrfCookie } from '@/lib/csrf';
+import { useTranslation } from '@/lib/i18n';
+import type { TranslationKey } from '@/lib/i18n';
 import {
     buildMainWorkflowProgress,
     normalizeWorkflowStatus,
@@ -96,6 +99,7 @@ type PersistedOutputsResponse = {
 };
 
 type EditableDetails = Record<string, string>;
+type TranslateFn = ReturnType<typeof useTranslation>['t'];
 type CanonicalOcrDetailKey =
     | 'species'
     | 'genus'
@@ -1630,12 +1634,6 @@ function isQwenCard(card: OcrImageResult | null | undefined): boolean {
     return typeof card.ocr_text === 'string' && isQwenJsonBlob(card.ocr_text);
 }
 
-function labelizeField(key: string): string {
-    return key
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
 function normalizedStem(value: string | null | undefined): string {
     if (!value) {
         return '';
@@ -1744,11 +1742,11 @@ function normalizeRotationDegrees(value: number | null | undefined): number {
     return ((Math.round(value) % 360) + 360) % 360;
 }
 
-function formatRotationCorrection(value: number): string {
-    if (value === 90) return '90 deg clockwise';
-    if (value === 180) return '180 deg';
-    if (value === 270) return '90 deg counterclockwise';
-    return `${value} deg`;
+function formatRotationCorrection(value: number, t: TranslateFn): string {
+    if (value === 90) return t('digitisation.rotation.cw');
+    if (value === 180) return t('digitisation.rotation.half');
+    if (value === 270) return t('digitisation.rotation.ccw');
+    return t('digitisation.rotation.other', { n: value });
 }
 
 function normalizeSegmentationGroupKey(value: string): string {
@@ -1868,6 +1866,37 @@ function linkMeasurementToArtifact(
 }
 
 export default function Digitisation1() {
+    const { t } = useTranslation();
+    // Polling callbacks read the translator through a ref so a language switch
+    // doesn't restart the poll loop (and reset stall detection).
+    const tRef = useRef(t);
+    useEffect(() => {
+        tRef.current = t;
+    }, [t]);
+
+    const translateStatus = (status: string): string => {
+        const key = `ocrResults.statusValues.${status}`;
+        const text = t(key as TranslationKey);
+        return text === key ? status : text;
+    };
+
+    const translateMeasurementType = (value: string | null | undefined): string => {
+        const organKey = stripTrailingClassIndex(value ?? '')
+            .toLowerCase()
+            .replace(/[\s-]+/g, '_');
+        if (organKey === 'whole_leaf' || organKey === 'blade' || organKey === 'petiole') {
+            return t(`species.organs.${organKey}`);
+        }
+        return formatMeasurementType(value);
+    };
+
+    const translateGroupTitle = (group: SegmentationGroup): string => {
+        if (group.key === 'whole_leaves') return t('ocrResults.groups.wholeLeaves');
+        if (group.key === 'partial_leaves') return t('ocrResults.groups.partialLeaves');
+        if (group.key === 'unspecified_component') return t('ocrResults.groups.unspecified');
+        return group.title;
+    };
+
     const jobId = useMemo(() => {
         if (typeof window === 'undefined') {
             return null;
@@ -1925,7 +1954,7 @@ export default function Digitisation1() {
 
             if (!response.ok) {
                 throw new Error(
-                    payload.message || 'Failed to load persisted outputs.',
+                    payload.message || tRef.current('ocrResults.msg.loadOutputsFailed'),
                 );
             }
 
@@ -1935,7 +1964,7 @@ export default function Digitisation1() {
             setOutputsError(
                 err instanceof Error
                     ? err.message
-                    : 'Failed to load persisted outputs.',
+                    : tRef.current('ocrResults.msg.loadOutputsFailed'),
             );
         }
     }, [jobId]);
@@ -1944,7 +1973,7 @@ export default function Digitisation1() {
         if (!jobId) {
             setLoading(false);
             setError(
-                'Missing job id. Return to Digitisation and submit a validated batch.',
+                tRef.current('ocrResults.msg.missingJobId'),
             );
             setOutputs(null);
             return;
@@ -1975,7 +2004,7 @@ export default function Digitisation1() {
 
                 if (!response.ok) {
                     throw new Error(
-                        payload.message || 'Failed to load OCR results.',
+                        payload.message || tRef.current('ocrResults.msg.loadOcrFailed'),
                     );
                 }
 
@@ -1993,7 +2022,7 @@ export default function Digitisation1() {
                     setError(
                         err instanceof Error
                             ? err.message
-                            : 'Failed to load OCR results.',
+                            : tRef.current('ocrResults.msg.loadOcrFailed'),
                     );
                 }
                 return null;
@@ -2356,7 +2385,7 @@ export default function Digitisation1() {
         e.preventDefault();
 
         if (!jobId || !selectedCard) {
-            setSaveError('No image selected.');
+            setSaveError(t('ocrResults.msg.noImageSelected'));
             return;
         }
 
@@ -2388,7 +2417,7 @@ export default function Digitisation1() {
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) {
                 throw new Error(
-                    payload.message || 'Failed to save image details.',
+                    payload.message || t('ocrResults.msg.saveFailed'),
                 );
             }
 
@@ -2431,7 +2460,7 @@ export default function Digitisation1() {
             setSaveError(
                 err instanceof Error
                     ? err.message
-                    : 'Failed to save image details.',
+                    : t('ocrResults.msg.saveFailed'),
             );
         } finally {
             setIsSaving(false);
@@ -2470,7 +2499,7 @@ export default function Digitisation1() {
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) {
                 throw new Error(
-                    payload.message || 'Failed to remove sample.',
+                    payload.message || t('ocrResults.msg.removeFailed'),
                 );
             }
 
@@ -2486,12 +2515,12 @@ export default function Digitisation1() {
                 };
             });
 
-            setSaveSuccess(payload.message || 'Sample removed from herbarium sheets.');
+            setSaveSuccess(payload.message || t('ocrResults.msg.sampleRemoved'));
         } catch (err) {
             setSaveError(
                 err instanceof Error
                     ? err.message
-                    : 'Failed to remove sample.',
+                    : t('ocrResults.msg.removeFailed'),
             );
         } finally {
             setIsRemovingSheet(false);
@@ -2568,28 +2597,33 @@ export default function Digitisation1() {
             <MainContent>
                 <ContentWrapper $maxWidth="88rem">
                     <Header id="plant-digitisation">
-                        <h1>Plant Digitisation</h1>
-                        <p>Analyze and Save Specimen Data</p>
+                        <h1>{t('digitisation.title')}</h1>
+                        <p>{t('ocrResults.subtitle')}</p>
                     </Header>
 
-                    <WorkflowStepper steps={workflowProgress.steps} compact />
+                    <WorkflowStepper
+                        steps={workflowProgress.steps.map((step) => ({
+                            ...step,
+                            label: t(`digitisation.steps.s${step.id}`),
+                        }))}
+                        compact
+                    />
 
                     <StatusPanel>
                         <StatusPanelBody>
                             <StatusPanelLeft>
                                 <InfoRow>
-                                    <label>Job</label>
+                                    <label>{t('ocrResults.job')}</label>
                                     <span>{jobId ?? '-'}</span>
                                 </InfoRow>
                                 <InfoRow>
-                                    <label>Images</label>
+                                    <label>{t('ocrResults.images')}</label>
                                     <span>
-                                        {data?.uploaded_images_count ?? 0}{' '}
-                                        uploaded &middot;{' '}
-                                        {data?.accepted_images_count ?? 0}{' '}
-                                        accepted &middot;{' '}
-                                        {data?.rejected_images_count ?? 0}{' '}
-                                        rejected
+                                        {t('ocrResults.imagesSummary', {
+                                            uploaded: data?.uploaded_images_count ?? 0,
+                                            accepted: data?.accepted_images_count ?? 0,
+                                            rejected: data?.rejected_images_count ?? 0,
+                                        })}
                                     </span>
                                 </InfoRow>
                                 {(statusText !== '' &&
@@ -2597,7 +2631,7 @@ export default function Digitisation1() {
                                     statusText !== 'not_started') ||
                                 data?.herbascan_started_at ? (
                                     <InfoRow>
-                                        <label>Started</label>
+                                        <label>{t('ocrResults.started')}</label>
                                         <span>
                                             {data?.herbascan_started_at
                                                 ? formatDisplayDateTime(
@@ -2609,7 +2643,7 @@ export default function Digitisation1() {
                                 ) : null}
                                 {data?.herbascan_completed_at ? (
                                     <InfoRow>
-                                        <label>Completed</label>
+                                        <label>{t('ocrResults.completed')}</label>
                                         <span>
                                             {formatDisplayDateTime(
                                                 data.herbascan_completed_at,
@@ -2622,24 +2656,26 @@ export default function Digitisation1() {
                             <StatusPanelRight>
                                 <StatusBadgeRow>
                                     <StatusBadge $tone="info" $inline>
-                                        Engine:{' '}
-                                        {data?.ocr_engine === 'qwen'
-                                            ? 'Qwen OCR'
-                                            : data?.ocr_engine === 'tesseract'
-                                              ? 'Tesseract OCR'
-                                              : (data?.ocr_engine ?? 'Default')}
+                                        {t('ocrResults.engine', {
+                                            engine:
+                                                data?.ocr_engine === 'qwen'
+                                                    ? 'Qwen OCR'
+                                                    : data?.ocr_engine === 'tesseract'
+                                                      ? 'Tesseract OCR'
+                                                      : (data?.ocr_engine ?? t('job.defaultEngine')),
+                                        })}
                                     </StatusBadge>
                                     <StatusBadge
                                         $tone={toneForStatus(statusText)}
                                         $inline
                                     >
-                                        OCR: {statusText}
+                                        {t('ocrResults.ocrBadge', { status: translateStatus(statusText) })}
                                     </StatusBadge>
                                     <StatusBadge
                                         $tone={herbascanTone}
                                         $inline
                                     >
-                                        HerbaScan: {herbascanStatus}
+                                        {t('ocrResults.herbascanBadge', { status: translateStatus(herbascanStatus) })}
                                     </StatusBadge>
                                 </StatusBadgeRow>
 
@@ -2648,13 +2684,11 @@ export default function Digitisation1() {
                                         <span>&#9888;</span>
                                         <span>
                                             <strong>
-                                                {stalledServices.join(' and ')}{' '}
-                                                may be down or crashed.
+                                                {t('ocrResults.stallTitle', {
+                                                    services: stalledServices.join(t('ocrResults.stallJoin')),
+                                                })}
                                             </strong>{' '}
-                                            Processing has not progressed for
-                                            over 10 minutes. Restart the service
-                                            to resume — existing results are
-                                            preserved.
+                                            {t('ocrResults.stallBody')}
                                         </span>
                                     </StallWarning>
                                 ) : null}
@@ -2676,14 +2710,14 @@ export default function Digitisation1() {
                                         <ZoomControls>
                                             <ZoomButton
                                                 onClick={handleZoomIn}
-                                                title="Zoom In"
+                                                title={t('digitisation.zoomIn')}
                                                 disabled={zoomScale >= 3}
                                             >
                                                 +
                                             </ZoomButton>
                                             <ZoomButton
                                                 onClick={handleZoomOut}
-                                                title="Zoom Out"
+                                                title={t('digitisation.zoomOut')}
                                                 disabled={zoomScale <= 1}
                                             >
                                                 −
@@ -2693,15 +2727,16 @@ export default function Digitisation1() {
                                                     setZoomScale(1);
                                                     setPosition({ x: 0, y: 0 });
                                                 }}
-                                                title="Reset"
-                                        disabled={
+                                                title={t('digitisation.resetZoom')}
+                                                aria-label={t('digitisation.resetZoom')}
+                                                disabled={
                                                     zoomScale === 1 &&
                                                     position.x === 0 &&
                                                     position.y === 0
                                                 }
                                             >
-                                        RESET
-                                    </ResetZoomButton>
+                                                <RotateCcw size={14} />
+                                            </ResetZoomButton>
                                         </ZoomControls>
                                         <StageImage
                                             src={
@@ -2729,11 +2764,11 @@ export default function Digitisation1() {
                                     </PlaceholderText>
                                 ) : loading ? (
                                     <PlaceholderText>
-                                        Loading OCR Results
+                                        {t('ocrResults.loadingResults')}
                                     </PlaceholderText>
                                 ) : (
                                     <PlaceholderText>
-                                        No Image Selected
+                                        {t('ocrResults.noImageSelected')}
                                     </PlaceholderText>
                                 )}
                             </ImageStage>
@@ -2751,29 +2786,30 @@ export default function Digitisation1() {
                                         paddingBottom: '2px',
                                     }}
                                 >
-                                    OCR Validation
+                                    {t('ocrResults.ocrValidation')}
                                 </p>
                                 <StatusText
                                     $tone={toneForStatus(
                                         selectedCard?.ocr_status ?? statusText,
                                     )}
                                 >
-                                    Status:{' '}
+                                    {t('ocrResults.status')}{' '}
                                     <span className="highlight">
-                                        {selectedCard?.ocr_status ?? statusText}
+                                        {translateStatus(selectedCard?.ocr_status ?? statusText)}
                                     </span>
                                     <span className="dot" />
                                 </StatusText>
 
                                 {selectedRotationCorrection > 0 ? (
                                     <ValidationMetaText>
-                                        Orientation:
+                                        {t('digitisation.orientation')}
                                         <span className="value">
-                                            Corrected (
-                                            {formatRotationCorrection(
-                                                selectedRotationCorrection,
-                                            )}
-                                            )
+                                            {t('digitisation.corrected', {
+                                                rotation: formatRotationCorrection(
+                                                    selectedRotationCorrection,
+                                                    t,
+                                                ),
+                                            })}
                                         </span>
                                     </ValidationMetaText>
                                 ) : null}
@@ -2781,7 +2817,7 @@ export default function Digitisation1() {
                         </PreviewCard>
 
                         <DetailsSidebar>
-                            <DetailsTitle>Details</DetailsTitle>
+                            <DetailsTitle>{t('ocrResults.details')}</DetailsTitle>
 
                             <Form onSubmit={handleSave}>
                                 <div
@@ -2804,7 +2840,7 @@ export default function Digitisation1() {
                                     ) : null}
 
                                     <SelectWrap>
-                                        <label>Image</label>
+                                        <label>{t('ocrResults.image')}</label>
                                         <select
                                             value={selectedImageId ?? ''}
                                             onChange={(e) =>
@@ -2816,7 +2852,7 @@ export default function Digitisation1() {
                                         >
                                             {cards.length === 0 ? (
                                                 <option value="">
-                                                    No OCR images yet
+                                                    {t('ocrResults.noOcrImages')}
                                                 </option>
                                             ) : null}
                                             {cards.map((card) => (
@@ -2835,9 +2871,7 @@ export default function Digitisation1() {
                                               (fieldKey, i) => (
                                                   <InputGroup key={fieldKey}>
                                                       <label>
-                                                          {labelizeField(
-                                                              fieldKey,
-                                                          )}
+                                                          {t(`ocrResults.fields.${fieldKey}`)}
                                                       </label>
                                                       <SkeletonBar
                                                           $width={
@@ -2863,14 +2897,14 @@ export default function Digitisation1() {
                                               ([fieldKey, fieldValue]) => (
                                                   <InputGroup key={fieldKey}>
                                                       <label>
-                                                          {labelizeField(
-                                                              fieldKey,
-                                                          )}
+                                                          {t(`ocrResults.fields.${fieldKey}`)}
                                                       </label>
                                                       <input
                                                           type="text"
                                                           name={fieldKey}
-                                                          placeholder={`Enter ${labelizeField(fieldKey)}...`}
+                                                          placeholder={t('ocrResults.enterPlaceholder', {
+                                                              field: t(`ocrResults.fields.${fieldKey}`),
+                                                          })}
                                                           value={fieldValue}
                                                           onChange={
                                                               handleInputChange
@@ -2882,7 +2916,7 @@ export default function Digitisation1() {
 
                                     <RawOcrGroup>
                                         <label>
-                                            Raw OCR Text
+                                            {t('ocrResults.rawOcrText')}
                                             {isQwen ? ' (Qwen)' : ''}
                                         </label>
                                         {isOcrPending ? (
@@ -2904,8 +2938,8 @@ export default function Digitisation1() {
                                                 {rawOcrText || (
                                                     <RawOcrPlaceholder>
                                                         {selectedCard
-                                                            ? 'No raw OCR text recorded for this image.'
-                                                            : 'Select an image to view raw OCR text.'}
+                                                            ? t('ocrResults.noRawText')
+                                                            : t('ocrResults.selectToViewRaw')}
                                                     </RawOcrPlaceholder>
                                                 )}
                                             </RawOcrPanel>
@@ -2970,7 +3004,7 @@ export default function Digitisation1() {
                                     type="submit"
                                     disabled={!selectedCard || isSaving}
                                 >
-                                    {isSaving ? 'Saving...' : 'Edit & Save'}
+                                    {isSaving ? t('common.saving') : t('ocrResults.editAndSave')}
                                 </SaveButton>
                                 {selectedCard?.herbarium_sheet_id ? (
                                     <RemoveSheetButton
@@ -2979,8 +3013,8 @@ export default function Digitisation1() {
                                         onClick={handleRemoveHerbariumSheet}
                                     >
                                         {isRemovingSheet
-                                            ? 'Removing...'
-                                            : 'Remove Sample'}
+                                            ? t('ocrResults.removing')
+                                            : t('ocrResults.removeSample')}
                                     </RemoveSheetButton>
                                 ) : null}
                             </Form>
@@ -2988,11 +3022,11 @@ export default function Digitisation1() {
                     </LayoutGrid>
 
                     <OutputsSection id="persisted-outputs">
-                        <OutputsTitle>Persisted Outputs</OutputsTitle>
+                        <OutputsTitle>{t('ocrResults.persistedOutputs')}</OutputsTitle>
                         <FilterCaption>
                             {selectedCard
-                                ? `Filtered by selected image: ${selectedCard.original_filename}`
-                                : 'Select an image to filter leaf components.'}
+                                ? t('ocrResults.filteredBy', { name: selectedCard.original_filename })
+                                : t('ocrResults.selectToFilter')}
                         </FilterCaption>
                         {outputsError ? (
                             <ErrorText>{outputsError}</ErrorText>
@@ -3001,26 +3035,26 @@ export default function Digitisation1() {
                         <OutputsStack>
                             <OutputCard>
                                 <OutputCardTitle>
-                                    Measurements
+                                    {t('ocrResults.measurements')}
                                 </OutputCardTitle>
 
                                 {filteredMeasurements.length === 0 ? (
                                     <EmptyOutputText>
                                         {!selectedCard
-                                            ? 'Select an image to view its measurements.'
+                                            ? t('ocrResults.selectForMeasurements')
                                             : herbascanStatus === 'completed'
-                                              ? 'No measurements matched the selected image.'
-                                              : 'Measurements will appear here once HerbaScan completes.'}
+                                              ? t('ocrResults.noMeasurementsMatched')
+                                              : t('ocrResults.measurementsPending')}
                                     </EmptyOutputText>
                                 ) : (
                                     <MeasurementsTableWrap>
                                         <MeasurementsTable>
                                             <thead>
                                                 <tr>
-                                                    <th>Type</th>
-                                                    <th>Area (cm&sup2;)</th>
-                                                    <th>Perimeter (cm)</th>
-                                                    <th>Aspect Ratio</th>
+                                                    <th>{t('ocrResults.table.type')}</th>
+                                                    <th>{t('ocrResults.table.area')}</th>
+                                                    <th>{t('ocrResults.table.perimeter')}</th>
+                                                    <th>{t('ocrResults.table.aspectRatio')}</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -3032,7 +3066,7 @@ export default function Digitisation1() {
                                                             }
                                                         >
                                                             <td>
-                                                                {formatMeasurementType(
+                                                                {translateMeasurementType(
                                                                     measurement.component_type ??
                                                                         measurement.component_name,
                                                                 )}
@@ -3063,16 +3097,16 @@ export default function Digitisation1() {
 
                             <OutputCard>
                                 <OutputCardTitle>
-                                    Leaf Components
+                                    {t('ocrResults.leafComponents')}
                                 </OutputCardTitle>
 
                                 {filteredSegmentations.length === 0 ? (
                                     <EmptyOutputText>
                                         {!selectedCard
-                                            ? 'Select an image to view its leaf components.'
+                                            ? t('ocrResults.selectForLeaf')
                                             : herbascanStatus === 'completed'
-                                              ? 'No leaf components matched the selected image.'
-                                              : 'Leaf components will appear here once HerbaScan output persistence completes.'}
+                                              ? t('ocrResults.noLeafMatched')
+                                              : t('ocrResults.leafPending')}
                                     </EmptyOutputText>
                                 ) : (
                                     <SegmentationGroups>
@@ -3093,18 +3127,15 @@ export default function Digitisation1() {
                                                 >
                                                     <SegmentationGroupHeader>
                                                         <SegmentationGroupTitle>
-                                                            {group.title}
+                                                            {translateGroupTitle(group)}
                                                         </SegmentationGroupTitle>
                                                         <SegmentationGroupCount>
-                                                            {
-                                                                group.components
-                                                                    .length
-                                                            }{' '}
-                                                            image
-                                                            {group.components
-                                                                .length === 1
-                                                                ? ''
-                                                                : 's'}
+                                                            {t(
+                                                                group.components.length === 1
+                                                                    ? 'ocrResults.imageCount'
+                                                                    : 'ocrResults.imagesCount',
+                                                                { n: group.components.length },
+                                                            )}
                                                         </SegmentationGroupCount>
                                                     </SegmentationGroupHeader>
 
@@ -3180,7 +3211,7 @@ export default function Digitisation1() {
                                                                                     '/',
                                                                                 )
                                                                                 .pop() ??
-                                                                            'Leaf Component',
+                                                                            t('ocrResults.leafComponent'),
                                                                     )}
                                                                 </LeafDetailTitle>
                                                                 {selectedLeafComponent
@@ -3194,9 +3225,7 @@ export default function Digitisation1() {
                                                                             )
                                                                         }
                                                                     >
-                                                                        View
-                                                                        Full
-                                                                        Image
+                                                                        {t('ocrResults.viewFullImage')}
                                                                     </LeafDetailViewBtn>
                                                                 ) : null}
                                                             </LeafDetailHeader>
@@ -3205,10 +3234,10 @@ export default function Digitisation1() {
                                                                 <LeafMeasurementGrid>
                                                                     <LeafMeasurementItem>
                                                                         <LeafMeasurementLabel>
-                                                                            Type
+                                                                            {t('ocrResults.table.type')}
                                                                         </LeafMeasurementLabel>
                                                                         <LeafMeasurementValue>
-                                                                            {formatMeasurementType(
+                                                                            {translateMeasurementType(
                                                                                 selectedLeafComponent
                                                                                     .measurement
                                                                                     .component_type,
@@ -3217,8 +3246,7 @@ export default function Digitisation1() {
                                                                     </LeafMeasurementItem>
                                                                     <LeafMeasurementItem>
                                                                         <LeafMeasurementLabel>
-                                                                            Area
-                                                                            (cm²)
+                                                                            {t('ocrResults.table.area')}
                                                                         </LeafMeasurementLabel>
                                                                         <LeafMeasurementValue>
                                                                             {formatNumber(
@@ -3230,8 +3258,7 @@ export default function Digitisation1() {
                                                                     </LeafMeasurementItem>
                                                                     <LeafMeasurementItem>
                                                                         <LeafMeasurementLabel>
-                                                                            Perimeter
-                                                                            (cm)
+                                                                            {t('ocrResults.table.perimeter')}
                                                                         </LeafMeasurementLabel>
                                                                         <LeafMeasurementValue>
                                                                             {formatNumber(
@@ -3243,8 +3270,7 @@ export default function Digitisation1() {
                                                                     </LeafMeasurementItem>
                                                                     <LeafMeasurementItem>
                                                                         <LeafMeasurementLabel>
-                                                                            Aspect
-                                                                            Ratio
+                                                                            {t('ocrResults.table.aspectRatio')}
                                                                         </LeafMeasurementLabel>
                                                                         <LeafMeasurementValue>
                                                                             {formatAspectRatio(
@@ -3256,9 +3282,7 @@ export default function Digitisation1() {
                                                                     </LeafMeasurementItem>
                                                                     <LeafMeasurementItem>
                                                                         <LeafMeasurementLabel>
-                                                                            Long
-                                                                            Side
-                                                                            (cm)
+                                                                            {t('ocrResults.table.longSide')}
                                                                         </LeafMeasurementLabel>
                                                                         <LeafMeasurementValue>
                                                                             {formatNumber(
@@ -3270,9 +3294,7 @@ export default function Digitisation1() {
                                                                     </LeafMeasurementItem>
                                                                     <LeafMeasurementItem>
                                                                         <LeafMeasurementLabel>
-                                                                            Short
-                                                                            Side
-                                                                            (cm)
+                                                                            {t('ocrResults.table.shortSide')}
                                                                         </LeafMeasurementLabel>
                                                                         <LeafMeasurementValue>
                                                                             {formatNumber(
@@ -3285,11 +3307,7 @@ export default function Digitisation1() {
                                                                 </LeafMeasurementGrid>
                                                             ) : (
                                                                 <LeafNoMeasurementText>
-                                                                    No
-                                                                    measurement
-                                                                    data for
-                                                                    this
-                                                                    component.
+                                                                    {t('ocrResults.noMeasurementData')}
                                                                 </LeafNoMeasurementText>
                                                             )}
                                                         </LeafDetailPanel>
@@ -3311,7 +3329,7 @@ export default function Digitisation1() {
                             <SegmentationPreviewDialog
                                 role="dialog"
                                 aria-modal="true"
-                                aria-label="Segmented image preview"
+                                aria-label={t('ocrResults.previewAria')}
                                 onClick={(event) => event.stopPropagation()}
                             >
                                 <SegmentationPreviewHeader>
@@ -3321,7 +3339,7 @@ export default function Digitisation1() {
                                     <SegmentationPreviewClose
                                         type="button"
                                         onClick={closePreviewArtifact}
-                                        aria-label="Close segmented image preview"
+                                        aria-label={t('ocrResults.closePreviewAria')}
                                     >
                                         ×
                                     </SegmentationPreviewClose>

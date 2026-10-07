@@ -1,4 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
+import { RotateCcw } from 'lucide-react';
 import QRCode from 'qrcode';
 import React, { useEffect, useRef, useState } from 'react';
 import styled, { keyframes } from 'styled-components';
@@ -1545,13 +1546,14 @@ export default function Digitisation() {
                                                 setPosition({ x: 0, y: 0 });
                                             }}
                                             title={t('digitisation.resetZoom')}
+                                            aria-label={t('digitisation.resetZoom')}
                                             disabled={
                                                 zoomScale === 1 &&
                                                 position.x === 0 &&
                                                 position.y === 0
                                             }
                                         >
-                                            {t('digitisation.reset')}
+                                            <RotateCcw size={14} />
                                         </ResetZoomButton>
                                         {showRotationControls && (
                                             <>

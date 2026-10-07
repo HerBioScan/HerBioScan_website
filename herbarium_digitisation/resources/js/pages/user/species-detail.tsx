@@ -6,6 +6,7 @@ import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
+import { useTranslation } from '@/lib/i18n';
 import { imageNotFoundPlaceholder } from '@/lib/utils';
 import {
     PageContainer,
@@ -24,11 +25,7 @@ import {
 
 type ComponentType = 'whole_leaf' | 'blade' | 'petiole';
 
-const COMPONENT_TYPE_LABELS: Record<ComponentType, string> = {
-    whole_leaf: 'Whole Leaf',
-    blade: 'Blade',
-    petiole: 'Petiole',
-};
+type TranslateFn = ReturnType<typeof useTranslation>['t'];
 
 interface SampleMeasurement {
     component_name: string | null;
@@ -324,27 +321,28 @@ function getBadgeTone(status: string): 'ready' | 'processing' | 'failed' {
     return 'processing';
 }
 
-function statusLabel(status: string): string {
-    if (status === 'completed') return 'Completed';
-    if (status === 'corrected') return 'Corrected';
-    if (status === 'processing' || status === 'pending') return 'Processing';
-    return 'Failed';
+function statusLabel(status: string, t: TranslateFn): string {
+    if (status === 'completed') return t('history.status.completed');
+    if (status === 'corrected') return t('history.status.corrected');
+    if (status === 'processing' || status === 'pending') return t('history.status.processing');
+    return t('history.status.failed');
 }
 
-function formatDate(dateStr: string | null): string {
-    if (!dateStr) return 'N/A';
+function formatDate(dateStr: string | null, t: TranslateFn): string {
+    if (!dateStr) return t('common.notAvailable');
     const date = new Date(dateStr);
-    if (Number.isNaN(date.getTime())) return 'N/A';
+    if (Number.isNaN(date.getTime())) return t('common.notAvailable');
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     return `${date.getUTCDate()} ${months[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
 
-function formatMeasurement(value: number | null | undefined, unit: string): string {
-    if (value === null || value === undefined) return 'N/A';
+function formatMeasurement(value: number | null | undefined, unit: string, t: TranslateFn): string {
+    if (value === null || value === undefined) return t('common.notAvailable');
     return `${value}${unit ? ` ${unit}` : ''}`;
 }
 
 export default function SpeciesDetailPage() {
+    const { t } = useTranslation();
     const { species, herbariumSheets, identificationRequests, synonyms, measurementAverages } =
         usePage().props as unknown as SpeciesDetailPageProps;
 
@@ -358,9 +356,9 @@ export default function SpeciesDetailPage() {
                             <line x1="19" y1="12" x2="5" y2="12"></line>
                             <polyline points="12 19 5 12 12 5"></polyline>
                         </svg>
-                        Back
+                        {t('common.back')}
                     </BackButton>
-                    <EmptyStateText>Species not found.</EmptyStateText>
+                    <EmptyStateText>{t('speciesDetail.notFound')}</EmptyStateText>
                 </MainContent>
             </PageContainer>
         );
@@ -380,7 +378,7 @@ export default function SpeciesDetailPage() {
                         <line x1="19" y1="12" x2="5" y2="12"></line>
                         <polyline points="12 19 5 12 12 5"></polyline>
                     </svg>
-                    Back
+                    {t('common.back')}
                 </BackButton>
 
                 <GeneralInfoLayout>
@@ -390,12 +388,12 @@ export default function SpeciesDetailPage() {
                                 species.thumbnail_url ??
                                 species.sample_sheet_image_path ??
                                 species.sample_field_photo_path ??
-                                imageNotFoundPlaceholder(380, 380, 'No Sample Image')
+                                imageNotFoundPlaceholder(380, 380, t('speciesDetail.noSampleImage'))
                             }
                             alt={species.scientific_name}
                             onError={(e) => {
                                 (e.target as HTMLImageElement).src =
-                                    imageNotFoundPlaceholder(380, 380, 'No Sample Image');
+                                    imageNotFoundPlaceholder(380, 380, t('speciesDetail.noSampleImage'));
                             }}
                         />
                     </SampleImageContainer>
@@ -404,57 +402,57 @@ export default function SpeciesDetailPage() {
                         <InfoGrid>
                             <InfoItem>
                                 <label>
-                                    <Leaf size={14} /> Scientific Name
+                                    <Leaf size={14} /> {t('speciesDetail.scientificName')}
                                 </label>
                                 <p>{formatScientificName(species.scientific_name)}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
-                                    <Ruler size={14} /> Measured Samples
+                                    <Ruler size={14} /> {t('speciesDetail.measuredSamples')}
                                 </label>
                                 <p>{measurementAverages.whole_leaf?.count ?? '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
-                                    <Ruler size={14} /> Avg. Leaf Area
+                                    <Ruler size={14} /> {t('speciesDetail.avgLeafArea')}
                                 </label>
-                                <p>{measurementAverages.whole_leaf ? formatMeasurement(measurementAverages.whole_leaf.avg_area, 'cm²') : '—'}</p>
+                                <p>{measurementAverages.whole_leaf ? formatMeasurement(measurementAverages.whole_leaf.avg_area, 'cm²', t) : '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
-                                    <Ruler size={14} /> Avg. Leaf Perimeter
+                                    <Ruler size={14} /> {t('speciesDetail.avgLeafPerimeter')}
                                 </label>
-                                <p>{measurementAverages.whole_leaf ? formatMeasurement(measurementAverages.whole_leaf.avg_perimeter, 'cm') : '—'}</p>
+                                <p>{measurementAverages.whole_leaf ? formatMeasurement(measurementAverages.whole_leaf.avg_perimeter, 'cm', t) : '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
-                                    <Ruler size={14} /> Avg. Aspect Ratio
+                                    <Ruler size={14} /> {t('speciesDetail.avgAspectRatio')}
                                 </label>
                                 <p>{measurementAverages.whole_leaf?.avg_aspect_ratio ?? '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
-                                <label>Digitised Sheets</label>
+                                <label>{t('speciesDetail.digitisedSheets')}</label>
                                 <p>{herbariumSheets.length}</p>
                             </InfoItem>
 
                             <InfoItem>
-                                <label>Identification Records</label>
+                                <label>{t('speciesDetail.identificationRecords')}</label>
                                 <p>{identificationRequests.length}</p>
                             </InfoItem>
 
                             <div style={{ gridColumn: '1 / -1' }}>
                                 <InfoItem>
-                                    <label>Synonyms</label>
+                                    <label>{t('speciesDetail.synonyms')}</label>
                                     {hasSynonymData ? (
                                         <SynonymList>
                                             {isSynonym && wfoMatch!.accepted_name!.map((accepted) => (
                                                 <SynonymChip key={`accepted-${accepted.taxon_id}`}>
-                                                    Accepted name: {formatScientificName(accepted.scientific_name)}
+                                                    {t('speciesDetail.acceptedName')} {formatScientificName(accepted.scientific_name)}
                                                 </SynonymChip>
                                             ))}
                                             {siblingSynonyms.map((syn, idx) => (
@@ -465,7 +463,7 @@ export default function SpeciesDetailPage() {
                                         </SynonymList>
                                     ) : (
                                         <p style={{ fontSize: typography.sizes.medium }}>
-                                            No synonym records found.
+                                            {t('speciesDetail.noSynonyms')}
                                         </p>
                                     )}
                                 </InfoItem>
@@ -476,11 +474,11 @@ export default function SpeciesDetailPage() {
 
                 <SectionBlock>
                     <SectionHeading>
-                        <span>Species Averages</span>
+                        <span>{t('speciesDetail.speciesAverages')}</span>
                     </SectionHeading>
 
                     {Object.keys(measurementAverages).length === 0 ? (
-                        <EmptyStateText>No leaf measurements have been recorded for this species yet.</EmptyStateText>
+                        <EmptyStateText>{t('speciesDetail.noMeasurements')}</EmptyStateText>
                     ) : (
                         <InfoGrid>
                             {(Object.keys(measurementAverages) as ComponentType[]).map((componentType) => {
@@ -488,10 +486,15 @@ export default function SpeciesDetailPage() {
                                 return (
                                     <InfoItem key={componentType}>
                                         <label>
-                                            <Ruler size={14} /> {COMPONENT_TYPE_LABELS[componentType]} ({avg.count} sample{avg.count === 1 ? '' : 's'})
+                                            <Ruler size={14} /> {t(`species.organs.${componentType}`)} (
+                                            {t(avg.count === 1 ? 'speciesDetail.sampleCount' : 'speciesDetail.samplesCount', { n: avg.count })})
                                         </label>
                                         <p style={{ fontSize: typography.sizes.medium }}>
-                                            Area: {formatMeasurement(avg.avg_area, 'cm²')} · Perimeter: {formatMeasurement(avg.avg_perimeter, 'cm')} · Aspect Ratio: {avg.avg_aspect_ratio}
+                                            {t('speciesDetail.averagesLine', {
+                                                area: formatMeasurement(avg.avg_area, 'cm²', t),
+                                                perimeter: formatMeasurement(avg.avg_perimeter, 'cm', t),
+                                                ratio: avg.avg_aspect_ratio,
+                                            })}
                                         </p>
                                     </InfoItem>
                                 );
@@ -502,12 +505,12 @@ export default function SpeciesDetailPage() {
 
                 <SectionBlock>
                     <SectionHeading>
-                        <span>Digitised Herbarium Sheets ({herbariumSheets.length})</span>
+                        <span>{t('speciesDetail.digitisedSheetsHeading', { n: herbariumSheets.length })}</span>
                     </SectionHeading>
 
                     {herbariumSheets.length === 0 ? (
                         <EmptyStateText>
-                            No digitised sheets have been identified as this species yet.
+                            {t('speciesDetail.noSheets')}
                         </EmptyStateText>
                     ) : (
                         <SectionGrid>
@@ -519,7 +522,7 @@ export default function SpeciesDetailPage() {
                                 >
                                     <HistoryCard style={{ cursor: 'pointer' }}>
                                         <CardTitleArea>
-                                            <div className="species-label">Herbarium Sheet</div>
+                                            <div className="species-label">{t('speciesDetail.herbariumSheet')}</div>
                                             <h3>
                                                 {formatScientificName(
                                                     sheet.identified_as ?? sheet.scientific_name ?? species.scientific_name,
@@ -531,42 +534,45 @@ export default function SpeciesDetailPage() {
                                             {sheet.sheet_thumbnail_path ? (
                                                 <CardImagePreview
                                                     src={sheet.sheet_thumbnail_path}
-                                                    alt="specimen"
+                                                    alt={t('history.specimenAlt')}
                                                     loading="lazy"
                                                     onError={(e) => {
                                                         (e.target as HTMLImageElement).src =
-                                                            imageNotFoundPlaceholder(300, 180, 'No Image');
+                                                            imageNotFoundPlaceholder(300, 180, t('species.noImage'));
                                                     }}
                                                 />
                                             ) : (
-                                                <EmptyImageText>No image</EmptyImageText>
+                                                <EmptyImageText>{t('history.noImage')}</EmptyImageText>
                                             )}
                                         </CardImageStage>
 
                                         <ProgressFooter $gap="0.6rem">
                                             <MetaLine>
-                                                <span><User size={12} /> Collector</span>
-                                                <span>{sheet.collector_name || 'Unknown'}</span>
+                                                <span><User size={12} /> {t('speciesDetail.collector')}</span>
+                                                <span>{sheet.collector_name || t('common.unknown')}</span>
                                             </MetaLine>
                                             <MetaLine>
-                                                <span><MapPin size={12} /> Locality</span>
-                                                <span>{sheet.locality || sheet.country || 'N/A'}</span>
+                                                <span><MapPin size={12} /> {t('speciesDetail.locality')}</span>
+                                                <span>{sheet.locality || sheet.country || t('common.notAvailable')}</span>
                                             </MetaLine>
                                             <MetaLine>
-                                                <span><Calendar size={12} /> Collected</span>
-                                                <span>{formatDate(sheet.collection_date)}</span>
+                                                <span><Calendar size={12} /> {t('speciesDetail.collected')}</span>
+                                                <span>{formatDate(sheet.collection_date, t)}</span>
                                             </MetaLine>
                                             <MetaLine>
-                                                <span><Building2 size={12} /> Institution</span>
-                                                <span>{sheet.institution_name || 'N/A'}</span>
+                                                <span><Building2 size={12} /> {t('speciesDetail.institution')}</span>
+                                                <span>{sheet.institution_name || t('common.notAvailable')}</span>
                                             </MetaLine>
                                             {(Object.keys(sheet.measurements) as ComponentType[]).map((componentType) => {
                                                 const m = sheet.measurements[componentType]!;
                                                 return (
                                                     <MetaLine key={componentType}>
-                                                        <span><Ruler size={12} /> {COMPONENT_TYPE_LABELS[componentType]}</span>
+                                                        <span><Ruler size={12} /> {t(`species.organs.${componentType}`)}</span>
                                                         <span>
-                                                            {formatMeasurement(m.area, 'cm²')} area, {formatMeasurement(m.perimeter, 'cm')} perimeter
+                                                            {t('speciesDetail.sheetMeasurementLine', {
+                                                                area: formatMeasurement(m.area, 'cm²', t),
+                                                                perimeter: formatMeasurement(m.perimeter, 'cm', t),
+                                                            })}
                                                         </span>
                                                     </MetaLine>
                                                 );
@@ -581,12 +587,12 @@ export default function SpeciesDetailPage() {
 
                 <SectionBlock>
                     <SectionHeading>
-                        <span>Identification Requests ({identificationRequests.length})</span>
+                        <span>{t('speciesDetail.identificationRequestsHeading', { n: identificationRequests.length })}</span>
                     </SectionHeading>
 
                     {identificationRequests.length === 0 ? (
                         <EmptyStateText>
-                            No identification requests have matched this species yet.
+                            {t('speciesDetail.noRequests')}
                         </EmptyStateText>
                     ) : (
                         <SectionGrid>
@@ -601,20 +607,20 @@ export default function SpeciesDetailPage() {
                                     >
                                         <HistoryCard style={{ cursor: 'pointer' }}>
                                             <StatusBadge $tone={getBadgeTone(req.status)}>
-                                                {statusLabel(req.status)}
+                                                {statusLabel(req.status, t)}
                                             </StatusBadge>
 
                                             <CardTitleArea>
-                                                <div className="species-label">Job ID</div>
+                                                <div className="species-label">{t('history.jobId')}</div>
                                                 <h3>#{req.id}</h3>
                                             </CardTitleArea>
 
                                             <CardImageStage $height="180px">
-                                                {req.is_corrected && <HumanBadge>Human Corrected</HumanBadge>}
+                                                {req.is_corrected && <HumanBadge>{t('history.humanCorrected')}</HumanBadge>}
                                                 {req.image_url ? (
-                                                    <CardImagePreview src={req.image_url} alt="specimen" loading="lazy" />
+                                                    <CardImagePreview src={req.image_url} alt={t('history.specimenAlt')} loading="lazy" />
                                                 ) : (
-                                                    <EmptyImageText>No image</EmptyImageText>
+                                                    <EmptyImageText>{t('history.noImage')}</EmptyImageText>
                                                 )}
                                             </CardImageStage>
 
@@ -622,7 +628,7 @@ export default function SpeciesDetailPage() {
                                                 {displaySpecies && (
                                                     <PredictionRow>
                                                         <label>
-                                                            <span>{req.is_corrected ? 'Human correction' : 'Top match'}</span>
+                                                            <span>{req.is_corrected ? t('history.humanCorrection') : t('history.topMatch')}</span>
                                                             <span>{confidence.toFixed(2)}%</span>
                                                         </label>
                                                         <div className="species-name">
@@ -634,10 +640,12 @@ export default function SpeciesDetailPage() {
                                                     </PredictionRow>
                                                 )}
                                                 <InlineMeta>
-                                                    Uploaded by: {req.user?.name ?? 'Unknown user'}
+                                                    {t('speciesDetail.uploadedBy', {
+                                                        name: req.user?.name ?? t('speciesDetail.unknownUser'),
+                                                    })}
                                                 </InlineMeta>
                                                 <InlineMeta>
-                                                    Created: {formatDisplayDateTime(req.created_at)}
+                                                    {t('history.created', { date: formatDisplayDateTime(req.created_at) })}
                                                 </InlineMeta>
                                             </ProgressFooter>
                                         </HistoryCard>
