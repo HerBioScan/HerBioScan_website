@@ -56,8 +56,53 @@ class SpeciesController extends Controller
             return $plant;
         });
 
+        $specimens = HerbariumSheets::query()
+            ->with([
+                'sourceImage.job:job_id,user_id',
+                'sourceImage.job.user:user_id,name',
+                'lastAnnotatedBy:user_id,name',
+            ])
+            ->orderByDesc('created_at')
+            ->get([
+                'sheet_id',
+                'plant_id',
+                'scientific_name',
+                'collector_name',
+                'locality',
+                'country',
+                'collection_date',
+                'sheet_thumbnail_path',
+                'sheet_original_path',
+                'source_image_id',
+                'created_at',
+                'last_annotated_at',
+                'last_annotated_by',
+            ])
+            ->map(function ($sheet) {
+                $uploader = $sheet->sourceImage?->job?->user;
+
+                return [
+                    'sheet_id' => $sheet->sheet_id,
+                    'plant_id' => $sheet->plant_id,
+                    'scientific_name' => $sheet->scientific_name,
+                    'collector_name' => $sheet->collector_name,
+                    'locality' => $sheet->locality,
+                    'country' => $sheet->country,
+                    'collection_date' => $sheet->collection_date?->toIso8601String(),
+                    'thumbnail_url' => $sheet->sheet_thumbnail_path
+                        ? Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15))
+                        : null,
+                    'created_at' => $sheet->created_at?->toIso8601String(),
+                    'uploaded_by_user_id' => $uploader?->user_id,
+                    'uploaded_by_name' => $uploader?->name,
+                    'last_annotated_at' => $sheet->last_annotated_at?->toIso8601String(),
+                    'last_annotated_by_name' => $sheet->lastAnnotatedBy?->name,
+                ];
+            });
+
         return Inertia::render('user/species', [
             'species' => $species,
+            'specimens' => $specimens,
         ]);
     }
 

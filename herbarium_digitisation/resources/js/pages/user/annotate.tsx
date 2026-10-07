@@ -215,6 +215,7 @@ type ActiveJob = {
 
 type AnnotationDetail = {
     id: number;
+    herbariumSheetId?: number | null;
     sourceFilename: string | null;
     title: string | null;
     rawOcrText: string;
@@ -226,6 +227,7 @@ type AnnotationDetail = {
 type PageProps = {
     annotations?: AnnotationListItem[];
     batches?: BatchListItem[];
+    openAnnotation?: AnnotationDetail | null;
 };
 
 // ─── PCD (Plant Component Detector) annotation ──────────────────────────────
@@ -1114,11 +1116,22 @@ export default function AdminAnnotate() {
     // — restore whichever tab/screen they were on so they land back on the
     // PCD list showing whatever actually made it to the server.
     const [annotationType, setAnnotationType] = useState<'ocr' | 'pcd'>(
-        () => (sessionStorage.getItem('annotate.annotationType') as 'ocr' | 'pcd' | null) ?? 'ocr',
+        () =>
+            page.props.openAnnotation
+                ? 'ocr'
+                : ((sessionStorage.getItem('annotate.annotationType') as 'ocr' | 'pcd' | null) ?? 'ocr'),
     );
 
     const [screen, setScreen] = useState<'landing' | 'editor' | 'list' | 'jobs' | 'job'>(
-        'landing',
+        () => (page.props.openAnnotation ? 'editor' : 'landing'),
+    );
+    // Set when the editor was opened from a specimen's gallery card (deep
+    // link with ?sheet_id=) rather than the general annotations list — saving
+    // with "Save & Update Sheet" marks the annotation done, which pushes the
+    // edited fields back onto that herbarium_sheets row (see
+    // AnnotationController::syncToHerbariumSheet()).
+    const [linkedSheetId, setLinkedSheetId] = useState<number | null>(
+        () => page.props.openAnnotation?.herbariumSheetId ?? null,
     );
     const [showExportPreview, setShowExportPreview] = useState(false);
     const [mode, setMode] = useState<'single' | 'batch'>('single');
@@ -1186,6 +1199,7 @@ export default function AdminAnnotate() {
 
     const resetForm = () => {
         setSelectedId(null);
+        setLinkedSheetId(null);
         setSourceFilename('');
         setTitle('');
         setRawText('');
@@ -1283,6 +1297,46 @@ export default function AdminAnnotate() {
         if (folderInputRef.current) folderInputRef.current.value = '';
     };
 
+    const applyAnnotationDetail = (detail: AnnotationDetail) => {
+        setSelectedId(detail.id);
+        setLinkedSheetId(detail.herbariumSheetId ?? null);
+        setSourceFilename(detail.sourceFilename ?? '');
+        setTitle(detail.title ?? '');
+        setRawText(detail.rawOcrText);
+        const loadedFields = emptyFields();
+        FIELD_ORDER.forEach((key) => {
+            loadedFields[key] = detail.editedDetails[key] ?? '';
+        });
+        setFields(loadedFields);
+        lastSavedRef.current = JSON.stringify({
+            title: detail.title ?? '',
+            rawText: detail.rawOcrText,
+            fields: loadedFields,
+        });
+        setAutosaveState('idle');
+        setOriginalImageFile(null);
+        setOriginalImagePreview(detail.originalImageUrl);
+        setRemoveExistingOriginalImage(false);
+        setConcatImageFile(null);
+        setConcatImagePreview(detail.concatImageUrl);
+        setRemoveExistingConcatImage(false);
+        setActiveImageVersion(
+            pickDefaultVersion(
+                detail.originalImageUrl !== null,
+                detail.concatImageUrl !== null,
+            ),
+        );
+    };
+
+    // A specimen deep-link (?sheet_id=) hands the annotation over as an
+    // Inertia prop rather than something we fetch, so apply it once on mount.
+    useEffect(() => {
+        if (page.props.openAnnotation) {
+            applyAnnotationDetail(page.props.openAnnotation);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     const loadAnnotation = async (id: number) => {
         setIsLoadingDetail(true);
         setStatusMsg(null);
@@ -1295,34 +1349,7 @@ export default function AdminAnnotate() {
                 throw new Error('Failed to load annotation.');
             }
             const detail = (await response.json()) as AnnotationDetail;
-
-            setSelectedId(detail.id);
-            setSourceFilename(detail.sourceFilename ?? '');
-            setTitle(detail.title ?? '');
-            setRawText(detail.rawOcrText);
-            const loadedFields = emptyFields();
-            FIELD_ORDER.forEach((key) => {
-                loadedFields[key] = detail.editedDetails[key] ?? '';
-            });
-            setFields(loadedFields);
-            lastSavedRef.current = JSON.stringify({
-                title: detail.title ?? '',
-                rawText: detail.rawOcrText,
-                fields: loadedFields,
-            });
-            setAutosaveState('idle');
-            setOriginalImageFile(null);
-            setOriginalImagePreview(detail.originalImageUrl);
-            setRemoveExistingOriginalImage(false);
-            setConcatImageFile(null);
-            setConcatImagePreview(detail.concatImageUrl);
-            setRemoveExistingConcatImage(false);
-            setActiveImageVersion(
-                pickDefaultVersion(
-                    detail.originalImageUrl !== null,
-                    detail.concatImageUrl !== null,
-                ),
-            );
+            applyAnnotationDetail(detail);
         } catch (error) {
             setStatusMsg({
                 type: 'error',
@@ -1346,7 +1373,7 @@ export default function AdminAnnotate() {
         setScreen('editor');
     };
 
-    const handleSave = async () => {
+    const handleSave = async (options?: { markDone?: boolean }) => {
         if (!rawText.trim()) {
             setStatusMsg({
                 type: 'error',
@@ -1362,7 +1389,7 @@ export default function AdminAnnotate() {
         formData.append('raw_ocr_text', rawText);
         formData.append('source_filename', sourceFilename);
         formData.append('title', title);
-        if (screen === 'job') formData.append('status', 'done');
+        if (screen === 'job' || options?.markDone) formData.append('status', 'done');
         Object.entries(fields).forEach(([key, value]) => {
             formData.append(`edited_details[${key}]`, value);
         });
@@ -1408,10 +1435,13 @@ export default function AdminAnnotate() {
             if (screen === 'job' && selectedId !== null) {
                 await finishJobEntry(selectedId);
             } else {
+                const wasLinkedSheetSave = options?.markDone && linkedSheetId !== null;
                 resetForm();
                 setStatusMsg({
                     type: 'success',
-                    text: payload.message || 'Annotation saved.',
+                    text: wasLinkedSheetSave
+                        ? 'Saved — the specimen sheet has been updated.'
+                        : payload.message || 'Annotation saved.',
                 });
                 router.reload({ only: ['annotations'] });
             }
@@ -2610,20 +2640,35 @@ export default function AdminAnnotate() {
                             ))}
                         </FieldGrid>
 
-                        <PrimaryButton
-                            onClick={handleSave}
-                            disabled={isSaving || isLoadingDetail}
-                        >
-                            {isSaving
-                                ? 'Saving…'
-                                : screen === 'job'
-                                  ? selectedJobEntryDone
-                                      ? 'Save & Next Draft'
-                                      : 'Mark Done & Next'
-                                  : selectedId !== null
-                                    ? 'Update Annotation'
-                                    : 'Save Annotation'}
-                        </PrimaryButton>
+                        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                            <PrimaryButton
+                                onClick={() => handleSave()}
+                                disabled={isSaving || isLoadingDetail}
+                            >
+                                {isSaving
+                                    ? 'Saving…'
+                                    : screen === 'job'
+                                      ? selectedJobEntryDone
+                                          ? 'Save & Next Draft'
+                                          : 'Mark Done & Next'
+                                      : linkedSheetId !== null
+                                        ? 'Save Draft'
+                                        : selectedId !== null
+                                          ? 'Update Annotation'
+                                          : 'Save Annotation'}
+                            </PrimaryButton>
+
+                            {linkedSheetId !== null && screen !== 'job' && (
+                                <PrimaryButton
+                                    onClick={() => handleSave({ markDone: true })}
+                                    disabled={isSaving || isLoadingDetail}
+                                    style={{ background: '#166534' }}
+                                    title="Marks this annotation done and pushes the edited fields onto the specimen sheet"
+                                >
+                                    {isSaving ? 'Saving…' : 'Save & Update Sheet'}
+                                </PrimaryButton>
+                            )}
+                        </div>
 
                         {screen === 'job' && autosaveLabel && (
                             <MenuDescription style={{ marginTop: '0.6rem' }}>{autosaveLabel}</MenuDescription>

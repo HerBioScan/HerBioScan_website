@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { ServiceStatusBadge } from '@/components/service-status-badge';
 import {
     Dialog,
     DialogContent,
@@ -29,6 +30,41 @@ const pulse = keyframes`
   0% { opacity: 1; }
   50% { opacity: 0.5; }
   100% { opacity: 1; }
+`;
+
+const HeaderRow = styled.div`
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+`;
+
+const PipelineStatusRow = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.65rem 0 0;
+`;
+
+const PipelineStagePill = styled.span<{ $enabled: boolean }>`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    background: ${(p) => (p.$enabled ? '#dcfce7' : '#f1f5f9')};
+    color: ${(p) => (p.$enabled ? '#166534' : '#94a3b8')};
+
+    &::before {
+        content: '';
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 50%;
+        flex-shrink: 0;
+        background: ${(p) => (p.$enabled ? '#22c55e' : '#94a3b8')};
+    }
 `;
 
 const LayoutGrid = styled.div`
@@ -391,6 +427,10 @@ const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
     font-weight: 700;
     color: ${(p) => (p.$type === 'success' ? '#065f46' : '#991b1b')};
     background: ${(p) => (p.$type === 'success' ? '#d1fae5' : '#fee2e2')};
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: break-word;
+    word-break: break-word;
 `;
 
 const AddThumbButton = styled(ThumbBox)`
@@ -484,8 +524,16 @@ export default function Digitisation() {
         fallback_policy?: string | null;
     };
 
+    type PipelineSettingsProps = {
+        iqc_enabled?: boolean;
+        cc_enabled?: boolean;
+        ocr_enabled?: boolean;
+        herbascan_enabled?: boolean;
+    };
+
     type PageProps = {
         ocrConfig?: OcrConfigProps;
+        pipelineSettings?: PipelineSettingsProps;
         auth?: { user?: { id: number; name?: string } | null };
     };
 
@@ -520,6 +568,7 @@ export default function Digitisation() {
     };
 
     const page = usePage<PageProps>();
+    const iqcEnabled = page.props.pipelineSettings?.iqc_enabled ?? true;
     const configuredEngines = Array.isArray(page.props.ocrConfig?.engines)
         ? page.props.ocrConfig?.engines
               .filter(
@@ -539,6 +588,15 @@ export default function Digitisation() {
     const defaultOcrEngine = allowedOcrEngines.includes(configuredDefaultEngine)
         ? configuredDefaultEngine
         : allowedOcrEngines[0];
+    const pipelineStages: Array<{
+        key: keyof PipelineSettingsProps;
+        label: string;
+    }> = [
+        { key: 'iqc_enabled', label: 'Image Quality Check' },
+        { key: 'cc_enabled', label: 'Colour Correction' },
+        { key: 'ocr_enabled', label: 'OCR' },
+        { key: 'herbascan_enabled', label: 'HerbaScan' },
+    ];
 
     const [images, setImages] = useState<(string | null)[]>([null]);
     const [files, setFiles] = useState<(File | null)[]>([null]);
@@ -1028,7 +1086,9 @@ export default function Digitisation() {
                         } else {
                             setStatusMsg({
                                 type: 'success',
-                                text: 'All images passed quality validation. Press Next Step to submit the batch.',
+                                text: iqcEnabled
+                                    ? 'All images passed quality validation. Press Next Step to submit the batch.'
+                                    : 'Images uploaded. Press Next Step to submit the batch.',
                             });
                         }
                     } else {
@@ -1093,11 +1153,16 @@ export default function Digitisation() {
         setIsValidating(true);
         setStatusMsg({
             type: 'success',
-            text: `Uploaded ${uploadEntries.length} image(s). Running quality check...`,
+            text: iqcEnabled
+                ? `Uploaded ${uploadEntries.length} image(s). Running quality check...`
+                : `Uploading ${uploadEntries.length} image(s)...`,
         });
         setSlotStates(
             Object.fromEntries(
-                activeSlots.map((slot) => [slot, 'queued' as SlotIqcState]),
+                activeSlots.map((slot) => [
+                    slot,
+                    (iqcEnabled ? 'queued' : 'idle') as SlotIqcState,
+                ]),
             ),
         );
         setWorkflowSnapshot({
@@ -1470,12 +1535,43 @@ export default function Digitisation() {
         <PageContainer>
             <AppSidebar />
             <MainContent>
-                <Header>
-                    <h1>Plant Digitisation</h1>
-                    <p>Upload a specimen image</p>
+                <HeaderRow>
+                    <Header>
+                        <h1>Plant Digitisation</h1>
+                        <p>Upload a specimen image</p>
 
-                    <WorkflowStepper steps={workflowProgress.steps} />
-                </Header>
+                        <PipelineStatusRow>
+                            {pipelineStages.map(({ key, label }) => {
+                                const enabled =
+                                    page.props.pipelineSettings?.[key] ??
+                                    true;
+                                return (
+                                    <PipelineStagePill
+                                        key={key}
+                                        $enabled={enabled}
+                                    >
+                                        {label}:{' '}
+                                        {enabled
+                                            ? 'On'
+                                            : 'Off (disabled by admin)'}
+                                    </PipelineStagePill>
+                                );
+                            })}
+                        </PipelineStatusRow>
+
+                        <WorkflowStepper steps={workflowProgress.steps} />
+                    </Header>
+                    <ServiceStatusBadge
+                        services={[
+                            'laravel',
+                            'database',
+                            'reverb',
+                            'iqc',
+                            'cc',
+                            'ocr',
+                        ]}
+                    />
+                </HeaderRow>
 
                 <LayoutGrid>
                     <LeftColumn>
@@ -1574,13 +1670,15 @@ export default function Digitisation() {
                             <ValidationBadge>
                                 <ValidationTitle>Validation</ValidationTitle>
 
-                                <StatusText $tone={badge.tone}>
-                                    <span className="dot" />
-                                    Quality:
-                                    <span className="highlight">
-                                        {badge.text}
-                                    </span>
-                                </StatusText>
+                                {iqcEnabled ? (
+                                    <StatusText $tone={badge.tone}>
+                                        <span className="dot" />
+                                        Quality:
+                                        <span className="highlight">
+                                            {badge.text}
+                                        </span>
+                                    </StatusText>
+                                ) : null}
 
                                 {activeRotationCorrection > 0 ? (
                                     <OrientationText>
@@ -1806,8 +1904,12 @@ export default function Digitisation() {
                                 : canProceed
                                   ? 'Next Step'
                                   : isValidatingAny
-                                    ? 'Validating…'
-                                    : 'Waiting For Validation'}
+                                    ? iqcEnabled
+                                        ? 'Validating…'
+                                        : 'Uploading…'
+                                    : iqcEnabled
+                                      ? 'Waiting For Validation'
+                                      : 'Waiting For Upload'}
                         </NextButton>
 
                         {statusMsg && (
@@ -1816,7 +1918,7 @@ export default function Digitisation() {
                             </StatusBanner>
                         )}
 
-                        {filledIndices.length > 0 && (
+                        {iqcEnabled && filledIndices.length > 0 && (
                             <div
                                 style={{
                                     marginTop: '0.65rem',

@@ -20,6 +20,7 @@ import {
     FilterBar,
     FilterPill,
     EmptyStateText,
+    StatusBadge,
     typography,
 } from '@/styles/shared';
 
@@ -50,9 +51,29 @@ interface SpeciesGalleryItem {
     measurements: Partial<Record<ComponentType, MeasurementAverage>>;
 }
 
+interface SpecimenItem {
+    sheet_id: number;
+    plant_id: number | null;
+    scientific_name: string;
+    collector_name: string | null;
+    locality: string | null;
+    country: string | null;
+    collection_date: string | null;
+    thumbnail_url: string | null;
+    created_at: string;
+    uploaded_by_user_id: number | null;
+    uploaded_by_name: string | null;
+    last_annotated_at: string | null;
+    last_annotated_by_name: string | null;
+}
+
 interface SpeciesPageProps {
     species: SpeciesGalleryItem[];
+    specimens: SpecimenItem[];
+    auth?: { user?: { user_id: number } | null };
 }
+
+type CatalogMode = 'species' | 'specimens';
 
 type MeasurementField = 'avg_perimeter' | 'avg_area' | 'avg_aspect_ratio';
 
@@ -323,10 +344,14 @@ function MeasurementSummary({ avg }: { avg?: MeasurementAverage }) {
 }
 
 export default function SpeciesGalleryPage() {
-    const { species } = usePage().props as unknown as SpeciesPageProps;
+    const { species, specimens, auth } = usePage().props as unknown as SpeciesPageProps;
+    const currentUserId = auth?.user?.user_id ?? null;
+    const [catalogMode, setCatalogMode] = useState<CatalogMode>('species');
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
     const [query, setQuery] = useState('');
     const [page, setPage] = useState(1);
+    const [specimenPage, setSpecimenPage] = useState(1);
+    const [mineOnly, setMineOnly] = useState(false);
     const [componentType, setComponentType] = useState<ComponentType>('whole_leaf');
 
     const boundsByOrgan = useMemo(() => {
@@ -407,6 +432,33 @@ export default function SpeciesGalleryPage() {
         [visibleSpecies, safePage],
     );
 
+    // Already sorted newest-first by the backend (orderByDesc('created_at')) -
+    // filtering here preserves that order, so no extra client-side sort needed.
+    const visibleSpecimens = useMemo(() => {
+        const normalized = query.trim().toLowerCase();
+
+        return specimens.filter((s) => {
+            if (mineOnly && s.uploaded_by_user_id !== currentUserId) {
+                return false;
+            }
+
+            if (!normalized) return true;
+
+            return (
+                s.scientific_name.toLowerCase().includes(normalized) ||
+                (s.collector_name ?? '').toLowerCase().includes(normalized)
+            );
+        });
+    }, [specimens, query, mineOnly, currentUserId]);
+
+    const specimenTotalPages = Math.max(1, Math.ceil(visibleSpecimens.length / PAGE_SIZE));
+    const safeSpecimenPage = Math.min(specimenPage, specimenTotalPages);
+
+    const paginatedSpecimens = useMemo(
+        () => visibleSpecimens.slice((safeSpecimenPage - 1) * PAGE_SIZE, safeSpecimenPage * PAGE_SIZE),
+        [visibleSpecimens, safeSpecimenPage],
+    );
+
     return (
         <PageContainer>
             <AppSidebar />
@@ -414,27 +466,52 @@ export default function SpeciesGalleryPage() {
                 <Header>
                     <h1>Species Catalog</h1>
                     <p>
-                        {viewMode === 'grid'
-                            ? `Showing ${paginatedSpecies.length ? (safePage - 1) * PAGE_SIZE + 1 : 0}–${(safePage - 1) * PAGE_SIZE + paginatedSpecies.length} of ${visibleSpecies.length} species`
-                            : `Showing all ${visibleSpecies.length} of ${species.length} species`}
+                        {catalogMode === 'species'
+                            ? viewMode === 'grid'
+                                ? `Showing ${paginatedSpecies.length ? (safePage - 1) * PAGE_SIZE + 1 : 0}–${(safePage - 1) * PAGE_SIZE + paginatedSpecies.length} of ${visibleSpecies.length} species`
+                                : `Showing all ${visibleSpecies.length} of ${species.length} species`
+                            : viewMode === 'grid'
+                              ? `Showing ${paginatedSpecimens.length ? (safeSpecimenPage - 1) * PAGE_SIZE + 1 : 0}–${(safeSpecimenPage - 1) * PAGE_SIZE + paginatedSpecimens.length} of ${visibleSpecimens.length} specimens`
+                              : `Showing all ${visibleSpecimens.length} of ${specimens.length} specimens`}
                     </p>
                 </Header>
+
+                <FilterBar style={{ marginBottom: '1.5rem' }}>
+                    <FilterPill $active={catalogMode === 'species'} onClick={() => setCatalogMode('species')}>
+                        By Species
+                    </FilterPill>
+                    <FilterPill $active={catalogMode === 'specimens'} onClick={() => setCatalogMode('specimens')}>
+                        By Specimen
+                    </FilterPill>
+                </FilterBar>
 
                 <Toolbar>
                     <SearchBar>
                         <Search size={16} />
                         <SearchInput
                             type="text"
-                            placeholder="Search species..."
+                            placeholder={catalogMode === 'species' ? 'Search species...' : 'Search specimens by species or collector...'}
                             value={query}
                             onChange={(e) => {
                                 setQuery(e.target.value);
                                 setPage(1);
+                                setSpecimenPage(1);
                             }}
                         />
                     </SearchBar>
 
                     <FilterBar style={{ marginBottom: 0 }}>
+                        {catalogMode === 'specimens' && (
+                            <FilterPill
+                                $active={mineOnly}
+                                onClick={() => {
+                                    setMineOnly((v) => !v);
+                                    setSpecimenPage(1);
+                                }}
+                            >
+                                My uploads only
+                            </FilterPill>
+                        )}
                         <FilterPill $active={viewMode === 'grid'} onClick={() => setViewMode('grid')}>
                             <LayoutGrid size={14} />
                             Grid
@@ -446,6 +523,7 @@ export default function SpeciesGalleryPage() {
                     </FilterBar>
                 </Toolbar>
 
+                {catalogMode === 'species' && (
                 <Card $isColumn $gap="1.25rem" $padding="1.25rem 1.5rem" style={{ marginBottom: '2rem' }}>
                     <FilterCardHeader>
                         <OrganTrack>
@@ -504,8 +582,10 @@ export default function SpeciesGalleryPage() {
                         ))}
                     </MeasurementSlidersGrid>
                 </Card>
+                )}
 
-                {viewMode === 'grid' ? (
+                {catalogMode === 'species' && (
+                viewMode === 'grid' ? (
                     paginatedSpecies.length === 0 ? (
                         <EmptyStateText>No species match your search.</EmptyStateText>
                     ) : (
@@ -601,6 +681,128 @@ export default function SpeciesGalleryPage() {
                             </tbody>
                         </ListTable>
                     </ListScrollArea>
+                ))}
+
+                {catalogMode === 'specimens' && (
+                    viewMode === 'grid' ? (
+                        paginatedSpecimens.length === 0 ? (
+                            <EmptyStateText>No specimens match your search.</EmptyStateText>
+                        ) : (
+                            <>
+                                <SpeciesGrid>
+                                    {paginatedSpecimens.map((s) => (
+                                        <Link
+                                            key={s.sheet_id}
+                                            href={`/manual-annotation?sheet_id=${s.sheet_id}`}
+                                            style={{ textDecoration: 'none', display: 'block', height: '100%' }}
+                                        >
+                                            <HistoryCard style={{ cursor: 'pointer' }}>
+                                                <CardImageStage $height="220px">
+                                                    <CardImagePreview
+                                                        src={s.thumbnail_url ?? imageNotFoundPlaceholder(300, 220, 'No Image')}
+                                                        alt={s.scientific_name}
+                                                        loading="lazy"
+                                                        onError={(e) => {
+                                                            (e.target as HTMLImageElement).src =
+                                                                imageNotFoundPlaceholder(300, 220, 'No Image');
+                                                        }}
+                                                    />
+                                                    {s.last_annotated_at && (
+                                                        <StatusBadge $tone="info" title={`Edited${s.last_annotated_by_name ? ` by ${s.last_annotated_by_name}` : ''} on ${new Date(s.last_annotated_at).toLocaleDateString()}`}>
+                                                            Edited
+                                                        </StatusBadge>
+                                                    )}
+                                                </CardImageStage>
+                                                <SpeciesCardTitleArea>
+                                                    <div className="species-label">Specimen</div>
+                                                    <h3>{formatScientificName(s.scientific_name)}</h3>
+                                                    <div style={{ fontSize: typography.sizes.small, opacity: 0.75 }}>
+                                                        {s.collector_name ?? 'Unknown collector'}
+                                                        {s.locality ? ` · ${s.locality}` : ''}
+                                                    </div>
+                                                    <div style={{ fontSize: typography.sizes.small, opacity: 0.6, marginTop: '0.35rem' }}>
+                                                        {s.uploaded_by_user_id === currentUserId
+                                                            ? 'Uploaded by you'
+                                                            : s.uploaded_by_name
+                                                              ? `Uploaded by ${s.uploaded_by_name}`
+                                                              : 'Imported record'}
+                                                        {' · '}
+                                                        {new Date(s.created_at).toLocaleDateString()}
+                                                    </div>
+                                                </SpeciesCardTitleArea>
+                                            </HistoryCard>
+                                        </Link>
+                                    ))}
+                                </SpeciesGrid>
+
+                                <NumberedPagination
+                                    page={safeSpecimenPage}
+                                    totalPages={specimenTotalPages}
+                                    onChange={setSpecimenPage}
+                                />
+                            </>
+                        )
+                    ) : visibleSpecimens.length === 0 ? (
+                        <EmptyStateText>No specimens match your search.</EmptyStateText>
+                    ) : (
+                        <ListScrollArea>
+                            <ListTable>
+                                <thead>
+                                    <tr>
+                                        <ListTh>Specimen</ListTh>
+                                        <ListTh>Collector</ListTh>
+                                        <ListTh style={{ textAlign: 'left' }}>Uploaded By</ListTh>
+                                        <ListTh style={{ textAlign: 'left' }}>Added</ListTh>
+                                        <ListTh style={{ textAlign: 'left' }}>Edited</ListTh>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {visibleSpecimens.map((s) => (
+                                        <ListRow
+                                            key={s.sheet_id}
+                                            onClick={() => router.get(`/manual-annotation?sheet_id=${s.sheet_id}`)}
+                                        >
+                                            <ListTd>
+                                                <Tooltip>
+                                                    <TooltipTrigger asChild>
+                                                        <span>{formatScientificName(s.scientific_name)}</span>
+                                                    </TooltipTrigger>
+                                                    <TooltipContent side="right">
+                                                        <ThumbTooltipImg
+                                                            src={s.thumbnail_url ?? imageNotFoundPlaceholder(160, 120, 'No Image')}
+                                                            alt={s.scientific_name}
+                                                            onError={(e) => {
+                                                                (e.target as HTMLImageElement).src =
+                                                                    imageNotFoundPlaceholder(160, 120, 'No Image');
+                                                            }}
+                                                        />
+                                                    </TooltipContent>
+                                                </Tooltip>
+                                            </ListTd>
+                                            <ListTd>{s.collector_name ?? '—'}</ListTd>
+                                            <ListTd style={{ textAlign: 'left' }}>
+                                                {s.uploaded_by_user_id === currentUserId
+                                                    ? 'You'
+                                                    : s.uploaded_by_name ?? <span style={{ opacity: 0.5 }}>Imported</span>}
+                                            </ListTd>
+                                            <ListTd style={{ textAlign: 'left' }}>
+                                                {new Date(s.created_at).toLocaleDateString()}
+                                            </ListTd>
+                                            <ListTd style={{ textAlign: 'left' }}>
+                                                {s.last_annotated_at ? (
+                                                    <StatusBadge $inline $tone="info">
+                                                        Edited
+                                                    </StatusBadge>
+                                                ) : (
+                                                    <span style={{ opacity: 0.5 }}>—</span>
+                                                )}
+                                            </ListTd>
+                                        </ListRow>
+                                    ))}
+                                </tbody>
+                            </ListTable>
+                        </ListScrollArea>
+                    )
                 )}
 
                 <AppFooter />

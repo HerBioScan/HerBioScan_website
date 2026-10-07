@@ -12,6 +12,7 @@ class OcrAnnotation extends Model
 
     protected $fillable = [
         'batch_id',
+        'herbarium_sheet_id',
         'status',
         'source_filename',
         'title',
@@ -34,5 +35,10 @@ class OcrAnnotation extends Model
     public function annotator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'annotator_id', 'user_id');
+    }
+
+    public function herbariumSheet(): BelongsTo
+    {
+        return $this->belongsTo(HerbariumSheets::class, 'herbarium_sheet_id', 'sheet_id');
     }
 }

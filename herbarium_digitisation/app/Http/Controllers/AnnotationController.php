@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\AnnotationBatch;
+use App\Models\HerbariumSheetEdit;
+use App\Models\HerbariumSheets;
 use App\Models\OcrAnnotation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -41,10 +44,59 @@ class AnnotationController extends Controller
                 'createdAt'       => $annotation->created_at?->format('d/m/Y H:i'),
             ]);
 
+        $sheetId = $request->integer('sheet_id') ?: null;
+
         return Inertia::render('user/annotate', [
             'annotations' => $annotations,
             'batches'     => AnnotationBatch::summariesFor($request->user()->user_id),
+            'openAnnotation' => $sheetId
+                ? $this->openOrCreateForSheet($sheetId, $request->user()->user_id)
+                : null,
         ]);
+    }
+
+    /**
+     * Find the existing annotation tied to this herbarium sheet, or create a
+     * fresh draft pre-filled from the sheet's current data and (if linked) the
+     * source image's raw OCR text — so opening "edit" on a specimen always
+     * lands straight in the editor instead of an empty form.
+     */
+    private function openOrCreateForSheet(int $sheetId, int $userId): ?array
+    {
+        $sheet = HerbariumSheets::with('sourceImage')->find($sheetId);
+
+        if (!$sheet) {
+            return null;
+        }
+
+        $annotation = OcrAnnotation::where('herbarium_sheet_id', $sheetId)->latest()->first();
+
+        if (!$annotation) {
+            $annotation = OcrAnnotation::create([
+                'herbarium_sheet_id'  => $sheetId,
+                'status'              => 'draft',
+                'raw_ocr_text'        => $sheet->sourceImage?->ocr_text ?? '',
+                'source_filename'     => $sheet->sourceImage?->original_filename,
+                'title'               => $sheet->scientific_name,
+                'original_image_path' => $sheet->sheet_original_path ?? $sheet->sheet_image_path,
+                'annotator_id'        => $userId,
+                'edited_details'      => [
+                    'species'         => $sheet->scientific_name ?? '',
+                    'genus'           => $sheet->genus ?? '',
+                    'family'          => $sheet->family_name ?? '',
+                    'country'         => $sheet->country ?? '',
+                    'region'          => $sheet->region ?? '',
+                    'locality'        => $sheet->locality ?? '',
+                    'elevation'       => $sheet->elevation ?? '',
+                    'coordinates'     => $sheet->coordinates ?? '',
+                    'institution'     => $sheet->institution_name ?? '',
+                    'collector'       => $sheet->collector_name ?? '',
+                    'collection_date' => $sheet->collection_date?->format('Y-m-d') ?? '',
+                ],
+            ]);
+        }
+
+        return $this->toAnnotationDetail($annotation);
     }
 
     /**
@@ -54,20 +106,31 @@ class AnnotationController extends Controller
     {
         $this->authorizeBatchOwner($request, $annotation);
 
-        return response()->json([
-            'status'          => $annotation->status,
-            'id'              => $annotation->annotation_id,
-            'sourceFilename'  => $annotation->source_filename,
-            'title'           => $annotation->title,
-            'rawOcrText'      => $annotation->raw_ocr_text,
-            'editedDetails'   => $annotation->edited_details ?? [],
-            'originalImageUrl'=> $annotation->original_image_path
+        return response()->json($this->toAnnotationDetail($annotation));
+    }
+
+    /**
+     * The shape the frontend editor loads from, shared by show() (fetched by
+     * id from the annotations list) and openOrCreateForSheet() (handed over
+     * as an Inertia prop so a specimen deep-link opens straight in the editor).
+     */
+    private function toAnnotationDetail(OcrAnnotation $annotation): array
+    {
+        return [
+            'status'            => $annotation->status,
+            'id'                => $annotation->annotation_id,
+            'herbariumSheetId'  => $annotation->herbarium_sheet_id,
+            'sourceFilename'    => $annotation->source_filename,
+            'title'             => $annotation->title,
+            'rawOcrText'        => $annotation->raw_ocr_text,
+            'editedDetails'     => $annotation->edited_details ?? [],
+            'originalImageUrl'  => $annotation->original_image_path
                 ? Storage::disk('s3')->temporaryUrl($annotation->original_image_path, now()->addMinutes(15))
                 : null,
-            'concatImageUrl'  => $annotation->concat_image_path
+            'concatImageUrl'    => $annotation->concat_image_path
                 ? Storage::disk('s3')->temporaryUrl($annotation->concat_image_path, now()->addMinutes(15))
                 : null,
-        ]);
+        ];
     }
 
     /**
@@ -349,11 +412,110 @@ class AnnotationController extends Controller
 
         $annotation->save();
 
+        $this->syncToHerbariumSheet($annotation, $request->user()->user_id);
+
         return response()->json([
             'message' => $uploadFailed
                 ? 'Annotation updated, but one or more images failed to upload to storage.'
                 : 'Annotation updated.',
         ]);
+    }
+
+    /**
+     * Canonical annotation field -> herbarium_sheets column. Every field maps
+     * to a real column (genus/region/elevation/coordinates added specifically
+     * for this; institution already had a free-text institution_name column
+     * from an earlier migration).
+     */
+    private const SHEET_FIELD_MAP = [
+        'species' => 'scientific_name',
+        'genus' => 'genus',
+        'family' => 'family_name',
+        'country' => 'country',
+        'region' => 'region',
+        'locality' => 'locality',
+        'elevation' => 'elevation',
+        'coordinates' => 'coordinates',
+        'institution' => 'institution_name',
+        'collector' => 'collector_name',
+        'collection_date' => 'collection_date',
+    ];
+
+    /**
+     * Push the annotator's corrections onto the live herbarium_sheets record
+     * - but only once the annotation is marked "done", so in-progress drafts
+     * never leave the sheet half-corrected. A blank field is left untouched
+     * rather than clearing existing sheet data (the annotator may simply not
+     * have filled in every field).
+     */
+    private function syncToHerbariumSheet(OcrAnnotation $annotation, ?int $editedBy): void
+    {
+        if ($annotation->herbarium_sheet_id === null || $annotation->status !== 'done') {
+            return;
+        }
+
+        $sheet = HerbariumSheets::find($annotation->herbarium_sheet_id);
+
+        if ($sheet) {
+            $details = $annotation->edited_details ?? [];
+            $updates = [];
+
+            foreach (self::SHEET_FIELD_MAP as $annotationKey => $sheetColumn) {
+                $value = trim((string) ($details[$annotationKey] ?? ''));
+                if ($value !== '') {
+                    $updates[$sheetColumn] = $value;
+                }
+            }
+
+            if (isset($updates['collection_date']) && strtotime($updates['collection_date']) === false) {
+                // Human-corrected OCR text isn't guaranteed to be a parseable
+                // date - drop it rather than let the model's datetime cast throw.
+                unset($updates['collection_date']);
+            }
+
+            // Diff against what's there now, before applying anything - an
+            // unchanged field (annotator left it matching the original) isn't
+            // a real edit and shouldn't clutter the history with a no-op row.
+            $changes = [];
+            foreach ($updates as $column => $newValue) {
+                $oldValue = $sheet->getAttribute($column);
+                $oldValue = $oldValue instanceof \DateTimeInterface
+                    ? Carbon::instance($oldValue)->toDateString()
+                    : $oldValue;
+
+                if ((string) $oldValue !== (string) $newValue) {
+                    $changes[$column] = ['old' => $oldValue, 'new' => $newValue];
+                }
+            }
+
+            if ($changes !== []) {
+                $sheet->update([
+                    ...$updates,
+                    'last_annotated_at' => now(),
+                    'last_annotated_by' => $editedBy,
+                ]);
+
+                HerbariumSheetEdit::create([
+                    'sheet_id' => $sheet->sheet_id,
+                    'edited_by' => $editedBy,
+                    'changes' => $changes,
+                    'edited_at' => now(),
+                ]);
+            }
+        }
+
+        // This annotation was only ever a staging area for editing the sheet
+        // - now that it's synced, herbarium_sheets is the single source of
+        // truth. Keeping a frozen "done" copy around would let the two drift
+        // out of sync the next time the sheet is edited elsewhere, so it's
+        // deleted rather than kept like a normal (non-sheet-linked) annotation.
+        if ($annotation->original_image_path) {
+            Storage::disk('s3')->delete($annotation->original_image_path);
+        }
+        if ($annotation->concat_image_path) {
+            Storage::disk('s3')->delete($annotation->concat_image_path);
+        }
+        $annotation->delete();
     }
 
     /**

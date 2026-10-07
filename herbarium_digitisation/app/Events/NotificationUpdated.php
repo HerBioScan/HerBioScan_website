@@ -4,11 +4,14 @@ namespace App\Events;
 
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-class NotificationUpdated implements ShouldBroadcastNow
+// Queued (not ShouldBroadcastNow) so a dead/unreachable Reverb connection
+// fails in the queue worker instead of crashing the triggering HTTP request
+// (e.g. job submission, mark-as-read) with an uncaught cURL exception.
+class NotificationUpdated implements ShouldBroadcast
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
