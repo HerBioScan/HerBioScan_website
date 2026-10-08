@@ -12,8 +12,8 @@ param(
 
 # ---- CONFIG: update these whenever a dev's LAN IP changes ----
 $PhyllisIp = "172.17.72.211"
-$MichaelIp = "172.17.120.246"
-$DamianIp  = "172.17.120.212"
+$MichaelIp = "172.17.126.83"
+$DamianIp  = "172.17.117.155"
 
 $DevIps = @{
     "Phyllis" = $PhyllisIp
@@ -23,16 +23,16 @@ $DevIps = @{
 
 # ---- CONFIG: fixed key -> owner mapping (that key always gets this person's IP) ----
 $KeyOwners = @{
-    "APP_URL"                = "Michael"
-    "REVERB_HOST"            = "Michael"
-    "AWS_ENDPOINT"           = "Michael"
+    "APP_URL"                = "Phyllis"
+    "REVERB_HOST"            = "Phyllis"
+    "AWS_ENDPOINT"           = "Phyllis"
     "HERBASCAN_SERVICE_URL"  = "Damian"
-    "IQC_SERVICE_URL"        = "Michael"
-    "IDENTIFICATION_API_URL" = "Michael"
-    "IQC_CALLBACK_URL"       = "Michael"
-    "OCR_CALLBACK_URL"       = "Michael"
-    "CC_CALLBACK_URL"        = "Michael"
-    "LARAVEL_CALLBACK_URL"   = "Michael"
+    "IQC_SERVICE_URL"        = "Phyllis"
+    "IDENTIFICATION_API_URL" = "Phyllis"
+    "IQC_CALLBACK_URL"       = "Phyllis"
+    "OCR_CALLBACK_URL"       = "Phyllis"
+    "CC_CALLBACK_URL"        = "Phyllis"
+    "LARAVEL_CALLBACK_URL"   = "Phyllis"
     "OCR_PIPELINE_URL"       = "Michael"
     "QWEN_SERVICE_URL"       = "Michael"
     "GLM_SERVICE_URL"        = "Michael"
@@ -40,7 +40,7 @@ $KeyOwners = @{
     # SeaweedFS (S3) host: signed image URLs Laravel hands to browsers use this,
     # so it must be the IP of whoever runs weed.exe. start-dev.ps1 reads it back
     # to pass -ip to weed.exe.
-    "AWS_TEMPORARY_URL"      = "Michael"
+    "AWS_TEMPORARY_URL"      = "Phyllis"
 }
 
 # Combine into one key -> target IP map for this run.
