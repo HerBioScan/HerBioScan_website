@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use App\Models\JobStatus;
 use App\Models\IdentificationRequest;
@@ -25,6 +26,17 @@ class PredictController extends Controller
         $request->validate(['file' => 'required|file']);
 
         $path = $request->file('file')->store('identification_pipeline/uploads', 's3');
+
+        // The s3 disk has 'throw' => false, so a failed write (e.g. SeaweedFS
+        // volumes read-only because the host disk is full) returns false
+        // instead of throwing. Fail here rather than queue a doomed job.
+        if ($path === false) {
+            Log::error('Identification upload failed: could not write image to s3 disk');
+
+            return response()->json([
+                'error' => 'Image storage is unavailable (upload failed). Please try again later.',
+            ], 503);
+        }
 
         $identification = IdentificationRequest::create([
             'user_id'    => Auth::id(),
