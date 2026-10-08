@@ -613,6 +613,14 @@ class DigitisationController extends Controller
                     'externalJobId' => $job->external_job_id,
                     'imageId' => $image->image_id,
                 ]),
+                'cc_status' => $image->cc_status,
+                'cc_decision' => $image->cc_decision,
+                'corrected_preview_url' => $image->cc_decision === 'corrected'
+                    ? route('digitisation.jobs.images.corrected-preview', [
+                        'externalJobId' => $job->external_job_id,
+                        'imageId' => $image->image_id,
+                    ])
+                    : null,
                 'ocr_status' => $image->ocr_status ?? 'pending',
                 // ocr_text is the raw string produced by the OCR engine (Tesseract/Qwen) before NER/LLM.
                 // It is stored separately from ocr_llm_verified so it survives partial-parse failures.
@@ -808,6 +816,57 @@ class DigitisationController extends Controller
         }
 
         return response()->file($absolutePath, [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+        ]);
+    }
+
+    /**
+     * Stream the colour-corrected version of an image from SeaweedFS, mirroring
+     * artifactPreview()'s disk-stream pattern. Only available once CC has actually
+     * archived a corrected copy (cc_decision === 'corrected'); every other outcome
+     * (skipped/failed/still running) falls through to a 404 so the frontend knows
+     * to keep showing the original.
+     */
+    public function correctedImagePreview(string $externalJobId, int $imageId): StreamedResponse|JsonResponse
+    {
+        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+
+        if (!$job) {
+            return response()->json([
+                'message' => 'Digitisation job not found.',
+            ], 404);
+        }
+
+        $image = $job->images()->where('image_id', $imageId)->first();
+        if (!$image || $image->cc_decision !== 'corrected' || !is_string($image->corrected_path) || $image->corrected_path === '') {
+            return response()->json([
+                'message' => 'Colour-corrected image not available.',
+            ], 404);
+        }
+
+        $disk = Storage::disk('s3');
+        $path = $image->corrected_path;
+
+        if (!$disk->exists($path)) {
+            return response()->json([
+                'message' => 'Colour-corrected image file is missing on disk.',
+            ], 404);
+        }
+
+        $stream = $disk->readStream($path);
+        if (!is_resource($stream)) {
+            return response()->json([
+                'message' => 'Failed to read colour-corrected image file.',
+            ], 500);
+        }
+
+        $mimeType = $disk->mimeType($path) ?: 'image/jpeg';
+
+        return response()->stream(function () use ($stream) {
+            fpassthru($stream);
+            fclose($stream);
+        }, 200, [
+            'Content-Type' => $mimeType,
             'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
         ]);
     }

@@ -46,8 +46,13 @@ BORDER_INSET_FRAC = (
     float(os.getenv("CC_BORDER_INSET_FRAC_X", "0.06")),
     float(os.getenv("CC_BORDER_INSET_FRAC_Y", "0.04")),
 )
+# Cheung 2004 term counts: 3=[R,G,B]  4=+offset  7=+RG,RB,GB  10=+R^2,G^2,B^2.
+# 4 is deliberately the default -- terms=7/10 score better on the card's own
+# patches but fail badly (dE 10-21) on colours the card doesn't cover, per
+# compare_terms.py on the Kew + phone photo set. Don't raise this without
+# re-running that script.
 SAMPLE_INSET_FRAC = float(os.getenv("CC_SAMPLE_INSET_FRAC", "0.35"))
-CCM_TERMS = int(os.getenv("CC_CCM_TERMS", "3"))
+CCM_TERMS = int(os.getenv("CC_CCM_TERMS", "4"))
 
 
 @dataclass
@@ -149,11 +154,17 @@ def grid_shape_for_bbox(card_bbox: tuple[int, int, int, int], profile: CardProfi
     return profile.cols, profile.rows
 
 
-def sample_patches(img_rgb: np.ndarray, card_bbox: tuple[int, int, int, int], rows: int, cols: int) -> np.ndarray:
+def sample_patches(
+    img_rgb: np.ndarray,
+    card_bbox: tuple[int, int, int, int],
+    rows: int,
+    cols: int,
+    inset_frac: tuple[float, float] = BORDER_INSET_FRAC,
+) -> np.ndarray:
     """Return a (rows, cols, 3) array of mean sRGB per patch, in on-card
     reading order (row 0 = top row, col 0 = left column)."""
     x, y, w, h = card_bbox
-    fx, fy = int(w * BORDER_INSET_FRAC[0]), int(h * BORDER_INSET_FRAC[1])
+    fx, fy = int(w * inset_frac[0]), int(h * inset_frac[1])
     x, y, w, h = x + fx, y + fy, w - 2 * fx, h - 2 * fy
     cell_w, cell_h = w / cols, h / rows
 
@@ -167,6 +178,102 @@ def sample_patches(img_rgb: np.ndarray, card_bbox: tuple[int, int, int, int], ro
             ix1, iy1 = int(cx0 + cell_w * (1 - m)), int(cy0 + cell_h * (1 - m))
             means[r, c] = img_rgb[iy0:iy1, ix0:ix1].reshape(-1, 3).mean(axis=0)
     return means
+
+
+def rectify_card(img_rgb: np.ndarray, rough_bbox: tuple[int, int, int, int]):
+    """Find the card's dark frame as a *rotated* rectangle and warp it upright.
+
+    refine_card_bbox() returns an axis-aligned box, which misplaces the
+    sampling grid whenever the card is tilted (a few degrees is enough to
+    shift the bottom row by a whole patch). Here we take the largest dark
+    region in the padded detection crop, fit a minimum-area rotated
+    rectangle to it, and perspective-warp that rectangle to an upright
+    image. Returns (warped_rgb, quad) where quad is the 4 corner points
+    (tl, tr, br, bl) in full-image coordinates, or (None, None) if the
+    frame can't be found.
+    """
+    rx, ry, rw, rh = rough_bbox
+    px, py = int(rw * DETECTION_PAD_FRAC), int(rh * DETECTION_PAD_FRAC)
+    h_img, w_img = img_rgb.shape[:2]
+    x0, y0 = max(0, rx - px), max(0, ry - py)
+    x1, y1 = min(w_img, rx + rw + px), min(h_img, ry + rh + py)
+
+    gray = cv2.cvtColor(img_rgb[y0:y1, x0:x1], cv2.COLOR_RGB2GRAY)
+    _, mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not contours:
+        return None, None
+    frame = max(contours, key=cv2.contourArea)
+    pts = cv2.boxPoints(cv2.minAreaRect(frame)).astype(np.float32)
+
+    s, d = pts.sum(axis=1), np.diff(pts, axis=1).ravel()
+    tl, br = pts[np.argmin(s)], pts[np.argmax(s)]
+    tr, bl = pts[np.argmin(d)], pts[np.argmax(d)]
+    quad = np.array([tl, tr, br, bl], dtype=np.float32)
+
+    W = int(round(max(np.linalg.norm(tr - tl), np.linalg.norm(br - bl))))
+    H = int(round(max(np.linalg.norm(bl - tl), np.linalg.norm(br - tr))))
+    dst = np.array([[0, 0], [W - 1, 0], [W - 1, H - 1], [0, H - 1]], dtype=np.float32)
+    M = cv2.getPerspectiveTransform(quad, dst)
+    warped = cv2.warpPerspective(
+        img_rgb[y0:y1, x0:x1], M, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE
+    )
+    quad_full = quad + np.array([x0, y0], dtype=np.float32)
+    return warped, quad_full
+
+
+def find_patch_extents(card_img: np.ndarray, min_patches: int = 12):
+    """Locate the patch area inside an upright card image from the patches
+    themselves (bright/coloured blobs on the dark frame), instead of trusting
+    the frame outline -- the frame estimate can be inflated by a neighbouring
+    shadow or slip. Returns (x, y, w, h) or None if too few patch-like blobs
+    are found (very dark patches may be missed; that's fine, the lit ones
+    still bound the grid)."""
+    v = card_img.max(axis=2)
+    _, m = cv2.threshold(v, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, _, stats, _ = cv2.connectedComponentsWithStats(m)
+    H_img, W_img = card_img.shape[:2]
+    img_area = H_img * W_img
+    # patches never touch the crop border; blobs that do are frame texture or
+    # the light background showing at the card's rounded corners
+    edge = 3
+    cand = [s for s in stats[1:]
+            if 0.003 * img_area < s[cv2.CC_STAT_AREA] < 0.08 * img_area
+            and 0.6 < s[cv2.CC_STAT_WIDTH] / max(s[cv2.CC_STAT_HEIGHT], 1) < 1.7
+            and s[cv2.CC_STAT_LEFT] > edge and s[cv2.CC_STAT_TOP] > edge
+            and s[cv2.CC_STAT_LEFT] + s[cv2.CC_STAT_WIDTH] < W_img - edge
+            and s[cv2.CC_STAT_TOP] + s[cv2.CC_STAT_HEIGHT] < H_img - edge]
+    if len(cand) < min_patches:
+        return None
+    med = np.median([s[cv2.CC_STAT_AREA] for s in cand])
+    keep = [s for s in cand if 0.5 * med < s[cv2.CC_STAT_AREA] < 1.6 * med]
+    if len(keep) < min_patches:
+        return None
+    x0 = min(s[cv2.CC_STAT_LEFT] for s in keep)
+    y0 = min(s[cv2.CC_STAT_TOP] for s in keep)
+    x1 = max(s[cv2.CC_STAT_LEFT] + s[cv2.CC_STAT_WIDTH] for s in keep)
+    y1 = max(s[cv2.CC_STAT_TOP] + s[cv2.CC_STAT_HEIGHT] for s in keep)
+    return x0, y0, x1 - x0, y1 - y0
+
+
+def sample_card(img_rgb: np.ndarray, rough_bbox: tuple[int, int, int, int], profile: CardProfile) -> np.ndarray:
+    """Rectify the card (handles tilt), locate its patch area, and sample the
+    grid. Falls back to frame-inset sampling if patches can't be located, and
+    to the axis-aligned refined box if no rotated frame can be found."""
+    warped, _ = rectify_card(img_rgb, rough_bbox)
+    if warped is not None and warped.shape[0] > 8 and warped.shape[1] > 8:
+        card_img = warped
+        extents = find_patch_extents(warped)
+        if extents is not None:
+            bbox, inset = extents, (0.0, 0.0)
+        else:
+            bbox, inset = (0, 0, warped.shape[1], warped.shape[0]), BORDER_INSET_FRAC
+    else:
+        card_img = img_rgb
+        bbox, inset = refine_card_bbox(img_rgb, rough_bbox), BORDER_INSET_FRAC
+    rows, cols = grid_shape_for_bbox(bbox, profile)
+    return sample_patches(card_img, bbox, rows, cols, inset)
 
 
 def resolve_orientation(patch_grid: np.ndarray, profile: CardProfile) -> tuple[np.ndarray, str, float]:
@@ -222,10 +329,7 @@ def correct_image(
     callers can log or skip low-confidence corrections.
     """
     rough_bbox = detect_card_bbox(img_rgb, detector)
-    card_bbox = refine_card_bbox(img_rgb, rough_bbox)
-
-    rows, cols = grid_shape_for_bbox(card_bbox, profile)
-    patch_grid = sample_patches(img_rgb, card_bbox, rows, cols)
+    patch_grid = sample_card(img_rgb, rough_bbox, profile)
     sampled_ref_order, orientation_name, orientation_mse = resolve_orientation(patch_grid, profile)
 
     de_before = delta_e_batch(sampled_ref_order, profile.reference_srgb)
@@ -234,17 +338,17 @@ def correct_image(
     M_R = profile.reference_srgb / 255
     ccm = colour.characterisation.matrix_colour_correction_Cheung2004(M_T, M_R, terms=terms)
 
-    corrected_patches = colour.characterisation.apply_matrix_colour_correction_Cheung2004(M_T, ccm) * 255
+    corrected_patches = colour.characterisation.apply_matrix_colour_correction_Cheung2004(M_T, ccm, terms=terms) * 255
     de_after = delta_e_batch(np.clip(corrected_patches, 0, 255), profile.reference_srgb)
 
     img_norm = img_rgb.astype(float) / 255
     corrected = colour.characterisation.apply_matrix_colour_correction_Cheung2004(
-        img_norm.reshape(-1, 3), ccm
+        img_norm.reshape(-1, 3), ccm, terms=terms
     ).reshape(img_norm.shape)
     corrected_uint8 = np.clip(corrected * 255, 0, 255).astype(np.uint8)
 
     diagnostics = {
-        "card_bbox": list(card_bbox),
+        "card_bbox": list(rough_bbox),
         "orientation": orientation_name,
         "orientation_mse": orientation_mse,
         "delta_e_before_mean": float(de_before.mean()),

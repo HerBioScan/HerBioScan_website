@@ -19,8 +19,15 @@ class GeonamePlaceLookupService
     /**
      * Resolve a free-text place name — current or historical/alternate spelling —
      * to its current canonical name and coordinates.
+     *
+     * @param  bool  $allowFuzzy  Set false for a "hard search": only exact matches
+     *                            (name / ascii_name / alternate_name) are tried, and
+     *                            the trigram-similarity fallback is skipped entirely.
+     *                            Used by automatic callers (e.g. post-inference
+     *                            geocoding) that want a precise hit or nothing,
+     *                            never a ranked guess.
      */
-    public function resolve(string $query, ?string $countryCode = 'MY'): array
+    public function resolve(string $query, ?string $countryCode = 'MY', bool $allowFuzzy = true): array
     {
         $query = trim(preg_replace('/\s+/', ' ', $query));
 
@@ -32,8 +39,11 @@ class GeonamePlaceLookupService
             fn () => $this->matchByName($query, $countryCode),
             fn () => $this->matchByAsciiName($query, $countryCode),
             fn () => $this->matchByAlternateName($query, $countryCode),
-            fn () => $this->matchByFuzzy($query, $countryCode),
         ];
+
+        if ($allowFuzzy) {
+            $tiers[] = fn () => $this->matchByFuzzy($query, $countryCode);
+        }
 
         foreach ($tiers as $tier) {
             $matches = $tier();
@@ -43,6 +53,48 @@ class GeonamePlaceLookupService
         }
 
         return ['query' => $query, 'found' => false, 'matches' => []];
+    }
+
+    /**
+     * Hard search only — exact name/ascii_name/alternate_name match, no fuzzy
+     * fallback. Convenience wrapper around resolve() for callers that always
+     * want this behaviour (e.g. automatic geocoding after inference).
+     */
+    public function resolveExact(string $query, ?string $countryCode = 'MY'): array
+    {
+        return $this->resolve($query, $countryCode, allowFuzzy: false);
+    }
+
+    /**
+     * Automatic post-inference geocoding policy, shared by every caller that
+     * wants "the specimen's coordinates" out of extracted OCR fields rather
+     * than a raw place-name query: try `region` first (herbarium labels tend
+     * to name a region/district that matches a geonames entry more cleanly
+     * than a street-level locality), then `locality`. Hard search only, since
+     * nothing reviews this before it's stored — a close-but-wrong fuzzy hit
+     * would silently mislocate the specimen. The raw OCR text itself is never
+     * used as a query: it is a multi-line paragraph, not a place name, so an
+     * exact match against it would never succeed.
+     *
+     * @param  array<string, mixed>  $fields  e.g. ner_output or editable_details —
+     *                                        anything with 'region'/'locality' keys.
+     * @return array{latitude: ?float, longitude: ?float, source: ?string}
+     */
+    public function resolveCoordinatesFromFields(array $fields, ?string $countryCode = 'MY'): array
+    {
+        foreach (['region', 'locality'] as $source) {
+            $placeName = trim((string) ($fields[$source] ?? ''));
+            if ($placeName === '') {
+                continue;
+            }
+
+            $match = $this->resolveExact($placeName, $countryCode)['matches'][0] ?? null;
+            if ($match !== null && $match['latitude'] !== null && $match['longitude'] !== null) {
+                return ['latitude' => $match['latitude'], 'longitude' => $match['longitude'], 'source' => $source];
+            }
+        }
+
+        return ['latitude' => null, 'longitude' => null, 'source' => null];
     }
 
     private function matchByName(string $query, ?string $countryCode): ?Collection

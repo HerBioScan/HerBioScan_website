@@ -6,6 +6,11 @@ use App\Models\ExtractJob;
 
 class OcrJobStateService
 {
+    public function __construct(
+        private readonly GeonamePlaceLookupService $geonameLookup,
+    ) {
+    }
+
     public function normalizeStatus(string $rawStatus): ?string
     {
         return match (strtolower(trim($rawStatus))) {
@@ -60,14 +65,24 @@ class OcrJobStateService
                 continue;
             }
 
+            $nerOutput = is_array($imageResult['ner_output'] ?? null) ? $imageResult['ner_output'] : null;
+
+            // Geocode as soon as inference fills in ner_output - region then
+            // locality, hard search only. See GeonamePlaceLookupService for why
+            // the raw OCR text itself is never used as the search query.
+            $resolved = $this->geonameLookup->resolveCoordinatesFromFields($nerOutput ?? []);
+
             $query->update([
                 'ocr_status' => 'completed',
                 'ocr_payload' => $imageResult,
                 'ocr_text' => is_string($imageResult['ocr_text'] ?? null) ? $imageResult['ocr_text'] : null,
-                'ner_output' => is_array($imageResult['ner_output'] ?? null) ? $imageResult['ner_output'] : null,
+                'ner_output' => $nerOutput,
                 'ocr_llm_verified' => is_array($imageResult['llm_verified'] ?? null) ? $imageResult['llm_verified'] : null,
                 'llm_corrected_text' => is_string($imageResult['llm_corrected_text'] ?? null) ? $imageResult['llm_corrected_text'] : null,
                 'ocr_processed_at' => now(),
+                'resolved_latitude' => $resolved['latitude'],
+                'resolved_longitude' => $resolved['longitude'],
+                'resolved_location_source' => $resolved['source'],
             ]);
         }
 

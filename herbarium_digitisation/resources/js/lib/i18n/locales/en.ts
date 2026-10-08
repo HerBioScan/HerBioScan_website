@@ -1115,6 +1115,12 @@ export const en = {
         noMeasurementData: 'No measurement data for this component.',
         previewAria: 'Segmented image preview',
         closePreviewAria: 'Close segmented image preview',
+        viewOriginal: 'Original',
+        viewCorrected: 'Colour Corrected',
+        compare: 'Compare',
+        compareAria: 'Open side-by-side comparison',
+        compareTitle: 'Side-by-Side Comparison',
+        closeCompareAria: 'Close side-by-side comparison',
         statusValues: {
             pending: 'pending',
             not_started: 'not started',

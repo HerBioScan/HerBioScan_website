@@ -194,7 +194,7 @@ if (-not $SkipOcr) {
     Write-Host "[10/10] OCR pipeline - Tesseract (port 8002)" -ForegroundColor Yellow
     Start-Service -Name "OCR" `
         -WorkDir "$Root\digitisation_pipeline\app" `
-        -Command "..\.ocr-env\Scripts\Activate.ps1; python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
+        -Command "..\ocr-env\Scripts\Activate.ps1; python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
 } else {
     Write-Host "[10/10] OCR pipeline skipped (-SkipOcr)" -ForegroundColor DarkGray
 }

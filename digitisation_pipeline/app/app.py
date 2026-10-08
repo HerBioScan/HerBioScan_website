@@ -14,10 +14,12 @@ from fastapi import FastAPI, UploadFile, File, Form, BackgroundTasks, HTTPExcept
 try:
     from .ocr_engine import OCREngine
     from .llm_check import LLMVerifier
+    from .multistage import Classifier
 except ImportError:
     # Allow running from inside the app directory (legacy local workflow).
     from ocr_engine import OCREngine
     from llm_check import LLMVerifier
+    from multistage import Classifier
 
 class HerbariumOrchestrator:
     """
@@ -25,8 +27,16 @@ class HerbariumOrchestrator:
     """
 
     def __init__(self, llm_verifier: LLMVerifier, ocr_debug=True):
-        # Instantiate OCR engine once
-        self.ocr_engine = OCREngine(debug=ocr_debug)
+        # Instantiate OCR engine once. Tesseract-only: GLM/Qwen requests never
+        # touch self.ocr_engine, so a missing pytesseract/model file here must
+        # not take down the whole gateway - only the tesseract engine itself.
+        self.ocr_engine = None
+        self._ocr_engine_error = None
+        try:
+            self.ocr_engine = OCREngine(debug=ocr_debug)
+        except Exception as exc:
+            self._ocr_engine_error = str(exc)
+            print(f"Tesseract OCR engine disabled: {exc} (GLM/Qwen engines are unaffected)")
 
         # LLM verifier (extraction + categorization + verification, RAG-guided)
         self.verifier = llm_verifier
@@ -51,15 +61,19 @@ class HerbariumOrchestrator:
             os.makedirs(img_result_dir, exist_ok=True)
 
             # 1️⃣ OCR
+            if self.ocr_engine is None:
+                raise RuntimeError(
+                    f"Tesseract OCR engine is unavailable: {self._ocr_engine_error}"
+                )
             ocr_results = self.ocr_engine.run([img_path])
             ocr_text = ocr_results[0]["text"] if ocr_results else ""
             print(f"OCR text extracted ({len(ocr_text)} chars)")
 
-            # 2️⃣ LLM categorization (extraction + verification in one pass)
-            print("Starting LLM categorization...")
-            categorized = self.verifier.categorize(ocr_text)
-            ner_result = categorized["ner_output"]
-            verified_result = categorized["llm_verified"]
+            # 2️⃣ Multistage classification (Pass 1 regex/taxonomy + Pass 2 guided LLM)
+            print("Starting multistage classification...")
+            result = classifier.run(ocr_text)
+            ner_result = result["fields"]
+            verified_result = result["llm_verified"]
             print(f"LLM verified output: {verified_result}")
 
             # Save JSON
@@ -149,6 +163,8 @@ llm = LLMVerifier(
     model_name=os.getenv("LLM_MODEL", "llama3:8b"),
     timeout_seconds=int(os.getenv("LLM_TIMEOUT_SECONDS", "180")),
 )
+
+classifier = Classifier()
 
 orchestrator = HerbariumOrchestrator(
     llm,
@@ -480,13 +496,14 @@ def _run_glm_image(absolute_path: str, filename: str) -> dict[str, Any]:
 
     # Unlike Qwen (prompted to return the field_validation JSON directly), GLM-OCR
     # returns raw label text like Tesseract does — route it through the same
-    # RAG-guided categorization step to get ner_output/llm_verified.
-    categorized = orchestrator.verifier.categorize(ocr_text)
+    # multistage classifier (Pass 1 regex/taxonomy + Pass 2 guided LLM) to get
+    # ner_output/llm_verified.
+    result = classifier.run(ocr_text)
 
     return {
         "ocr_text": ocr_text,
-        "ner_output": categorized["ner_output"],
-        "llm_verified": categorized["llm_verified"],
+        "ner_output": result["fields"],
+        "llm_verified": result["llm_verified"],
     }
 
 

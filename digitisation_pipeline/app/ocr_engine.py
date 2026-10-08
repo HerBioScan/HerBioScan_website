@@ -2,7 +2,6 @@ from ultralytics import YOLO
 import os
 import numpy as np
 from PIL import Image, ImageDraw
-import pytesseract
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 PIPELINE_ROOT = os.path.dirname(APP_DIR)
@@ -22,6 +21,13 @@ RESULTS_DIR = os.path.join(PIPELINE_ROOT, "results_debug")
 class OCREngine:
 
     def __init__(self, debug=True):
+        # Imported here, not at module level: this is the only Tesseract-specific
+        # dependency in the pipeline, and other engines (GLM, Qwen) never touch
+        # this class. Importing OCREngine must not require pytesseract to be
+        # installed - only constructing/using it should.
+        import pytesseract
+
+        self.pytesseract = pytesseract
 
         print("Loading OCR models...")
 
@@ -161,7 +167,7 @@ class OCREngine:
 
                         line_crop_pil.save(crop_path)
 
-                    text = pytesseract.image_to_string(
+                    text = self.pytesseract.image_to_string(
                         line_crop_pil,
                         lang="eng",
                         config=TESS_CONFIG

@@ -1,0 +1,29 @@
+id: collection_date_formats
+field: collection_date
+title: "Collection date formats on herbarium labels"
+source: "https://dwc.tdwg.org/terms/#dwc:eventDate (formats below observed in the Dipterocarpaceae label set)"
+rule: |
+  `collection_date` is when the specimen was collected. It is usually introduced by
+  "Date", "Coll.", "Collected" or "Col", or stands alone near the collector name.
+  Copy it as written (verbatim) and do NOT put it in `collector` even when it follows
+  "Col"/"Coll." (e.g. "Col 30,10,69" is a date, not a collector).
+  Formats seen on labels:
+  1. Day Month Year: "8 May 1961", "17 Aug. 1976", "30 March 2002", "16-Jan-1990"
+  2. Month Day, Year: "June 3, 1947", "Jul. 30 1997", "January 31, 1995", "April. 2 1890"
+  3. Month Year (no day): "June 1985", "Apr 2004", "OCTOBER 1922", "novemb. 1918"
+  4. Day range: "10-12 June 1985", "June 10-12, 1985"
+  5. Numeric with dots: "14.6.66", "8.4.1997", "16. 2. 1935"
+  6. Numeric with slashes: "19/9/94", "4/28/2024"
+  7. Numeric with dashes: "4-4-29", "6-6-49", "30/9-1940" (mixed separators)
+  8. Roman-numeral month: "6/XI/16", "12.IV.1998", "3 IX 1955"
+  9. Year first (ISO-like): "2024-05-04", "95.02.24"
+  10. OCR-damaged separators: commas or spaces instead of dots ("30,10,69", "6 19 55")
+  Ambiguity: in all-numeric dates the order is usually Day.Month.Year. Treat it as
+  Month/Day/Year only when the first number is above 12 in the second position
+  (e.g. "4/28/2024"). Two-digit years ("66", "94") are 1900s for these labels
+  (Dipterocarpaceae collections date from the 1800s onward), so "14.6.66" is 1966.
+  Do not treat elevations ("1300 m"), coordinates, or collector numbers ("No. 54-9",
+  "1234") as dates. A bare year alone ("1985") is a weak date; use it only if nothing
+  better appears.
+example_good: "OCR 'Col 30,10,69' -> collection_date: '30,10,69' (suggestion: '30.10.1969'); collector left for the actual name"
+example_bad: "Putting 'Col 30,10,69' into collector, or reading '4-4-29' as an elevation or collector number."

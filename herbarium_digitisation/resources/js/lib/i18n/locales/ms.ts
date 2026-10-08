@@ -1145,6 +1145,12 @@ export const ms: Dictionary = {
         noMeasurementData: 'Tiada data ukuran untuk komponen ini.',
         previewAria: 'Pratonton imej tersegmen',
         closePreviewAria: 'Tutup pratonton imej tersegmen',
+        viewOriginal: 'Asal',
+        viewCorrected: 'Pembetulan Warna',
+        compare: 'Banding',
+        compareAria: 'Buka perbandingan sebelah-menyebelah',
+        compareTitle: 'Perbandingan Sebelah-Menyebelah',
+        closeCompareAria: 'Tutup perbandingan sebelah-menyebelah',
         statusValues: {
             pending: 'menunggu',
             not_started: 'belum bermula',

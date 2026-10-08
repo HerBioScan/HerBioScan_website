@@ -439,7 +439,7 @@ const RunNameInput = styled.input`
 
 const OcrEngineSelect = styled.select`
     width: 100%;
-    padding: 0.65rem 0.9rem;
+    padding: 0.65rem 2.25rem 0.65rem 0.9rem;
     border-radius: 0.6rem;
     border: 1.5px solid ${(p) => p.theme.mutedText}40;
     font-size: 0.85rem;
@@ -447,9 +447,31 @@ const OcrEngineSelect = styled.select`
     color: ${(p) => p.theme.text};
     outline: none;
     box-sizing: border-box;
-    background: ${(p) => p.theme.cardBg};
+    background-color: ${(p) => p.theme.cardBg};
+    appearance: none;
+    cursor: pointer;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    background-image: ${(p) =>
+        `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='${encodeURIComponent(
+            p.theme.mutedText,
+        )}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 6 8 10 12 6'/%3E%3C/svg%3E")`};
+    background-repeat: no-repeat;
+    background-position: right 0.85rem center;
+    background-size: 0.75rem;
 
-    &:focus { border-color: ${(p) => p.theme.accent}; }
+    &:hover {
+        border-color: ${(p) => p.theme.accent}99;
+    }
+
+    &:focus {
+        border-color: ${(p) => p.theme.accent};
+        box-shadow: 0 0 0 3px ${(p) => p.theme.accent}22;
+    }
+
+    option {
+        background: ${(p) => p.theme.cardBg};
+        color: ${(p) => p.theme.text};
+    }
 `;
 
 const ModalFields = styled.div`
@@ -475,10 +497,10 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
     const [rotations, setRotations] = useState<Record<number, number>>({});
     const [runNameInput, setRunNameInput] = useState(runName ?? '');
     const [selectedEngine, setSelectedEngine] = useState(
-        ocrConfig?.default_engine ?? 'tesseract',
+        ocrConfig?.default_engine ?? 'glm',
     );
     const timerRef = useRef<number | null>(null);
-    const engineOptions = ocrConfig?.engines?.length ? ocrConfig.engines : ['tesseract'];
+    const engineOptions = ocrConfig?.engines?.length ? ocrConfig.engines : ['glm'];
 
     const fetchDetail = useCallback(async () => {
         const res = await fetch(
@@ -619,11 +641,13 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                         >
                             {engineOptions.map((engine) => (
                                 <option key={engine} value={engine}>
-                                    {engine === 'qwen'
-                                        ? 'Qwen OCR'
-                                        : engine === 'tesseract'
-                                          ? 'Tesseract OCR'
-                                          : engine}
+                                    {engine === 'glm'
+                                        ? 'GLM OCR'
+                                        : engine === 'qwen'
+                                          ? 'Qwen OCR'
+                                          : engine === 'tesseract'
+                                            ? 'Tesseract OCR'
+                                            : engine}
                                 </option>
                             ))}
                         </OcrEngineSelect>
@@ -791,11 +815,13 @@ function JobCard({
     const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
     const herbascanProgress = serviceProgressPercent(item.herbascan_status, item.herbascan_progress_step);
     const engineLabel =
-        item.ocr_engine === 'qwen'
-            ? 'Qwen OCR'
-            : item.ocr_engine === 'tesseract'
-              ? 'Tesseract OCR'
-              : (item.ocr_engine ?? t('job.defaultEngine'));
+        item.ocr_engine === 'glm'
+            ? 'GLM OCR'
+            : item.ocr_engine === 'qwen'
+              ? 'Qwen OCR'
+              : item.ocr_engine === 'tesseract'
+                ? 'Tesseract OCR'
+                : (item.ocr_engine ?? t('job.defaultEngine'));
 
     const workflow = buildMainWorkflowProgress({
         hasUploadedImages: item.uploaded_images_count > 0,
