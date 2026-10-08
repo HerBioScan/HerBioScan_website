@@ -12,7 +12,11 @@ class PcdRetrainRun extends Model
         'status',
         'triggered_by',
         'promoted_by',
+        'epochs',
+        'step',
+        'progress',
         'dataset_export_summary',
+        'dataset_image_ids',
         'baseline_metrics',
         'candidate_metrics',
         'baseline_weights_sha256',
@@ -27,7 +31,15 @@ class PcdRetrainRun extends Model
         'discarded_at',
     ];
 
+    // A pending run this old means the queue worker isn't picking it up; an
+    // in-flight run silent this long means Herbascan likely died.
+    public const PENDING_STUCK_MINUTES = 2;
+
+    public const STALE_MINUTES = 15;
+
     protected $casts = [
+        'progress' => 'array',
+        'dataset_image_ids' => 'array',
         'dataset_export_summary' => 'array',
         'baseline_metrics' => 'array',
         'candidate_metrics' => 'array',
@@ -52,5 +64,23 @@ class PcdRetrainRun extends Model
     public function isTerminal(): bool
     {
         return in_array($this->status, ['failed', 'promoted', 'discarded'], true);
+    }
+
+    /**
+     * 'worker' = pending too long (queue worker likely down);
+     * 'stale' = accepted/running with no update for too long.
+     */
+    public function stuckReason(): ?string
+    {
+        if ($this->status === 'pending' && $this->created_at?->lt(now()->subMinutes(self::PENDING_STUCK_MINUTES))) {
+            return 'worker';
+        }
+
+        if (in_array($this->status, ['accepted', 'running'], true)
+            && $this->updated_at?->lt(now()->subMinutes(self::STALE_MINUTES))) {
+            return 'stale';
+        }
+
+        return null;
     }
 }

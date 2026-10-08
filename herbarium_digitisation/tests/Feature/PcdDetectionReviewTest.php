@@ -271,3 +271,134 @@ it('does not start a retrain run until every split has a verified image', functi
     expect(\App\Models\PcdRetrainRun::first()->triggered_by)->toBeNull();
     \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\DispatchPcdRetrainJob::class);
 });
+
+it('refuses to start a retrain run while a split has no verified images', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    $user = User::factory()->create();
+
+    expect(fn () => app(\App\Services\PcdRetrainService::class)->startRun($user->user_id))
+        ->toThrow(RuntimeException::class, 'missing: train, val, test');
+    expect(\App\Models\PcdRetrainRun::count())->toBe(0);
+});
+
+it('stores the requested epochs on the run', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    $user = User::factory()->create();
+
+    foreach (['train', 'val', 'test'] as $split) {
+        PcdImage::create([
+            'original_filename' => 'a.jpg', 'storage_path' => 'x.jpg', 'width' => 10, 'height' => 10,
+            'split' => $split, 'uploaded_by' => $user->user_id, 'verified_at' => now(),
+        ]);
+    }
+
+    $run = app(\App\Services\PcdRetrainService::class)->startRun($user->user_id, 7);
+
+    expect($run->fresh()->epochs)->toBe(7);
+    \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\DispatchPcdRetrainJob::class);
+});
+
+function makeRetrainRun(string $status, array $attrs = []): \App\Models\PcdRetrainRun
+{
+    return \App\Models\PcdRetrainRun::create(array_merge([
+        'external_run_id' => (string) \Illuminate\Support\Str::uuid(),
+        'status' => $status,
+        'epochs' => 5,
+    ], $attrs));
+}
+
+it('flags a long-pending run as a queue worker problem and a silent in-flight run as stale', function () {
+    $pending = makeRetrainRun('pending');
+    expect($pending->stuckReason())->toBeNull();
+    $pending->forceFill(['created_at' => now()->subMinutes(3)])->save();
+    expect($pending->fresh()->stuckReason())->toBe('worker');
+
+    $running = makeRetrainRun('running');
+    expect($running->stuckReason())->toBeNull();
+    \Illuminate\Support\Facades\DB::table('pcd_retrain_runs')->where('id', $running->id)->update(['updated_at' => now()->subMinutes(20)]);
+    expect($running->fresh()->stuckReason())->toBe('stale');
+});
+
+it('records step and epoch progress from the callback and broadcasts the same-status update', function () {
+    config()->set('services.herbascan.callback_token', 'herbascan-test-secret');
+    \Illuminate\Support\Facades\Event::fake([\App\Events\PcdRetrainRunStatusUpdated::class]);
+    $user = User::factory()->create();
+    $run = makeRetrainRun('running', ['triggered_by' => $user->user_id]);
+
+    $this->postJson(
+        "/api/internal/herbascan/pcd-retrain/{$run->external_run_id}/status",
+        ['status' => 'running', 'step' => 'training', 'epoch' => 3, 'total_epochs' => 5, 'metrics' => ['map50' => 0.4]],
+        ['Authorization' => 'Bearer herbascan-test-secret'],
+    )->assertOk();
+
+    $run->refresh();
+    expect($run->step)->toBe('training');
+    expect($run->progress)->toMatchArray(['epoch' => 3, 'total_epochs' => 5]);
+    \Illuminate\Support\Facades\Event::assertDispatched(\App\Events\PcdRetrainRunStatusUpdated::class);
+});
+
+it('cancels a pending run and its queued job then does nothing', function () {
+    \Illuminate\Support\Facades\Http::fake();
+    $admin = User::factory()->create(['role' => 'admin']);
+    $run = makeRetrainRun('pending');
+
+    $this->actingAs($admin)->post("/admin/pcd-retrain/{$run->id}/cancel")->assertRedirect();
+
+    expect($run->fresh()->status)->toBe('failed');
+    expect($run->fresh()->error_message)->toBe('Cancelled by admin');
+    \Illuminate\Support\Facades\Http::assertNothingSent();
+
+    // The job that was already queued must not export/upload for a cancelled run.
+    (new \App\Jobs\DispatchPcdRetrainJob($run->id))->handle(
+        app(\App\Services\PcdDatasetExportService::class),
+        app(\App\Services\PcdRetrainService::class),
+        app(\App\Services\PcdRetrainRunStateService::class),
+    );
+    \Illuminate\Support\Facades\Http::assertNothingSent();
+});
+
+it('cancels a running run via Herbascan and closes it locally even if Herbascan no longer knows it', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $run = makeRetrainRun('running');
+    \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response(['detail' => 'nope'], 404)]);
+
+    $this->actingAs($admin)->post("/admin/pcd-retrain/{$run->id}/cancel")->assertRedirect();
+
+    \Illuminate\Support\Facades\Http::assertSent(fn ($r) => str_ends_with($r->url(), "/pcd/retrain/{$run->external_run_id}/cancel"));
+    expect($run->fresh()->status)->toBe('failed');
+});
+
+it('only retries a failed run, reusing its epochs', function () {
+    \Illuminate\Support\Facades\Queue::fake();
+    $admin = User::factory()->create(['role' => 'admin']);
+    foreach (['train', 'val', 'test'] as $split) {
+        PcdImage::create([
+            'original_filename' => 'a.jpg', 'storage_path' => 'x.jpg', 'width' => 10, 'height' => 10,
+            'split' => $split, 'uploaded_by' => $admin->user_id, 'verified_at' => now(),
+        ]);
+    }
+
+    $completed = makeRetrainRun('promoted', ['epochs' => 9]);
+    $this->actingAs($admin)->post("/admin/pcd-retrain/{$completed->id}/retry")->assertSessionHasErrors('run');
+    expect(\App\Models\PcdRetrainRun::count())->toBe(1);
+
+    $failed = makeRetrainRun('failed', ['epochs' => 9]);
+    $this->actingAs($admin)->post("/admin/pcd-retrain/{$failed->id}/retry")->assertSessionDoesntHaveErrors();
+
+    expect(\App\Models\PcdRetrainRun::latest('id')->first()->epochs)->toBe(9);
+    \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\DispatchPcdRetrainJob::class);
+});
+
+it('lists the images snapshot of a run grouped by split', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $image = PcdImage::create([
+        'original_filename' => 'leaf.jpg', 'storage_path' => 'x.jpg', 'width' => 10, 'height' => 10,
+        'split' => 'val', 'uploaded_by' => $admin->user_id, 'verified_at' => now(),
+    ]);
+    $run = makeRetrainRun('completed', ['dataset_image_ids' => ['train' => [], 'val' => [$image->image_id], 'test' => []]]);
+
+    $this->actingAs($admin)->getJson("/admin/pcd-retrain/{$run->id}/images")
+        ->assertOk()
+        ->assertJsonPath('images.0.filename', 'leaf.jpg')
+        ->assertJsonPath('images.0.split', 'val');
+});

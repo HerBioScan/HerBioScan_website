@@ -162,3 +162,39 @@ describe('PcdRetrainRunStateService::promote / discard', function () {
         expect($run->promoted_by)->toBeNull();
     });
 });
+
+describe('PcdRetrainRunStateService::syncFromRemote', function () {
+    it('walks a pending run through the whitelist when remote is already completed', function () {
+        Event::fake();
+        $run = makeRun('pending');
+
+        makeRetrainService()->syncFromRemote($run, [
+            'status' => 'completed',
+            'report' => ['baseline_hash' => 'abc', 'candidate_weights_path' => 'candidates/x'],
+        ]);
+
+        expect($run->status)->toBe('completed');
+        expect($run->baseline_weights_sha256)->toBe('abc');
+        expect($run->queued_at)->not->toBeNull();
+        expect($run->started_at)->not->toBeNull();
+    });
+
+    it('does not move a run backwards', function () {
+        Event::fake();
+        $run = makeRun('running');
+
+        makeRetrainService()->syncFromRemote($run, ['status' => 'accepted']);
+
+        expect($run->status)->toBe('running');
+    });
+
+    it('marks failed with the remote error message', function () {
+        Event::fake();
+        $run = makeRun('running');
+
+        makeRetrainService()->syncFromRemote($run, ['status' => 'failed', 'error_message' => 'CUDA OOM']);
+
+        expect($run->status)->toBe('failed');
+        expect($run->error_message)->toBe('CUDA OOM');
+    });
+});

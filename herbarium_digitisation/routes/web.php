@@ -153,6 +153,22 @@ Route::post('/admin/pcd-retrain', [AdminPcdRetrainController::class, 'store'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.pcd_retrain.store');
 
+Route::post('/admin/pcd-retrain/{run}/sync', [AdminPcdRetrainController::class, 'sync'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pcd_retrain.sync');
+
+Route::post('/admin/pcd-retrain/{run}/cancel', [AdminPcdRetrainController::class, 'cancel'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pcd_retrain.cancel');
+
+Route::post('/admin/pcd-retrain/{run}/retry', [AdminPcdRetrainController::class, 'retry'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pcd_retrain.retry');
+
+Route::get('/admin/pcd-retrain/{run}/images', [AdminPcdRetrainController::class, 'images'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pcd_retrain.images');
+
 Route::post('/admin/pcd-retrain/{run}/promote', [AdminPcdRetrainController::class, 'promote'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.pcd_retrain.promote');

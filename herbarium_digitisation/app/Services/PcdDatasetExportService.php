@@ -18,7 +18,7 @@ use ZipArchive;
 class PcdDatasetExportService
 {
     /**
-     * @return array{path: string, summary: array{train: int, val: int, test: int}}
+     * @return array{path: string, summary: array{train: int, val: int, test: int}, images: array{train: int[], val: int[], test: int[]}}
      *
      * @throws RuntimeException when there is nothing annotated to export yet
      */
@@ -48,6 +48,7 @@ class PcdDatasetExportService
         $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
 
         $summary = ['train' => 0, 'val' => 0, 'test' => 0];
+        $ids = ['train' => [], 'val' => [], 'test' => []];
 
         foreach ($images as $image) {
             $extension = pathinfo($image->storage_path, PATHINFO_EXTENSION) ?: 'jpg';
@@ -72,11 +73,12 @@ class PcdDatasetExportService
 
             if (isset($summary[$image->split])) {
                 $summary[$image->split]++;
+                $ids[$image->split][] = $image->image_id;
             }
         }
 
         $zip->close();
 
-        return ['path' => $zipPath, 'summary' => $summary];
+        return ['path' => $zipPath, 'summary' => $summary, 'images' => $ids];
     }
 }
