@@ -619,6 +619,29 @@ const PlaceholderLabel = styled.span`
     opacity: 0.2;
 `;
 
+const UploadPrompt = styled.button`
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 2rem 2.5rem;
+    border: 2px dashed ${(p) => p.theme.mutedText}40;
+    border-radius: 1rem;
+    background: transparent;
+    color: ${(p) => p.theme.mutedText};
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s;
+
+    &:hover {
+        border-color: ${(p) => p.theme.accent};
+        color: ${(p) => p.theme.accent};
+    }
+`;
+
 const ZoomControls = styled.div`
     position: absolute;
     top: 0.75rem;
@@ -2398,22 +2421,25 @@ export default function AdminAnnotate() {
                     <p>{t('annotate.subtitle')}</p>
                 </Header>
 
-                <ModeToggleRow>
-                    <ModeButton
-                        type="button"
-                        $active={annotationType === 'ocr'}
-                        onClick={() => setAnnotationType('ocr')}
-                    >
-                        {t('annotate.tabs.ocr')}
-                    </ModeButton>
-                    <ModeButton
-                        type="button"
-                        $active={annotationType === 'pcd'}
-                        onClick={() => setAnnotationType('pcd')}
-                    >
-                        {t('annotate.tabs.pcd')}
-                    </ModeButton>
-                </ModeToggleRow>
+                {((annotationType === 'ocr' && screen === 'landing') ||
+                    (annotationType === 'pcd' && pcdScreen === 'landing')) && (
+                    <ModeToggleRow>
+                        <ModeButton
+                            type="button"
+                            $active={annotationType === 'ocr'}
+                            onClick={() => setAnnotationType('ocr')}
+                        >
+                            {t('annotate.tabs.ocr')}
+                        </ModeButton>
+                        <ModeButton
+                            type="button"
+                            $active={annotationType === 'pcd'}
+                            onClick={() => setAnnotationType('pcd')}
+                        >
+                            {t('annotate.tabs.pcd')}
+                        </ModeButton>
+                    </ModeToggleRow>
+                )}
 
                 {annotationType === 'ocr' && (
                 <>
@@ -2733,14 +2759,18 @@ export default function AdminAnnotate() {
                                     />
                                 </>
                             ) : (
-                                <PlaceholderLabel>
-                                    {t('annotate.editor.noImage', {
+                                <UploadPrompt
+                                    type="button"
+                                    onClick={triggerActiveImageInput}
+                                >
+                                    <ImagePlus size={28} />
+                                    {t('annotate.editor.uploadImage', {
                                         version:
                                             activeImageVersion === 'original'
                                                 ? t('annotate.editor.versionOriginal')
                                                 : t('annotate.editor.versionConcat'),
                                     })}
-                                </PlaceholderLabel>
+                                </UploadPrompt>
                             )}
 
                             <ImageToolbar>

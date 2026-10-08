@@ -814,6 +814,7 @@ export const en = {
             versionConcat: 'Concat',
             imageAlt: '{{version}} specimen',
             noImage: 'No {{version}} image',
+            uploadImage: 'Upload {{version}} Image',
             replaceImage: 'Replace image',
             attachImage: 'Attach image',
             removeImage: 'Remove image',

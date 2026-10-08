@@ -832,6 +832,7 @@ export const ms: Dictionary = {
             versionConcat: 'Gabungan',
             imageAlt: 'spesimen {{version}}',
             noImage: 'Tiada imej {{version}}',
+            uploadImage: 'Muat Naik Imej {{version}}',
             replaceImage: 'Ganti imej',
             attachImage: 'Lampirkan imej',
             removeImage: 'Buang imej',
