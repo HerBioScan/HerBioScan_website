@@ -1023,6 +1023,8 @@ export const en = {
     },
     plantDetail: {
         loading: 'Loading specimen data...',
+        notFoundTitle: 'Specimen Not Found',
+        notFoundBody: "We couldn't find a specimen with that ID. It may have been removed, or the link may be incorrect.",
         imageNotFound: 'Specimen Image Not Found',
         noSpecimenImage: 'No specimen image available',
         specimenMetadata: 'Specimen Metadata',

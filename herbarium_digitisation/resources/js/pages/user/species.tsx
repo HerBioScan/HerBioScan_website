@@ -805,7 +805,7 @@ export default function SpeciesGalleryPage() {
                                     {paginatedSpecimens.map((s) => (
                                         <Link
                                             key={s.sheet_id}
-                                            href={`/manual-annotation?sheet_id=${s.sheet_id}`}
+                                            href={`/plant-details?sheet_id=${s.sheet_id}`}
                                             style={{ textDecoration: 'none', display: 'block', height: '100%' }}
                                         >
                                             <HistoryCard
@@ -879,7 +879,7 @@ export default function SpeciesGalleryPage() {
                                     {visibleSpecimens.map((s) => (
                                         <ListRow
                                             key={s.sheet_id}
-                                            onClick={() => router.get(`/manual-annotation?sheet_id=${s.sheet_id}`)}
+                                            onClick={() => router.get(`/plant-details?sheet_id=${s.sheet_id}`)}
                                             style={
                                                 s.sheet_id === highlightSheetId
                                                     ? { boxShadow: 'inset 0 0 0 2px #16a34a', background: '#16a34a1a' }

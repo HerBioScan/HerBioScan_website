@@ -48,4 +48,5 @@ create_mock_data/seeder_image
 util
 .vscode
 vendor
-update-ip.ps1
+./update-ip.ps1
+docker-compose.yml

@@ -1052,6 +1052,8 @@ export const ms: Dictionary = {
     },
     plantDetail: {
         loading: 'Memuatkan data spesimen...',
+        notFoundTitle: 'Spesimen Tidak Ditemui',
+        notFoundBody: 'Kami tidak dapat menemui spesimen dengan ID tersebut. Ia mungkin telah dialih keluar, atau pautan tidak betul.',
         imageNotFound: 'Imej Spesimen Tidak Ditemui',
         noSpecimenImage: 'Tiada imej spesimen tersedia',
         specimenMetadata: 'Metadata Spesimen',

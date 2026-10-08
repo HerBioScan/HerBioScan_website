@@ -60,7 +60,7 @@ class HerbariumOrchestrator:
             img_result_dir = os.path.join(self.results_root, base_name)
             os.makedirs(img_result_dir, exist_ok=True)
 
-            # 1️⃣ OCR
+            #  OCR
             if self.ocr_engine is None:
                 raise RuntimeError(
                     f"Tesseract OCR engine is unavailable: {self._ocr_engine_error}"
@@ -69,7 +69,7 @@ class HerbariumOrchestrator:
             ocr_text = ocr_results[0]["text"] if ocr_results else ""
             print(f"OCR text extracted ({len(ocr_text)} chars)")
 
-            # 2️⃣ Multistage classification (Pass 1 regex/taxonomy + Pass 2 guided LLM)
+            #  Multistage classification (Pass 1 regex/taxonomy + Pass 2 guided LLM)
             print("Starting multistage classification...")
             result = classifier.run(ocr_text)
             ner_result = result["fields"]

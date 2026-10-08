@@ -324,21 +324,50 @@ export default function PlantDetails() {
         setImageLoading(true);
     }, [plant?.sheet_image_path]);
 
+    useEffect(() => {
+        setZoomScale(1);
+        setPosition({ x: 0, y: 0 });
+    }, [plant?.sheet_image_path]);
+
+    useEffect(() => {
+        if (!plant) {
+            // Surfaces in the browser console so a bad/missing sheet_id is
+            // obvious during testing instead of silently showing "loading"
+            // forever — see DetailsController::show() for the matching
+            // server-side log when the lookup comes back empty.
+            console.error(
+                `plant-details: no specimen returned for sheet_id=${new URLSearchParams(window.location.search).get('sheet_id')}`,
+            );
+        }
+    }, [plant]);
+
     if (!plant) {
         return (
             <PageContainer>
                 <AppSidebar />
                 <MainContent $gap="1.5rem">
-                    <p>{t('plantDetail.loading')}</p>
+                    <BackButton onClick={() => window.history.back()}>
+                        <svg
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                        >
+                            <line x1="19" y1="12" x2="5" y2="12"></line>
+                            <polyline points="12 19 5 12 12 5"></polyline>
+                        </svg>
+                        {t('common.back')}
+                    </BackButton>
+                    <p>{t('plantDetail.notFoundTitle')}</p>
+                    <p>{t('plantDetail.notFoundBody')}</p>
                 </MainContent>
             </PageContainer>
         );
     }
-
-    useEffect(() => {
-        setZoomScale(1);
-        setPosition({ x: 0, y: 0 });
-    }, [plant?.sheet_image_path]);
 
     const handleZoomIn = () => setZoomScale((prev) => Math.min(prev + 0.25, 3));
     const handleZoomOut = () =>

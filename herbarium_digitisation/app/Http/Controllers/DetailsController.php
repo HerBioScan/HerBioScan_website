@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\SpeciesDistributionModel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
@@ -14,8 +15,17 @@ class DetailsController extends Controller
     {
         $sheetId = $request->query('sheet_id');
 
+        if (!$sheetId) {
+            Log::warning('plant-details: request missing sheet_id query param.');
+        }
+
         $plant = DB::table('herbarium_sheets')
-            ->join('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
+            // left join: a sheet with no (or a dangling) institution_id must
+            // still come back so the page can render, rather than silently
+            // vanishing behind an inner join - see the historical bug where
+            // freshly-added sheets with institution_id left null just showed
+            // "loading" forever because $plant came back null either way.
+            ->leftJoin('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
             ->select([
                 'herbarium_sheets.plant_id',
                 'scientific_name',
@@ -37,6 +47,10 @@ class DetailsController extends Controller
             ])
             ->where('herbarium_sheets.sheet_id', $sheetId)
             ->first();
+
+        if (!$plant && $sheetId) {
+            Log::warning("plant-details: no herbarium sheet found for sheet_id={$sheetId}.");
+        }
 
         $distributionModel = null;
 

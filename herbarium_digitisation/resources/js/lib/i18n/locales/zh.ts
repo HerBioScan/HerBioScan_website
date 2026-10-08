@@ -997,6 +997,8 @@ export const zh: Dictionary = {
     },
     plantDetail: {
         loading: '正在加载标本数据...',
+        notFoundTitle: '未找到标本',
+        notFoundBody: '找不到该 ID 对应的标本。它可能已被移除，或链接有误。',
         imageNotFound: '未找到标本图像',
         noSpecimenImage: '暂无标本图像',
         specimenMetadata: '标本元数据',
