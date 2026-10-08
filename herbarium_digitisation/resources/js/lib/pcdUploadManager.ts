@@ -19,6 +19,8 @@ export type PcdUploadedImage = {
     split: 'train' | 'val' | 'test' | null;
     annotationCount: number;
     source: 'upload' | 'digitisation';
+    jobId: string | null;
+    jobName: string | null;
     verifiedAt: string | null;
     createdAt: string | null;
 };

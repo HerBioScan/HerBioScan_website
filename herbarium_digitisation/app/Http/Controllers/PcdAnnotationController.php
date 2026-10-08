@@ -29,6 +29,7 @@ class PcdAnnotationController extends Controller
     public function index(): JsonResponse
     {
         $images = PcdImage::query()
+            ->with('sourceExtractJobImage.job:job_id,external_job_id,job_name')
             ->withCount('annotations')
             ->latest()
             ->get()
@@ -44,6 +45,10 @@ class PcdAnnotationController extends Controller
                 'split' => $image->split,
                 'annotationCount' => $image->annotations_count,
                 'source' => $image->source,
+                // Set only for digitisation-sourced images, so the PCD list can
+                // separate them from manual uploads and group them by job.
+                'jobId' => $image->sourceExtractJobImage?->job?->external_job_id,
+                'jobName' => $image->sourceExtractJobImage?->job?->job_name,
                 'verifiedAt' => $image->verified_at?->format('d/m/Y H:i'),
                 'createdAt' => $image->created_at?->format('d/m/Y H:i'),
             ]);
@@ -101,6 +106,8 @@ class PcdAnnotationController extends Controller
                 'split' => $image->split,
                 'annotationCount' => 0,
                 'source' => $image->source,
+                'jobId' => null,
+                'jobName' => null,
                 'verifiedAt' => null,
                 'createdAt' => $image->created_at?->format('d/m/Y H:i'),
             ],
@@ -301,7 +308,7 @@ class PcdAnnotationController extends Controller
     public function export(PcdDatasetExportService $exportService): BinaryFileResponse|JsonResponse
     {
         try {
-            ['path' => $zipPath] = $exportService->buildZip();
+            ['path' => $zipPath] = $exportService->buildZip(includeBase: false);
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

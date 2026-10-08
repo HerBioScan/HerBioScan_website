@@ -18,7 +18,7 @@ class PcdRetrainService
 {
     private string $baseUrl;
 
-    public function __construct()
+    public function __construct(private readonly PcdBaseDatasetService $baseDataset)
     {
         $this->baseUrl = rtrim((string) config('services.herbascan.url'), '/');
     }
@@ -44,6 +44,24 @@ class PcdRetrainService
     }
 
     /**
+     * Images a run would actually train on per split: verified review images
+     * plus the uploaded base dataset. This is what split-readiness checks use.
+     *
+     * @return array{train: int, val: int, test: int}
+     */
+    public function datasetSplitCounts(): array
+    {
+        $base = $this->baseDataset->counts();
+        $counts = $this->verifiedSplitCounts();
+
+        foreach ($counts as $split => $n) {
+            $counts[$split] = $n + $base[$split];
+        }
+
+        return $counts;
+    }
+
+    /**
      * Create a pending retrain run and dispatch it — shared by the
      * admin-triggered "Start Retrain" button and the scheduled threshold
      * check (PcdCheckRetrainThreshold).
@@ -56,9 +74,9 @@ class PcdRetrainService
             throw new RuntimeException('A retrain run is already in progress. Wait for it to finish before starting another.');
         }
 
-        $missing = array_keys(array_filter($this->verifiedSplitCounts(), fn (int $n) => $n === 0));
+        $missing = array_keys(array_filter($this->datasetSplitCounts(), fn (int $n) => $n === 0));
         if ($missing !== []) {
-            throw new RuntimeException('Verify at least one annotated image in every split first — missing: '.implode(', ', $missing).'.');
+            throw new RuntimeException('Verify at least one annotated image (or upload a base dataset) for every split first — missing: '.implode(', ', $missing).'.');
         }
 
         $run = PcdRetrainRun::create([

@@ -270,6 +270,12 @@ type Run = {
 
 type Dataset = {
     verified: { train: number; val: number; test: number };
+    base: {
+        filename: string;
+        uploaded_at: string;
+        // No test entry: the base dataset only has train and val.
+        counts: Record<string, number>;
+    } | null;
     unverified: number;
     threshold: number;
 };
@@ -296,10 +302,17 @@ function formatMetrics(m: Metrics, t: TranslateFn): string {
 export default function PcdRetrain({ runs, hasActiveRun, dataset }: Props) {
     const { t } = useTranslation();
 
+    // A split is trainable if it has verified review images or base-dataset images.
     const missingSplits = (
         Object.keys(dataset.verified) as (keyof Dataset['verified'])[]
-    ).filter((split) => dataset.verified[split] === 0);
+    ).filter(
+        (split) =>
+            dataset.verified[split] + (dataset.base?.counts[split] ?? 0) === 0,
+    );
     const datasetReady = missingSplits.length === 0;
+
+    const [baseFile, setBaseFile] = useState<File | null>(null);
+    const [uploadingBase, setUploadingBase] = useState(false);
 
     const translateStatus = (status: string): string => {
         const key = `pcdRetrain.status.${status}`;
@@ -468,6 +481,73 @@ export default function PcdRetrain({ runs, hasActiveRun, dataset }: Props) {
                                       })
                                     : t('pcdRetrain.dataset.thresholdOff')}
                             </MutedText>
+                            <MutedText>
+                                {dataset.base
+                                    ? t('pcdRetrain.base.current', {
+                                          name: dataset.base.filename,
+                                          train: dataset.base.counts.train,
+                                          val: dataset.base.counts.val,
+                                      })
+                                    : t('pcdRetrain.base.none')}
+                            </MutedText>
+                            <input
+                                type="file"
+                                accept=".zip,application/zip"
+                                onChange={(e) =>
+                                    setBaseFile(e.target.files?.[0] ?? null)
+                                }
+                            />
+                            {pageErrors?.dataset && (
+                                <MutedText>{pageErrors.dataset}</MutedText>
+                            )}
+                            <div style={{ display: 'flex', gap: '0.75rem' }}>
+                                <PrimaryButton
+                                    type="button"
+                                    style={{ width: 'auto' }}
+                                    disabled={!baseFile || uploadingBase}
+                                    onClick={() => {
+                                        if (!baseFile) return;
+                                        router.post(
+                                            '/admin/pcd-retrain/base-dataset',
+                                            { dataset: baseFile },
+                                            {
+                                                forceFormData: true,
+                                                preserveScroll: true,
+                                                onStart: () =>
+                                                    setUploadingBase(true),
+                                                onFinish: () =>
+                                                    setUploadingBase(false),
+                                                onSuccess: () =>
+                                                    setBaseFile(null),
+                                            },
+                                        );
+                                    }}
+                                >
+                                    {uploadingBase
+                                        ? t('pcdRetrain.base.uploading')
+                                        : t('pcdRetrain.base.upload')}
+                                </PrimaryButton>
+                                {dataset.base && (
+                                    <PrimaryButton
+                                        type="button"
+                                        style={{ width: 'auto' }}
+                                        onClick={() => {
+                                            if (
+                                                window.confirm(
+                                                    t('pcdRetrain.base.removeConfirm'),
+                                                )
+                                            ) {
+                                                router.delete(
+                                                    '/admin/pcd-retrain/base-dataset',
+                                                    { preserveScroll: true },
+                                                );
+                                            }
+                                        }}
+                                    >
+                                        {t('pcdRetrain.base.remove')}
+                                    </PrimaryButton>
+                                )}
+                            </div>
                             <LiveStatusBanner
                                 $tone={datasetReady ? 'success' : 'failed'}
                             >

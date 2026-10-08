@@ -124,6 +124,35 @@ it('resumes digitisation on verify when Herbascan accepts the boxes', function (
     });
 });
 
+it('lists the source job on digitisation PCD images and null on manual uploads', function () {
+    [$user, $job, $jobImage] = makeJobWithImage();
+
+    $digitisation = PcdImage::create([
+        'original_filename' => 'sheet.jpg',
+        'storage_path' => 'pcd-images/originals/sheet.jpg',
+        'width' => 1000,
+        'height' => 500,
+        'source' => 'digitisation',
+        'source_extract_job_image_id' => $jobImage->image_id,
+        'uploaded_by' => $user->user_id,
+    ]);
+    $manual = PcdImage::create([
+        'original_filename' => 'manual.jpg',
+        'storage_path' => 'pcd-images/originals/manual.jpg',
+        'width' => 1000,
+        'height' => 500,
+        'uploaded_by' => $user->user_id,
+    ]);
+
+    $images = collect($this->actingAs($user)->getJson('/api/pcd-images')->assertOk()->json('images'))
+        ->keyBy('id');
+
+    expect($images[$digitisation->image_id]['jobId'])->toBe('job-detect-001');
+    expect($images[$digitisation->image_id]['jobName'])->toBe('Detection Review Run');
+    expect($images[$manual->image_id]['jobId'])->toBeNull();
+    expect($images[$manual->image_id]['jobName'])->toBeNull();
+});
+
 it('still verifies locally when the Herbascan resume call fails', function () {
     Storage::fake('s3');
     config()->set('services.herbascan.url', 'http://herbascan.test');
@@ -279,6 +308,100 @@ it('refuses to start a retrain run while a split has no verified images', functi
     expect(fn () => app(\App\Services\PcdRetrainService::class)->startRun($user->user_id))
         ->toThrow(RuntimeException::class, 'missing: train, val, test');
     expect(\App\Models\PcdRetrainRun::count())->toBe(0);
+});
+
+function makeBaseDatasetZip(array $entries): UploadedFile
+{
+    $path = tempnam(sys_get_temp_dir(), 'base-ds-').'.zip';
+    $zip = new ZipArchive;
+    $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+    foreach ($entries as $name => $contents) {
+        $zip->addFromString($name, $contents);
+    }
+    $zip->close();
+
+    return new UploadedFile($path, 'base.zip', 'application/zip', null, true);
+}
+
+function fullBaseDatasetEntries(): array
+{
+    // No test/ folder: the base dataset only has train and val.
+    $entries = [];
+    foreach (['train', 'val'] as $split) {
+        $entries["images/{$split}/a.jpg"] = 'img-'.$split;
+        $entries["labels/{$split}/a.txt"] = '0 0.5 0.5 0.2 0.2';
+    }
+
+    return $entries;
+}
+
+it('lets an admin upload a base dataset and merges it into the retrain zip', function () {
+    Storage::fake('s3');
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($admin)
+        ->post('/admin/pcd-retrain/base-dataset', ['dataset' => makeBaseDatasetZip(fullBaseDatasetEntries())])
+        ->assertSessionHasNoErrors();
+
+    $base = app(\App\Services\PcdBaseDatasetService::class);
+    expect($base->counts())->toBe(['train' => 1, 'val' => 1, 'test' => 0]);
+
+    // No verified images at all: the base set alone is enough to export,
+    // and its files are prefixed so they can't collide with {image_id}.ext.
+    ['path' => $path] = app(\App\Services\PcdDatasetExportService::class)->buildZip();
+    $zip = new ZipArchive;
+    $zip->open($path);
+    expect($zip->locateName('images/train/base_a.jpg'))->not->toBeFalse();
+    expect($zip->locateName('labels/val/base_a.txt'))->not->toBeFalse();
+    $zip->close();
+    @unlink($path);
+
+    // The manual download stays verified-only.
+    expect(fn () => app(\App\Services\PcdDatasetExportService::class)->buildZip(includeBase: false))
+        ->toThrow(RuntimeException::class);
+});
+
+it('ignores any test folder in a base dataset zip', function () {
+    Storage::fake('s3');
+    $base = app(\App\Services\PcdBaseDatasetService::class);
+
+    $base->store(makeBaseDatasetZip(fullBaseDatasetEntries() + [
+        'images/test/z.jpg' => 'x',
+        'labels/test/z.txt' => '0 0.5 0.5 0.2 0.2',
+    ]));
+
+    expect($base->counts()['test'])->toBe(0);
+});
+
+it('rejects a base dataset with unlabelled images or no YOLO layout', function () {
+    Storage::fake('s3');
+    $base = app(\App\Services\PcdBaseDatasetService::class);
+
+    expect(fn () => $base->store(makeBaseDatasetZip(['readme.txt' => 'x'])))
+        ->toThrow(RuntimeException::class, 'No images found');
+    expect(fn () => $base->store(makeBaseDatasetZip(['images/train/a.jpg' => 'x'])))
+        ->toThrow(RuntimeException::class, 'no matching label');
+    expect($base->meta())->toBeNull();
+});
+
+it('counts base-dataset images towards train/val readiness, but test needs a verified image', function () {
+    Storage::fake('s3');
+    \Illuminate\Support\Facades\Queue::fake();
+    $user = User::factory()->create();
+
+    app(\App\Services\PcdBaseDatasetService::class)->store(makeBaseDatasetZip(fullBaseDatasetEntries()));
+
+    expect(fn () => app(\App\Services\PcdRetrainService::class)->startRun($user->user_id))
+        ->toThrow(RuntimeException::class, 'missing: test');
+
+    PcdImage::create([
+        'original_filename' => 't.jpg', 'storage_path' => 't.jpg', 'width' => 10, 'height' => 10,
+        'split' => 'test', 'uploaded_by' => $user->user_id, 'verified_at' => now(),
+    ]);
+
+    $run = app(\App\Services\PcdRetrainService::class)->startRun($user->user_id);
+
+    expect($run->status)->toBe('pending');
 });
 
 it('stores the requested epochs on the run', function () {
