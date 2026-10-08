@@ -40,6 +40,17 @@ class PcdAnnotationTest extends TestCase
         Storage::disk('s3')->assertExists($image->thumbnail_path);
     }
 
+    public function test_upload_over_size_cap_is_rejected_with_validation_error(): void
+    {
+        Storage::fake('s3');
+
+        $response = $this->actingAs($this->authUser())->postJson('/api/pcd-images', [
+            'image' => UploadedFile::fake()->image('huge.jpg', 100, 100)->size(102401),
+        ]);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors('image');
+    }
+
     public function test_upload_assigns_split_automatically_toward_target_ratio(): void
     {
         Storage::fake('s3');
@@ -114,6 +125,7 @@ class PcdAnnotationTest extends TestCase
             'height' => 0.4,
             'annotator_id' => $user->user_id,
         ]);
+        $image->update(['verified_at' => now(), 'verified_by' => $user->user_id]);
 
         $response = $this->actingAs($user)->get('/api/pcd-images/export');
         $response->assertOk();
@@ -153,9 +165,102 @@ class PcdAnnotationTest extends TestCase
             'uploaded_by' => $user->user_id,
         ]);
 
+        // Split + annotations, but never verified.
+        $unverified = PcdImage::create([
+            'original_filename' => 'unverified.jpg',
+            'storage_path' => 'pcd-images/originals/unverified.jpg',
+            'width' => 100,
+            'height' => 100,
+            'split' => 'test',
+            'uploaded_by' => $user->user_id,
+        ]);
+        $unverified->annotations()->create([
+            'class_id' => 0,
+            'x_center' => 0.5,
+            'y_center' => 0.5,
+            'width' => 0.2,
+            'height' => 0.2,
+            'annotator_id' => $user->user_id,
+        ]);
+
         $this->actingAs($user)
             ->get('/api/pcd-images/export')
             ->assertStatus(422);
+    }
+
+    public function test_verify_requires_annotations(): void
+    {
+        $user = $this->authUser();
+
+        $image = PcdImage::create([
+            'original_filename' => 'sheet.jpg',
+            'storage_path' => 'pcd-images/originals/sheet.jpg',
+            'width' => 1000,
+            'height' => 500,
+            'uploaded_by' => $user->user_id,
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/pcd-images/{$image->image_id}/verify")
+            ->assertStatus(422);
+
+        $this->assertNull($image->fresh()->verified_at);
+    }
+
+    public function test_verify_marks_upload_sourced_image_verified_without_resuming(): void
+    {
+        $user = $this->authUser();
+
+        $image = PcdImage::create([
+            'original_filename' => 'sheet.jpg',
+            'storage_path' => 'pcd-images/originals/sheet.jpg',
+            'width' => 1000,
+            'height' => 500,
+            'source' => 'upload',
+            'uploaded_by' => $user->user_id,
+        ]);
+        $image->annotations()->create([
+            'class_id' => 0,
+            'x_center' => 0.5,
+            'y_center' => 0.5,
+            'width' => 0.2,
+            'height' => 0.2,
+            'annotator_id' => $user->user_id,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->putJson("/api/pcd-images/{$image->image_id}/verify")
+            ->assertOk();
+
+        $response->assertJsonPath('resumed', false);
+        $image->refresh();
+        $this->assertNotNull($image->verified_at);
+        $this->assertSame($user->user_id, $image->verified_by);
+    }
+
+    public function test_saving_annotations_clears_verification(): void
+    {
+        $user = $this->authUser();
+
+        $image = PcdImage::create([
+            'original_filename' => 'sheet.jpg',
+            'storage_path' => 'pcd-images/originals/sheet.jpg',
+            'width' => 1000,
+            'height' => 500,
+            'uploaded_by' => $user->user_id,
+            'verified_at' => now(),
+            'verified_by' => $user->user_id,
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/pcd-images/{$image->image_id}/annotations", [
+                'boxes' => [['class_id' => 0, 'x_center' => 0.5, 'y_center' => 0.5, 'width' => 0.2, 'height' => 0.2]],
+            ])
+            ->assertOk();
+
+        $image->refresh();
+        $this->assertNull($image->verified_at);
+        $this->assertNull($image->verified_by);
     }
 
     public function test_bulk_delete_removes_only_selected_images(): void

@@ -90,17 +90,70 @@ const SwitchThumb = styled.span`
   display: block;
 `;
 
+const ThresholdInput = styled.input`
+  width: 6rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid #d1d5db;
+  font-size: ${typography.sizes.small};
+  font-weight: ${typography.weights.semibold};
+
+  &:focus {
+    outline: none;
+    border-color: ${(props) => props.theme.accent};
+  }
+`;
+
+const ThresholdRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+`;
+
+const SmallSaveButton = styled.button`
+  padding: 0.6rem 1rem;
+  border-radius: 0.6rem;
+  border: none;
+  background: ${(p) => p.theme.secondaryGreen};
+  color: white;
+  font-weight: ${typography.weights.bold};
+  font-size: ${typography.sizes.small};
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+`;
+
 type ServiceKey = 'iqc' | 'cc' | 'ocr' | 'herbascan';
 
 export default function PipelineSettings() {
   const { t } = useTranslation();
-  const { iqcEnabled, ccEnabled, ocrEnabled, herbascanEnabled } = usePage().props as unknown as {
+  const { iqcEnabled, ccEnabled, ocrEnabled, herbascanEnabled, pcdRetrainThreshold } = usePage().props as unknown as {
     iqcEnabled: boolean;
     ccEnabled: boolean;
     ocrEnabled: boolean;
     herbascanEnabled: boolean;
+    pcdRetrainThreshold: number;
   };
   const [pending, setPending] = React.useState<ServiceKey | null>(null);
+  const [thresholdInput, setThresholdInput] = React.useState(String(pcdRetrainThreshold));
+  const [savingThreshold, setSavingThreshold] = React.useState(false);
+
+  const saveThreshold = () => {
+    const value = Math.max(0, Number(thresholdInput) || 0);
+    setSavingThreshold(true);
+    router.post(
+      '/admin/pipeline-settings/pcd-retrain-threshold',
+      { threshold: value },
+      {
+        preserveScroll: true,
+        preserveState: true,
+        onFinish: () => setSavingThreshold(false),
+      },
+    );
+  };
 
   const toggle = (service: ServiceKey, current: boolean) => {
     setPending(service);
@@ -178,6 +231,31 @@ export default function PipelineSettings() {
               <MutedText>{service.description}</MutedText>
             </Card>
           ))}
+
+          <Card $isColumn $padding="1.5rem" $gap="1rem">
+            <ServiceRow>
+              <ServiceInfo>
+                <h4>PCD Auto-Retrain Threshold</h4>
+                <MutedText>
+                  Automatically start a PCD retrain run once this many newly-verified training
+                  images have accumulated since the last run. Set to 0 to disable — you can still
+                  start a run manually from the PCD Retrain page any time.
+                </MutedText>
+              </ServiceInfo>
+              <ThresholdRow>
+                <ThresholdInput
+                  type="number"
+                  min={0}
+                  value={thresholdInput}
+                  onChange={(e) => setThresholdInput(e.target.value)}
+                  disabled={savingThreshold}
+                />
+                <SmallSaveButton onClick={saveThreshold} disabled={savingThreshold}>
+                  {savingThreshold ? 'Saving...' : 'Save'}
+                </SmallSaveButton>
+              </ThresholdRow>
+            </ServiceRow>
+          </Card>
         </SettingsGrid>
 
         <AppFooter />

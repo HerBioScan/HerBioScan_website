@@ -12,6 +12,7 @@ class PipelineSetting extends Model
         'cc_enabled',
         'ocr_enabled',
         'herbascan_enabled',
+        'pcd_retrain_threshold',
     ];
 
     protected $casts = [
@@ -19,6 +20,7 @@ class PipelineSetting extends Model
         'cc_enabled' => 'boolean',
         'ocr_enabled' => 'boolean',
         'herbascan_enabled' => 'boolean',
+        'pcd_retrain_threshold' => 'integer',
     ];
 
     private const CACHE_KEY = 'pipeline_settings';
@@ -28,6 +30,7 @@ class PipelineSetting extends Model
         'cc_enabled' => true,
         'ocr_enabled' => true,
         'herbascan_enabled' => true,
+        'pcd_retrain_threshold' => 0,
     ];
 
     public static function current(): self
@@ -56,6 +59,21 @@ class PipelineSetting extends Model
     public static function herbascanEnabled(): bool
     {
         return self::current()->herbascan_enabled;
+    }
+
+    public static function pcdRetrainThreshold(): int
+    {
+        return self::current()->pcd_retrain_threshold;
+    }
+
+    public static function updatePcdRetrainThreshold(int $threshold): self
+    {
+        $setting = self::query()->first() ?? self::query()->create(self::DEFAULTS);
+        $setting->update(['pcd_retrain_threshold' => max(0, $threshold)]);
+
+        Cache::forget(self::CACHE_KEY);
+
+        return $setting;
     }
 
     public static function updateToggle(string $service, bool $enabled): self
