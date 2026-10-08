@@ -799,6 +799,7 @@ export const zh: Dictionary = {
             versionConcat: '拼接图',
             imageAlt: '{{version}}标本',
             noImage: '没有{{version}}',
+            uploadImage: '上传{{version}}图像',
             replaceImage: '替换图像',
             attachImage: '添加图像',
             removeImage: '移除图像',
