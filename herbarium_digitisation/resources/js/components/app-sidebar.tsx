@@ -922,7 +922,7 @@ export function AppSidebar() {
 
                 <Brand
                     href={homeHref}
-                    title={t('nav.home')}
+                    title={homeLabel}
                     $isCollapsed={isVisuallyCollapsed}
                 >
                     <BrandIconWrapper>
