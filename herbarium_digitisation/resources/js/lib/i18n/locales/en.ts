@@ -320,6 +320,8 @@ export const en = {
         step2Emissions: '2. Emissions level',
         step3Model: '3. Climate model',
         modelHelp: 'Which research model simulated the future climate.',
+        modelIntro:
+            'Built by different research centres, so each gives a slightly different result — pick any model below.',
         mapView: 'Map view',
         scenarioOnly: 'Scenario only',
         suitabilityMap: 'Suitability map',
@@ -357,8 +359,6 @@ export const en = {
         summaryChange:
             'Red = less suitable than today, blue = more suitable, for {{desc}}.',
         summarySingle: 'Habitat suitability for {{desc}}.',
-        legendFuture: 'Future suitability · {{scenario}}',
-        legendCurrent: 'Current climate suitability',
         legendChange: 'Change from current climate',
         periods: {
             nearFuture: 'Near future',
@@ -381,9 +381,9 @@ export const en = {
             ssp585: 'high emissions',
         },
         sspDescription: {
-            ssp126: 'Strong climate action',
-            ssp370: 'Limited climate action',
-            ssp585: 'Fossil-fuel heavy, strongest warming',
+            ssp126: 'Emissions fall sharply — warming stays low',
+            ssp370: 'Emissions keep rising — warming worsens steadily',
+            ssp585: 'Emissions keep rising fast — the most severe warming',
         },
         gcm: {
             gfdl: 'Geophysical Fluid Dynamics Laboratory Earth System Model, version 4',
@@ -1293,15 +1293,51 @@ export const en = {
         table: {
             status: 'Status',
             dataset: 'Dataset',
+            epochs: 'Epochs',
             baseline: 'Baseline',
             candidate: 'Candidate',
             actions: 'Actions',
         },
         noRuns: 'No retrain runs yet.',
         datasetSplit: '{{train}} train / {{val}} val / {{test}} test',
+        dataset: {
+            title: 'Training dataset',
+            verified: 'Verified: {{train}} train / {{val}} val / {{test}} test',
+            unverified: '{{n}} image(s) still unverified (not used for training)',
+            threshold: 'Auto-retrain: every {{n}} newly verified images',
+            thresholdOff: 'Auto-retrain: off',
+            ready: 'Ready to train.',
+            notReady: 'Not ready — verify at least one annotated image in every split. Missing: {{splits}}.',
+            openAnnotation: 'Open annotation page',
+        },
         imageCount: '{{n}} imgs',
+        progress: {
+            title: 'Run progress',
+            queued: 'Waiting to start…',
+            epoch: 'Epoch {{epoch}} / {{total}}',
+            metrics: 'mAP50 {{map50}} · P {{precision}} · R {{recall}} · box loss {{loss}}',
+            steps: {
+                baseline_eval: 'Baseline eval',
+                training: 'Training',
+                candidate_eval: 'Candidate eval',
+            },
+        },
+        stuck: {
+            worker: 'This run has not started — the queue worker may not be running.',
+            stale: 'No update for 15+ minutes — try Sync status or Cancel.',
+        },
+        cancel: 'Cancel',
+        cancelConfirm: 'Cancel this run? Any training in progress will be stopped.',
+        retry: 'Retry',
+        images: {
+            show: 'Images',
+            hide: 'Hide images',
+            loading: 'Loading…',
+            none: 'No images recorded for this run.',
+        },
         promote: 'Promote',
         discard: 'Discard',
+        sync: 'Sync status',
         promotedBy: 'by {{name}}',
         status: {
             pending: 'pending',

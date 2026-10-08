@@ -125,9 +125,17 @@ const LiveStatusBanner = styled.div<{ $tone: 'info' | 'success' | 'failed' }>`
     font-size: ${typography.sizes.small};
     font-weight: 600;
     background: ${(p) =>
-        p.$tone === 'success' ? '#dcfce7' : p.$tone === 'failed' ? '#fee2e2' : '#dbeafe'};
+        p.$tone === 'success'
+            ? '#dcfce7'
+            : p.$tone === 'failed'
+              ? '#fee2e2'
+              : '#dbeafe'};
     color: ${(p) =>
-        p.$tone === 'success' ? '#166534' : p.$tone === 'failed' ? '#991b1b' : '#1d4ed8'};
+        p.$tone === 'success'
+            ? '#166534'
+            : p.$tone === 'failed'
+              ? '#991b1b'
+              : '#1d4ed8'};
 `;
 
 const TableContainer = styled.div`
@@ -166,6 +174,56 @@ const MetricsPair = styled.div`
     font-size: ${typography.sizes.small};
 `;
 
+const StepRow = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+`;
+
+const StepChip = styled.span<{ $state: 'done' | 'current' | 'todo' }>`
+    padding: 0.4rem 0.9rem;
+    border-radius: 999px;
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    background: ${(p) =>
+        p.$state === 'done'
+            ? '#dcfce7'
+            : p.$state === 'current'
+              ? '#dbeafe'
+              : '#f3f4f6'};
+    color: ${(p) =>
+        p.$state === 'done'
+            ? '#166534'
+            : p.$state === 'current'
+              ? '#1d4ed8'
+              : '#6b7280'};
+`;
+
+const ProgressTrack = styled.div`
+    height: 10px;
+    border-radius: 999px;
+    background: #e5e7eb;
+    overflow: hidden;
+`;
+
+const ProgressFill = styled.div<{ $pct: number }>`
+    height: 100%;
+    width: ${(p) => p.$pct}%;
+    background: ${(props) => props.theme.accent};
+    transition: width 0.4s;
+`;
+
+const StuckNote = styled.div`
+    margin-top: 0.4rem;
+    padding: 0.4rem 0.7rem;
+    border-radius: 0.6rem;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+`;
+
 type Metrics = {
     precision: number;
     recall: number;
@@ -174,10 +232,33 @@ type Metrics = {
     image_count: number;
 } | null;
 
+type Progress = {
+    epoch: number;
+    total_epochs: number | null;
+    metrics: {
+        map50?: number | null;
+        precision?: number | null;
+        recall?: number | null;
+        box_loss?: number | null;
+    } | null;
+} | null;
+
+type RunImage = { id: number; filename: string; split: string };
+
+const ACTIVE_STATUSES = ['pending', 'accepted', 'running'];
+const STEPS = ['baseline_eval', 'training', 'candidate_eval'] as const;
+
+const fmt = (n: number | null | undefined) => (n == null ? '—' : n.toFixed(3));
+
 type Run = {
     id: number;
     externalRunId: string;
     status: string;
+    epochs: number;
+    step: string | null;
+    progress: Progress;
+    stuck: 'worker' | 'stale' | null;
+    hasImages: boolean;
     datasetExportSummary: { train: number; val: number; test: number } | null;
     baselineMetrics: Metrics;
     candidateMetrics: Metrics;
@@ -187,9 +268,16 @@ type Run = {
     createdAt: string | null;
 };
 
+type Dataset = {
+    verified: { train: number; val: number; test: number };
+    unverified: number;
+    threshold: number;
+};
+
 type Props = {
     runs: Run[];
     hasActiveRun: boolean;
+    dataset: Dataset;
 };
 
 function toneFor(status: string): 'ready' | 'processing' | 'failed' {
@@ -205,8 +293,13 @@ function formatMetrics(m: Metrics, t: TranslateFn): string {
     return `P ${m.precision.toFixed(3)} · R ${m.recall.toFixed(3)} · mAP50 ${m.map50.toFixed(3)} · mAP50-95 ${m.map50_95.toFixed(3)} (${t('pcdRetrain.imageCount', { n: m.image_count })})`;
 }
 
-export default function PcdRetrain({ runs, hasActiveRun }: Props) {
+export default function PcdRetrain({ runs, hasActiveRun, dataset }: Props) {
     const { t } = useTranslation();
+
+    const missingSplits = (
+        Object.keys(dataset.verified) as (keyof Dataset['verified'])[]
+    ).filter((split) => dataset.verified[split] === 0);
+    const datasetReady = missingSplits.length === 0;
 
     const translateStatus = (status: string): string => {
         const key = `pcdRetrain.status.${status}`;
@@ -214,7 +307,9 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
         return text === key ? status : text;
     };
 
-    const userId = (usePage().props as any).auth?.user?.user_id as number | undefined;
+    const userId = (usePage().props as any).auth?.user?.user_id as
+        | number
+        | undefined;
 
     const { data, setData, post, processing, errors } = useForm({
         epochs: 100,
@@ -226,6 +321,15 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
     } | null>(null);
 
     const [confirmingStart, setConfirmingStart] = useState(false);
+    const [expandedRunId, setExpandedRunId] = useState<number | null>(null);
+    const [runImages, setRunImages] = useState<
+        Record<number, RunImage[] | 'loading'>
+    >({});
+
+    const pageErrors = usePage().props.errors as
+        | Record<string, string>
+        | undefined;
+    const activeRun = runs.find((r) => ACTIVE_STATUSES.includes(r.status));
 
     useEffect(() => {
         if (!window.Echo || !userId) return;
@@ -236,14 +340,61 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                 errorMessage: event.error_message,
             });
 
-            if (['completed', 'failed', 'promoted', 'discarded'].includes(event.status)) {
-                router.reload({ only: ['runs', 'hasActiveRun'] });
-            }
+            // The runs prop is the source of truth for step/epoch too.
+            router.reload({ only: ['runs', 'hasActiveRun'] });
         });
         return () => {
             window.Echo?.leave(`pcd-retrain.admin.${userId}`);
         };
     }, [userId]);
+
+    // Reverb only pushes to the run's initiator (and may be down), so poll
+    // while a run is active.
+    useEffect(() => {
+        if (!hasActiveRun) return;
+        const timer = setInterval(
+            () => router.reload({ only: ['runs', 'hasActiveRun'] }),
+            10000,
+        );
+        return () => clearInterval(timer);
+    }, [hasActiveRun]);
+
+    const handleCancel = (runId: number) => {
+        if (!window.confirm(t('pcdRetrain.cancelConfirm'))) return;
+        router.post(
+            `/admin/pcd-retrain/${runId}/cancel`,
+            {},
+            { preserveScroll: true },
+        );
+    };
+
+    const handleRetry = (runId: number) => {
+        router.post(
+            `/admin/pcd-retrain/${runId}/retry`,
+            {},
+            { preserveScroll: true },
+        );
+    };
+
+    const toggleImages = async (runId: number) => {
+        if (expandedRunId === runId) {
+            setExpandedRunId(null);
+            return;
+        }
+        setExpandedRunId(runId);
+        if (runImages[runId]) return;
+        setRunImages((prev) => ({ ...prev, [runId]: 'loading' }));
+        try {
+            const res = await fetch(`/admin/pcd-retrain/${runId}/images`, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            const body = (await res.json()) as { images: RunImage[] };
+            setRunImages((prev) => ({ ...prev, [runId]: body.images }));
+        } catch {
+            setRunImages((prev) => ({ ...prev, [runId]: [] }));
+        }
+    };
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -257,11 +408,27 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
     };
 
     const handlePromote = (runId: number) => {
-        router.post(`/admin/pcd-retrain/${runId}/promote`, {}, { preserveScroll: true });
+        router.post(
+            `/admin/pcd-retrain/${runId}/promote`,
+            {},
+            { preserveScroll: true },
+        );
+    };
+
+    const handleSync = (runId: number) => {
+        router.post(
+            `/admin/pcd-retrain/${runId}/sync`,
+            {},
+            { preserveScroll: true },
+        );
     };
 
     const handleDiscard = (runId: number) => {
-        router.post(`/admin/pcd-retrain/${runId}/discard`, {}, { preserveScroll: true });
+        router.post(
+            `/admin/pcd-retrain/${runId}/discard`,
+            {},
+            { preserveScroll: true },
+        );
     };
 
     return (
@@ -280,23 +447,64 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
 
                     <FormCard as="form" onSubmit={handleSubmit}>
                         <FieldGroup>
+                            <FormLabel>
+                                {t('pcdRetrain.dataset.title')}
+                            </FormLabel>
+                            <MutedText>
+                                {t(
+                                    'pcdRetrain.dataset.verified',
+                                    dataset.verified,
+                                )}
+                            </MutedText>
+                            <MutedText>
+                                {t('pcdRetrain.dataset.unverified', {
+                                    n: dataset.unverified,
+                                })}
+                            </MutedText>
+                            <MutedText>
+                                {dataset.threshold > 0
+                                    ? t('pcdRetrain.dataset.threshold', {
+                                          n: dataset.threshold,
+                                      })
+                                    : t('pcdRetrain.dataset.thresholdOff')}
+                            </MutedText>
+                            <LiveStatusBanner
+                                $tone={datasetReady ? 'success' : 'failed'}
+                            >
+                                {datasetReady
+                                    ? t('pcdRetrain.dataset.ready')
+                                    : t('pcdRetrain.dataset.notReady', {
+                                          splits: missingSplits.join(', '),
+                                      })}
+                            </LiveStatusBanner>
+                            <Link href="/manual-annotation">
+                                {t('pcdRetrain.dataset.openAnnotation')}
+                            </Link>
+                        </FieldGroup>
+
+                        <FieldGroup>
                             <FormLabel>{t('pcdRetrain.epochs')}</FormLabel>
                             <Input
                                 type="number"
                                 min={1}
                                 max={1000}
                                 value={data.epochs}
-                                onChange={(e) => setData('epochs', Number(e.target.value))}
+                                onChange={(e) =>
+                                    setData('epochs', Number(e.target.value))
+                                }
                             />
                             <MutedText>{t('pcdRetrain.epochsHelp')}</MutedText>
-                            {errors.epochs && <FieldError>{errors.epochs}</FieldError>}
-                            {errors.run && <FieldError>{errors.run}</FieldError>}
+                            {errors.epochs && (
+                                <FieldError>{errors.epochs}</FieldError>
+                            )}
                         </FieldGroup>
 
                         {!confirmingStart && (
                             <PrimaryButton
                                 type="submit"
-                                disabled={processing || hasActiveRun}
+                                disabled={
+                                    processing || hasActiveRun || !datasetReady
+                                }
                                 style={{
                                     display: 'flex',
                                     alignItems: 'center',
@@ -317,20 +525,29 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
 
                         {confirmingStart && (
                             <ConfirmBanner>
-                                {t('pcdRetrain.confirmText', { epochs: data.epochs })}
+                                {t('pcdRetrain.confirmText', {
+                                    epochs: data.epochs,
+                                })}
                                 <ConfirmActions>
                                     <PrimaryButton
                                         type="button"
                                         disabled={processing}
                                         onClick={handleConfirmStart}
-                                        style={{ width: 'auto', padding: '0.85rem 1.75rem' }}
+                                        style={{
+                                            width: 'auto',
+                                            padding: '0.85rem 1.75rem',
+                                        }}
                                     >
-                                        {processing ? t('admin.starting') : t('pcdRetrain.confirmStart')}
+                                        {processing
+                                            ? t('admin.starting')
+                                            : t('pcdRetrain.confirmStart')}
                                     </PrimaryButton>
                                     <SecondaryButton
                                         type="button"
                                         disabled={processing}
-                                        onClick={() => setConfirmingStart(false)}
+                                        onClick={() =>
+                                            setConfirmingStart(false)
+                                        }
                                     >
                                         {t('common.cancel')}
                                     </SecondaryButton>
@@ -341,21 +558,116 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                         {liveStatus && (
                             <LiveStatusBanner
                                 $tone={
-                                    liveStatus.status === 'completed' || liveStatus.status === 'promoted'
+                                    liveStatus.status === 'completed' ||
+                                    liveStatus.status === 'promoted'
                                         ? 'success'
                                         : liveStatus.status === 'failed'
                                           ? 'failed'
                                           : 'info'
                                 }
                             >
-                                {liveStatus.status === 'accepted' && t('pcdRetrain.live.accepted')}
-                                {liveStatus.status === 'running' && t('pcdRetrain.live.running')}
-                                {liveStatus.status === 'completed' && t('pcdRetrain.live.completed')}
+                                {liveStatus.status === 'accepted' &&
+                                    t('pcdRetrain.live.accepted')}
+                                {liveStatus.status === 'running' &&
+                                    t('pcdRetrain.live.running')}
+                                {liveStatus.status === 'completed' &&
+                                    t('pcdRetrain.live.completed')}
                                 {liveStatus.status === 'failed' &&
-                                    t('admin.failedWith', { message: liveStatus.errorMessage ?? '' })}
+                                    t('admin.failedWith', {
+                                        message: liveStatus.errorMessage ?? '',
+                                    })}
                             </LiveStatusBanner>
                         )}
                     </FormCard>
+
+                    {pageErrors?.run && (
+                        <LiveStatusBanner $tone="failed">
+                            {pageErrors.run}
+                        </LiveStatusBanner>
+                    )}
+
+                    {activeRun && (
+                        <FormCard>
+                            <FormLabel>
+                                {t('pcdRetrain.progress.title')}
+                            </FormLabel>
+                            <StepRow>
+                                {STEPS.map((step, i) => {
+                                    const currentIdx = activeRun.step
+                                        ? STEPS.indexOf(
+                                              activeRun.step as (typeof STEPS)[number],
+                                          )
+                                        : -1;
+                                    const state =
+                                        i < currentIdx
+                                            ? 'done'
+                                            : i === currentIdx
+                                              ? 'current'
+                                              : 'todo';
+                                    return (
+                                        <StepChip key={step} $state={state}>
+                                            {i + 1}.{' '}
+                                            {t(
+                                                `pcdRetrain.progress.steps.${step}` as TranslationKey,
+                                            )}
+                                        </StepChip>
+                                    );
+                                })}
+                            </StepRow>
+                            {activeRun.step === null ||
+                            activeRun.step === 'queued' ? (
+                                <MutedText>
+                                    {t('pcdRetrain.progress.queued')}
+                                </MutedText>
+                            ) : null}
+                            {activeRun.step === 'training' &&
+                                activeRun.progress && (
+                                    <FieldGroup>
+                                        <MutedText>
+                                            {t('pcdRetrain.progress.epoch', {
+                                                epoch: activeRun.progress.epoch,
+                                                total:
+                                                    activeRun.progress
+                                                        .total_epochs ??
+                                                    activeRun.epochs,
+                                            })}
+                                        </MutedText>
+                                        <ProgressTrack>
+                                            <ProgressFill
+                                                $pct={Math.min(
+                                                    100,
+                                                    (activeRun.progress.epoch /
+                                                        (activeRun.progress
+                                                            .total_epochs ??
+                                                            activeRun.epochs)) *
+                                                        100,
+                                                )}
+                                            />
+                                        </ProgressTrack>
+                                        <MutedText>
+                                            {t('pcdRetrain.progress.metrics', {
+                                                map50: fmt(
+                                                    activeRun.progress.metrics
+                                                        ?.map50,
+                                                ),
+                                                precision: fmt(
+                                                    activeRun.progress.metrics
+                                                        ?.precision,
+                                                ),
+                                                recall: fmt(
+                                                    activeRun.progress.metrics
+                                                        ?.recall,
+                                                ),
+                                                loss: fmt(
+                                                    activeRun.progress.metrics
+                                                        ?.box_loss,
+                                                ),
+                                            })}
+                                        </MutedText>
+                                    </FieldGroup>
+                                )}
+                        </FormCard>
+                    )}
 
                     <div>
                         <h3
@@ -375,8 +687,13 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                                     <tr>
                                         <th>{t('pcdRetrain.table.status')}</th>
                                         <th>{t('pcdRetrain.table.dataset')}</th>
-                                        <th>{t('pcdRetrain.table.baseline')}</th>
-                                        <th>{t('pcdRetrain.table.candidate')}</th>
+                                        <th>{t('pcdRetrain.table.epochs')}</th>
+                                        <th>
+                                            {t('pcdRetrain.table.baseline')}
+                                        </th>
+                                        <th>
+                                            {t('pcdRetrain.table.candidate')}
+                                        </th>
                                         <th>{t('admin.table.by')}</th>
                                         <th>{t('admin.table.when')}</th>
                                         <th>{t('pcdRetrain.table.actions')}</th>
@@ -385,58 +702,293 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                                 <tbody>
                                     {runs.length === 0 && (
                                         <tr>
-                                            <td colSpan={7}>
-                                                <MutedText>{t('pcdRetrain.noRuns')}</MutedText>
+                                            <td colSpan={8}>
+                                                <MutedText>
+                                                    {t('pcdRetrain.noRuns')}
+                                                </MutedText>
                                             </td>
                                         </tr>
                                     )}
                                     {runs.map((run) => (
-                                        <tr key={run.id}>
-                                            <td>
-                                                <StatusBadge $inline $tone={toneFor(run.status)}>
-                                                    {translateStatus(run.status)}
-                                                </StatusBadge>
-                                                {run.status === 'failed' && run.errorMessage && (
-                                                    <div>
-                                                        <FieldError>{run.errorMessage}</FieldError>
+                                        <React.Fragment key={run.id}>
+                                            <tr>
+                                                <td>
+                                                    <StatusBadge
+                                                        $inline
+                                                        $tone={toneFor(
+                                                            run.status,
+                                                        )}
+                                                    >
+                                                        {translateStatus(
+                                                            run.status,
+                                                        )}
+                                                    </StatusBadge>
+                                                    {run.status === 'failed' &&
+                                                        run.errorMessage && (
+                                                            <div>
+                                                                <FieldError>
+                                                                    {
+                                                                        run.errorMessage
+                                                                    }
+                                                                </FieldError>
+                                                            </div>
+                                                        )}
+                                                    {run.stuck && (
+                                                        <StuckNote>
+                                                            {t(
+                                                                `pcdRetrain.stuck.${run.stuck}` as TranslationKey,
+                                                            )}
+                                                        </StuckNote>
+                                                    )}
+                                                </td>
+                                                <td>
+                                                    {run.datasetExportSummary
+                                                        ? t(
+                                                              'pcdRetrain.datasetSplit',
+                                                              {
+                                                                  train: run
+                                                                      .datasetExportSummary
+                                                                      .train,
+                                                                  val: run
+                                                                      .datasetExportSummary
+                                                                      .val,
+                                                                  test: run
+                                                                      .datasetExportSummary
+                                                                      .test,
+                                                              },
+                                                          )
+                                                        : '—'}
+                                                </td>
+                                                <td>{run.epochs}</td>
+                                                <td>
+                                                    <MetricsPair>
+                                                        {formatMetrics(
+                                                            run.baselineMetrics,
+                                                            t,
+                                                        )}
+                                                    </MetricsPair>
+                                                </td>
+                                                <td>
+                                                    <MetricsPair>
+                                                        {formatMetrics(
+                                                            run.candidateMetrics,
+                                                            t,
+                                                        )}
+                                                    </MetricsPair>
+                                                </td>
+                                                <td>
+                                                    {run.triggeredBy ?? '—'}
+                                                </td>
+                                                <td>{run.createdAt}</td>
+                                                <td>
+                                                    {run.status ===
+                                                        'completed' && (
+                                                        <div
+                                                            style={{
+                                                                display: 'flex',
+                                                                gap: '0.5rem',
+                                                            }}
+                                                        >
+                                                            <SmallButton
+                                                                onClick={() =>
+                                                                    handlePromote(
+                                                                        run.id,
+                                                                    )
+                                                                }
+                                                            >
+                                                                {t(
+                                                                    'pcdRetrain.promote',
+                                                                )}
+                                                            </SmallButton>
+                                                            <SmallButton
+                                                                onClick={() =>
+                                                                    handleDiscard(
+                                                                        run.id,
+                                                                    )
+                                                                }
+                                                            >
+                                                                {t(
+                                                                    'pcdRetrain.discard',
+                                                                )}
+                                                            </SmallButton>
+                                                        </div>
+                                                    )}
+                                                    <div
+                                                        style={{
+                                                            display: 'flex',
+                                                            gap: '0.5rem',
+                                                            flexWrap: 'wrap',
+                                                        }}
+                                                    >
+                                                        {(run.status ===
+                                                            'accepted' ||
+                                                            run.status ===
+                                                                'running') && (
+                                                            <SmallButton
+                                                                onClick={() =>
+                                                                    handleSync(
+                                                                        run.id,
+                                                                    )
+                                                                }
+                                                            >
+                                                                {t(
+                                                                    'pcdRetrain.sync',
+                                                                )}
+                                                            </SmallButton>
+                                                        )}
+                                                        {ACTIVE_STATUSES.includes(
+                                                            run.status,
+                                                        ) && (
+                                                            <SmallButton
+                                                                onClick={() =>
+                                                                    handleCancel(
+                                                                        run.id,
+                                                                    )
+                                                                }
+                                                            >
+                                                                {t(
+                                                                    'pcdRetrain.cancel',
+                                                                )}
+                                                            </SmallButton>
+                                                        )}
+                                                        {run.status ===
+                                                            'failed' && (
+                                                            <SmallButton
+                                                                onClick={() =>
+                                                                    handleRetry(
+                                                                        run.id,
+                                                                    )
+                                                                }
+                                                            >
+                                                                {t(
+                                                                    'pcdRetrain.retry',
+                                                                )}
+                                                            </SmallButton>
+                                                        )}
+                                                        {run.hasImages && (
+                                                            <SmallButton
+                                                                onClick={() =>
+                                                                    void toggleImages(
+                                                                        run.id,
+                                                                    )
+                                                                }
+                                                            >
+                                                                {expandedRunId ===
+                                                                run.id
+                                                                    ? t(
+                                                                          'pcdRetrain.images.hide',
+                                                                      )
+                                                                    : t(
+                                                                          'pcdRetrain.images.show',
+                                                                      )}
+                                                            </SmallButton>
+                                                        )}
                                                     </div>
-                                                )}
-                                            </td>
-                                            <td>
-                                                {run.datasetExportSummary
-                                                    ? t('pcdRetrain.datasetSplit', {
-                                                          train: run.datasetExportSummary.train,
-                                                          val: run.datasetExportSummary.val,
-                                                          test: run.datasetExportSummary.test,
-                                                      })
-                                                    : '—'}
-                                            </td>
-                                            <td>
-                                                <MetricsPair>{formatMetrics(run.baselineMetrics, t)}</MetricsPair>
-                                            </td>
-                                            <td>
-                                                <MetricsPair>{formatMetrics(run.candidateMetrics, t)}</MetricsPair>
-                                            </td>
-                                            <td>{run.triggeredBy ?? '—'}</td>
-                                            <td>{run.createdAt}</td>
-                                            <td>
-                                                {run.status === 'completed' && (
-                                                    <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                                        <SmallButton onClick={() => handlePromote(run.id)}>
-                                                            {t('pcdRetrain.promote')}
-                                                        </SmallButton>
-                                                        <SmallButton onClick={() => handleDiscard(run.id)}>
-                                                            {t('pcdRetrain.discard')}
-                                                        </SmallButton>
-                                                    </div>
-                                                )}
-                                                {run.status === 'promoted' && (
-                                                    <MutedText>
-                                                        {t('pcdRetrain.promotedBy', { name: run.promotedBy ?? '—' })}
-                                                    </MutedText>
-                                                )}
-                                            </td>
-                                        </tr>
+                                                    {run.status ===
+                                                        'promoted' && (
+                                                        <MutedText>
+                                                            {t(
+                                                                'pcdRetrain.promotedBy',
+                                                                {
+                                                                    name:
+                                                                        run.promotedBy ??
+                                                                        '—',
+                                                                },
+                                                            )}
+                                                        </MutedText>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                            {expandedRunId === run.id && (
+                                                <tr>
+                                                    <td colSpan={8}>
+                                                        {runImages[run.id] ===
+                                                            'loading' ||
+                                                        runImages[run.id] ===
+                                                            undefined ? (
+                                                            <MutedText>
+                                                                {t(
+                                                                    'pcdRetrain.images.loading',
+                                                                )}
+                                                            </MutedText>
+                                                        ) : (
+                                                              runImages[
+                                                                  run.id
+                                                              ] as RunImage[]
+                                                          ).length === 0 ? (
+                                                            <MutedText>
+                                                                {t(
+                                                                    'pcdRetrain.images.none',
+                                                                )}
+                                                            </MutedText>
+                                                        ) : (
+                                                            <FieldGroup>
+                                                                {(
+                                                                    [
+                                                                        'train',
+                                                                        'val',
+                                                                        'test',
+                                                                    ] as const
+                                                                ).map(
+                                                                    (split) => {
+                                                                        const items =
+                                                                            (
+                                                                                runImages[
+                                                                                    run
+                                                                                        .id
+                                                                                ] as RunImage[]
+                                                                            ).filter(
+                                                                                (
+                                                                                    img,
+                                                                                ) =>
+                                                                                    img.split ===
+                                                                                    split,
+                                                                            );
+                                                                        return (
+                                                                            <MutedText
+                                                                                key={
+                                                                                    split
+                                                                                }
+                                                                            >
+                                                                                <strong>
+                                                                                    {
+                                                                                        split
+                                                                                    }{' '}
+                                                                                    (
+                                                                                    {
+                                                                                        items.length
+                                                                                    }
+                                                                                    )
+                                                                                </strong>
+                                                                                {
+                                                                                    ': '
+                                                                                }
+                                                                                {items
+                                                                                    .map(
+                                                                                        (
+                                                                                            img,
+                                                                                        ) =>
+                                                                                            img.filename,
+                                                                                    )
+                                                                                    .join(
+                                                                                        ', ',
+                                                                                    ) ||
+                                                                                    '—'}
+                                                                            </MutedText>
+                                                                        );
+                                                                    },
+                                                                )}
+                                                                <Link href="/manual-annotation">
+                                                                    {t(
+                                                                        'pcdRetrain.dataset.openAnnotation',
+                                                                    )}
+                                                                </Link>
+                                                            </FieldGroup>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </React.Fragment>
                                     ))}
                                 </tbody>
                             </RunsTable>

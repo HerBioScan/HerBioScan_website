@@ -89,20 +89,20 @@ const UserTable = styled.table`
 
   th {
     padding: 1rem 1.5rem;
-    background: #f9fafb;
+    background: ${props => props.theme.background};
     font-size: ${typography.sizes.small};
     text-transform: uppercase;
-    color: #64748b;
+    color: ${props => props.theme.mutedText};
     letter-spacing: 0.05em;
   }
 
   td {
     padding: 1rem 1.5rem;
-    border-bottom: 1px solid #f3f4f6;
+    border-bottom: 1px solid ${props => props.theme.background};
     font-size: ${typography.sizes.small};
   }
 
-  tr:hover { background-color: #fcfcfc; }
+  tbody tr:hover { background-color: ${props => props.theme.background}; }
 `;
 
 const ActionBtn = styled.button`

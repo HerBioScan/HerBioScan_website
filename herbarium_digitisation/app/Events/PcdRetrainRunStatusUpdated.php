@@ -39,6 +39,8 @@ class PcdRetrainRunStatusUpdated implements ShouldBroadcastNow
         return [
             'run_id' => $this->run->external_run_id,
             'status' => $this->run->status,
+            'step' => $this->run->step,
+            'progress' => $this->run->progress,
             'baseline_metrics' => $this->run->baseline_metrics,
             'candidate_metrics' => $this->run->candidate_metrics,
             'error_message' => $this->run->error_message,

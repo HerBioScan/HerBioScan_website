@@ -24,21 +24,47 @@ class PcdRetrainService
     }
 
     /**
+     * Verified-image count per split (zero-filled). Herbascan refuses to
+     * train unless every split has at least one.
+     *
+     * @return array{train: int, val: int, test: int}
+     */
+    public function verifiedSplitCounts(): array
+    {
+        $counts = PcdImage::whereNotNull('verified_at')
+            ->selectRaw('split, count(*) as c')
+            ->groupBy('split')
+            ->pluck('c', 'split');
+
+        return [
+            'train' => (int) ($counts['train'] ?? 0),
+            'val' => (int) ($counts['val'] ?? 0),
+            'test' => (int) ($counts['test'] ?? 0),
+        ];
+    }
+
+    /**
      * Create a pending retrain run and dispatch it — shared by the
      * admin-triggered "Start Retrain" button and the scheduled threshold
      * check (PcdCheckRetrainThreshold).
      *
-     * @throws RuntimeException when a run is already in progress
+     * @throws RuntimeException when a run is already in progress, or a split has no verified images
      */
-    public function startRun(?int $triggeredBy): PcdRetrainRun
+    public function startRun(?int $triggeredBy, int $epochs = 100): PcdRetrainRun
     {
         if (PcdRetrainRun::whereNotIn('status', ['failed', 'promoted', 'discarded'])->exists()) {
             throw new RuntimeException('A retrain run is already in progress. Wait for it to finish before starting another.');
         }
 
+        $missing = array_keys(array_filter($this->verifiedSplitCounts(), fn (int $n) => $n === 0));
+        if ($missing !== []) {
+            throw new RuntimeException('Verify at least one annotated image in every split first — missing: '.implode(', ', $missing).'.');
+        }
+
         $run = PcdRetrainRun::create([
             'external_run_id' => (string) Str::uuid(),
             'status' => 'pending',
+            'epochs' => $epochs,
             'triggered_by' => $triggeredBy,
             'dataset_image_count_at_trigger' => PcdImage::whereNotNull('verified_at')->count(),
         ]);
@@ -91,7 +117,31 @@ class PcdRetrainService
 
         if (!$response->successful()) {
             throw new RuntimeException(
-                "PCD retrain status fetch failed [{$response->status()}]: {$response->body()}"
+                "PCD retrain status fetch failed [{$response->status()}]: {$response->body()}",
+                $response->status(), // callers distinguish 404 (Herbascan has no such run) from other failures
+            );
+        }
+
+        return $response->json() ?? [];
+    }
+
+    /**
+     * Abort an in-progress run (kills its eval/training subprocess).
+     *
+     * @throws RuntimeException when the microservice returns a non-2xx status
+     *                          (404 unknown run, 409 not in progress); the
+     *                          HTTP status is the exception code
+     */
+    public function cancel(string $runId): array
+    {
+        $response = Http::timeout(30)
+            ->withHeaders(['Authorization' => 'Bearer '.config('services.herbascan.api_key')])
+            ->post("{$this->baseUrl}/api/v1/pcd/retrain/{$runId}/cancel");
+
+        if (!$response->successful()) {
+            throw new RuntimeException(
+                "PCD retrain cancel failed [{$response->status()}]: {$response->body()}",
+                $response->status(),
             );
         }
 

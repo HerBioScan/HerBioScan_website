@@ -28,6 +28,9 @@ class PcdRetrainCallbackController extends Controller
         $validated = $request->validate([
             'status' => ['required', 'string'],
             'step' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'epoch' => ['sometimes', 'nullable', 'integer'],
+            'total_epochs' => ['sometimes', 'nullable', 'integer'],
+            'metrics' => ['sometimes', 'nullable', 'array'],
             'baseline_metrics' => ['sometimes', 'nullable', 'array'],
             'candidate_metrics' => ['sometimes', 'nullable', 'array'],
             'baseline_hash' => ['sometimes', 'nullable', 'string', 'max:64'],
@@ -56,6 +59,8 @@ class PcdRetrainCallbackController extends Controller
             'baseline_weights_sha256' => $validated['baseline_hash'] ?? null,
             'candidate_weights_path' => $validated['candidate_weights_path'] ?? null,
             'error_message' => $validated['error_message'] ?? null,
+            'step' => $validated['step'] ?? null,
+            'progress' => PcdRetrainRunStateService::progressFrom($validated),
         ]);
 
         return response()->json(['message' => 'OK'], 200);

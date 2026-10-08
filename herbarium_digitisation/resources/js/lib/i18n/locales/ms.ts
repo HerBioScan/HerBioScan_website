@@ -322,6 +322,8 @@ export const ms: Dictionary = {
         step2Emissions: '2. Tahap pelepasan',
         step3Model: '3. Model iklim',
         modelHelp: 'Model penyelidikan yang mensimulasikan iklim masa depan.',
+        modelIntro:
+            'Dibina oleh pusat penyelidikan yang berbeza, jadi setiap satu memberikan hasil yang sedikit berbeza — pilih mana-mana model di bawah.',
         mapView: 'Paparan peta',
         scenarioOnly: 'Senario sahaja',
         suitabilityMap: 'Peta kesesuaian',
@@ -359,8 +361,6 @@ export const ms: Dictionary = {
         summaryChange:
             'Merah = kurang sesuai berbanding hari ini, biru = lebih sesuai, bagi {{desc}}.',
         summarySingle: 'Kesesuaian habitat bagi {{desc}}.',
-        legendFuture: 'Kesesuaian masa depan · {{scenario}}',
-        legendCurrent: 'Kesesuaian iklim semasa',
         legendChange: 'Perubahan daripada iklim semasa',
         periods: {
             nearFuture: 'Masa terdekat',
@@ -383,9 +383,9 @@ export const ms: Dictionary = {
             ssp585: 'pelepasan tinggi',
         },
         sspDescription: {
-            ssp126: 'Tindakan iklim yang kukuh',
-            ssp370: 'Tindakan iklim yang terhad',
-            ssp585: 'Bergantung tinggi pada bahan api fosil, pemanasan paling kuat',
+            ssp126: 'Pelepasan menurun mendadak — pemanasan kekal rendah',
+            ssp370: 'Pelepasan terus meningkat — pemanasan semakin teruk',
+            ssp585: 'Pelepasan terus meningkat pesat — pemanasan paling teruk',
         },
         gcm: {
             gfdl: 'Model Sistem Bumi Geophysical Fluid Dynamics Laboratory, versi 4',
@@ -1325,15 +1325,51 @@ export const ms: Dictionary = {
         table: {
             status: 'Status',
             dataset: 'Set Data',
+            epochs: 'Epoch',
             baseline: 'Garis Dasar',
             candidate: 'Calon',
             actions: 'Tindakan',
         },
         noRuns: 'Belum ada latihan semula.',
         datasetSplit: '{{train}} latihan / {{val}} pengesahan / {{test}} ujian',
+        dataset: {
+            title: 'Set data latihan',
+            verified: 'Disahkan: {{train}} latihan / {{val}} pengesahan / {{test}} ujian',
+            unverified: '{{n}} imej belum disahkan (tidak digunakan untuk latihan)',
+            threshold: 'Latihan semula automatik: setiap {{n}} imej baharu disahkan',
+            thresholdOff: 'Latihan semula automatik: mati',
+            ready: 'Sedia untuk dilatih.',
+            notReady: 'Belum sedia — sahkan sekurang-kurangnya satu imej beranotasi dalam setiap pecahan. Tiada: {{splits}}.',
+            openAnnotation: 'Buka halaman anotasi',
+        },
+        progress: {
+            title: 'Kemajuan latihan',
+            queued: 'Menunggu untuk bermula…',
+            epoch: 'Epoch {{epoch}} / {{total}}',
+            metrics: 'mAP50 {{map50}} · P {{precision}} · R {{recall}} · kehilangan kotak {{loss}}',
+            steps: {
+                baseline_eval: 'Penilaian garis dasar',
+                training: 'Latihan',
+                candidate_eval: 'Penilaian calon',
+            },
+        },
+        stuck: {
+            worker: 'Latihan ini belum bermula — pekerja baris gilir mungkin tidak berjalan.',
+            stale: 'Tiada kemas kini lebih 15 minit — cuba Segerak status atau Batal.',
+        },
+        cancel: 'Batal',
+        cancelConfirm: 'Batalkan latihan ini? Sebarang latihan yang sedang berjalan akan dihentikan.',
+        retry: 'Cuba semula',
+        images: {
+            show: 'Imej',
+            hide: 'Sembunyi imej',
+            loading: 'Memuatkan…',
+            none: 'Tiada imej direkodkan untuk latihan ini.',
+        },
         imageCount: '{{n}} imej',
         promote: 'Promosi',
         discard: 'Buang',
+        sync: 'Segerak status',
         promotedBy: 'oleh {{name}}',
         status: {
             pending: 'menunggu',

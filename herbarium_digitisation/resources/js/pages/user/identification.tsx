@@ -1223,14 +1223,22 @@ export default function Identification() {
                     `Identify endpoint returned ${response.status}`,
                     errorText,
                 );
+                // Prefer the server's own message (e.g. storage unavailable)
+                let serverError: string | null = null;
+                try {
+                    serverError = JSON.parse(errorText)?.error ?? null;
+                } catch {
+                    // non-JSON body (HTML error page) — fall back below
+                }
                 setPredictionLoading(false);
                 setImageUrl(null);
                 setServiceError(
-                    response.status >= 500
+                    serverError ??
+                    (response.status >= 500
                         ? t('identification.pipelineNotResponding')
                         : t('identification.submissionFailed', {
                               status: response.status,
-                          }),
+                          })),
                 );
                 return;
             }

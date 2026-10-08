@@ -8,6 +8,8 @@ use App\Services\PcdRetrainRunStateService;
 use App\Services\PcdRetrainService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Log;
 
 class DispatchPcdRetrainJob implements ShouldQueue
 {
@@ -42,25 +44,54 @@ class DispatchPcdRetrainJob implements ShouldQueue
     ): void {
         $run = PcdRetrainRun::find($this->runId);
 
-        if (!$run) {
+        // Cancelled (or otherwise moved on) while this job sat in the queue.
+        if (!$run || $run->status !== 'pending') {
             return;
         }
 
-        ['path' => $zipPath, 'summary' => $summary] = $exportService->buildZip();
-        $run->update(['dataset_export_summary' => $summary]);
+        ['path' => $zipPath, 'summary' => $summary, 'images' => $images] = $exportService->buildZip();
+        $run->update(['dataset_export_summary' => $summary, 'dataset_image_ids' => $images]);
 
-        $retrainService->trigger($run->external_run_id, $zipPath, epochs: 100);
+        $known = null;
+        try {
+            $retrainService->trigger($run->external_run_id, $zipPath, epochs: $run->epochs);
+        } catch (ConnectionException $e) {
+            // Timed out / dropped mid-upload: Herbascan may still have accepted
+            // and started the run. Ask it; if it has no record (or can't be
+            // reached), the original failure stands.
+            try {
+                $known = $retrainService->status($run->external_run_id);
+            } catch (\Throwable) {
+                throw $e;
+            }
+        } finally {
+            @unlink($zipPath);
+        }
 
-        @unlink($zipPath);
+        // Cancelled during the upload: Herbascan has already accepted it, so
+        // stop that training instead of leaving an orphan holding the GPU.
+        if ($run->fresh()->isTerminal()) {
+            try {
+                $retrainService->cancel($run->external_run_id);
+            } catch (\Throwable $e) {
+                Log::warning('DispatchPcdRetrainJob: could not cancel run cancelled mid-upload', [
+                    'run_id' => $run->external_run_id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+            return;
+        }
 
-        $stateService->transition($run, 'accepted');
+        $known
+            ? $stateService->syncFromRemote($run, $known)
+            : $stateService->transition($run, 'accepted');
     }
 
     public function failed(?\Throwable $exception): void
     {
         $run = PcdRetrainRun::find($this->runId);
 
-        if (!$run) {
+        if (!$run || $run->isTerminal()) {
             return;
         }
 

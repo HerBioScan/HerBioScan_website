@@ -92,9 +92,18 @@ class PcdRetrainRunStateService
         }
 
         $statusChanged = $run->status !== $internalStatus;
+        $progressChanged = false;
 
-        DB::transaction(function () use ($run, $internalStatus, $meta) {
+        DB::transaction(function () use ($run, $internalStatus, $meta, &$progressChanged) {
             $run->status = $internalStatus;
+
+            if (isset($meta['step'])) {
+                $run->step = $meta['step'];
+            }
+            if (isset($meta['progress'])) {
+                $run->progress = $meta['progress'];
+            }
+            $progressChanged = $run->isDirty(['step', 'progress']);
 
             if (isset($meta['dataset_export_summary'])) {
                 $run->dataset_export_summary = $meta['dataset_export_summary'];
@@ -123,11 +132,75 @@ class PcdRetrainRunStateService
             $run->save();
         });
 
-        if ($statusChanged) {
+        // Same-status updates (running → running with a new step/epoch) must
+        // broadcast too, or the live progress bar never moves.
+        if ($statusChanged || $progressChanged) {
             $this->broadcast($run);
         }
 
         return true;
+    }
+
+    /**
+     * Herbascan's {epoch, total_epochs, metrics} (callback body or GET
+     * /retrain/{id} payload) as the stored `progress` shape, or null when
+     * there is no epoch info.
+     */
+    public static function progressFrom(array $payload): ?array
+    {
+        if (!isset($payload['epoch'])) {
+            return null;
+        }
+
+        return [
+            'epoch' => (int) $payload['epoch'],
+            'total_epochs' => isset($payload['total_epochs']) ? (int) $payload['total_epochs'] : null,
+            'metrics' => $payload['metrics'] ?? null,
+        ];
+    }
+
+    /**
+     * Reconcile a run against Herbascan's GET /retrain/{id} payload
+     * ({status, step, error_message?, report?: {baseline_hash, ...}}).
+     * Used when callbacks were lost or the dispatch upload timed out.
+     * Walks accepted → running → completed so the whitelist isn't violated
+     * when the remote side is several steps ahead of us.
+     */
+    public function syncFromRemote(PcdRetrainRun $run, array $remote): void
+    {
+        $target = $this->normalizeStatus((string) ($remote['status'] ?? ''));
+        if ($target === null) {
+            return;
+        }
+
+        $report = $remote['report'] ?? [];
+        $meta = [
+            'baseline_metrics' => $report['baseline_metrics'] ?? null,
+            'candidate_metrics' => $report['candidate_metrics'] ?? null,
+            'baseline_weights_sha256' => $report['baseline_hash'] ?? null,
+            'candidate_weights_path' => $report['candidate_weights_path'] ?? null,
+            'error_message' => $remote['error_message'] ?? null,
+            'step' => $remote['step'] ?? null,
+            'progress' => self::progressFrom($remote),
+        ];
+
+        if ($target === 'failed') {
+            $this->transition($run, 'failed', $meta);
+            return;
+        }
+
+        $chain = ['accepted', 'running', 'completed'];
+        $current = array_search($run->status, $chain, true);
+        $current = $current === false ? -1 : $current;
+        $to = array_search($target, $chain, true);
+
+        if ($current > $to) {
+            return;
+        }
+        // Same status re-applies in place (refreshes metrics only).
+        for ($i = min($current + 1, $to); $i <= $to; $i++) {
+            $this->transition($run, $chain[$i], $i === $to ? $meta : []);
+        }
     }
 
     /**
