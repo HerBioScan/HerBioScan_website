@@ -405,7 +405,7 @@ const SelectLabel = styled.label`
 
 const OcrEngineSelect = styled.select`
     width: 100%;
-    padding: 0.65rem 0.9rem;
+    padding: 0.65rem 2.25rem 0.65rem 0.9rem;
     border-radius: 0.6rem;
     border: 1.5px solid ${(props) => props.theme.mutedText}40;
     font-size: ${typography.sizes.small};
@@ -414,10 +414,35 @@ const OcrEngineSelect = styled.select`
     outline: none;
     margin-bottom: 0.75rem;
     box-sizing: border-box;
-    background: ${(props) => props.theme.cardBg};
+    background-color: ${(props) => props.theme.cardBg};
+    appearance: none;
+    cursor: pointer;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    background-image: ${(props) =>
+        `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='${encodeURIComponent(
+            props.theme.mutedText,
+        )}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 6 8 10 12 6'/%3E%3C/svg%3E")`};
+    background-repeat: no-repeat;
+    background-position: right 0.85rem center;
+    background-size: 0.75rem;
+
+    &:hover {
+        border-color: ${(props) => props.theme.accent}99;
+    }
 
     &:focus {
         border-color: ${(props) => props.theme.accent};
+        box-shadow: 0 0 0 3px ${(props) => props.theme.accent}22;
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    option {
+        background: ${(props) => props.theme.cardBg};
+        color: ${(props) => props.theme.text};
     }
 `;
 
@@ -584,7 +609,7 @@ export default function Digitisation() {
     const allowedOcrEngines =
         configuredEngines.length > 0
             ? Array.from(new Set(configuredEngines))
-            : ['tesseract', 'qwen'];
+            : ['glm', 'tesseract', 'qwen'];
     const configuredDefaultEngine =
         typeof page.props.ocrConfig?.default_engine === 'string'
             ? page.props.ocrConfig.default_engine.trim().toLowerCase()

@@ -250,6 +250,8 @@ Route::get('/api/digitisation/jobs/{externalJobId}/outputs', [DigitisationContro
     ->name('digitisation.jobs.outputs');
 Route::get('/api/digitisation/jobs/{externalJobId}/images/{imageId}/preview', [DigitisationController::class, 'imagePreview'])
     ->name('digitisation.jobs.images.preview');
+Route::get('/api/digitisation/jobs/{externalJobId}/images/{imageId}/corrected-preview', [DigitisationController::class, 'correctedImagePreview'])
+    ->name('digitisation.jobs.images.corrected-preview');
 Route::get('/api/digitisation/jobs/{externalJobId}/artifacts/{artifactId}/preview', [DigitisationController::class, 'artifactPreview'])
     ->name('digitisation.jobs.artifacts.preview');
 Route::post('/api/digitisation/jobs/{externalJobId}/images/{imageId}/details', [DigitisationController::class, 'saveImageDetails'])

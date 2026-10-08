@@ -1,9 +1,15 @@
 <?php
 
 use App\Models\ExtractJob;
+use App\Services\GeonamePlaceLookupService;
 use App\Services\OcrJobStateService;
 
 uses(Tests\TestCase::class);
+
+function makeOcrJobStateService(): OcrJobStateService
+{
+    return new OcrJobStateService(new GeonamePlaceLookupService());
+}
 
 afterEach(fn() => Mockery::close());
 
@@ -31,7 +37,7 @@ function makeOcrJob(array $attrs = []): ExtractJob
 }
 
 describe('OcrJobStateService::normalizeStatus', function () {
-    $svc = new OcrJobStateService();
+    $svc = makeOcrJobStateService();
 
     it('maps running variants to running', function () use ($svc) {
         expect($svc->normalizeStatus('pending'))->toBe('running');
@@ -59,28 +65,28 @@ describe('OcrJobStateService::normalizeStatus', function () {
 
 describe('OcrJobStateService::applyCallback', function () {
     it('skips update when status is unknown', function () {
-        $svc = new OcrJobStateService();
+        $svc = makeOcrJobStateService();
         $job = makeOcrJob(['ocr_status' => 'running']);
         $svc->applyCallback($job, ['status' => 'bogus']);
         expect($job->ocr_status)->toBe('running');
     });
 
     it('sets ocr_status to running on running callback', function () {
-        $svc = new OcrJobStateService();
+        $svc = makeOcrJobStateService();
         $job = makeOcrJob(['ocr_status' => null]);
         $svc->applyCallback($job, ['status' => 'running', 'progress_step' => 'ocr_step_1']);
         expect($job->ocr_status)->toBe('running');
     });
 
     it('sets ocr_status to completed on completion callback', function () {
-        $svc = new OcrJobStateService();
+        $svc = makeOcrJobStateService();
         $job = makeOcrJob(['ocr_status' => 'running']);
         $svc->applyCallback($job, ['status' => 'completed']);
         expect($job->ocr_status)->toBe('completed');
     });
 
     it('sets ocr_status to failed on error callback', function () {
-        $svc = new OcrJobStateService();
+        $svc = makeOcrJobStateService();
         $job = makeOcrJob(['ocr_status' => 'running']);
         $svc->applyCallback($job, ['status' => 'error', 'error_message' => 'OCR exploded']);
         expect($job->ocr_status)->toBe('failed');

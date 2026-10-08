@@ -10,6 +10,7 @@ class HerbariumSheetIngestionService
 {
     public function __construct(
         private readonly PlantSpeciesResolutionService $speciesResolver,
+        private readonly GeonamePlaceLookupService $geonameLookup,
     ) {
     }
 
@@ -40,6 +41,15 @@ class HerbariumSheetIngestionService
         }
 
         [$latitude, $longitude] = $this->parseCoordinates($editableDetails['coordinates'] ?? '');
+        if ($latitude === null || $longitude === null) {
+            // Re-resolves from the (possibly human-edited) details being saved now,
+            // rather than reusing the image's resolved_latitude/longitude from the
+            // OCR callback - those could be stale if region/locality were corrected
+            // during review.
+            $resolved = $this->geonameLookup->resolveCoordinatesFromFields($editableDetails);
+            $latitude = $resolved['latitude'];
+            $longitude = $resolved['longitude'];
+        }
 
         $attributes = array_filter([
             'family_name' => $this->nullableValue($editableDetails['family'] ?? null),

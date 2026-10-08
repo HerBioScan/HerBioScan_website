@@ -1,10 +1,10 @@
 @echo off
 setlocal EnableDelayedExpansion
 REM start-website.bat - Launch the website (Laravel backend + Vite frontend +
-REM SeaweedFS storage), with prompts to optionally also start the OCR
-REM pipeline (Tesseract) and/or its GLM variant. Everything else (AI
-REM identification, IQC, CC, HerbaScan, Ollama) is still skipped - see
-REM start-dev.ps1 for the full stack.
+REM SeaweedFS storage), with prompts to optionally also start the Colour
+REM Correction service, the OCR pipeline (Tesseract), and/or its GLM variant.
+REM Everything else (AI identification, IQC, HerbaScan, Ollama) is still
+REM skipped - see start-dev.ps1 for the full stack.
 REM Usage: double-click, or run "start-website.bat" from a terminal.
 REM
 REM Override the SeaweedFS folder (must contain weed.exe, s3.json, and a
@@ -57,6 +57,24 @@ if exist "%SEAWEED_PATH%\weed.exe" (
 ) else (
     echo   weed.exe not found at %SEAWEED_PATH% - see README "SeaweedFS (Object Storage)"
     echo   ^(set SEAWEED_PATH before running this script to override^)
+)
+
+set CC_DIR=%ROOT%colour_correction
+set CC_VENV=%CC_DIR%\.venv\Scripts\activate.bat
+
+if exist "%CC_VENV%" (
+    echo.
+    echo [opt] Colour Correction service (port 9002)
+    set START_CC=
+    set /p START_CC="  Start it? (y/N): "
+    if /i "!START_CC!"=="y" (
+        start "Colour-Correction" cmd /k "cd /d "%CC_DIR%" && .venv\Scripts\activate.bat && uvicorn app.main:app --host 0.0.0.0 --port 9002 --reload"
+        echo   Started: [Colour-Correction]
+    )
+) else (
+    echo.
+    echo [opt] Colour Correction service skipped - venv not found at %CC_VENV%
+    echo   ^(see colour_correction\INTEGRATION_PLAN.md to set it up^)
 )
 
 set OCR_APP_DIR=%ROOT%digitisation_pipeline\app

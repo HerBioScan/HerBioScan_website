@@ -4,6 +4,7 @@ use App\Models\ExtractJob;
 use App\Models\ExtractJobImage;
 use App\Models\HerbariumSheets;
 use App\Models\PlantSpecies;
+use Illuminate\Support\Facades\DB;
 
 function createIngestionTestImage(string $externalJobId, array $overrides = []): ExtractJobImage
 {
@@ -109,6 +110,113 @@ it('does not create a sheet and returns a warning when the species is unrecogniz
     // The OCR edit itself is still saved regardless of sheet publishing.
     expect($image->refresh()->ocr_llm_verified['edited_details']['species'])
         ->toBe('Totally Madeupus Nonexistus');
+});
+
+it('falls back to a geonames hard-match for coordinates when the OCR text has none', function () {
+    PlantSpecies::create(['scientific_name' => 'Rosa chinensis Jacq.']);
+
+    DB::table('geonames')->insert([
+        'geoname_id' => 9999001,
+        'name' => 'Testopolis',
+        'ascii_name' => 'Testopolis',
+        'latitude' => 1.5533000,
+        'longitude' => 110.3592000,
+        'country_code' => 'MY',
+    ]);
+
+    $image = createIngestionTestImage('job-sheet-geoname-fallback-001');
+
+    $response = $this->postJson(
+        "/api/digitisation/jobs/{$image->job->external_job_id}/images/{$image->image_id}/details",
+        [
+            'editable_details' => [
+                'species' => 'Rosa chinensis',
+                'locality' => 'Testopolis',
+                // No 'coordinates' field - this is exactly when the fallback must run.
+            ],
+        ],
+    );
+
+    $response->assertOk();
+    $sheet = HerbariumSheets::where('source_image_id', $image->image_id)->first();
+
+    expect($sheet)->not->toBeNull();
+    expect((float) $sheet->latitude)->toBe(1.5533);
+    expect((float) $sheet->longitude)->toBe(110.3592);
+});
+
+it('prefers region over locality when both are present and both hard-match', function () {
+    PlantSpecies::create(['scientific_name' => 'Rosa chinensis Jacq.']);
+
+    DB::table('geonames')->insert([
+        'geoname_id' => 9999003,
+        'name' => 'Region Place',
+        'ascii_name' => 'Region Place',
+        'latitude' => 3.1000000,
+        'longitude' => 113.1000000,
+        'country_code' => 'MY',
+    ]);
+    DB::table('geonames')->insert([
+        'geoname_id' => 9999004,
+        'name' => 'Locality Place',
+        'ascii_name' => 'Locality Place',
+        'latitude' => 4.2000000,
+        'longitude' => 114.2000000,
+        'country_code' => 'MY',
+    ]);
+
+    $image = createIngestionTestImage('job-sheet-region-priority-001');
+
+    $response = $this->postJson(
+        "/api/digitisation/jobs/{$image->job->external_job_id}/images/{$image->image_id}/details",
+        [
+            'editable_details' => [
+                'species' => 'Rosa chinensis',
+                'region' => 'Region Place',
+                'locality' => 'Locality Place',
+            ],
+        ],
+    );
+
+    $response->assertOk();
+    $sheet = HerbariumSheets::where('source_image_id', $image->image_id)->first();
+
+    expect((float) $sheet->latitude)->toBe(3.1);
+    expect((float) $sheet->longitude)->toBe(113.1);
+});
+
+it('does not use the geonames fuzzy fallback when resolving coordinates automatically', function () {
+    PlantSpecies::create(['scientific_name' => 'Rosa chinensis Jacq.']);
+
+    DB::table('geonames')->insert([
+        'geoname_id' => 9999002,
+        'name' => 'Langkawi',
+        'ascii_name' => 'Langkawi',
+        'latitude' => 6.3500000,
+        'longitude' => 99.8000000,
+        'country_code' => 'MY',
+    ]);
+
+    $image = createIngestionTestImage('job-sheet-geoname-no-fuzzy-001');
+
+    $response = $this->postJson(
+        "/api/digitisation/jobs/{$image->job->external_job_id}/images/{$image->image_id}/details",
+        [
+            'editable_details' => [
+                'species' => 'Rosa chinensis',
+                // Misspelled on purpose: close enough for the fuzzy tier, but
+                // this automatic path must only accept an exact match.
+                'locality' => 'Larigkawi',
+            ],
+        ],
+    );
+
+    $response->assertOk();
+    $sheet = HerbariumSheets::where('source_image_id', $image->image_id)->first();
+
+    expect($sheet)->not->toBeNull();
+    expect($sheet->latitude)->toBeNull();
+    expect($sheet->longitude)->toBeNull();
 });
 
 it('removes a herbarium sheet without touching the underlying OCR data', function () {

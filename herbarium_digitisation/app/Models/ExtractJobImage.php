@@ -47,6 +47,9 @@ class ExtractJobImage extends Model
         'ocr_llm_verified',
         'llm_corrected_text',
         'ocr_processed_at',
+        'resolved_latitude',
+        'resolved_longitude',
+        'resolved_location_source',
     ];
 
     protected $casts = [

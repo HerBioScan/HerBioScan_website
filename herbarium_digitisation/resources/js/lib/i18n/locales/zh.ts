@@ -1088,6 +1088,12 @@ export const zh: Dictionary = {
         noMeasurementData: '此部件没有测量数据。',
         previewAria: '分割图像预览',
         closePreviewAria: '关闭分割图像预览',
+        viewOriginal: '原图',
+        viewCorrected: '色彩校正后',
+        compare: '对比',
+        compareAria: '打开并排对比',
+        compareTitle: '并排对比',
+        closeCompareAria: '关闭并排对比',
         statusValues: {
             pending: '待处理',
             not_started: '未开始',

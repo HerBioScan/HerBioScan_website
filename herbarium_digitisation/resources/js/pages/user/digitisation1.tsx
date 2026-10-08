@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { RotateCcw } from 'lucide-react';
+import { Columns2, RotateCcw } from 'lucide-react';
 import React, {
     useCallback,
     useEffect,
@@ -10,6 +10,7 @@ import React, {
 import styled, { keyframes } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { resolveXsrfCookie } from '@/lib/csrf';
@@ -36,6 +37,9 @@ type OcrImageResult = {
     stored_path: string;
     preview_url?: string;
     full_url?: string;
+    cc_status?: string | null;
+    cc_decision?: 'corrected' | 'skipped' | 'failed' | null;
+    corrected_preview_url?: string | null;
     ocr_status: string;
     // Raw OCR string saved by OcrJobStateService from the pipeline callback.
     // Present for both Tesseract and Qwen; null when the image hasn't been processed yet.
@@ -390,6 +394,73 @@ const ZoomControls = styled.div`
     flex-direction: column;
     gap: 0.5rem;
     z-index: 20;
+`;
+
+const ViewControls = styled.div`
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    z-index: 20;
+`;
+
+const CompareButton = styled(ZoomButton)`
+    width: auto;
+    padding: 0 0.65rem;
+    gap: 0.35rem;
+    display: inline-flex;
+    align-items: center;
+    font-size: ${typography.sizes.small};
+    font-weight: ${typography.weights.bold};
+`;
+
+const CompareDialog = styled.div`
+    width: min(1400px, 96vw);
+    max-height: 94vh;
+    background: ${(props) => props.theme.cardBg};
+    border-radius: 1rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+`;
+
+const CompareBody = styled.div`
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: ${(props) => props.theme.mutedText}30;
+`;
+
+const ComparePane = styled.div`
+    position: relative;
+    background: ${(props) => props.theme.background};
+    height: min(78vh, 760px);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    container-type: size;
+`;
+
+const ComparePaneLabel = styled.div`
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+    z-index: 20;
+    padding: 0.3rem 0.75rem;
+    border-radius: 0.5rem;
+    background: rgba(17, 24, 39, 0.65);
+    color: #fff;
+    font-size: ${typography.sizes.small};
+    font-weight: ${typography.weights.bold};
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
 `;
 
 const DetailsSidebar = styled.div`
@@ -1835,6 +1906,89 @@ function linkMeasurementToArtifact(
     );
 }
 
+/**
+ * One half of the side-by-side compare modal. Carries its own zoom/pan state
+ * (separate from the main preview and from the other pane) so the user can
+ * inspect each version independently without them jumping in sync.
+ */
+function ComparePaneView({
+    src,
+    alt,
+    label,
+    rotation,
+    zoomInLabel,
+    zoomOutLabel,
+    resetZoomLabel,
+}: {
+    src: string;
+    alt: string;
+    label: string;
+    rotation: number;
+    zoomInLabel: string;
+    zoomOutLabel: string;
+    resetZoomLabel: string;
+}) {
+    const [scale, setScale] = useState(1);
+    const [position, setPosition] = useState({ x: 0, y: 0 });
+    const [isDragging, setIsDragging] = useState(false);
+
+    return (
+        <ComparePane>
+            <ComparePaneLabel>{label}</ComparePaneLabel>
+            <ZoomControls>
+                <ZoomButton
+                    onClick={() => setScale((prev) => Math.min(prev + 0.25, 3))}
+                    title={zoomInLabel}
+                    disabled={scale >= 3}
+                >
+                    +
+                </ZoomButton>
+                <ZoomButton
+                    onClick={() => setScale((prev) => Math.max(prev - 0.25, 1))}
+                    title={zoomOutLabel}
+                    disabled={scale <= 1}
+                >
+                    −
+                </ZoomButton>
+                <ResetZoomButton
+                    onClick={() => {
+                        setScale(1);
+                        setPosition({ x: 0, y: 0 });
+                    }}
+                    title={resetZoomLabel}
+                    aria-label={resetZoomLabel}
+                    disabled={scale === 1 && position.x === 0 && position.y === 0}
+                >
+                    <RotateCcw size={14} />
+                </ResetZoomButton>
+            </ZoomControls>
+            <StageImage
+                src={src}
+                alt={alt}
+                $rotation={rotation}
+                $scale={scale}
+                $x={position.x}
+                $y={position.y}
+                $isDragging={isDragging}
+                onMouseDown={() => {
+                    if (scale > 1) setIsDragging(true);
+                }}
+                onMouseMove={(e) => {
+                    if (isDragging && scale > 1) {
+                        setPosition((prev) => ({
+                            x: prev.x + e.movementX,
+                            y: prev.y + e.movementY,
+                        }));
+                    }
+                }}
+                onMouseUp={() => setIsDragging(false)}
+                onMouseLeave={() => setIsDragging(false)}
+                draggable={false}
+            />
+        </ComparePane>
+    );
+}
+
 export default function Digitisation1() {
     const { t } = useTranslation();
     // Polling callbacks read the translator through a ref so a language switch
@@ -2500,6 +2654,20 @@ export default function Digitisation1() {
     const [zoomScale, setZoomScale] = useState(1);
     const [position, setPosition] = useState({ x: 0, y: 0 });
     const [isDragging, setIsDragging] = useState(false);
+    const [imageView, setImageView] = useState<'original' | 'corrected'>(
+        'corrected',
+    );
+    const [isCompareOpen, setIsCompareOpen] = useState(false);
+
+    const hasCorrectedImage =
+        selectedCard?.cc_decision === 'corrected' &&
+        !!selectedCard.corrected_preview_url;
+    const originalImageUrl =
+        selectedCard?.full_url ?? selectedCard?.preview_url;
+    const displayedImageUrl =
+        imageView === 'corrected' && hasCorrectedImage
+            ? selectedCard!.corrected_preview_url!
+            : originalImageUrl;
 
     // Inertia jumps to the #hash section on arrival; re-snap once after data loads
     // because the content above it grows and pushes the section down
@@ -2516,10 +2684,12 @@ export default function Digitisation1() {
         });
     }, [loading]);
 
-    // Reset zoom and position when switching between images
+    // Reset zoom, position, and view mode when switching between images
     useEffect(() => {
         setZoomScale(1);
         setPosition({ x: 0, y: 0 });
+        setImageView('corrected');
+        setIsCompareOpen(false);
     }, [selectedImageId]);
 
     const handleZoomIn = () => setZoomScale((prev) => Math.min(prev + 0.25, 3));
@@ -2661,11 +2831,13 @@ export default function Digitisation1() {
                                 <RunDetailRow>
                                     <label>{t('ocrResults.engineLabel')}</label>
                                     <RunDetailValue>
-                                        {data?.ocr_engine === 'qwen'
-                                            ? 'Qwen OCR'
-                                            : data?.ocr_engine === 'tesseract'
-                                              ? 'Tesseract OCR'
-                                              : (data?.ocr_engine ?? t('job.defaultEngine'))}
+                                        {data?.ocr_engine === 'glm'
+                                            ? 'GLM OCR'
+                                            : data?.ocr_engine === 'qwen'
+                                              ? 'Qwen OCR'
+                                              : data?.ocr_engine === 'tesseract'
+                                                ? 'Tesseract OCR'
+                                                : (data?.ocr_engine ?? t('job.defaultEngine'))}
                                     </RunDetailValue>
                                 </RunDetailRow>
                                 <RunDetailRow>
@@ -2732,11 +2904,43 @@ export default function Digitisation1() {
                                                 <RotateCcw size={14} />
                                             </ResetZoomButton>
                                         </ZoomControls>
+                                        {hasCorrectedImage ? (
+                                            <ViewControls>
+                                                <ToggleGroup
+                                                    type="single"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    value={imageView}
+                                                    onValueChange={(value) => {
+                                                        if (value) {
+                                                            setImageView(
+                                                                value as
+                                                                    | 'original'
+                                                                    | 'corrected',
+                                                            );
+                                                        }
+                                                    }}
+                                                >
+                                                    <ToggleGroupItem value="original">
+                                                        {t('ocrResults.viewOriginal')}
+                                                    </ToggleGroupItem>
+                                                    <ToggleGroupItem value="corrected">
+                                                        {t('ocrResults.viewCorrected')}
+                                                    </ToggleGroupItem>
+                                                </ToggleGroup>
+                                                <CompareButton
+                                                    type="button"
+                                                    onClick={() => setIsCompareOpen(true)}
+                                                    title={t('ocrResults.compareAria')}
+                                                    aria-label={t('ocrResults.compareAria')}
+                                                >
+                                                    <Columns2 size={14} />
+                                                    {t('ocrResults.compare')}
+                                                </CompareButton>
+                                            </ViewControls>
+                                        ) : null}
                                         <StageImage
-                                            src={
-                                                selectedCard.full_url ??
-                                                selectedCard.preview_url
-                                            }
+                                            src={displayedImageUrl}
                                             alt={selectedCard.original_filename}
                                             $rotation={
                                                 selectedRotationCorrection
@@ -3304,6 +3508,56 @@ export default function Digitisation1() {
                                     />
                                 </SegmentationPreviewImageWrap>
                             </SegmentationPreviewDialog>
+                        </SegmentationPreviewBackdrop>
+                    ) : null}
+
+                    {isCompareOpen && selectedCard && hasCorrectedImage ? (
+                        <SegmentationPreviewBackdrop
+                            role="presentation"
+                            onClick={() => setIsCompareOpen(false)}
+                        >
+                            <CompareDialog
+                                role="dialog"
+                                aria-modal="true"
+                                aria-label={t('ocrResults.compareTitle')}
+                                onClick={(event) => event.stopPropagation()}
+                            >
+                                <SegmentationPreviewHeader>
+                                    <SegmentationPreviewTitle>
+                                        {t('ocrResults.compareTitle')}
+                                        {' — '}
+                                        {selectedCard.original_filename}
+                                    </SegmentationPreviewTitle>
+                                    <SegmentationPreviewClose
+                                        type="button"
+                                        onClick={() => setIsCompareOpen(false)}
+                                        aria-label={t('ocrResults.closeCompareAria')}
+                                    >
+                                        ×
+                                    </SegmentationPreviewClose>
+                                </SegmentationPreviewHeader>
+
+                                <CompareBody>
+                                    <ComparePaneView
+                                        src={originalImageUrl ?? ''}
+                                        alt={selectedCard.original_filename}
+                                        label={t('ocrResults.viewOriginal')}
+                                        rotation={selectedRotationCorrection}
+                                        zoomInLabel={t('digitisation.zoomIn')}
+                                        zoomOutLabel={t('digitisation.zoomOut')}
+                                        resetZoomLabel={t('digitisation.resetZoom')}
+                                    />
+                                    <ComparePaneView
+                                        src={selectedCard.corrected_preview_url ?? ''}
+                                        alt={selectedCard.original_filename}
+                                        label={t('ocrResults.viewCorrected')}
+                                        rotation={selectedRotationCorrection}
+                                        zoomInLabel={t('digitisation.zoomIn')}
+                                        zoomOutLabel={t('digitisation.zoomOut')}
+                                        resetZoomLabel={t('digitisation.resetZoom')}
+                                    />
+                                </CompareBody>
+                            </CompareDialog>
                         </SegmentationPreviewBackdrop>
                     ) : null}
                 </ContentWrapper>
