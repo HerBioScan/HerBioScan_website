@@ -121,6 +121,14 @@ Route::post('/admin/users', [AdminAccountController::class, 'store'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.users.store');
 
+Route::post('/admin/users/{user}/approve', [AdminAccountController::class, 'approve'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.approve');
+
+Route::delete('/admin/users/{user}/decline', [AdminAccountController::class, 'decline'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.decline');
+
 Route::get('/admin/wfo-import', [WfoImportController::class, 'index'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.wfo_import');

@@ -13,13 +13,15 @@ class EnsureUserIsActive
     {
         $user = $request->user();
 
-        if ($user && $user->status === 'inactive') {
+        if ($user && in_array($user->status, ['inactive', 'pending'], true)) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
             return redirect()->route('login')->withErrors([
-                'email' => 'Your account has been deactivated. Please contact an administrator.',
+                'email' => $user->status === 'pending'
+                    ? 'Your account is awaiting administrator approval.'
+                    : 'Your account has been deactivated. Please contact an administrator.',
             ]);
         }
 

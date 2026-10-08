@@ -22,36 +22,24 @@ class AuthController extends Controller
 
     public function register(Request $request)
     {
+        // Self-registration is an access request: only the email is collected and the
+        // account stays 'pending' until an admin approves it. On approval the user is
+        // emailed a set-password link (see AdminAccountController@approve).
         $validated = $request->validate([
-            'name'     => 'required|string|min:2|max:100',
-            'email'    => 'required|string|email:rfc|max:254|unique:users,email',
-            'password' => [
-                'required',
-                // Requirements are checked before confirmation so the checklist
-                // errors surface first — confirmation mismatch is a secondary concern
-                PasswordRule::min(8)
-                    ->max(72)       // bcrypt silently truncates beyond 72 bytes
-                    ->mixedCase()   // at least one uppercase and one lowercase
-                    ->numbers()     // at least one digit
-                    ->symbols(),    // at least one special character
-                'confirmed',
-            ],
+            'email' => 'required|string|email:rfc|max:254|unique:users,email',
+        ], [
+            'email.unique' => __('This email is already registered or has a pending request.'),
         ]);
 
-        // Create the user using your specific column names
         User::create([
-            'name'               => $validated['name'],
-            'email'              => $validated['email'],
-            'password'           => Hash::make($validated['password']),
-            'email_verified_at'  => now(),
-            'remember_token'     => Str::random(10),
+            'name'     => Str::before($validated['email'], '@'),
+            'email'    => $validated['email'],
+            'password' => Hash::make(Str::random(40)),
+            'role'     => 'fds_staff',
+            'status'   => 'pending',
         ]);
 
-        return redirect('/login')->with('success', __('Account created successfully. Please sign in.'));
-        // Auth::login($user);
-
-        // return redirect('/dashboard');
-        
+        return back();
     }
 
     public function login(Request $request)
@@ -72,6 +60,12 @@ class AuthController extends Controller
         if (!Hash::check($request->password, $user->password)) {
             return back()->withErrors([
                 'password' => __('The password you entered is incorrect.'),
+            ]);
+        }
+
+        if ($user->status === 'pending') {
+            return back()->withErrors([
+                'email' => __('Your account is awaiting administrator approval.'),
             ]);
         }
 
