@@ -97,6 +97,8 @@ class DigitisationController extends Controller
             ->withCount(['images as awaiting_detection_review_count' => fn($query) => $query
                 ->whereNotNull('detections_payload')
                 ->whereNull('pcd_resumed_at')])
+            ->withCount(['images as detection_review_total_count' => fn($query) => $query
+                ->whereNotNull('detections_payload')])
             ->where(function ($query) {
                 $query->whereNotNull('ocr_progress_step')
                     ->orWhere(function ($statusQuery) {
@@ -158,6 +160,7 @@ class DigitisationController extends Controller
                 'is_active' => !($herbascanTerminal && $ocrTerminal),
                 'is_stuck' => $this->isJobStuck($job),
                 'awaiting_detection_review_count' => $job->awaitingDetectionReviewCount(),
+                'detection_review_total_count' => (int) ($job->detection_review_total_count ?? 0),
                 'pending_review' => $isPendingReview,
                 'preview_url' => $previewImage
                     ? ($previewImage->thumbnail_path

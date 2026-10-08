@@ -153,6 +153,14 @@ Route::post('/admin/pcd-retrain', [AdminPcdRetrainController::class, 'store'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.pcd_retrain.store');
 
+Route::post('/admin/pcd-retrain/base-dataset', [AdminPcdRetrainController::class, 'storeBaseDataset'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pcd_retrain.base_dataset.store');
+
+Route::delete('/admin/pcd-retrain/base-dataset', [AdminPcdRetrainController::class, 'destroyBaseDataset'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pcd_retrain.base_dataset.destroy');
+
 Route::post('/admin/pcd-retrain/{run}/sync', [AdminPcdRetrainController::class, 'sync'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.pcd_retrain.sync');

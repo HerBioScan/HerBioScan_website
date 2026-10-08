@@ -35,8 +35,8 @@ class PcdCheckRetrainThreshold extends Command
         // Herbascan refuses to train without at least one image in every
         // split. Starting a run it will reject would only burn the baseline
         // (the failed run still records its snapshot), so wait instead.
-        $splitsCovered = PcdImage::whereNotNull('verified_at')->distinct()->pluck('split')->filter()->all();
-        $missing = array_values(array_diff(['train', 'val', 'test'], $splitsCovered));
+        // Base-dataset images count towards covering a split.
+        $missing = array_keys(array_filter($retrainService->datasetSplitCounts(), fn (int $n) => $n === 0));
         if ($missing !== []) {
             $this->info('Threshold crossed, but no verified images yet in split(s): '.implode(', ', $missing).' — waiting.');
             return self::SUCCESS;

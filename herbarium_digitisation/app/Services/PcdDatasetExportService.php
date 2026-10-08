@@ -22,7 +22,15 @@ class PcdDatasetExportService
      *
      * @throws RuntimeException when there is nothing annotated to export yet
      */
-    public function buildZip(): array
+    public function __construct(private readonly PcdBaseDatasetService $baseDataset)
+    {
+    }
+
+    /**
+     * @param  bool  $includeBase  Merge the admin-uploaded base dataset in (retrain runs);
+     *                             the manual download passes false to stay verified-only.
+     */
+    public function buildZip(bool $includeBase = true): array
     {
         $images = PcdImage::query()
             ->whereNotNull('split')
@@ -31,7 +39,9 @@ class PcdDatasetExportService
             ->with('annotations')
             ->get();
 
-        if ($images->isEmpty()) {
+        $includeBase = $includeBase && $this->baseDataset->meta() !== null;
+
+        if ($images->isEmpty() && !$includeBase) {
             throw new RuntimeException(
                 'Nothing to export yet — assign a split and verify at least one annotated image first.'
             );
@@ -75,6 +85,10 @@ class PcdDatasetExportService
                 $summary[$image->split]++;
                 $ids[$image->split][] = $image->image_id;
             }
+        }
+
+        if ($includeBase) {
+            $this->baseDataset->copyInto($zip);
         }
 
         $zip->close();
