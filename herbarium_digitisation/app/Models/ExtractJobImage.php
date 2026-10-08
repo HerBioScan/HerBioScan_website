@@ -38,6 +38,8 @@ class ExtractJobImage extends Model
         'cc_payload',
         'cc_checked_at',
         'corrected_path',
+        'detections_payload',
+        'pcd_resumed_at',
         'ocr_status',
         'ocr_payload',
         'ocr_text',
@@ -58,6 +60,8 @@ class ExtractJobImage extends Model
         'cc_metrics' => 'array',
         'cc_payload' => 'array',
         'cc_checked_at' => 'datetime',
+        'detections_payload' => 'array',
+        'pcd_resumed_at' => 'datetime',
         'ocr_payload' => 'array',
         'ner_output' => 'array',
         'ocr_llm_verified' => 'array',
@@ -79,6 +83,11 @@ class ExtractJobImage extends Model
     public function job(): BelongsTo
     {
         return $this->belongsTo(ExtractJob::class, 'job_id', 'job_id');
+    }
+
+    public function pcdImage(): HasOne
+    {
+        return $this->hasOne(PcdImage::class, 'source_extract_job_image_id', 'image_id');
     }
 
     public function herbariumSheet(): HasOne

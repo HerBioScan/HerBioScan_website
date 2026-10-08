@@ -20,6 +20,7 @@ export const zh: Dictionary = {
     nav: {
         mainMenu: '主菜单',
         home: '首页',
+        dashboard: '仪表板',
         map: '地图',
         speciesDistribution: '物种分布',
         species: '物种',

@@ -20,6 +20,7 @@ export const ms: Dictionary = {
     nav: {
         mainMenu: 'Menu Utama',
         home: 'Laman Utama',
+        dashboard: 'Papan Pemuka',
         map: 'Peta',
         speciesDistribution: 'Taburan Spesies',
         species: 'Spesies',

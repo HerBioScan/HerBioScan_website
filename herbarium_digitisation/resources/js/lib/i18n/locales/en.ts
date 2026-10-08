@@ -18,6 +18,7 @@ export const en = {
     nav: {
         mainMenu: 'Main Menu',
         home: 'Home',
+        dashboard: 'Dashboard',
         map: 'Map',
         speciesDistribution: 'Species Distribution',
         species: 'Species Catalog',

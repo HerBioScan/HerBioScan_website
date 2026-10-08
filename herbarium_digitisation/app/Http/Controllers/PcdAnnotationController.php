@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\PcdAnnotation;
 use App\Models\PcdImage;
+use App\Services\HerbascanService;
 use App\Services\PcdDatasetExportService;
+use App\Services\PcdImageStorageService;
 use App\Services\PcdInferenceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
-use Intervention\Image\Drivers\Gd\Driver;
-use Intervention\Image\ImageManager;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -23,10 +23,6 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class PcdAnnotationController extends Controller
 {
-    private const DISPLAY_MAX_DIMENSION = 2500;
-
-    private const THUMBNAIL_WIDTH = 400;
-
     /**
      * List uploaded PCD images, for the PCD tab of the manual-annotation page.
      */
@@ -47,6 +43,8 @@ class PcdAnnotationController extends Controller
                 'height' => $image->height,
                 'split' => $image->split,
                 'annotationCount' => $image->annotations_count,
+                'source' => $image->source,
+                'verifiedAt' => $image->verified_at?->format('d/m/Y H:i'),
                 'createdAt' => $image->created_at?->format('d/m/Y H:i'),
             ]);
 
@@ -56,12 +54,13 @@ class PcdAnnotationController extends Controller
     /**
      * Upload a new raw training image.
      */
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, PcdImageStorageService $storage): JsonResponse
     {
         $validated = $request->validate([
-            // Full-resolution herbarium sheet scans can be large; capped just
-            // under PHP's upload_max_filesize/post_max_size (40M in this env).
-            'image' => ['required', 'image', 'max:38000'],
+            // Full-resolution herbarium sheet scans can be large. PHP's
+            // upload_max_filesize/post_max_size must be >= this; `composer serve`
+            // (composer.json) sets 200M. Keep in sync with PCD_MAX_UPLOAD_MB in annotate.tsx.
+            'image' => ['required', 'image', 'max:102400'],
             // Relative folder path from webkitRelativePath, e.g.
             // "batch_2026-09/site_a" — absent for the plain multi-file picker.
             'upload_folder' => ['nullable', 'string', 'max:255'],
@@ -70,50 +69,19 @@ class PcdAnnotationController extends Controller
         $file = $validated['image'];
         assert($file instanceof UploadedFile);
 
-        // GD decodes the full raster into memory (width x height x 4 bytes);
-        // a large herbarium scan can exceed the default 128M limit on its
-        // own, before the display/thumbnail resizes even run. Scoped bump +
-        // restore, same pattern as UploadStorageService::generateThumbnail().
-        $previousLimit = ini_get('memory_limit');
-        ini_set('memory_limit', '1024M');
-
-        try {
-            $manager = new ImageManager(new Driver);
-            $decoded = $manager->read($file->getRealPath());
-            $width = $decoded->width();
-            $height = $decoded->height();
-
-            $storedFilename = (string) Str::uuid().'.'.($file->extension() ?: 'jpg');
-
-            $originalPath = $file->storeAs('pcd-images/originals', $storedFilename, 's3');
-
-            if (! is_string($originalPath) || $originalPath === '') {
-                return response()->json(['message' => 'Failed to store the uploaded image.'], 500);
-            }
-
-            $displayPath = 'pcd-images/display/'.$storedFilename;
-            Storage::disk('s3')->put(
-                $displayPath,
-                $decoded->scaleDown(width: self::DISPLAY_MAX_DIMENSION, height: self::DISPLAY_MAX_DIMENSION)->toJpeg(quality: 90)->toString(),
-            );
-
-            $thumbnailPath = 'pcd-images/thumbnails/'.$storedFilename;
-            Storage::disk('s3')->put(
-                $thumbnailPath,
-                $decoded->scaleDown(width: self::THUMBNAIL_WIDTH)->toJpeg(quality: 85)->toString(),
-            );
-        } finally {
-            ini_set('memory_limit', $previousLimit);
-        }
+        $stored = $storage->storeFromBytes(
+            file_get_contents($file->getRealPath()),
+            $file->getClientOriginalName(),
+        );
 
         $image = PcdImage::create([
             'original_filename' => $file->getClientOriginalName(),
             'upload_folder' => $validated['upload_folder'] ?? null,
-            'storage_path' => $originalPath,
-            'display_path' => $displayPath,
-            'thumbnail_path' => $thumbnailPath,
-            'width' => $width,
-            'height' => $height,
+            'storage_path' => $stored['storagePath'],
+            'display_path' => $stored['displayPath'],
+            'thumbnail_path' => $stored['thumbnailPath'],
+            'width' => $stored['width'],
+            'height' => $stored['height'],
             // Assigned immediately so the dataset stays balanced without a
             // manual split step — see PcdImage::nextSplit().
             'split' => PcdImage::nextSplit(),
@@ -127,13 +95,13 @@ class PcdAnnotationController extends Controller
                 'id' => $image->image_id,
                 'originalFilename' => $image->original_filename,
                 'uploadFolder' => $image->upload_folder,
-                'thumbnailUrl' => $thumbnailPath
-                    ? Storage::disk('s3')->temporaryUrl($thumbnailPath, now()->addMinutes(15))
-                    : null,
+                'thumbnailUrl' => Storage::disk('s3')->temporaryUrl($stored['thumbnailPath'], now()->addMinutes(15)),
                 'width' => $image->width,
                 'height' => $image->height,
                 'split' => $image->split,
                 'annotationCount' => 0,
+                'source' => $image->source,
+                'verifiedAt' => null,
                 'createdAt' => $image->created_at?->format('d/m/Y H:i'),
             ],
         ]);
@@ -150,6 +118,8 @@ class PcdAnnotationController extends Controller
             'width' => $image->width,
             'height' => $image->height,
             'split' => $image->split,
+            'source' => $image->source,
+            'verifiedAt' => $image->verified_at?->format('d/m/Y H:i'),
             'displayUrl' => Storage::disk('s3')->temporaryUrl($image->display_path ?? $image->storage_path, now()->addMinutes(15)),
             'annotations' => $image->annotations()->get()->map(fn (PcdAnnotation $annotation) => [
                 'id' => $annotation->annotation_id,
@@ -215,9 +185,70 @@ class PcdAnnotationController extends Controller
                     'annotator_id' => $request->user()->user_id,
                 ]);
             }
+
+            // Replacing the box set invalidates any prior verification — an
+            // edited (possibly wrong) set must be re-approved before it
+            // counts toward the retrain threshold or gets exported.
+            if ($image->verified_at !== null) {
+                $image->update(['verified_at' => null, 'verified_by' => null]);
+            }
         });
 
         return response()->json(['message' => 'Annotations saved.']);
+    }
+
+    /**
+     * Human-approval checkpoint: mark this image's current annotations as
+     * reviewed and correct. Required before the image counts toward the
+     * retrain threshold or is included in any dataset export.
+     *
+     * For a digitisation-sourced image awaiting HerbaScan's detection
+     * review pause, this also resumes that image's pipeline with the
+     * accepted boxes (best-effort — a failed resume still leaves the local
+     * verification in place, since the annotation is valid PCD training
+     * data either way).
+     */
+    public function verify(Request $request, PcdImage $image, HerbascanService $herbascan): JsonResponse
+    {
+        if ($image->annotations()->count() === 0) {
+            return response()->json(['message' => 'Annotate this image before verifying it.'], 422);
+        }
+
+        $image->update([
+            'verified_at' => now(),
+            'verified_by' => $request->user()->user_id,
+        ]);
+
+        $resumed = false;
+
+        if ($image->source === 'digitisation') {
+            $jobImage = $image->sourceExtractJobImage;
+
+            if ($jobImage && $jobImage->detections_payload && $jobImage->pcd_resumed_at === null) {
+                try {
+                    $boxes = $image->annotations()->get()->map(fn (PcdAnnotation $annotation) => [
+                        'class_id' => $annotation->class_id,
+                        'x1' => ((float) $annotation->x_center - (float) $annotation->width / 2) * $image->width,
+                        'y1' => ((float) $annotation->y_center - (float) $annotation->height / 2) * $image->height,
+                        'x2' => ((float) $annotation->x_center + (float) $annotation->width / 2) * $image->width,
+                        'y2' => ((float) $annotation->y_center + (float) $annotation->height / 2) * $image->height,
+                    ])->all();
+
+                    $herbascan->resumeDetectionReview($jobImage->job->external_job_id, (string) $jobImage->image_id, $boxes);
+
+                    $jobImage->update(['pcd_resumed_at' => now()]);
+                    $resumed = true;
+                } catch (\Throwable $e) {
+                    Log::warning('PcdAnnotationController::verify: failed to resume digitisation review', [
+                        'pcd_image_id' => $image->image_id,
+                        'extract_job_image_id' => $jobImage->image_id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+        }
+
+        return response()->json(['message' => 'Image verified.', 'resumed' => $resumed]);
     }
 
     /**

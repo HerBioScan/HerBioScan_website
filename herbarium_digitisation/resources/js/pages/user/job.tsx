@@ -56,6 +56,7 @@ type JobSummaryItem = {
     updated_at: string | null;
     is_active: boolean;
     is_stuck: boolean;
+    awaiting_detection_review_count: number;
     pending_review: boolean;
     preview_url: string | null;
     preview_rotation: number | null;
@@ -782,10 +783,14 @@ function JobCard({
     item,
     onRetry,
     retrying,
+    onResumeReview,
+    resumingReview,
 }: {
     item: JobSummaryItem;
     onRetry: (jobId: string) => void;
     retrying: boolean;
+    onResumeReview: (jobId: string) => void;
+    resumingReview: boolean;
 }) {
     const { t } = useTranslation();
     const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
@@ -906,6 +911,24 @@ function JobCard({
                     </ErrorBlock>
                 ) : null}
 
+                {!workflow.isFailed && item.awaiting_detection_review_count > 0 ? (
+                    <ErrorBlock>
+                        <ErrorLabel>Awaiting Detection Review</ErrorLabel>
+                        <ErrorText>
+                            {item.awaiting_detection_review_count} image(s) need their detected boxes
+                            reviewed on the Annotate page (PCD tab) before segmentation continues.
+                        </ErrorText>
+                        <SmallBtn
+                            $variant="neutral"
+                            disabled={resumingReview}
+                            onClick={() => onResumeReview(item.job_id)}
+                            style={{ width: '100%', textAlign: 'center', marginTop: '0.4rem' }}
+                        >
+                            {resumingReview ? 'Resuming…' : 'Skip review — use detected boxes'}
+                        </SmallBtn>
+                    </ErrorBlock>
+                ) : null}
+
                 {workflow.isFailed || item.is_stuck ? (
                     <SmallBtn
                         $variant="neutral"
@@ -932,6 +955,7 @@ export default function HistoryPage() {
     const [reviewJobId, setReviewJobId] = useState<string | null>(null);
     const [ocrConfig, setOcrConfig] = useState<OcrConfig | null>(null);
     const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
+    const [resumingReviewJobId, setResumingReviewJobId] = useState<string | null>(null);
     const userId = (usePage().props as any).auth?.user?.user_id as number | undefined;
 
     // WebSocket live-updates
@@ -1020,6 +1044,35 @@ export default function HistoryPage() {
         }
     }, [t]);
 
+    const handleResumeReview = useCallback(async (jobId: string) => {
+        if (!window.confirm('Skip the box review and let HerbaScan continue with the boxes it detected?')) return;
+        setResumingReviewJobId(jobId);
+        setError(null);
+        try {
+            const res = await fetch(
+                `/api/digitisation/jobs/${encodeURIComponent(jobId)}/detection-review/resume-remaining`,
+                {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-XSRF-TOKEN': resolveXsrfCookie(),
+                    },
+                    credentials: 'same-origin',
+                },
+            );
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(payload.message || 'Could not resume the job.');
+            setJobs((prev) =>
+                prev.map((j) => (j.job_id === jobId ? { ...j, awaiting_detection_review_count: 0 } : j)),
+            );
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Could not resume the job.');
+        } finally {
+            setResumingReviewJobId(null);
+        }
+    }, []);
+
     const counts: Record<Exclude<FilterKey, 'all'>, number> = {
         pending_review: 0,
         successful: 0,
@@ -1097,6 +1150,8 @@ export default function HistoryPage() {
                                                             item={item}
                                                             onRetry={handleRetry}
                                                             retrying={retryingJobId === item.job_id}
+                                                            onResumeReview={handleResumeReview}
+                                                            resumingReview={resumingReviewJobId === item.job_id}
                                                         />
                                                     )
                                                 )}
@@ -1120,6 +1175,8 @@ export default function HistoryPage() {
                                             item={item}
                                             onRetry={handleRetry}
                                             retrying={retryingJobId === item.job_id}
+                                            onResumeReview={handleResumeReview}
+                                            resumingReview={resumingReviewJobId === item.job_id}
                                         />
                                     )
                                 )}

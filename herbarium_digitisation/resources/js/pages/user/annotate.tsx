@@ -1,6 +1,10 @@
 import { router, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
+    CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
+    Circle,
     Download,
     FilePlus2,
     FileText,
@@ -220,6 +224,13 @@ type PageProps = {
 
 // ─── PCD (Plant Component Detector) annotation ──────────────────────────────
 const PCD_PAGE_SIZE = 10;
+// Must match the `max` rule in PcdAnnotationController::store (KB there).
+const PCD_MAX_UPLOAD_MB = 100;
+
+// Comparable snapshot of the boxes — used to tell whether the editor has
+// unsaved changes (undo history can't: it isn't cleared by Save).
+const pcdBoxesSig = (boxes: { classId: number; xCenter: number; yCenter: number; width: number; height: number }[]) =>
+    JSON.stringify(boxes.map((b) => [b.classId, b.xCenter, b.yCenter, b.width, b.height]));
 
 // Matches herbascan/detection/detectors.py's PLANT_CLASSES in the Herbascan
 // repo (D:\Github\Herbascan) — the PCD model's fixed class list. Each class's
@@ -304,6 +315,8 @@ type PcdImageListItem = {
     height: number;
     split: 'train' | 'val' | 'test' | null;
     annotationCount: number;
+    source: 'upload' | 'digitisation';
+    verifiedAt: string | null;
     createdAt: string | null;
 };
 
@@ -313,6 +326,8 @@ type PcdImageDetail = {
     width: number;
     height: number;
     split: 'train' | 'val' | 'test' | null;
+    source: 'upload' | 'digitisation';
+    verifiedAt: string | null;
     displayUrl: string;
     annotations: { id: number; classId: number; xCenter: number; yCenter: number; width: number; height: number }[];
 };
@@ -969,6 +984,22 @@ const ExportCancelButton = styled.button`
 `;
 
 // ─── PCD-specific styled components ─────────────────────────────────────────
+
+const PcdNavRow = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.85rem;
+`;
+
+const PcdStatusBadge = styled.span<{ $done: boolean }>`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-weight: 700;
+    color: ${(p) => (p.$done ? '#16a34a' : p.theme.mutedText)};
+`;
 
 const PcdEditorToolbar = styled.div`
     display: flex;
@@ -1677,7 +1708,10 @@ export default function AdminAnnotate() {
     const [pcdDetail, setPcdDetail] = useState<PcdImageDetail | null>(null);
     const [pcdBoxes, setPcdBoxes] = useState<PcdBox[]>([]);
     const [pcdSelectedBoxId, setPcdSelectedBoxId] = useState<string | null>(null);
-    const [pcdMode, setPcdMode] = useState<PcdMode>('draw');
+    const [pcdMode, setPcdMode] = useState<PcdMode>('edit');
+    // CVAT-style: drawing is one-shot (back to edit after each box) unless sticky.
+    const [pcdStickyDraw, setPcdStickyDraw] = useState(false);
+    const [pcdSavedSig, setPcdSavedSig] = useState('[]');
     const [pcdClassFilter, setPcdClassFilter] = useState<number | 'all'>('all');
 
     const [pcdZoomScale, setPcdZoomScale] = useState(1);
@@ -1840,16 +1874,16 @@ export default function AdminAnnotate() {
             const data = (await apiFetch(`/api/pcd-images/${id}`)) as PcdImageDetail;
             setPcdSelectedImageId(id);
             setPcdDetail(data);
-            setPcdBoxes(
-                data.annotations.map((a) => ({
-                    id: `saved-${a.id}`,
-                    classId: a.classId,
-                    xCenter: a.xCenter,
-                    yCenter: a.yCenter,
-                    width: a.width,
-                    height: a.height,
-                })),
-            );
+            const loadedBoxes = data.annotations.map((a) => ({
+                id: `saved-${a.id}`,
+                classId: a.classId,
+                xCenter: a.xCenter,
+                yCenter: a.yCenter,
+                width: a.width,
+                height: a.height,
+            }));
+            setPcdBoxes(loadedBoxes);
+            setPcdSavedSig(pcdBoxesSig(loadedBoxes));
             setPcdSelectedBoxId(null);
             resetPcdHistory();
             setPcdScreen('editor');
@@ -1873,7 +1907,9 @@ export default function AdminAnnotate() {
 
         // Folder selection (webkitdirectory) returns every file in the tree,
         // not just images, and ignores the input's accept="image/*" hint.
-        const allImageFiles = Array.from(fileList).filter(isPcdImageFile);
+        const pickedImageFiles = Array.from(fileList).filter(isPcdImageFile);
+        const allImageFiles = pickedImageFiles.filter((file) => file.size <= PCD_MAX_UPLOAD_MB * 1024 * 1024);
+        const tooLarge = pickedImageFiles.length - allImageFiles.length;
         if (pcdUploadInputRef.current) pcdUploadInputRef.current.value = '';
         if (pcdFolderInputRef.current) pcdFolderInputRef.current.value = '';
 
@@ -1890,21 +1926,26 @@ export default function AdminAnnotate() {
         const files = allImageFiles.filter((file) => !alreadyUploaded.has(file.name));
         const skipped = allImageFiles.length - files.length;
 
+        const tooLargeNote = tooLarge > 0 ? ` ${tooLarge} image(s) over ${PCD_MAX_UPLOAD_MB} MB were skipped.` : '';
+
         if (files.length === 0) {
-            setPcdStatusMsg({
-                type: 'error',
-                text: skipped > 0
+            const reason =
+                skipped > 0
                     ? t('annotate.pcd.msg.allAlreadyUploaded', { n: skipped })
-                    : t('annotate.pcd.msg.noImageFiles'),
-            });
+                    : tooLarge > 0
+                      ? ''
+                      : t('annotate.pcd.msg.noImageFiles');
+            setPcdStatusMsg({ type: 'error', text: (reason + tooLargeNote).trim() });
             return;
         }
 
         setPcdStatusMsg(
-            skipped > 0
+            skipped > 0 || tooLarge > 0
                 ? {
                       type: 'success',
-                      text: t('annotate.pcd.msg.uploadingSkipped', { n: files.length, skipped }),
+                      text: skipped > 0
+                          ? t('annotate.pcd.msg.uploadingSkipped', { n: files.length, skipped }) + tooLargeNote
+                          : `Uploading ${files.length} image(s)…${tooLargeNote}`,
                   }
                 : null,
         );
@@ -1921,8 +1962,8 @@ export default function AdminAnnotate() {
             height: b.height,
         }));
 
-    const handlePcdSave = async () => {
-        if (pcdSelectedImageId === null) return;
+    const handlePcdSave = async (): Promise<boolean> => {
+        if (pcdSelectedImageId === null) return false;
         setPcdIsSaving(true);
         setPcdStatusMsg(null);
         try {
@@ -1930,10 +1971,43 @@ export default function AdminAnnotate() {
                 method: 'PUT',
                 body: JSON.stringify({ boxes: pcdBoxesToPayload(pcdBoxes) }),
             });
+            setPcdSavedSig(pcdBoxesSig(pcdBoxes));
             await loadPcdImages();
             setPcdStatusMsg({ type: 'success', text: t('annotate.pcd.msg.saved') });
+            return true;
         } catch (error) {
             setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : t('annotate.pcd.msg.saveFailed') });
+            return false;
+        } finally {
+            setPcdIsSaving(false);
+        }
+    };
+
+    const handlePcdVerify = async () => {
+        if (pcdSelectedImageId === null) return;
+
+        if (pcdIsDirty) {
+            const saved = await handlePcdSave();
+            if (!saved) return;
+        }
+
+        setPcdIsSaving(true);
+        setPcdStatusMsg(null);
+        try {
+            const data = (await apiFetch(`/api/pcd-images/${pcdSelectedImageId}/verify`, { method: 'PUT' })) as {
+                resumed: boolean;
+            };
+            await openPcdImage(pcdSelectedImageId);
+            await loadPcdImages();
+            setPcdStatusMsg({
+                type: 'success',
+                text:
+                    pcdDetail?.source === 'digitisation' && !data.resumed
+                        ? 'Verified, but resuming digitisation failed — this image still counts as PCD training data.'
+                        : 'Image verified.',
+            });
+        } catch (error) {
+            setPcdStatusMsg({ type: 'error', text: error instanceof Error ? error.message : 'Verify failed.' });
         } finally {
             setPcdIsSaving(false);
         }
@@ -1994,6 +2068,23 @@ export default function AdminAnnotate() {
                   ),
         [pcdImages, pcdFolderFilter],
     );
+
+    const pcdCurrentIdx = pcdFilteredImages.findIndex((img) => img.id === pcdSelectedImageId);
+    const pcdPrevId = pcdCurrentIdx > 0 ? pcdFilteredImages[pcdCurrentIdx - 1].id : null;
+    const pcdNextId =
+        pcdCurrentIdx >= 0 && pcdCurrentIdx < pcdFilteredImages.length - 1 ? pcdFilteredImages[pcdCurrentIdx + 1].id : null;
+    const pcdIsDirty = pcdBoxesSig(pcdBoxes) !== pcdSavedSig;
+
+    const goToPcdImage = (id: number | null) => {
+        if (id === null || pcdIsLoadingDetail) return;
+        if (pcdIsDirty && !window.confirm('You have unsaved boxes on this image. Leave without saving?')) return;
+        void openPcdImage(id);
+    };
+
+    const saveAndGoNextPcd = async () => {
+        if (pcdNextId === null) return void handlePcdSave();
+        if (await handlePcdSave()) void openPcdImage(pcdNextId);
+    };
 
     const pcdTotalPages = Math.max(1, Math.ceil(pcdFilteredImages.length / PCD_PAGE_SIZE));
     // Clamped purely during render, never written back to pcdPageRaw —
@@ -2137,6 +2228,7 @@ export default function AdminAnnotate() {
                 const id = nextPcdId('new');
                 setPcdBoxes((prev) => [...prev, { id, classId: 0, ...box }]);
                 setPcdSelectedBoxId(id);
+                if (!pcdStickyDraw) setPcdMode('edit');
             }
         } else if (pcdDrag?.type === 'move' || pcdDrag?.type === 'resize-tl' || pcdDrag?.type === 'resize-br') {
             if (pcdDragStartBoxesRef.current) {
@@ -2208,13 +2300,35 @@ export default function AdminAnnotate() {
             const target = e.target as HTMLElement | null;
             if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) return;
 
+            const key = e.key.toLowerCase();
+            const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+
             if (e.key === 'Delete' && pcdSelectedBoxId) {
                 e.preventDefault();
                 deletePcdBox(pcdSelectedBoxId);
-            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+            } else if ((e.ctrlKey || e.metaKey) && key === 's') {
+                e.preventDefault();
+                void handlePcdSave();
+            } else if (plain && key === 'n') {
+                // N = draw one box; Shift+N = keep drawing until switched off.
+                setPcdStickyDraw(e.shiftKey);
+                setPcdMode('draw');
+            } else if (plain && key === 'h') {
+                setPcdMode('pan');
+            } else if (plain && key === 'v') {
+                setPcdMode('edit');
+            } else if (plain && key === 'f') {
+                goToPcdImage(pcdNextId);
+            } else if (plain && key === 'd') {
+                goToPcdImage(pcdPrevId);
+            } else if (e.key === 'Escape') {
+                setPcdSelectedBoxId(null);
+                setPcdStickyDraw(false);
+                setPcdMode('edit');
+            } else if ((e.ctrlKey || e.metaKey) && key === 'z') {
                 e.preventDefault();
                 undoPcdBoxes();
-            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+            } else if ((e.ctrlKey || e.metaKey) && key === 'y') {
                 e.preventDefault();
                 redoPcdBoxes();
             }
@@ -3159,11 +3273,48 @@ export default function AdminAnnotate() {
                         <LeftColumn>
                             <SectionTitle>{pcdDetail.originalFilename}</SectionTitle>
 
+                            <PcdNavRow>
+                                <ToolbarButton
+                                    type="button"
+                                    title="Previous image (D)"
+                                    onClick={() => goToPcdImage(pcdPrevId)}
+                                    disabled={pcdPrevId === null || pcdIsLoadingDetail}
+                                >
+                                    <ChevronLeft size={16} />
+                                </ToolbarButton>
+                                <span>
+                                    {pcdCurrentIdx >= 0 ? pcdCurrentIdx + 1 : '–'} / {pcdFilteredImages.length}
+                                </span>
+                                <ToolbarButton
+                                    type="button"
+                                    title="Next image (F)"
+                                    onClick={() => goToPcdImage(pcdNextId)}
+                                    disabled={pcdNextId === null || pcdIsLoadingDetail}
+                                >
+                                    <ChevronRight size={16} />
+                                </ToolbarButton>
+                                <PcdStatusBadge $done={pcdBoxes.length > 0}>
+                                    {pcdBoxes.length > 0 ? <CheckCircle2 size={14} /> : <Circle size={14} />}
+                                    {pcdBoxes.length > 0 ? `Annotated (${pcdBoxes.length})` : 'Not annotated'}
+                                    {pcdIsDirty && ' · unsaved'}
+                                </PcdStatusBadge>
+                                <PcdStatusBadge $done={!!pcdDetail.verifiedAt}>
+                                    {pcdDetail.verifiedAt ? <CheckCircle2 size={14} /> : <Circle size={14} />}
+                                    {pcdDetail.verifiedAt
+                                        ? 'Verified'
+                                        : pcdDetail.source === 'digitisation'
+                                          ? 'Awaiting digitisation resume'
+                                          : 'Not verified'}
+                                </PcdStatusBadge>
+                            </PcdNavRow>
+
                             <PcdEditorToolbar>
                                 <ToggleGroup type="single" value={pcdMode} onValueChange={(v) => v && setPcdMode(v as PcdMode)}>
-                                    <ToggleGroupItem value="draw">{t('annotate.pcd.draw')}</ToggleGroupItem>
-                                    <ToggleGroupItem value="edit">{t('annotate.pcd.selectEdit')}</ToggleGroupItem>
-                                    <ToggleGroupItem value="pan">{t('annotate.pcd.pan')}</ToggleGroupItem>
+                                    <ToggleGroupItem value="draw" title="N = one box, Shift+N = keep drawing">
+                                        {t('annotate.pcd.draw')} (N){pcdStickyDraw && ' ∞'}
+                                    </ToggleGroupItem>
+                                    <ToggleGroupItem value="edit" title="V or Esc">{t('annotate.pcd.selectEdit')} (V)</ToggleGroupItem>
+                                    <ToggleGroupItem value="pan" title="H">{t('annotate.pcd.pan')} (H)</ToggleGroupItem>
                                 </ToggleGroup>
 
                                 <PrimaryButton
@@ -3402,7 +3553,23 @@ export default function AdminAnnotate() {
                             )}
 
                             <PrimaryButton onClick={() => void handlePcdSave()} disabled={pcdIsSaving || pcdIsLoadingDetail}>
-                                {pcdIsSaving ? t('annotate.saving') : t('annotate.pcd.save')}
+                                {pcdIsSaving ? t('annotate.saving') : `${t('annotate.pcd.save')} (Ctrl+S)`}
+                            </PrimaryButton>
+                            <PrimaryButton
+                                onClick={() => void saveAndGoNextPcd()}
+                                disabled={pcdIsSaving || pcdIsLoadingDetail || pcdNextId === null}
+                            >
+                                Save &amp; Next
+                            </PrimaryButton>
+                            <PrimaryButton
+                                onClick={() => void handlePcdVerify()}
+                                disabled={pcdIsSaving || pcdIsLoadingDetail || pcdBoxes.length === 0 || !!pcdDetail?.verifiedAt}
+                            >
+                                {pcdDetail?.verifiedAt
+                                    ? 'Verified'
+                                    : pcdDetail?.source === 'digitisation'
+                                      ? 'Accept & Resume Digitisation'
+                                      : 'Verify'}
                             </PrimaryButton>
 
                             {pcdStatusMsg && (
@@ -3540,7 +3707,20 @@ export default function AdminAnnotate() {
                                                 {item.originalFilename}
                                             </td>
                                             <td>{item.width}×{item.height}</td>
-                                            <td>{item.annotationCount}</td>
+                                            <td>
+                                                <PcdStatusBadge $done={item.annotationCount > 0}>
+                                                    {item.annotationCount > 0 ? <CheckCircle2 size={14} /> : <Circle size={14} />}
+                                                    {item.annotationCount > 0 ? item.annotationCount : 'None'}
+                                                </PcdStatusBadge>
+                                                <PcdStatusBadge $done={!!item.verifiedAt}>
+                                                    {item.verifiedAt ? <CheckCircle2 size={14} /> : <Circle size={14} />}
+                                                    {item.verifiedAt
+                                                        ? 'Verified'
+                                                        : item.source === 'digitisation'
+                                                          ? 'Awaiting resume'
+                                                          : 'Unverified'}
+                                                </PcdStatusBadge>
+                                            </td>
                                             <td style={{ textTransform: 'capitalize' }}>{item.split ?? '—'}</td>
                                             <td>{item.uploadFolder ?? '—'}</td>
                                             <td>{item.createdAt ?? '—'}</td>

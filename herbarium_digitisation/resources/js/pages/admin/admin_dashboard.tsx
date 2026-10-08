@@ -12,10 +12,7 @@ import {
   UserCog,
   Trash2,
   Mail ,
-  X,
-  FolderInput,
-  ToggleLeft,
-  Cpu
+  X
 } from 'lucide-react';
 import {
   MainContent,
@@ -249,27 +246,6 @@ export default function AdminDashboard() {
           <HeaderActions>
             <LanguageSwitcher />
             <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-              <Link href="/admin/pipeline-settings" style={{ textDecoration: 'none' }}>
-                <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
-                  alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
-                  border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
-                  <ToggleLeft size={18} style={{ flexShrink: 0 }} /> {t('admin.pipelineSettings')}
-                </PrimaryButton>
-              </Link>
-              <Link href="/admin/wfo-import" style={{ textDecoration: 'none' }}>
-                <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
-                  alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
-                  border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
-                  <FolderInput size={18} style={{ flexShrink: 0 }} /> {t('admin.wfoSpeciesData')}
-                </PrimaryButton>
-              </Link>
-              <Link href="/admin/pcd-retrain" style={{ textDecoration: 'none' }}>
-                <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
-                  alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
-                  border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
-                  <Cpu size={18} style={{ flexShrink: 0 }} /> {t('admin.pcdRetraining')}
-                </PrimaryButton>
-              </Link>
               <Link href="/admin/users/create" style={{ textDecoration: 'none' }}>
                 <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
                   alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap' }}>
