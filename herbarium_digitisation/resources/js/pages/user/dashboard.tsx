@@ -14,7 +14,6 @@ import React, { useRef, useState, useEffect } from 'react';
 import styled, { useTheme } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
 import { LanguageSwitcher } from '@/components/language-switcher';
-import { ServiceStatusBadge } from '@/components/service-status-badge';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
 import {
@@ -501,15 +500,6 @@ export default function Home() {
                     </PageHeader>
                     <HeaderActions>
                         <LanguageSwitcher />
-                        <ServiceStatusBadge
-                            services={[
-                                'vite',
-                                'laravel',
-                                'database',
-                                'seaweedfs',
-                                'reverb',
-                            ]}
-                        />
                     </HeaderActions>
                 </HeaderRow>
 
