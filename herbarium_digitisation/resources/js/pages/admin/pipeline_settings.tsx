@@ -55,6 +55,13 @@ const ServiceRow = styled.div`
   }
 `;
 
+const ServiceInfo = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+`;
+
 const ServiceControls = styled.div`
   display: flex;
   align-items: center;
