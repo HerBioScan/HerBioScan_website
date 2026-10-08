@@ -509,10 +509,21 @@ class AnnotationController extends Controller
         // truth. Keeping a frozen "done" copy around would let the two drift
         // out of sync the next time the sheet is edited elsewhere, so it's
         // deleted rather than kept like a normal (non-sheet-linked) annotation.
-        if ($annotation->original_image_path) {
+        //
+        // openOrCreateForSheet() prefills a fresh draft's original_image_path
+        // with the SAME storage path as the sheet's own image (it's a pointer,
+        // not a copy) so the editor has something to show. Deleting that path
+        // here would delete the sheet's live image out from under it - only
+        // delete when the annotation's image path genuinely differs from what
+        // the sheet is still pointing at (a real replacement upload).
+        $sheetImagePaths = $sheet
+            ? array_filter([$sheet->sheet_original_path, $sheet->sheet_image_path, $sheet->sheet_thumbnail_path])
+            : [];
+
+        if ($annotation->original_image_path && !in_array($annotation->original_image_path, $sheetImagePaths, true)) {
             Storage::disk('s3')->delete($annotation->original_image_path);
         }
-        if ($annotation->concat_image_path) {
+        if ($annotation->concat_image_path && !in_array($annotation->concat_image_path, $sheetImagePaths, true)) {
             Storage::disk('s3')->delete($annotation->concat_image_path);
         }
         $annotation->delete();
