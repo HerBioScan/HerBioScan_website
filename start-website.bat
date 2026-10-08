@@ -1,7 +1,10 @@
 @echo off
+setlocal EnableDelayedExpansion
 REM start-website.bat - Launch the website (Laravel backend + Vite frontend +
-REM SeaweedFS storage). Skips the AI/OCR/IQC/CC/HerbaScan/Ollama pipeline
-REM microservices - see start-dev.ps1 for the full stack.
+REM SeaweedFS storage), with prompts to optionally also start the OCR
+REM pipeline (Tesseract) and/or its GLM variant. Everything else (AI
+REM identification, IQC, CC, HerbaScan, Ollama) is still skipped - see
+REM start-dev.ps1 for the full stack.
 REM Usage: double-click, or run "start-website.bat" from a terminal.
 REM
 REM Override the SeaweedFS folder (must contain weed.exe, s3.json, and a
@@ -54,6 +57,33 @@ if exist "%SEAWEED_PATH%\weed.exe" (
 ) else (
     echo   weed.exe not found at %SEAWEED_PATH% - see README "SeaweedFS (Object Storage)"
     echo   ^(set SEAWEED_PATH before running this script to override^)
+)
+
+set OCR_APP_DIR=%ROOT%digitisation_pipeline\app
+set OCR_VENV=%ROOT%digitisation_pipeline\ocr-env\Scripts\activate.bat
+
+if exist "%OCR_VENV%" (
+    echo.
+    echo [opt] OCR Pipeline - Tesseract (port 8002)
+    set START_OCR=
+    set /p START_OCR="  Start it? (y/N): "
+    if /i "!START_OCR!"=="y" (
+        start "OCR-Tesseract" cmd /k "cd /d "%OCR_APP_DIR%" && ..\ocr-env\Scripts\activate.bat && python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
+        echo   Started: [OCR-Tesseract]
+    )
+
+    echo.
+    echo [opt] OCR Pipeline - GLM variant (port 8004) - GPU required
+    set START_GLM=
+    set /p START_GLM="  Start it? (y/N): "
+    if /i "!START_GLM!"=="y" (
+        start "OCR-GLM" cmd /k "cd /d "%OCR_APP_DIR%" && ..\ocr-env\Scripts\activate.bat && python -m uvicorn glm_app:app --reload --host 0.0.0.0 --port 8004"
+        echo   Started: [OCR-GLM]
+    )
+) else (
+    echo.
+    echo [opt] OCR Pipeline / GLM variant skipped - venv not found at %OCR_VENV%
+    echo   ^(see README "OCR Pipeline" to set it up^)
 )
 
 echo.

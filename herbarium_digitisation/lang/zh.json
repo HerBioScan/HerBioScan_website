@@ -1,0 +1,15 @@
+{
+    "This email is not registered in our system.": "此电子邮件尚未在系统中注册。",
+    "The password you entered is incorrect.": "您输入的密码不正确。",
+    "Your account has been deactivated. Please contact an administrator.": "您的账户已被停用，请联系管理员。",
+    "Account created successfully. Please sign in.": "账户创建成功，请登录。",
+    "Password reset successfully. Please sign in.": "密码重置成功，请登录。",
+    "A retrain run is already in progress. Wait for it to finish before starting another.": "已有重新训练任务正在进行，请等待其完成后再启动新的任务。",
+    "Only a completed run can be promoted.": "只有已完成的任务才能推送。",
+    "Only a completed run can be discarded.": "只有已完成的任务才能放弃。",
+    "Promote failed: :error": "推送失败：:error",
+    "PCD weights promoted.": "PCD 权重已推送。",
+    "Run discarded.": "任务已放弃。",
+    "That directory does not exist on the server.": "服务器上不存在该目录。",
+    "Missing required file(s) in that directory: :files": "该目录缺少必需的文件：:files"
+}

@@ -66,7 +66,11 @@ class IdentificationRequestSeeder extends Seeder
         ];
 
         foreach ($requests as $scenario) {
-            $request = IdentificationRequest::create($scenario['data']);
+            // Seeded jobs are shared demo data: visible to every user, read-only.
+            $request = IdentificationRequest::create([
+                ...$scenario['data'],
+                'is_shared' => true,
+            ]);
 
             foreach ($scenario['predictions'] as $pred) {
                 IdentificationPrediction::create([

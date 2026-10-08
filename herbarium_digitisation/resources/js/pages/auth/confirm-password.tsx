@@ -1,50 +1,73 @@
 import { Form, Head } from '@inertiajs/react';
-import InputError from '@/components/input-error';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
-import AuthLayout from '@/layouts/auth-layout';
+import { Eye, EyeOff } from 'lucide-react';
+import { useState } from 'react';
+import styled from 'styled-components';
+import HerbascanAuthLayout, {
+    AuthFieldError,
+    AuthFormGroup,
+    AuthInput,
+    AuthPasswordWrapper,
+    AuthToggleButton,
+} from '@/layouts/auth/herbascan-auth-layout';
 import { store } from '@/routes/password/confirm';
+import { FormLabel, PrimaryButton as SubmitButton } from '@/styles/shared';
+
+// <Form> already renders the <form>, so this only provides the spacing.
+const FormBody = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 1.3rem;
+`;
 
 export default function ConfirmPassword() {
+    const [showPassword, setShowPassword] = useState(false);
+
     return (
-        <AuthLayout
+        <HerbascanAuthLayout
             title="Confirm your password"
-            description="This is a secure area of the application. Please confirm your password before continuing."
+            subtitle="This is a secure area of the application. Please confirm your password before continuing."
         >
             <Head title="Confirm password" />
 
             <Form {...store.form()} resetOnSuccess={['password']}>
                 {({ processing, errors }) => (
-                    <div className="space-y-6">
-                        <div className="grid gap-2">
-                            <Label htmlFor="password">Password</Label>
-                            <Input
-                                id="password"
-                                type="password"
-                                name="password"
-                                placeholder="Password"
-                                autoComplete="current-password"
-                                autoFocus
-                            />
+                    <FormBody>
+                        <AuthFormGroup>
+                            <FormLabel htmlFor="password">Password</FormLabel>
+                            <AuthPasswordWrapper>
+                                <AuthInput
+                                    id="password"
+                                    type={showPassword ? 'text' : 'password'}
+                                    name="password"
+                                    placeholder="Enter your password"
+                                    autoComplete="current-password"
+                                    autoFocus
+                                    $hasError={!!errors.password}
+                                    style={{ flex: 1, paddingRight: '3rem' }}
+                                />
+                                <AuthToggleButton
+                                    type="button"
+                                    onClick={() => setShowPassword((v) => !v)}
+                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                >
+                                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                </AuthToggleButton>
+                            </AuthPasswordWrapper>
+                            {errors.password && (
+                                <AuthFieldError>{errors.password}</AuthFieldError>
+                            )}
+                        </AuthFormGroup>
 
-                            <InputError message={errors.password} />
-                        </div>
-
-                        <div className="flex items-center">
-                            <Button
-                                className="w-full"
-                                disabled={processing}
-                                data-test="confirm-password-button"
-                            >
-                                {processing && <Spinner />}
-                                Confirm password
-                            </Button>
-                        </div>
-                    </div>
+                        <SubmitButton
+                            type="submit"
+                            disabled={processing}
+                            data-test="confirm-password-button"
+                        >
+                            {processing ? 'Confirming...' : 'Confirm Password'}
+                        </SubmitButton>
+                    </FormBody>
                 )}
             </Form>
-        </AuthLayout>
+        </HerbascanAuthLayout>
     );
 }

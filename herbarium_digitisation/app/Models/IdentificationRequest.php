@@ -11,6 +11,7 @@ class IdentificationRequest extends Model
 {
     protected $fillable = [
         'user_id',
+        'is_shared',
         'image_path',
         'status',
         'predicted_species',
@@ -22,6 +23,10 @@ class IdentificationRequest extends Model
         'correction_note',
         'corrected_by',
         'corrected_at'
+    ];
+
+    protected $casts = [
+        'is_shared' => 'boolean',
     ];
 
     /**

@@ -2,6 +2,7 @@ import styled from 'styled-components';
 import { router } from '@inertiajs/react';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { typography } from '@/styles/shared';
+import { useTranslation } from '@/lib/i18n';
 
 const SpecimenCard = styled.div`
     flex: 1;
@@ -117,6 +118,7 @@ export function SpecimenDetailPanel({
     onSelectFromGroup,
     onBackToGroup,
 }: SpecimenDetailPanelProps) {
+    const { t } = useTranslation();
     return (
         <SpecimenCard
             style={{
@@ -156,7 +158,9 @@ export function SpecimenDetailPanel({
                                 color: '#555',
                             }}
                         >
-                            {selectedGroup.length} specimens at this location
+                            {t('specimenPanel.specimensAtLocation', {
+                                n: selectedGroup.length,
+                            })}
                         </span>
                     </div>
                     <div
@@ -253,7 +257,7 @@ export function SpecimenDetailPanel({
                                 fontSize: typography.sizes.small,
                             }}
                         >
-                            No Image Available
+                            {t('specimenPanel.noImage')}
                         </div>
                     )}
 
@@ -286,14 +290,17 @@ export function SpecimenDetailPanel({
                         }}
                     >
                         <p>
-                            <b>Collector:</b> {selectedSpecimen.collector}
+                            <b>{t('specimenPanel.collector')}</b>{' '}
+                            {selectedSpecimen.collector}
                         </p>
                         <p>
-                            <b>Locality:</b> {selectedSpecimen.location},{' '}
+                            <b>{t('specimenPanel.locality')}</b>{' '}
+                            {selectedSpecimen.location},{' '}
                             {selectedSpecimen.country}
                         </p>
                         <p>
-                            <b>Collection Date:</b> {selectedSpecimen.full_date}
+                            <b>{t('specimenPanel.collectionDate')}</b>{' '}
+                            {selectedSpecimen.full_date}
                         </p>
                     </div>
                     <ActionRow>
@@ -313,7 +320,7 @@ export function SpecimenDetailPanel({
                                     <polyline points="12 19 5 12 12 5"></polyline>
                                 </svg>
                                 <span className="action-label">
-                                    Specimen List
+                                    {t('specimenPanel.specimenList')}
                                 </span>
                             </ActionButton>
                         )}
@@ -324,7 +331,9 @@ export function SpecimenDetailPanel({
                                 });
                             }}
                         >
-                            <span className="action-label">View Details</span>
+                            <span className="action-label">
+                                {t('specimenPanel.viewDetails')}
+                            </span>
                             <svg
                                 width="16"
                                 height="16"
@@ -343,7 +352,7 @@ export function SpecimenDetailPanel({
                 </div>
             ) : (
                 <div style={{ padding: '20px' }}>
-                    Click a marker to view specimen details
+                    {t('specimenPanel.clickMarker')}
                 </div>
             )}
         </SpecimenCard>

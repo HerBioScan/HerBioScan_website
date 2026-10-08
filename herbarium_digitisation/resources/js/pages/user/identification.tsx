@@ -4,6 +4,7 @@ import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { resolveXsrfCookie } from '@/lib/csrf';
+import { useTranslation } from '@/lib/i18n';
 import {
     ChevronRight,
     ChevronDown,
@@ -12,6 +13,7 @@ import {
     Lock,
     AlertCircle,
     Info,
+    RotateCcw,
 } from 'lucide-react';
 import { usePage, router } from '@inertiajs/react';
 import {
@@ -803,6 +805,8 @@ const SpeciesInfoPanel = styled.div`
 `;
 
 export default function Identification() {
+    const { t } = useTranslation();
+
     //Prediction type
     type Prediction = {
         name: string;
@@ -1151,16 +1155,14 @@ export default function Identification() {
         window.addEventListener('beforeunload', handleBeforeUnload);
 
         const removeInertiaGuard = router.on('before', () => {
-            return window.confirm(
-                'Your image is still being submitted. If you leave now the job will not be queued. Leave anyway?',
-            );
+            return window.confirm(t('identification.leaveWarning'));
         });
 
         return () => {
             window.removeEventListener('beforeunload', handleBeforeUnload);
             removeInertiaGuard();
         };
-    }, [predictionloading, requestId, isHistoryView]);
+    }, [predictionloading, requestId, isHistoryView, t]);
 
     // Handle file upload
     const getCsrfHeader = (): Record<string, string> => {
@@ -1226,8 +1228,10 @@ export default function Identification() {
                 setImageUrl(null);
                 setServiceError(
                     response.status >= 500
-                        ? 'The identification pipeline is not responding. Please ensure the microservice is running and try again.'
-                        : `Submission failed (HTTP ${response.status}). Please try again.`,
+                        ? t('identification.pipelineNotResponding')
+                        : t('identification.submissionFailed', {
+                              status: response.status,
+                          }),
                 );
                 return;
             }
@@ -1239,15 +1243,13 @@ export default function Identification() {
             console.error('Identify API error:', err);
             setPredictionLoading(false);
             setImageUrl(null);
-            setServiceError(
-                'Could not reach the server. Please check your connection and try again.',
-            );
+            setServiceError(t('identification.cannotReachServerCheck'));
         }
     }
 
     async function handleConfirmSpecies() {
         if (!requestId && !id) {
-            alert('No identification request found.');
+            alert(t('identification.noRequest'));
             return;
         }
 
@@ -1273,12 +1275,12 @@ export default function Identification() {
 
             if (!response.ok) {
                 console.error(data);
-                alert(data?.error || 'Failed to save correction.');
+                alert(data?.error || t('identification.saveCorrectionFailed'));
                 return;
             }
 
             setConfirmationMessage(
-                data?.message || 'Species confirmation saved successfully.',
+                data?.message || t('identification.confirmationSaved'),
             );
             setJobMeta((prev: any) => ({
                 ...(prev || {}),
@@ -1288,7 +1290,7 @@ export default function Identification() {
             }));
         } catch (err) {
             console.error(err);
-            alert('Error saving confirmation.');
+            alert(t('identification.saveConfirmationError'));
         } finally {
             setSavingCorrection(false);
         }
@@ -1310,7 +1312,7 @@ export default function Identification() {
             const data = await response.json();
 
             if (!response.ok) {
-                alert(data?.error || 'Failed to retry this job.');
+                alert(data?.error || t('identification.retryFailed'));
                 return;
             }
 
@@ -1323,7 +1325,7 @@ export default function Identification() {
             setRequestId(data.request_id);
         } catch (err) {
             console.error('Retry failed:', err);
-            alert('Could not reach the server. Please try again.');
+            alert(t('identification.cannotReachServer'));
         } finally {
             setRetryingStuckJob(false);
         }
@@ -1361,15 +1363,15 @@ export default function Identification() {
             <AppSidebar />
             <MainContent>
                 <Header>
-                    <h1>Species Identification</h1>
-                    <p>Analyze and Save Specimen Data</p>
+                    <h1>{t('identification.title')}</h1>
+                    <p>{t('identification.subtitle')}</p>
                 </Header>
                 <GlossarySection>
                     <InfoToggle onClick={() => setShowGlossary((v) => !v)}>
                         <Info size={14} />
                         {showGlossary
-                            ? 'Hide explanation'
-                            : 'What do these mean?'}
+                            ? t('identification.hideExplanation')
+                            : t('identification.whatDoTheseMean')}
                         <ChevronDown
                             size={14}
                             style={{
@@ -1382,27 +1384,24 @@ export default function Identification() {
                     {showGlossary && (
                         <InfoBox>
                             <GlossaryItem>
-                                <GlossaryTerm>Raw Image</GlossaryTerm>
-                                <span>
-                                    The original photo you uploaded, shown
-                                    exactly as captured. Click it to upload a
-                                    new photo.
-                                </span>
+                                <GlossaryTerm>
+                                    {t('identification.rawImage')}
+                                </GlossaryTerm>
+                                <span>{t('identification.rawImageBody')}</span>
                             </GlossaryItem>
                             <GlossaryItem>
-                                <GlossaryTerm>GradCAM</GlossaryTerm>
-                                <span>
-                                    Gradient-weighted Class Activation Mapping:
-                                    a heatmap laid over your photo showing which
-                                    parts the AI model focused on to make its
-                                    prediction. Use it to check that the model
-                                    looked at the plant itself (leaves,
-                                    flowers) rather than the background.
-                                </span>
+                                <GlossaryTerm>
+                                    {t('identification.gradcam')}
+                                </GlossaryTerm>
+                                <span>{t('identification.gradcamBody')}</span>
                                 <HeatmapLegendBar />
                                 <HeatmapLegendLabels>
-                                    <span>Low influence</span>
-                                    <span>High influence</span>
+                                    <span>
+                                        {t('identification.lowInfluence')}
+                                    </span>
+                                    <span>
+                                        {t('identification.highInfluence')}
+                                    </span>
                                 </HeatmapLegendLabels>
                             </GlossaryItem>
                         </InfoBox>
@@ -1413,7 +1412,7 @@ export default function Identification() {
                     <ServiceErrorBanner>
                         <AlertCircle size={18} />
                         <div>
-                            <h4>Service Unavailable</h4>
+                            <h4>{t('identification.serviceUnavailable')}</h4>
                             <p>{serviceError}</p>
                         </div>
                     </ServiceErrorBanner>
@@ -1423,19 +1422,21 @@ export default function Identification() {
                     <LeftColumn>
                         <Card $isColumn style={{ flex: 1, minHeight: 0 }}>
                             <ImageCardHeader>
-                                <ImageCardTitle>Upload Image</ImageCardTitle>
+                                <ImageCardTitle>
+                                    {t('identification.uploadImage')}
+                                </ImageCardTitle>
                                 <TabContainer>
                                     <TabButton
                                         $active={activeTab === 'raw'}
                                         onClick={() => setActiveTab('raw')}
                                     >
-                                        Raw Image
+                                        {t('identification.rawImage')}
                                     </TabButton>
                                     <TabButton
                                         $active={activeTab === 'gradcam'}
                                         onClick={() => setActiveTab('gradcam')}
                                     >
-                                        GradCAM
+                                        {t('identification.gradcam')}
                                     </TabButton>
                                 </TabContainer>
                             </ImageCardHeader>
@@ -1465,10 +1466,12 @@ export default function Identification() {
                                     // No image case: show empty state
                                     <EmptyStateText>
                                         {isHistoryView
-                                            ? 'No image available for this record'
+                                            ? t('identification.noImageRecord')
                                             : activeTab === 'raw'
-                                              ? '📸 Click to upload field photo'
-                                              : 'No Image Selected'}
+                                              ? t('identification.clickToUpload')
+                                              : t(
+                                                    'identification.noImageSelected',
+                                                )}
                                     </EmptyStateText>
                                 ) : (
                                     // Image exists: show it with optional badge
@@ -1479,7 +1482,7 @@ export default function Identification() {
                                                     e.stopPropagation();
                                                     handleZoomIn();
                                                 }}
-                                                title="Zoom In"
+                                                title={t('identification.zoomIn')}
                                                 disabled={zoomScale >= 3}
                                             >
                                                 +
@@ -1489,7 +1492,9 @@ export default function Identification() {
                                                     e.stopPropagation();
                                                     handleZoomOut();
                                                 }}
-                                                title="Zoom Out"
+                                                title={t(
+                                                    'identification.zoomOut',
+                                                )}
                                                 disabled={zoomScale <= 1}
                                             >
                                                 −
@@ -1503,14 +1508,19 @@ export default function Identification() {
                                                         y: 0,
                                                     });
                                                 }}
-                                                title="Reset Zoom"
+                                                title={t(
+                                                    'identification.resetZoom',
+                                                )}
+                                                aria-label={t(
+                                                    'identification.resetZoom',
+                                                )}
                                                 disabled={
                                                     zoomScale === 1 &&
                                                     zoomPosition.x === 0 &&
                                                     zoomPosition.y === 0
                                                 }
                                             >
-                                                RESET
+                                                <RotateCcw size={14} />
                                             </ResetZoomButton>
                                         </ZoomControls>
 
@@ -1544,7 +1554,8 @@ export default function Identification() {
 
                                         {isHistoryView && (
                                             <ReadOnlyBadge>
-                                                <Lock size={12} /> View Only
+                                                <Lock size={12} />{' '}
+                                                {t('identification.viewOnly')}
                                             </ReadOnlyBadge>
                                         )}
                                     </>
@@ -1555,7 +1566,10 @@ export default function Identification() {
 
                     {!!imageUrl && (
                         <RightColumn>
-                            {imageUrl && !predictionloading && !jobFailed && (
+                            {imageUrl &&
+                                !predictionloading &&
+                                !jobFailed &&
+                                !jobMeta?.is_shared && (
                                 <VerificationCard $isColumn>
                                     {Boolean(jobMeta?.is_corrected) && (
                                         <CorrectedSpeciesBanner>
@@ -1563,7 +1577,9 @@ export default function Identification() {
                                                 confirmationMessage
                                             ) : (
                                                 <>
-                                                    Human corrected to:{' '}
+                                                    {t(
+                                                        'identification.humanCorrectedTo',
+                                                    )}{' '}
                                                     {jobMeta?.corrected_species
                                                         ? formatScientificName(
                                                               jobMeta.corrected_species,
@@ -1575,11 +1591,12 @@ export default function Identification() {
                                     )}
                                     <div>
                                         <CardHeading>
-                                            Human Verification
+                                            {t(
+                                                'identification.humanVerification',
+                                            )}
                                         </CardHeading>
                                         <CardSubtext>
-                                            Verify or correct the predicted
-                                            species before saving.
+                                            {t('identification.verifySubtitle')}
                                         </CardSubtext>
                                     </div>
                                     <div ref={dropdownRef}>
@@ -1587,7 +1604,9 @@ export default function Identification() {
                                             {/* Typing Input */}
                                             <SpeciesInput
                                                 type="text"
-                                                placeholder="Type or search species name..."
+                                                placeholder={t(
+                                                    'identification.searchPlaceholder',
+                                                )}
                                                 value={speciesQuery}
                                                 onChange={(e) => {
                                                     setSpeciesQuery(
@@ -1629,7 +1648,9 @@ export default function Identification() {
                                                                 color: '#9ca3af',
                                                             }}
                                                         >
-                                                            Select species
+                                                            {t(
+                                                                'identification.selectSpecies',
+                                                            )}
                                                         </span>
                                                     )}
                                                 </div>
@@ -1657,8 +1678,9 @@ export default function Identification() {
                                                                 opacity: 0.7,
                                                             }}
                                                         >
-                                                            No matching species
-                                                            found
+                                                            {t(
+                                                                'identification.noMatchingSpecies',
+                                                            )}
                                                         </DropdownItem>
                                                     )}
 
@@ -1692,17 +1714,18 @@ export default function Identification() {
                                     {speciesInfoLoading &&
                                         Boolean(selectedSpecies.trim()) && (
                                             <SpeciesInfoPanel>
-                                                Checking species…
+                                                {t(
+                                                    'identification.checkingSpecies',
+                                                )}
                                             </SpeciesInfoPanel>
                                         )}
                                     {!speciesInfoLoading &&
                                         speciesInfo &&
                                         !speciesInfo.found && (
                                             <SpeciesInfoPanel>
-                                                Not recognized in the World
-                                                Flora Online registry —
-                                                confirming this will register it
-                                                as a new species.
+                                                {t(
+                                                    'identification.notRecognized',
+                                                )}
                                             </SpeciesInfoPanel>
                                         )}
                                     {!speciesInfoLoading &&
@@ -1717,13 +1740,17 @@ export default function Identification() {
                                                         'SYNONYM' && (
                                                         <div>
                                                             <span className="label">
-                                                                Synonym of:
+                                                                {t(
+                                                                    'identification.synonymOf',
+                                                                )}
                                                             </span>
                                                             {formatScientificName(
                                                                 match
                                                                     .accepted_name?.[0]
                                                                     ?.scientific_name ||
-                                                                    'Unknown',
+                                                                    t(
+                                                                        'identification.unknown',
+                                                                    ),
                                                             )}{' '}
                                                             {
                                                                 match
@@ -1736,7 +1763,9 @@ export default function Identification() {
                                                         'ACCEPTED' && (
                                                         <div>
                                                             <span className="label">
-                                                                Accepted name:
+                                                                {t(
+                                                                    'identification.acceptedName',
+                                                                )}
                                                             </span>
                                                             {formatScientificName(
                                                                 match.scientific_name,
@@ -1748,17 +1777,22 @@ export default function Identification() {
                                                         'UNPLACED' && (
                                                         <div>
                                                             <span className="label">
-                                                                Recognized name
+                                                                {t(
+                                                                    'identification.recognizedName',
+                                                                )}
                                                             </span>{' '}
-                                                            (unplaced in current
-                                                            classification)
+                                                            {t(
+                                                                'identification.unplaced',
+                                                            )}
                                                         </div>
                                                     )}
                                                     {match.synonyms?.length >
                                                         0 && (
                                                         <div>
                                                             <span className="label">
-                                                                Other synonyms:
+                                                                {t(
+                                                                    'identification.otherSynonyms',
+                                                                )}
                                                             </span>
                                                             {match.synonyms
                                                                 .map(
@@ -1770,22 +1804,24 @@ export default function Identification() {
                                                     )}
                                                     <div>
                                                         <span className="label">
-                                                            Model coverage:
+                                                            {t(
+                                                                'identification.modelCoverage',
+                                                            )}
                                                         </span>
                                                         {match.model_covered ? (
                                                             <span className="covered">
-                                                                ✓ Covered (class{' '}
-                                                                {
-                                                                    match.model_class_id
-                                                                }
-                                                                )
+                                                                {t(
+                                                                    'identification.covered',
+                                                                    {
+                                                                        id: match.model_class_id,
+                                                                    },
+                                                                )}
                                                             </span>
                                                         ) : (
                                                             <span className="not-covered">
-                                                                ✗ Not covered by
-                                                                the current
-                                                                identification
-                                                                model
+                                                                {t(
+                                                                    'identification.notCovered',
+                                                                )}
                                                             </span>
                                                         )}
                                                     </div>
@@ -1797,8 +1833,8 @@ export default function Identification() {
                                         disabled={savingCorrection}
                                     >
                                         {savingCorrection
-                                            ? 'Saving...'
-                                            : 'Confirm Final Species'}
+                                            ? t('identification.saving')
+                                            : t('identification.confirmFinal')}
                                     </ConfirmButton>
                                 </VerificationCard>
                             )}
@@ -1813,7 +1849,7 @@ export default function Identification() {
                                                 marginBottom: 0,
                                             }}
                                         >
-                                            Top 5 Predicted Species
+                                            {t('identification.top5')}
                                         </CardHeading>
                                     )}
 
@@ -1826,7 +1862,7 @@ export default function Identification() {
                                             color: '#9ca3af',
                                         }}
                                     >
-                                        Upload an image to start identification
+                                        {t('identification.uploadToStart')}
                                     </div>
                                 )}
 
@@ -1856,12 +1892,11 @@ export default function Identification() {
                                             >
                                                 ⏳
                                             </span>
-                                            <h4>No Progress</h4>
+                                            <h4>
+                                                {t('identification.noProgress')}
+                                            </h4>
                                             <p>
-                                                This job hasn't updated in a
-                                                while and may be stuck — the
-                                                identification service might not
-                                                be running.
+                                                {t('identification.stuckBody')}
                                             </p>
                                             {jobMeta?.user_id ===
                                             currentUserId ? (
@@ -1872,8 +1907,12 @@ export default function Identification() {
                                                     disabled={retryingStuckJob}
                                                 >
                                                     {retryingStuckJob
-                                                        ? 'Retrying...'
-                                                        : '↻ Retry'}
+                                                        ? t(
+                                                              'identification.retrying',
+                                                          )
+                                                        : t(
+                                                              'identification.retry',
+                                                          )}
                                                 </ConfirmButton>
                                             ) : (
                                                 <p
@@ -1884,8 +1923,9 @@ export default function Identification() {
                                                         opacity: 0.7,
                                                     }}
                                                 >
-                                                    Only the original submitter
-                                                    can retry this job.
+                                                    {t(
+                                                        'identification.onlySubmitter',
+                                                    )}
                                                 </p>
                                             )}
                                         </StuckJobCard>
@@ -1905,14 +1945,14 @@ export default function Identification() {
                                                 ⚠️
                                             </span>
                                             <h4>
-                                                Identification Service
-                                                Unavailable
+                                                {t(
+                                                    'identification.serviceUnavailableTitle',
+                                                )}
                                             </h4>
                                             <p>
-                                                The identification pipeline
-                                                could not be reached. Please
-                                                ensure the microservice is
-                                                running and resubmit your image.
+                                                {t(
+                                                    'identification.serviceUnavailableBody',
+                                                )}
                                             </p>
                                             {jobErrorMessage && (
                                                 <p
@@ -1938,13 +1978,15 @@ export default function Identification() {
                                             >
                                                 🌿
                                             </span>
-                                            <h4>Not a Plant Image</h4>
+                                            <h4>
+                                                {t(
+                                                    'identification.notPlantTitle',
+                                                )}
+                                            </h4>
                                             <p>
-                                                This image was not recognised as
-                                                a herbarium specimen or plant
-                                                photo. Please upload a clear
-                                                image of a plant or herbarium
-                                                sheet.
+                                                {t(
+                                                    'identification.notPlantBody',
+                                                )}
                                             </p>
                                             {jobErrorMessage && (
                                                 <p
@@ -1986,8 +2028,9 @@ export default function Identification() {
 
                                                 <SpeciesInfo>
                                                     <h4>
-                                                        Species Name &
-                                                        Similarity
+                                                        {t(
+                                                            'identification.nameAndSimilarity',
+                                                        )}
                                                     </h4>
                                                     <p>
                                                         {formatScientificName(
@@ -2022,7 +2065,9 @@ export default function Identification() {
                                                         margin: '0 0 5px 0',
                                                     }}
                                                 >
-                                                    Similar References
+                                                    {t(
+                                                        'identification.similarReferences',
+                                                    )}
                                                 </h5>
 
                                                 <ReferenceGrid>
@@ -2048,7 +2093,12 @@ export default function Identification() {
                                                             >
                                                                 <RefImage
                                                                     src={url}
-                                                                    alt={`Reference ${refIdx}`}
+                                                                    alt={t(
+                                                                        'identification.referenceAlt',
+                                                                        {
+                                                                            n: refIdx,
+                                                                        },
+                                                                    )}
                                                                     onError={(
                                                                         e,
                                                                     ) => {
@@ -2126,7 +2176,9 @@ export default function Identification() {
                                     letterSpacing: '0.05em',
                                 }}
                             >
-                                Specimen View #{selectedRef.id}
+                                {t('identification.specimenView', {
+                                    id: selectedRef.id,
+                                })}
                             </p>
                         </ModalContent>
                     </ModalOverlay>

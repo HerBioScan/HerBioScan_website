@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\AdminPcdRetrainController;
 use App\Http\Controllers\AdminPipelineSettingsController;
+use App\Http\Controllers\AnnotationBatchController;
 use App\Http\Controllers\AnnotationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DetailsController;
@@ -71,6 +72,7 @@ Route::middleware('auth')->group(function () {
         ]);
     })->name('profile.two-factor.password-confirmed');
     Route::post('/profile', [UserProfileController::class, 'update'])->name('profile.update.user');
+    Route::patch('/profile/locale', [UserProfileController::class, 'updateLocale'])->name('profile.locale');
     Route::inertia('/stats', 'user/stats')->name('stats');
 
     Route::get('/manual-annotation', [AnnotationController::class, 'index'])->name('annotation');
@@ -122,6 +124,14 @@ Route::post('/admin/users', [AdminAccountController::class, 'store'])
 Route::get('/admin/wfo-import', [WfoImportController::class, 'index'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.wfo_import');
+
+Route::get('/admin/pipeline-settings', [AdminPipelineSettingsController::class, 'index'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pipeline_settings');
+
+Route::post('/admin/pipeline-settings', [AdminPipelineSettingsController::class, 'update'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pipeline_settings.update');
 
 Route::post('/admin/wfo-import', [WfoImportController::class, 'store'])
     ->middleware(['auth', 'is_admin'])

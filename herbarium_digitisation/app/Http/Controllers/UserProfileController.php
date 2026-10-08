@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -62,5 +63,18 @@ class UserProfileController extends Controller
         $user->save();
 
         return back()->with('status', 'profile-updated');
+    }
+
+    public function updateLocale(Request $request): Response
+    {
+        $request->validate([
+            'locale' => ['required', Rule::in(['en', 'zh', 'ms'])],
+        ]);
+
+        $user = $request->user();
+        $user->locale = $request->locale;
+        $user->save();
+
+        return response()->noContent();
     }
 }

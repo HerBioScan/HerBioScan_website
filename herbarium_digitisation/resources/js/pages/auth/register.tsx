@@ -2,7 +2,9 @@ import React, { FormEvent, ChangeEvent, useState } from 'react';
 import { useForm, Link } from '@inertiajs/react';
 import styled, { createGlobalStyle } from 'styled-components';
 import { Eye, EyeOff } from 'lucide-react';
+import { LanguageSwitcher } from '@/components/language-switcher';
 import { suggestedDomain } from '@/lib/emailUtils';
+import { useTranslation } from '@/lib/i18n';
 import { passwordRequirements } from '@/lib/passwordUtils';
 import {
     FormLabel,
@@ -38,6 +40,7 @@ const PanelCopyright = styled.p`
 const FormPanelContainer = styled.div`
     flex: 3;
     height: 100vh;
+    position: relative;
     padding: 4rem;
     display: flex;
     justify-content: center;
@@ -70,6 +73,12 @@ const InfoPanelContainer = styled.div`
 const FormInner = styled.div`
     width: 100%;
     max-width: 480px;
+`;
+
+const LanguageCorner = styled.div`
+    position: absolute;
+    top: 1.5rem;
+    right: 1.5rem;
 `;
 
 const DotPattern = styled.div`
@@ -224,6 +233,7 @@ const BottomText = styled.p`
 `;
 
 export default function Register() {
+    const { t } = useTranslation();
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         email: '',
@@ -243,7 +253,7 @@ export default function Register() {
         }
         const domain = email.slice(atIdx + 1);
         const suggestion = suggestedDomain(domain);
-        setEmailError(suggestion ? `Did you mean @${suggestion}?` : null);
+        setEmailError(suggestion ? t('auth.didYouMean', { domain: suggestion }) : null);
     };
 
     const reqs = passwordRequirements(data.password);
@@ -263,18 +273,21 @@ export default function Register() {
             <PageWrapper>
                 {/* LEFT SIDE REGISTER FORM */}
                 <FormPanelContainer>
+                    <LanguageCorner>
+                        <LanguageSwitcher />
+                    </LanguageCorner>
                     <FormInner>
                         <Logo>🌿 HerbaScan</Logo>
 
-                        <FormTitle>Create Account</FormTitle>
+                        <FormTitle>{t('auth.createAccount')}</FormTitle>
 
                         <FormSubtitle>
-                            Join our herbarium and plant research platform
+                            {t('auth.registerSubtitle')}
                         </FormSubtitle>
 
                         <Form onSubmit={submit}>
                             <FormGroup>
-                                <FormLabel>Full Name</FormLabel>
+                                <FormLabel>{t('auth.fullName')}</FormLabel>
                                 <Input
                                     type="text"
                                     placeholder="John Doe"
@@ -291,7 +304,7 @@ export default function Register() {
                             </FormGroup>
 
                             <FormGroup>
-                                <FormLabel>Email Address</FormLabel>
+                                <FormLabel>{t('auth.email')}</FormLabel>
                                 <Input
                                     type="email"
                                     placeholder="john@example.com"
@@ -317,13 +330,13 @@ export default function Register() {
                             </FormGroup>
 
                             <FormGroup>
-                                <FormLabel>Password</FormLabel>
+                                <FormLabel>{t('auth.password')}</FormLabel>
                                 <PasswordWrapper>
                                     <Input
                                         type={
                                             showPassword ? 'text' : 'password'
                                         }
-                                        placeholder="Create a strong password"
+                                        placeholder={t('auth.createPasswordPlaceholder')}
                                         maxLength={72}
                                         value={data.password}
                                         $hasError={!!errors.password}
@@ -344,8 +357,8 @@ export default function Register() {
                                         }
                                         aria-label={
                                             showPassword
-                                                ? 'Hide password'
-                                                : 'Show password'
+                                                ? t('auth.hidePassword')
+                                                : t('auth.showPassword')
                                         }
                                     >
                                         {showPassword ? (
@@ -359,20 +372,21 @@ export default function Register() {
                                 {passwordFocused && !allMet && (
                                     <RequirementsList>
                                         <Requirement $met={reqs.minLength}>
-                                            At least 8 characters
+                                            {t('auth.req.minLength')}
                                         </Requirement>
                                         <Requirement $met={reqs.hasUpper}>
-                                            At least one uppercase letter
+                                            {t('auth.req.upper')}
                                         </Requirement>
                                         <Requirement $met={reqs.hasLower}>
-                                            At least one lowercase letter
+                                            {t('auth.req.lower')}
                                         </Requirement>
                                         <Requirement $met={reqs.hasNumber}>
-                                            At least one number
+                                            {t('auth.req.number')}
                                         </Requirement>
                                         <Requirement $met={reqs.hasSymbol}>
-                                            At least one special character (e.g.
-                                            ! @ # $ % ^ &amp; * _ - + = ?)
+                                            {t('auth.req.symbol', {
+                                                examples: '! @ # $ % ^ & * _ - + = ?',
+                                            })}
                                         </Requirement>
                                     </RequirementsList>
                                 )}
@@ -382,7 +396,7 @@ export default function Register() {
                             </FormGroup>
 
                             <FormGroup>
-                                <FormLabel>Confirm Password</FormLabel>
+                                <FormLabel>{t('auth.confirmPassword')}</FormLabel>
                                 <PasswordWrapper>
                                     <Input
                                         type={
@@ -390,7 +404,7 @@ export default function Register() {
                                                 ? 'text'
                                                 : 'password'
                                         }
-                                        placeholder="Re-enter password"
+                                        placeholder={t('auth.confirmPasswordPlaceholder')}
                                         maxLength={72}
                                         value={data.password_confirmation}
                                         $hasError={
@@ -416,8 +430,8 @@ export default function Register() {
                                         }
                                         aria-label={
                                             showConfirmPassword
-                                                ? 'Hide password'
-                                                : 'Show password'
+                                                ? t('auth.hidePassword')
+                                                : t('auth.showPassword')
                                         }
                                     >
                                         {showConfirmPassword ? (
@@ -435,13 +449,13 @@ export default function Register() {
                             </FormGroup>
 
                             <SubmitButton type="submit" disabled={processing}>
-                                {processing ? 'Creating...' : 'Create Account'}
+                                {processing ? t('auth.creating') : t('auth.createAccount')}
                             </SubmitButton>
                         </Form>
 
                         <BottomText>
-                            Already have an account?{' '}
-                            <Link href="/login">Login</Link>
+                            {t('auth.haveAccount')}{' '}
+                            <Link href="/login">{t('auth.login')}</Link>
                         </BottomText>
                     </FormInner>
                 </FormPanelContainer>
@@ -457,16 +471,14 @@ export default function Register() {
                     <WebsiteTitle>HerbaScan</WebsiteTitle>
 
                     <WebsiteDescription>
-                        Digitise herbarium sheets, identify plant species,
-                        manage collections and support specimen-based research
-                        in one unified platform.
+                        {t('auth.registerPanelDesc')}
                     </WebsiteDescription>
 
                     <Circle>
-                        <img src="/auth_img/fresh.jpg" alt="Plant" />
+                        <img src="/auth_img/fresh.jpg" alt={t('auth.plantAlt')} />
                     </Circle>
                     <PanelCopyright>
-                        &copy; {new Date().getFullYear()} HerbaScan. All rights reserved.
+                        {t('auth.copyright', { year: new Date().getFullYear() })}
                     </PanelCopyright>
                 </InfoPanelContainer>
             </PageWrapper>

@@ -3,6 +3,8 @@ import styled from "styled-components";
 import { Link, usePage, router } from '@inertiajs/react';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LanguageSwitcher } from '@/components/language-switcher';
+import { useTranslation } from '@/lib/i18n';
 import {
   UserPlus,
   Search,
@@ -28,8 +30,15 @@ import {
 const HeaderRow = styled.header`
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 1.5rem;
+`;
+
+const HeaderActions = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.75rem;
 `;
 
 const StatsGrid = styled.div`
@@ -195,6 +204,7 @@ const SecondaryButton = styled.button`
 `;
 
 export default function AdminDashboard() {
+  const { t } = useTranslation();
   const { totalUsers, activeSessions, users } = usePage().props as any;
   const [search, setSearch] = useState('');
 
@@ -220,7 +230,7 @@ export default function AdminDashboard() {
       onSuccess: () => {
         setSelectedUser(null);
         setMessage('');
-        alert(`Message successfully sent to ${selectedUser.name}!`);
+        alert(t('admin.messageSent', { name: selectedUser.name }));
       },
       onFinish: () => setIsSending(false),
     });
@@ -233,47 +243,50 @@ export default function AdminDashboard() {
       <MainContent $gap="2rem" $overflowY="auto">
         <HeaderRow>
           <div>
-            <PageTitle>Account Management</PageTitle>
-            <MutedText>Manage system users and their access levels.</MutedText>
+            <PageTitle>{t('admin.title')}</PageTitle>
+            <MutedText>{t('admin.subtitle')}</MutedText>
           </div>
-          <div style={{ display: 'flex', gap: '0.75rem' }}>
-            <Link href="/admin/pipeline-settings" style={{ textDecoration: 'none' }}>
-              <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
-                alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
-                border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
-                <ToggleLeft size={18} style={{ flexShrink: 0 }} /> Pipeline Settings
-              </PrimaryButton>
-            </Link>
-            <Link href="/admin/wfo-import" style={{ textDecoration: 'none' }}>
-              <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
-                alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
-                border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
-                <FolderInput size={18} style={{ flexShrink: 0 }} /> WFO Species Data
-              </PrimaryButton>
-            </Link>
-            <Link href="/admin/pcd-retrain" style={{ textDecoration: 'none' }}>
-              <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
-                alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
-                border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
-                <Cpu size={18} style={{ flexShrink: 0 }} /> PCD Retraining
-              </PrimaryButton>
-            </Link>
-            <Link href="/admin/users/create" style={{ textDecoration: 'none' }}>
-              <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
-                alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap' }}>
-                <UserPlus size={18} style={{ flexShrink: 0 }} /> Add New User
-              </PrimaryButton>
-            </Link>
-          </div>
+          <HeaderActions>
+            <LanguageSwitcher />
+            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <Link href="/admin/pipeline-settings" style={{ textDecoration: 'none' }}>
+                <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
+                  alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
+                  border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
+                  <ToggleLeft size={18} style={{ flexShrink: 0 }} /> {t('admin.pipelineSettings')}
+                </PrimaryButton>
+              </Link>
+              <Link href="/admin/wfo-import" style={{ textDecoration: 'none' }}>
+                <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
+                  alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
+                  border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
+                  <FolderInput size={18} style={{ flexShrink: 0 }} /> {t('admin.wfoSpeciesData')}
+                </PrimaryButton>
+              </Link>
+              <Link href="/admin/pcd-retrain" style={{ textDecoration: 'none' }}>
+                <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
+                  alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
+                  border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
+                  <Cpu size={18} style={{ flexShrink: 0 }} /> {t('admin.pcdRetraining')}
+                </PrimaryButton>
+              </Link>
+              <Link href="/admin/users/create" style={{ textDecoration: 'none' }}>
+                <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
+                  alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap' }}>
+                  <UserPlus size={18} style={{ flexShrink: 0 }} /> {t('admin.addNewUser')}
+                </PrimaryButton>
+              </Link>
+            </div>
+          </HeaderActions>
         </HeaderRow>
 
         <StatsGrid>
           <StatCard>
-            <span>Total Users</span>
+            <span>{t('admin.totalUsers')}</span>
             <h4>{totalUsers}</h4>
           </StatCard>
           <StatCard>
-            <span>Active Sessions</span>
+            <span>{t('admin.activeSessions')}</span>
             <h4>{activeSessions}</h4>
           </StatCard>
         </StatsGrid>
@@ -284,7 +297,7 @@ export default function AdminDashboard() {
               <Search size={18} color="#64748b" />
               <input
                 type="text"
-                placeholder="Search by name or email..."
+                placeholder={t('admin.searchPlaceholder')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -297,18 +310,18 @@ export default function AdminDashboard() {
           <UserTable>
             <thead>
               <tr>
-                <th>User Info</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Account Created</th>
-                <th>Action</th>
+                <th>{t('admin.table.userInfo')}</th>
+                <th>{t('admin.table.role')}</th>
+                <th>{t('admin.table.status')}</th>
+                <th>{t('admin.table.accountCreated')}</th>
+                <th>{t('admin.table.action')}</th>
               </tr>
             </thead>
             <tbody>
               {filteredUsers.length === 0 ? (
                 <tr>
                   <td colSpan={5} style={{ textAlign: 'center', padding: '2rem' }}>
-                    No users found.
+                    {t('admin.noUsers')}
                   </td>
                 </tr>
               ) : (
@@ -318,22 +331,22 @@ export default function AdminDashboard() {
                       <UserName>{user.name}</UserName>
                       <UserEmail>{user.email}</UserEmail>
                     </td>
-                    <td>{user.role === 'admin' ? 'Admin' : 'FDS Staff'}</td>
+                    <td>{user.role === 'admin' ? t('profile.admin') : t('profile.fdsStaff')}</td>
                     <td>
                       <StatusBadge $inline $tone={user.status}>
-                        {user.status === 'active' ? 'Active' : 'Inactive'}
+                        {user.status === 'active' ? t('admin.status.active') : t('admin.status.inactive')}
                       </StatusBadge>
                     </td>
                     <td>{user.createdAt}</td>
                     <td>
                       <div style={{ display: 'flex', gap: '0.8rem' }}>
-                        <ActionBtn title="Message" onClick={() => setSelectedUser(user)}>
+                        <ActionBtn title={t('admin.actions.message')} onClick={() => setSelectedUser(user)}>
                           <Mail size={16} />
                         </ActionBtn>
-                        <ActionLink title="Edit" href={`/admin/users/${user.id}/edit`}>
+                        <ActionLink title={t('admin.actions.edit')} href={`/admin/users/${user.id}/edit`}>
                           <UserCog size={16} />
                         </ActionLink>
-                        <ActionBtn title="Delete"><Trash2 size={16} /></ActionBtn>
+                        <ActionBtn title={t('admin.actions.delete')}><Trash2 size={16} /></ActionBtn>
                       </div>
                     </td>
                   </tr>
@@ -349,31 +362,31 @@ export default function AdminDashboard() {
         <ModalOverlay onClick={() => setSelectedUser(null)}>
           <ModalContent onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>Send Message</h3>
+              <h3>{t('admin.sendMessage')}</h3>
               <ActionBtn onClick={() => setSelectedUser(null)}>
                 <X size={18} />
               </ActionBtn>
             </div>
             
-            <MutedText>Recipient: <strong>{selectedUser.name}</strong> ({selectedUser.email})</MutedText>
+            <MutedText>{t('admin.recipient')} <strong>{selectedUser.name}</strong> ({selectedUser.email})</MutedText>
 
             <form onSubmit={handleSendMessage}>
               <textarea
-                placeholder="Write your message here..."
+                placeholder={t('admin.messagePlaceholder')}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 required
               />
               <ModalFooter>
                 <SecondaryButton type="button" onClick={() => setSelectedUser(null)}>
-                  Cancel
+                  {t('common.cancel')}
                 </SecondaryButton>
                 <PrimaryButton 
                   type="submit" 
                   disabled={isSending}
                   style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem' }}
                 >
-                  {isSending ? 'Sending...' : 'Send Message'}
+                  {isSending ? t('admin.sending') : t('admin.sendMessage')}
                 </PrimaryButton>
               </ModalFooter>
             </form>

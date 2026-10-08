@@ -26,14 +26,28 @@ type ReviewImage = {
     corrected_path: string | null;
 };
 
+type PipelineSettings = {
+    iqc_enabled?: boolean;
+    cc_enabled?: boolean;
+    ocr_enabled?: boolean;
+    herbascan_enabled?: boolean;
+};
+
 type JobStatus = {
     job_id: string;
     iqc_status: string;
     cc_status: string | null;
+    pipeline_settings?: PipelineSettings;
     images: ReviewImage[];
 };
 
-function ccLabel(image: ReviewImage): string {
+function iqcLabel(image: ReviewImage, iqcEnabled: boolean): string {
+    if (!iqcEnabled) return 'IQC: disabled by admin (auto-accepted)';
+    return `IQC: ${image.iqc_decision ?? image.iqc_status}`;
+}
+
+function ccLabel(image: ReviewImage, ccEnabled: boolean): string {
+    if (!ccEnabled) return 'Colour correction: disabled by admin';
     if (!image.accepted_for_submission) return 'Colour correction: n/a (image not accepted)';
     switch (image.cc_decision) {
         case 'corrected':
@@ -162,6 +176,8 @@ export default function JobReview() {
     const iqcDone = data?.iqc_status === 'completed';
     const acceptedCount =
         data?.images.filter((i) => i.accepted_for_submission).length ?? 0;
+    const iqcEnabled = data?.pipeline_settings?.iqc_enabled ?? true;
+    const ccEnabled = data?.pipeline_settings?.cc_enabled ?? true;
 
     return (
         <PageContainer>
@@ -177,6 +193,8 @@ export default function JobReview() {
                         >
                             {data?.iqc_status ?? 'loading…'}
                         </StatusBadge>
+                        {!iqcEnabled && ' (IQC disabled by admin)'}
+                        {!ccEnabled && ' (Colour correction disabled by admin)'}
                     </p>
                 </Header>
 
@@ -199,16 +217,21 @@ export default function JobReview() {
                                 {image.original_filename ?? `#${image.image_id}`}
                             </strong>
                             <ReasonText>
-                                IQC: {image.iqc_decision ?? image.iqc_status}
-                                {image.user_override_decision === 'accept' &&
+                                {iqcLabel(image, iqcEnabled)}
+                                {iqcEnabled &&
+                                    image.user_override_decision ===
+                                        'accept' &&
                                     ' (manually accepted)'}
                             </ReasonText>
-                            {image.iqc_reasons?.map((reason, i) => (
-                                <ReasonText key={i}>
-                                    {reason.message ?? reason.code}
-                                </ReasonText>
-                            ))}
-                            <ReasonText>{ccLabel(image)}</ReasonText>
+                            {iqcEnabled &&
+                                image.iqc_reasons?.map((reason, i) => (
+                                    <ReasonText key={i}>
+                                        {reason.message ?? reason.code}
+                                    </ReasonText>
+                                ))}
+                            <ReasonText>
+                                {ccLabel(image, ccEnabled)}
+                            </ReasonText>
                             {image.cc_reasons?.map((reason, i) => (
                                 <ReasonText key={`cc-${i}`}>
                                     {reason.message ?? reason.code}

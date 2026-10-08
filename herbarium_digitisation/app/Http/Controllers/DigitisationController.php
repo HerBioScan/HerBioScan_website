@@ -70,6 +70,12 @@ class DigitisationController extends Controller
                 'engines' => $this->allowedOcrEngines(),
                 'fallback_policy' => $this->ocrFallbackPolicy(),
             ],
+            'pipelineSettings' => [
+                'iqc_enabled' => PipelineSetting::iqcEnabled(),
+                'cc_enabled' => PipelineSetting::ccEnabled(),
+                'ocr_enabled' => PipelineSetting::ocrEnabled(),
+                'herbascan_enabled' => PipelineSetting::herbascanEnabled(),
+            ],
             'isAdmin' => false,
             'userId'  => 0,
         ]);
@@ -249,6 +255,12 @@ class DigitisationController extends Controller
             'job_id' => $job->external_job_id,
             'status' => $job->status,
             'herbascan_status' => $job->status,
+            'pipeline_settings' => [
+                'iqc_enabled' => PipelineSetting::iqcEnabled(),
+                'cc_enabled' => PipelineSetting::ccEnabled(),
+                'ocr_enabled' => PipelineSetting::ocrEnabled(),
+                'herbascan_enabled' => PipelineSetting::herbascanEnabled(),
+            ],
             'iqc_status' => $job->iqc_status,
             'ocr_status' => $job->ocr_status,
             'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),

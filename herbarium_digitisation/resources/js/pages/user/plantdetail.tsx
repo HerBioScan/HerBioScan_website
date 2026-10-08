@@ -3,6 +3,7 @@ import styled, { keyframes, useTheme } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
+import { useTranslation } from '@/lib/i18n';
 import { imageNotFoundPlaceholder } from '@/lib/utils';
 import {
     Leaf,
@@ -312,6 +313,7 @@ const formatDate = (dateStr: string) => {
 export default function PlantDetails() {
     const { plant, distributionModel } = usePage().props as any;
     const theme = useTheme();
+    const { t } = useTranslation();
     const [imageLoading, setImageLoading] = useState(true);
     const [zoomScale, setZoomScale] = useState(1);
     const [position, setPosition] = useState({ x: 0, y: 0 });
@@ -327,7 +329,7 @@ export default function PlantDetails() {
             <PageContainer>
                 <AppSidebar />
                 <MainContent $gap="1.5rem">
-                    <p>Loading specimen data...</p>
+                    <p>{t('plantDetail.loading')}</p>
                 </MainContent>
             </PageContainer>
         );
@@ -374,7 +376,7 @@ export default function PlantDetails() {
                             <line x1="19" y1="12" x2="5" y2="12"></line>
                             <polyline points="12 19 5 12 12 5"></polyline>
                         </svg>
-                        Back
+                        {t('common.back')}
                     </BackButton>
 
                     <SpecimenLayout>
@@ -398,28 +400,28 @@ export default function PlantDetails() {
                                         onError={(e) => {
                                             setImageLoading(false);
                                             (e.target as HTMLImageElement).src =
-                                                imageNotFoundPlaceholder(400, 600, 'Specimen Image Not Found');
+                                                imageNotFoundPlaceholder(400, 600, t('plantDetail.imageNotFound'));
                                         }}
                                     />
                                 </>
                             ) : (
                                 <NoImageState>
                                     <ImageIcon size={64} strokeWidth={1} />
-                                    <p>No specimen image available</p>
+                                    <p>{t('plantDetail.noSpecimenImage')}</p>
                                 </NoImageState>
                             )}
                         </HerbariumImageContainer>
 
                         <DetailsContainer>
                             <DetailHeader>
-                                <h2>Specimen Metadata</h2>
+                                <h2>{t('plantDetail.specimenMetadata')}</h2>
                                 <Info size={20} color="#bdc3c7" />
                             </DetailHeader>
 
                             <InfoGrid>
                                 <InfoItem>
                                     <label>
-                                        <Leaf size={14} /> Species Name
+                                        <Leaf size={14} /> {t('plantDetail.speciesName')}
                                     </label>
                                     <p>
                                         {formatScientificName(
@@ -430,61 +432,61 @@ export default function PlantDetails() {
 
                                 <InfoItem>
                                     <label>
-                                        <Leaf size={14} /> Family Name
+                                        <Leaf size={14} /> {t('plantDetail.familyName')}
                                     </label>
                                     <p>
-                                        {plant.family_name || 'N/A'}
+                                        {plant.family_name || t('common.notAvailable')}
                                     </p>
                                 </InfoItem>
 
                                 <InfoItem>
                                     <label>
-                                        <User size={14} /> Collector
+                                        <User size={14} /> {t('plantDetail.collector')}
                                     </label>
-                                    <p>{plant.collector_name || 'Unknown'}</p>
+                                    <p>{plant.collector_name || t('common.unknown')}</p>
                                 </InfoItem>
 
                                 <InfoItem>
                                     <label>
-                                        <Globe size={14} /> Country
+                                        <Globe size={14} /> {t('plantDetail.country')}
                                     </label>
                                     <p>{plant.country}</p>
                                 </InfoItem>
 
                                 <InfoItem>
                                     <label>
-                                        <Calendar size={14} /> Collection Date
+                                        <Calendar size={14} /> {t('plantDetail.collectionDate')}
                                     </label>
                                     <p>
                                         {plant.collection_date
                                             ? formatDate(plant.collection_date)
-                                            : 'N/A'}
+                                            : t('common.notAvailable')}
                                     </p>
                                 </InfoItem>
 
                                 <InfoItem>
                                     <label>
-                                        <Calendar size={14} /> Modified Date
+                                        <Calendar size={14} /> {t('plantDetail.modifiedDate')}
                                     </label>
                                     <p>
                                         {plant.modified_date
                                             ? formatDate(plant.modified_date)
-                                            : 'N/A'}
+                                            : t('common.notAvailable')}
                                     </p>
                                 </InfoItem>
 
                                 <InfoItem>
                                     <label>
-                                        <Building2 size={14} /> Institution
+                                        <Building2 size={14} /> {t('plantDetail.institution')}
                                     </label>
-                                    <p>{plant.institution_name || 'N/A'}</p>
+                                    <p>{plant.institution_name || t('common.notAvailable')}</p>
                                 </InfoItem>
 
                                 <InfoItem>
                                     <label>
-                                        <MapPin size={14} /> Institution Address
+                                        <MapPin size={14} /> {t('plantDetail.institutionAddress')}
                                     </label>
-                                    <p>{plant.address || 'N/A'}</p>
+                                    <p>{plant.address || t('common.notAvailable')}</p>
                                 </InfoItem>
 
                                 <div
@@ -504,7 +506,7 @@ export default function PlantDetails() {
                                             gap: '8px',
                                         }}
                                     >
-                                        <Trees size={14} /> Habitat
+                                        <Trees size={14} /> {t('plantDetail.habitat')}
                                     </label>
                                     <p
                                         style={{
@@ -514,7 +516,7 @@ export default function PlantDetails() {
                                         }}
                                     >
                                         {plant.habitat ||
-                                            'No habitat data available.'}
+                                            t('plantDetail.noHabitat')}
                                     </p>
                                 </div>
 
@@ -535,7 +537,7 @@ export default function PlantDetails() {
                                             gap: '8px',
                                         }}
                                     >
-                                        <MapPin size={14} /> Locality
+                                        <MapPin size={14} /> {t('plantDetail.locality')}
                                     </label>
                                     <p
                                         style={{
@@ -545,7 +547,7 @@ export default function PlantDetails() {
                                         }}
                                     >
                                         {plant.locality ||
-                                            'No habitat data available.'}
+                                            t('plantDetail.noLocality')}
                                     </p>
                                 </div>
 
@@ -567,7 +569,7 @@ export default function PlantDetails() {
                                         }}
                                     >
                                         <FileText size={14} />
-                                        Description
+                                        {t('plantDetail.description')}
                                     </label>
                                     <p
                                         style={{
@@ -577,7 +579,7 @@ export default function PlantDetails() {
                                         }}
                                     >
                                         {plant.plant_description ||
-                                            'No description available for this Sarawak specimen.'}
+                                            t('plantDetail.noDescription')}
                                     </p>
                                 </div>
                             </InfoGrid>
@@ -607,7 +609,7 @@ export default function PlantDetails() {
                         <line x1="19" y1="12" x2="5" y2="12"></line>
                         <polyline points="12 19 5 12 12 5"></polyline>
                     </svg>
-                    Back
+                    {t('common.back')}
                 </BackButton>
 
                 <SpecimenLayout>
@@ -618,14 +620,14 @@ export default function PlantDetails() {
                                 <ZoomControls>
                                     <ZoomButton
                                         onClick={handleZoomIn}
-                                        title="Zoom In"
+                                        title={t('digitisation.zoomIn')}
                                         disabled={zoomScale >= 3}
                                     >
                                         +
                                     </ZoomButton>
                                     <ZoomButton
                                         onClick={handleZoomOut}
-                                        title="Zoom Out"
+                                        title={t('digitisation.zoomOut')}
                                         disabled={zoomScale <= 1}
                                     >
                                         −
@@ -635,14 +637,15 @@ export default function PlantDetails() {
                                             setZoomScale(1);
                                             setPosition({ x: 0, y: 0 });
                                         }}
-                                        title="Reset Zoom"
+                                        title={t('digitisation.resetZoom')}
+                                        aria-label={t('digitisation.resetZoom')}
                                         disabled={
                                             zoomScale === 1 &&
                                             position.x === 0 &&
                                             position.y === 0
                                         }
                                     >
-                                        RESET
+                                        <RotateCcw size={14} />
                                     </ResetZoomButton>
                                 </ZoomControls>
                                 <SpecimenImage
@@ -665,14 +668,14 @@ export default function PlantDetails() {
                                     onError={(e) => {
                                         setImageLoading(false);
                                         (e.target as HTMLImageElement).src =
-                                            'https://via.placeholder.com/400x600?text=Specimen+Image+Not+Found';
+                                            imageNotFoundPlaceholder(400, 600, t('plantDetail.imageNotFound'));
                                     }}
                                 />
                             </>
                         ) : (
                             <NoImageState>
                                 <ImageIcon size={64} strokeWidth={1} />
-                                <p>No specimen image available</p>
+                                <p>{t('plantDetail.noSpecimenImage')}</p>
                             </NoImageState>
                         )}
                     </HerbariumImageContainer>
@@ -687,14 +690,14 @@ export default function PlantDetails() {
                                 }}
                             >
                                 <Info size={20} color="#c7bebd" />
-                                Specimen Metadata
+                                {t('plantDetail.specimenMetadata')}
                             </h2>
                         </DetailHeader>
 
                         <InfoGrid>
                             <InfoItem>
                                 <label>
-                                    <Leaf size={14} /> Species Name
+                                    <Leaf size={14} /> {t('plantDetail.speciesName')}
                                 </label>
                                 <p>
                                     {formatScientificName(
@@ -705,61 +708,61 @@ export default function PlantDetails() {
 
                             <InfoItem>
                                 <label>
-                                    <Leaf size={14} /> Family Name
+                                    <Leaf size={14} /> {t('plantDetail.familyName')}
                                 </label>
                                 <p>
-                                    {plant.family_name || 'N/A'}
+                                    {plant.family_name || t('common.notAvailable')}
                                 </p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
-                                    <User size={14} /> Collector
+                                    <User size={14} /> {t('plantDetail.collector')}
                                 </label>
-                                <p>{plant.collector_name || 'Unknown'}</p>
+                                <p>{plant.collector_name || t('common.unknown')}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
-                                    <Globe size={14} /> Country
+                                    <Globe size={14} /> {t('plantDetail.country')}
                                 </label>
                                 <p>{plant.country}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
-                                    <Calendar size={14} /> Collection Date
+                                    <Calendar size={14} /> {t('plantDetail.collectionDate')}
                                 </label>
                                 <p>
                                     {plant.collection_date
                                         ? formatDate(plant.collection_date)
-                                        : 'N/A'}
+                                        : t('common.notAvailable')}
                                 </p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
-                                    <Calendar size={14} /> Modified Date
+                                    <Calendar size={14} /> {t('plantDetail.modifiedDate')}
                                 </label>
                                 <p>
                                     {plant.modified_date
                                         ? formatDate(plant.modified_date)
-                                        : 'N/A'}
+                                        : t('common.notAvailable')}
                                 </p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
-                                    <Building2 size={14} /> Institution
+                                    <Building2 size={14} /> {t('plantDetail.institution')}
                                 </label>
-                                <p>{plant.institution_name || 'N/A'}</p>
+                                <p>{plant.institution_name || t('common.notAvailable')}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
-                                    <MapPin size={14} /> Institution Address
+                                    <MapPin size={14} /> {t('plantDetail.institutionAddress')}
                                 </label>
-                                <p>{plant.address || 'N/A'}</p>
+                                <p>{plant.address || t('common.notAvailable')}</p>
                             </InfoItem>
 
                             <div
@@ -779,7 +782,7 @@ export default function PlantDetails() {
                                         gap: '8px',
                                     }}
                                 >
-                                    <Trees size={14} /> Habitat
+                                    <Trees size={14} /> {t('plantDetail.habitat')}
                                 </label>
                                 <p
                                     style={{
@@ -789,7 +792,7 @@ export default function PlantDetails() {
                                     }}
                                 >
                                     {plant.habitat ||
-                                        'No habitat data available.'}
+                                        t('plantDetail.noHabitat')}
                                 </p>
                             </div>
 
@@ -810,7 +813,7 @@ export default function PlantDetails() {
                                         gap: '8px',
                                     }}
                                 >
-                                    <MapPin size={14} /> Locality
+                                    <MapPin size={14} /> {t('plantDetail.locality')}
                                 </label>
                                 <p
                                     style={{
@@ -820,7 +823,7 @@ export default function PlantDetails() {
                                     }}
                                 >
                                     {plant.locality ||
-                                        'No habitat data available.'}
+                                        t('plantDetail.noLocality')}
                                 </p>
                             </div>
 
@@ -842,7 +845,7 @@ export default function PlantDetails() {
                                     }}
                                 >
                                     <FileText size={14} />
-                                    Description
+                                    {t('plantDetail.description')}
                                 </label>
                                 <p
                                     style={{
@@ -852,7 +855,7 @@ export default function PlantDetails() {
                                     }}
                                 >
                                     {plant.plant_description ||
-                                        'No description available for this Sarawak specimen.'}
+                                        t('plantDetail.noDescription')}
                                 </p>
                             </div>
                         </InfoGrid>
@@ -870,7 +873,7 @@ export default function PlantDetails() {
                                 }}
                             >
                                 <Trees size={20} color="#c7bebd" />
-                                Predicted Habitat Suitability
+                                {t('plantDetail.predictedHabitat')}
                             </h2>
                         </DetailHeader>
                         <DistributionMapWrapper>
@@ -894,7 +897,7 @@ export default function PlantDetails() {
                             </MapContainer>
                             <DistMapToolbar>
                                 <DistToolbarBtn onClick={() => setDistResetSignal((v) => v + 1)}>
-                                    <RotateCcw size={14} /> RESET VIEW
+                                    <RotateCcw size={14} /> {t('map.resetView')}
                                 </DistToolbarBtn>
                             </DistMapToolbar>
                             <DistMapLegend>

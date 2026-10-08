@@ -4,6 +4,8 @@ import styled from 'styled-components';
 import { ArrowLeft, Cpu } from 'lucide-react';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppFooter } from '@/components/app-footer';
+import { useTranslation } from '@/lib/i18n';
+import type { TranslationKey } from '@/lib/i18n';
 import {
     Card,
     FormLabel,
@@ -196,12 +198,22 @@ function toneFor(status: string): 'ready' | 'processing' | 'failed' {
     return 'processing';
 }
 
-function formatMetrics(m: Metrics): string {
+type TranslateFn = ReturnType<typeof useTranslation>['t'];
+
+function formatMetrics(m: Metrics, t: TranslateFn): string {
     if (!m) return '—';
-    return `P ${m.precision.toFixed(3)} · R ${m.recall.toFixed(3)} · mAP50 ${m.map50.toFixed(3)} · mAP50-95 ${m.map50_95.toFixed(3)} (${m.image_count} imgs)`;
+    return `P ${m.precision.toFixed(3)} · R ${m.recall.toFixed(3)} · mAP50 ${m.map50.toFixed(3)} · mAP50-95 ${m.map50_95.toFixed(3)} (${t('pcdRetrain.imageCount', { n: m.image_count })})`;
 }
 
 export default function PcdRetrain({ runs, hasActiveRun }: Props) {
+    const { t } = useTranslation();
+
+    const translateStatus = (status: string): string => {
+        const key = `pcdRetrain.status.${status}`;
+        const text = t(key as TranslationKey);
+        return text === key ? status : text;
+    };
+
     const userId = (usePage().props as any).auth?.user?.user_id as number | undefined;
 
     const { data, setData, post, processing, errors } = useForm({
@@ -260,19 +272,15 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                     <div>
                         <BackLink href="/admin/admin_dashboard">
                             <ArrowLeft size={16} strokeWidth={3} />
-                            Back to Admin Dashboard
+                            {t('admin.backToDashboard')}
                         </BackLink>
-                        <PageTitle>PCD Model Retraining</PageTitle>
-                        <MutedText>
-                            Train a candidate PCD (Plant Component Detector) checkpoint from the
-                            annotated dataset, compare it against the currently deployed weights,
-                            then review the results before promoting it to production.
-                        </MutedText>
+                        <PageTitle>{t('pcdRetrain.title')}</PageTitle>
+                        <MutedText>{t('pcdRetrain.subtitle')}</MutedText>
                     </div>
 
                     <FormCard as="form" onSubmit={handleSubmit}>
                         <FieldGroup>
-                            <FormLabel>Epochs</FormLabel>
+                            <FormLabel>{t('pcdRetrain.epochs')}</FormLabel>
                             <Input
                                 type="number"
                                 min={1}
@@ -280,13 +288,7 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                                 value={data.epochs}
                                 onChange={(e) => setData('epochs', Number(e.target.value))}
                             />
-                            <MutedText>
-                                Exports the currently annotated PCD dataset, trains a candidate
-                                checkpoint, and evaluates both the baseline and the candidate
-                                against the held-out test split. This can take a long time — the
-                                candidate is never deployed automatically; you review and promote
-                                it separately below.
-                            </MutedText>
+                            <MutedText>{t('pcdRetrain.epochsHelp')}</MutedText>
                             {errors.epochs && <FieldError>{errors.epochs}</FieldError>}
                             {errors.run && <FieldError>{errors.run}</FieldError>}
                         </FieldGroup>
@@ -306,19 +308,16 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                             >
                                 <Cpu size={18} />
                                 {hasActiveRun
-                                    ? 'A run is already in progress'
+                                    ? t('pcdRetrain.alreadyRunning')
                                     : processing
-                                      ? 'Starting...'
-                                      : 'Start Retrain'}
+                                      ? t('admin.starting')
+                                      : t('pcdRetrain.startRetrain')}
                             </PrimaryButton>
                         )}
 
                         {confirmingStart && (
                             <ConfirmBanner>
-                                This starts a real training run (epochs: {data.epochs}) on the
-                                Herbascan server. It will not touch the deployed weights — you'll
-                                review baseline-vs-candidate metrics and promote or discard once
-                                it finishes. Continue?
+                                {t('pcdRetrain.confirmText', { epochs: data.epochs })}
                                 <ConfirmActions>
                                     <PrimaryButton
                                         type="button"
@@ -326,14 +325,14 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                                         onClick={handleConfirmStart}
                                         style={{ width: 'auto', padding: '0.85rem 1.75rem' }}
                                     >
-                                        {processing ? 'Starting...' : 'Confirm & Start'}
+                                        {processing ? t('admin.starting') : t('pcdRetrain.confirmStart')}
                                     </PrimaryButton>
                                     <SecondaryButton
                                         type="button"
                                         disabled={processing}
                                         onClick={() => setConfirmingStart(false)}
                                     >
-                                        Cancel
+                                        {t('common.cancel')}
                                     </SecondaryButton>
                                 </ConfirmActions>
                             </ConfirmBanner>
@@ -349,10 +348,11 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                                           : 'info'
                                 }
                             >
-                                {liveStatus.status === 'accepted' && 'Run accepted, starting on Herbascan…'}
-                                {liveStatus.status === 'running' && 'Training/evaluating…'}
-                                {liveStatus.status === 'completed' && 'Done — review the metrics below and promote or discard.'}
-                                {liveStatus.status === 'failed' && `Failed: ${liveStatus.errorMessage}`}
+                                {liveStatus.status === 'accepted' && t('pcdRetrain.live.accepted')}
+                                {liveStatus.status === 'running' && t('pcdRetrain.live.running')}
+                                {liveStatus.status === 'completed' && t('pcdRetrain.live.completed')}
+                                {liveStatus.status === 'failed' &&
+                                    t('admin.failedWith', { message: liveStatus.errorMessage ?? '' })}
                             </LiveStatusBanner>
                         )}
                     </FormCard>
@@ -367,26 +367,26 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                             }}
                         >
                             <Cpu size={18} />
-                            Recent Retrain Runs
+                            {t('pcdRetrain.recentRuns')}
                         </h3>
                         <TableContainer>
                             <RunsTable>
                                 <thead>
                                     <tr>
-                                        <th>Status</th>
-                                        <th>Dataset</th>
-                                        <th>Baseline</th>
-                                        <th>Candidate</th>
-                                        <th>By</th>
-                                        <th>When</th>
-                                        <th>Actions</th>
+                                        <th>{t('pcdRetrain.table.status')}</th>
+                                        <th>{t('pcdRetrain.table.dataset')}</th>
+                                        <th>{t('pcdRetrain.table.baseline')}</th>
+                                        <th>{t('pcdRetrain.table.candidate')}</th>
+                                        <th>{t('admin.table.by')}</th>
+                                        <th>{t('admin.table.when')}</th>
+                                        <th>{t('pcdRetrain.table.actions')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {runs.length === 0 && (
                                         <tr>
                                             <td colSpan={7}>
-                                                <MutedText>No retrain runs yet.</MutedText>
+                                                <MutedText>{t('pcdRetrain.noRuns')}</MutedText>
                                             </td>
                                         </tr>
                                     )}
@@ -394,7 +394,7 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                                         <tr key={run.id}>
                                             <td>
                                                 <StatusBadge $inline $tone={toneFor(run.status)}>
-                                                    {run.status}
+                                                    {translateStatus(run.status)}
                                                 </StatusBadge>
                                                 {run.status === 'failed' && run.errorMessage && (
                                                     <div>
@@ -404,14 +404,18 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                                             </td>
                                             <td>
                                                 {run.datasetExportSummary
-                                                    ? `${run.datasetExportSummary.train} train / ${run.datasetExportSummary.val} val / ${run.datasetExportSummary.test} test`
+                                                    ? t('pcdRetrain.datasetSplit', {
+                                                          train: run.datasetExportSummary.train,
+                                                          val: run.datasetExportSummary.val,
+                                                          test: run.datasetExportSummary.test,
+                                                      })
                                                     : '—'}
                                             </td>
                                             <td>
-                                                <MetricsPair>{formatMetrics(run.baselineMetrics)}</MetricsPair>
+                                                <MetricsPair>{formatMetrics(run.baselineMetrics, t)}</MetricsPair>
                                             </td>
                                             <td>
-                                                <MetricsPair>{formatMetrics(run.candidateMetrics)}</MetricsPair>
+                                                <MetricsPair>{formatMetrics(run.candidateMetrics, t)}</MetricsPair>
                                             </td>
                                             <td>{run.triggeredBy ?? '—'}</td>
                                             <td>{run.createdAt}</td>
@@ -419,15 +423,17 @@ export default function PcdRetrain({ runs, hasActiveRun }: Props) {
                                                 {run.status === 'completed' && (
                                                     <div style={{ display: 'flex', gap: '0.5rem' }}>
                                                         <SmallButton onClick={() => handlePromote(run.id)}>
-                                                            Promote
+                                                            {t('pcdRetrain.promote')}
                                                         </SmallButton>
                                                         <SmallButton onClick={() => handleDiscard(run.id)}>
-                                                            Discard
+                                                            {t('pcdRetrain.discard')}
                                                         </SmallButton>
                                                     </div>
                                                 )}
                                                 {run.status === 'promoted' && (
-                                                    <MutedText>by {run.promotedBy ?? '—'}</MutedText>
+                                                    <MutedText>
+                                                        {t('pcdRetrain.promotedBy', { name: run.promotedBy ?? '—' })}
+                                                    </MutedText>
                                                 )}
                                             </td>
                                         </tr>

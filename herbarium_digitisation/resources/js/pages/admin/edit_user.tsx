@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { Link, usePage, useForm } from '@inertiajs/react';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { useTranslation } from '@/lib/i18n';
 import {
   ArrowLeft,
   Camera,
@@ -296,6 +297,7 @@ function getInitials(name: string) {
 }
 
 export default function EditUserPage() {
+  const { t } = useTranslation();
   const { user } = usePage().props as unknown as { user: EditableUser };
 
   const { data, setData, put, processing, errors } = useForm<{
@@ -348,10 +350,10 @@ export default function EditUserPage() {
           <div>
             <BackLink href="/admin/admin_dashboard">
               <ArrowLeft size={16} strokeWidth={3} />
-              Back to Account Management
+              {t('admin.backToAccounts')}
             </BackLink>
-            <PageTitle>Edit User Account</PageTitle>
-            <MutedText>Update this user's information and access level.</MutedText>
+            <PageTitle>{t('admin.editTitle')}</PageTitle>
+            <MutedText>{t('admin.editSubtitle')}</MutedText>
           </div>
 
           <LayoutGrid>
@@ -378,24 +380,24 @@ export default function EditUserPage() {
 
               {hasPhoto && (
                 <RemovePhotoButton type="button" onClick={handleRemovePhoto}>
-                  Remove Photo
+                  {t('common.removePhoto')}
                 </RemovePhotoButton>
               )}
               {errors.photo && <FieldError>{errors.photo}</FieldError>}
 
-              <SummaryName>{data.name || 'Unnamed User'}</SummaryName>
+              <SummaryName>{data.name || t('admin.unnamedUser')}</SummaryName>
               <SummaryEmail>{data.email}</SummaryEmail>
               <StatusBadge $inline $tone={data.status}>
-                {data.status === 'active' ? 'Active' : 'Inactive'}
+                {data.status === 'active' ? t('admin.status.active') : t('admin.status.inactive')}
               </StatusBadge>
 
               <SummaryDetails>
                 <SummaryRow>
-                  <span>Role</span>
-                  <span>{data.role === 'admin' ? 'Admin' : 'FDS Staff'}</span>
+                  <span>{t('admin.role')}</span>
+                  <span>{data.role === 'admin' ? t('profile.admin') : t('profile.fdsStaff')}</span>
                 </SummaryRow>
                 <SummaryRow>
-                  <span>Account Created</span>
+                  <span>{t('admin.accountCreated')}</span>
                   <span>{user.createdAt ?? '—'}</span>
                 </SummaryRow>
               </SummaryDetails>
@@ -406,24 +408,24 @@ export default function EditUserPage() {
                 <div>
                   <SectionHeader>
                     <UserIcon size={18} strokeWidth={3} color="#4a6741" />
-                    <h3>Personal Information</h3>
+                    <h3>{t('admin.personalInformation')}</h3>
                   </SectionHeader>
                   <FormGrid>
                     <FieldGroup>
-                      <FormLabel>Full Name</FormLabel>
+                      <FormLabel>{t('admin.fullName')}</FormLabel>
                       <FieldWrapper>
                         <UserIcon size={18} />
                         <Input
                           value={data.name}
                           onChange={(e) => setData('name', e.target.value)}
-                          placeholder="Full name"
+                          placeholder={t('admin.fullNamePlaceholder')}
                         />
                       </FieldWrapper>
                       {errors.name && <FieldError>{errors.name}</FieldError>}
                     </FieldGroup>
 
                     <FieldGroup>
-                      <FormLabel>Email</FormLabel>
+                      <FormLabel>{t('admin.emailLabel')}</FormLabel>
                       <FieldWrapper>
                         <Mail size={18} />
                         <Input
@@ -441,34 +443,34 @@ export default function EditUserPage() {
                 <div>
                   <SectionHeader>
                     <ShieldCheck size={18} strokeWidth={3} color="#4a6741" />
-                    <h3>Account Access</h3>
+                    <h3>{t('admin.accountAccess')}</h3>
                   </SectionHeader>
                   <FormGrid>
                     <FieldGroup>
-                      <FormLabel>Role</FormLabel>
+                      <FormLabel>{t('admin.role')}</FormLabel>
                       <FieldWrapper>
                         <Shield size={18} />
                         <Select
                           value={data.role}
                           onChange={(e) => setData('role', e.target.value as EditableUser['role'])}
                         >
-                          <option value="fds_staff">FDS Staff</option>
-                          <option value="admin">Admin</option>
+                          <option value="fds_staff">{t('profile.fdsStaff')}</option>
+                          <option value="admin">{t('profile.admin')}</option>
                         </Select>
                       </FieldWrapper>
                       {errors.role && <FieldError>{errors.role}</FieldError>}
                     </FieldGroup>
 
                     <FieldGroup>
-                      <FormLabel>Status</FormLabel>
+                      <FormLabel>{t('admin.statusLabel')}</FormLabel>
                       <FieldWrapper>
                         <Shield size={18} />
                         <Select
                           value={data.status}
                           onChange={(e) => setData('status', e.target.value as EditableUser['status'])}
                         >
-                          <option value="active">Activate</option>
-                          <option value="inactive">Deactivate</option>
+                          <option value="active">{t('admin.activate')}</option>
+                          <option value="inactive">{t('admin.deactivate')}</option>
                         </Select>
                       </FieldWrapper>
                       {errors.status && <FieldError>{errors.status}</FieldError>}
@@ -478,7 +480,7 @@ export default function EditUserPage() {
               </div>
 
               <Actions>
-                <CancelLink href="/admin/admin_dashboard">Cancel</CancelLink>
+                <CancelLink href="/admin/admin_dashboard">{t('common.cancel')}</CancelLink>
                 <PrimaryButton
                   type="submit"
                   disabled={processing}
@@ -492,7 +494,7 @@ export default function EditUserPage() {
                   }}
                 >
                   <Save size={18} />
-                  {processing ? 'Saving...' : 'Save Changes'}
+                  {processing ? t('common.saving') : t('common.saveChanges')}
                 </PrimaryButton>
               </Actions>
             </FormCard>

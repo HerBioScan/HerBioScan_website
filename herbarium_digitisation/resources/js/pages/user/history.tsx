@@ -5,6 +5,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { resolveXsrfCookie } from '@/lib/csrf';
+import { useTranslation } from '@/lib/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
@@ -30,17 +31,12 @@ import {
 
 type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
 
-const FILTERS: { key: FilterKey; label: string }[] = [
-    { key: 'all', label: 'All' },
-    { key: 'successful', label: 'Completed' },
-    { key: 'processing', label: 'In Progress' },
-    { key: 'failed', label: 'Failed' },
-];
+const FILTERS: FilterKey[] = ['all', 'successful', 'processing', 'failed'];
 
-const SECTIONS: { key: Exclude<FilterKey, 'all'>; label: string }[] = [
-    { key: 'successful', label: 'Completed' },
-    { key: 'processing', label: 'In Progress' },
-    { key: 'failed', label: 'Failed' },
+const SECTIONS: Exclude<FilterKey, 'all'>[] = [
+    'successful',
+    'processing',
+    'failed',
 ];
 
 const HistoryGrid = styled.div`
@@ -250,15 +246,16 @@ function JobCard({
     onRetry: (jobId: number) => void;
     retrying: boolean;
 }) {
+    const { t } = useTranslation();
     const tone = getBadgeTone(job.status);
     const statusLabel =
         job.status === 'completed'
-            ? 'Completed'
+            ? t('history.status.completed')
             : job.status === 'corrected'
-              ? 'Corrected'
+              ? t('history.status.corrected')
               : job.status === 'processing' || job.status === 'pending'
-                ? 'Processing'
-                : 'Failed';
+                ? t('history.status.processing')
+                : t('history.status.failed');
 
     const topPrediction = job.predictions?.[0] || null;
     const topSpecies = topPrediction
@@ -279,21 +276,25 @@ function JobCard({
             <StatusBadge $tone={tone}>{statusLabel}</StatusBadge>
 
             <CardTitleArea>
-                <div className="species-label">Job ID</div>
-                <h3>#{job.id}</h3>
+                <div className="species-label">{t('job.runName')}</div>
+                <h3>
+                    {t('digitisation.msg.runFallback', {
+                        date: formatDisplayDateTime(job.created_at),
+                    })}
+                </h3>
             </CardTitleArea>
 
             <CardImageStage $height="400px">
                 {job.status === 'corrected' && (
-                    <HumanBadge>Human Corrected</HumanBadge>
+                    <HumanBadge>{t('history.humanCorrected')}</HumanBadge>
                 )}
                 {job.image_path ? (
                     <CardImagePreview
                         src={`${job.image_url}`}
-                        alt="specimen"
+                        alt={t('history.specimenAlt')}
                     />
                 ) : (
-                    <EmptyImageText>No image</EmptyImageText>
+                    <EmptyImageText>{t('history.noImage')}</EmptyImageText>
                 )}
             </CardImageStage>
 
@@ -302,7 +303,7 @@ function JobCard({
                     <>
                         <PredictionRow>
                             <label>
-                                <span>Human correction</span>
+                                <span>{t('history.humanCorrection')}</span>
                                 <span>100%</span>
                             </label>
                             <div className="species-name">
@@ -315,7 +316,7 @@ function JobCard({
                         {job.predictions?.length > 0 && (
                             <AdditionalMatches>
                                 <ClickableLabel>
-                                    <span>Additional Matches</span>
+                                    <span>{t('history.additionalMatches')}</span>
                                     <ChevronRight size={20} />
                                 </ClickableLabel>
                             </AdditionalMatches>
@@ -327,7 +328,7 @@ function JobCard({
                     <>
                         <PredictionRow>
                             <label>
-                                <span>Top match</span>
+                                <span>{t('history.topMatch')}</span>
                                 <span>{formatConfidence(topConfidence)}%</span>
                             </label>
                             <div className="species-name">{topSpecies}</div>
@@ -338,7 +339,7 @@ function JobCard({
                         {additionalPredictions.length > 0 && (
                             <AdditionalMatches>
                                 <ClickableLabel>
-                                    <span>Additional Matches</span>
+                                    <span>{t('history.additionalMatches')}</span>
                                     <ChevronRight size={20} />
                                 </ClickableLabel>
                                 {/*
@@ -356,9 +357,9 @@ function JobCard({
 
                 {(job.status === 'processing' || job.status === 'pending') && (
                     <PredictionRow>
-                        <label>Processing</label>
+                        <label>{t('history.processing')}</label>
                         <div className="species-name">
-                            Your image is being analysed…
+                            {t('history.analysing')}
                         </div>
                         <BarBg>
                             <BarFill $width={0} />
@@ -368,9 +369,10 @@ function JobCard({
 
                 {job.status === 'failed' && (
                     <PredictionRow>
-                        <label>Error</label>
+                        <label>{t('history.error')}</label>
                         <div className="species-name">
-                            {job.error_message || 'Identification failed'}
+                            {job.error_message ||
+                                t('history.identificationFailed')}
                         </div>
                         <BarBg>
                             <BarFill $width={0} $color="#ef4444" />
@@ -380,15 +382,12 @@ function JobCard({
 
                 {job.is_stuck ? (
                     <ErrorBlock>
-                        <ErrorLabel>No Progress</ErrorLabel>
-                        <ErrorText>
-                            This job hasn&apos;t updated in a while and may be
-                            stuck.
-                        </ErrorText>
+                        <ErrorLabel>{t('history.noProgress')}</ErrorLabel>
+                        <ErrorText>{t('history.stuckBody')}</ErrorText>
                     </ErrorBlock>
                 ) : null}
 
-                {job.status === 'failed' || job.is_stuck ? (
+                {!job.is_shared && (job.status === 'failed' || job.is_stuck) ? (
                     <SmallBtn
                         $variant="neutral"
                         disabled={retrying}
@@ -403,12 +402,16 @@ function JobCard({
                             marginTop: '0.4rem',
                         }}
                     >
-                        {retrying ? 'Retrying…' : '↻ Retry Job'}
+                        {retrying
+                            ? t('history.retrying')
+                            : t('history.retryJob')}
                     </SmallBtn>
                 ) : null}
 
                 <InlineMeta>
-                    Created: {formatDisplayDateTime(job.created_at)}
+                    {t('history.created', {
+                        date: formatDisplayDateTime(job.created_at),
+                    })}
                 </InlineMeta>
             </ProgressFooter>
         </HistoryCard>
@@ -427,6 +430,7 @@ function JobCard({
 }
 
 export default function HistoryPage() {
+    const { t } = useTranslation();
     const [jobs, setJobs] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
@@ -476,18 +480,18 @@ export default function HistoryPage() {
                 });
                 const payload = await res.json().catch(() => null);
                 if (!res.ok) {
-                    alert(payload?.error || 'Failed to retry this job.');
+                    alert(payload?.error || t('identification.retryFailed'));
                     return;
                 }
                 await fetchDashboard();
             } catch (err) {
                 console.error('Retry failed:', err);
-                alert('Could not reach the server. Please try again.');
+                alert(t('identification.cannotReachServer'));
             } finally {
                 setRetryingJobId(null);
             }
         },
-        [fetchDashboard],
+        [fetchDashboard, t],
     );
 
     // Helper to map status to badge tone
@@ -523,24 +527,22 @@ export default function HistoryPage() {
             <AppSidebar />
             <MainContent>
                 <Header>
-                    <h1>Identification Jobs</h1>
-                    <p>All uploaded specimens and processing status</p>
+                    <h1>{t('history.title')}</h1>
+                    <p>{t('history.subtitle')}</p>
                 </Header>
 
                 {loading && jobs.length === 0 ? (
-                    <Banner $tone="info">Loading jobs...</Banner>
+                    <Banner $tone="info">{t('history.loading')}</Banner>
                 ) : null}
 
                 {!loading && jobs.length === 0 ? (
-                    <Banner $tone="info">
-                        No identification jobs found. Upload an image to start.
-                    </Banner>
+                    <Banner $tone="info">{t('history.empty')}</Banner>
                 ) : null}
 
                 {hasJobs && (
                     <>
                         <FilterBar>
-                            {FILTERS.map(({ key, label }) => {
+                            {FILTERS.map((key) => {
                                 const count =
                                     key === 'all' ? jobs.length : counts[key];
                                 return (
@@ -549,7 +551,7 @@ export default function HistoryPage() {
                                         $active={activeFilter === key}
                                         onClick={() => setActiveFilter(key)}
                                     >
-                                        {label}
+                                        {t(`history.filters.${key}`)}
                                         <PillCount
                                             $active={activeFilter === key}
                                         >
@@ -562,7 +564,7 @@ export default function HistoryPage() {
 
                         {activeFilter === 'all' ? (
                             <>
-                                {SECTIONS.map(({ key, label }) => {
+                                {SECTIONS.map((key) => {
                                     const sectionJobs = jobs.filter(
                                         (j) => getJobCategory(j.status) === key,
                                     );
@@ -571,7 +573,10 @@ export default function HistoryPage() {
                                         <SectionBlock key={key}>
                                             <SectionHeading>
                                                 <span>
-                                                    {label} (
+                                                    {t(
+                                                        `history.filters.${key}`,
+                                                    )}{' '}
+                                                    (
                                                     {sectionJobs.length})
                                                 </span>
                                             </SectionHeading>
@@ -616,13 +621,11 @@ export default function HistoryPage() {
                                 </HistoryGrid>
                                 {visibleJobs.length === 0 && (
                                     <Banner $tone="info">
-                                        No{' '}
-                                        {
-                                            FILTERS.find(
-                                                (f) => f.key === activeFilter,
-                                            )?.label
-                                        }{' '}
-                                        jobs.
+                                        {t('history.noJobsOfType', {
+                                            type: t(
+                                                `history.filters.${activeFilter}`,
+                                            ),
+                                        })}
                                     </Banner>
                                 )}
                             </>

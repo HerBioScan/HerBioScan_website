@@ -2,7 +2,9 @@ import React, { FormEvent, ChangeEvent, useState } from 'react';
 import { useForm, Link, usePage } from '@inertiajs/react';
 import styled, { createGlobalStyle } from 'styled-components';
 import { Eye, EyeOff } from 'lucide-react';
+import { LanguageSwitcher } from '@/components/language-switcher';
 import { suggestedDomain } from '@/lib/emailUtils';
+import { useTranslation } from '@/lib/i18n';
 import {
     FormLabel,
     FormSubtitle,
@@ -53,6 +55,7 @@ const InfoPanelContainer = styled.div`
 const FormPanelContainer = styled.div`
     flex: 3;
     min-height: 100vh;
+    position: relative;
     padding: 4rem;
     display: flex;
     justify-content: center;
@@ -68,6 +71,12 @@ const FormPanelContainer = styled.div`
 const FormInner = styled.div`
     width: 100%;
     max-width: 480px;
+`;
+
+const LanguageCorner = styled.div`
+    position: absolute;
+    top: 1.5rem;
+    right: 1.5rem;
 `;
 
 const DotPattern = styled.div`
@@ -242,6 +251,7 @@ const WarningBanner = styled.div`
 `;
 
 export default function Login() {
+    const { t } = useTranslation();
     const { data, setData, post, processing, errors } = useForm({
         email: '',
         password: '',
@@ -261,7 +271,7 @@ export default function Login() {
         }
         const domain = email.slice(atIdx + 1);
         const suggestion = suggestedDomain(domain);
-        setEmailError(suggestion ? `Did you mean @${suggestion}?` : null);
+        setEmailError(suggestion ? t('auth.didYouMean', { domain: suggestion }) : null);
     };
 
     const submit = (e: FormEvent) => {
@@ -287,30 +297,32 @@ export default function Login() {
                         ))}
                     </DotPattern>
 
-                    <WebsiteTitle>Welcome to HerbaScan</WebsiteTitle>
+                    <WebsiteTitle>{t('auth.welcomeTitle')}</WebsiteTitle>
 
                     <WebsiteDescription>
-                        One stop platform for herbarium sheet digitisation,
-                        plant species identification and specimen research.
+                        {t('auth.loginPanelDesc')}
                     </WebsiteDescription>
 
                     <Circle>
-                        <img src="/auth_img/herbarium.avif" alt="Plant" />
+                        <img src="/auth_img/herbarium.avif" alt={t('auth.plantAlt')} />
                     </Circle>
                     <PanelCopyright>
-                        &copy; {new Date().getFullYear()} HerbaScan. All rights reserved.
+                        {t('auth.copyright', { year: new Date().getFullYear() })}
                     </PanelCopyright>
                 </InfoPanelContainer>
 
                 {/* RIGHT SIDE LOGIN FORM */}
                 <FormPanelContainer>
+                    <LanguageCorner>
+                        <LanguageSwitcher />
+                    </LanguageCorner>
                     <FormInner>
                         <Logo>🌿 HerbaScan</Logo>
 
-                        <FormTitle>Login to your account</FormTitle>
+                        <FormTitle>{t('auth.loginTitle')}</FormTitle>
 
                         <FormSubtitle>
-                            Enter your credentials to continue
+                            {t('auth.loginSubtitle')}
                         </FormSubtitle>
 
                         {flash?.success && (
@@ -318,13 +330,13 @@ export default function Login() {
                         )}
                         {sessionExpired && (
                             <WarningBanner>
-                                Your session has expired. Please sign in again.
+                                {t('auth.sessionExpired')}
                             </WarningBanner>
                         )}
 
                         <Form onSubmit={submit}>
                             <FormGroup>
-                                <FormLabel>Email Address</FormLabel>
+                                <FormLabel>{t('auth.email')}</FormLabel>
                                 <Input
                                     type="email"
                                     placeholder="john@example.com"
@@ -350,13 +362,13 @@ export default function Login() {
                             </FormGroup>
 
                             <FormGroup>
-                                <FormLabel>Password</FormLabel>
+                                <FormLabel>{t('auth.password')}</FormLabel>
                                 <PasswordWrapper>
                                     <Input
                                         type={
                                             showPassword ? 'text' : 'password'
                                         }
-                                        placeholder="Enter password"
+                                        placeholder={t('auth.passwordPlaceholder')}
                                         maxLength={72}
                                         value={data.password}
                                         $hasError={!!errors.password}
@@ -377,8 +389,8 @@ export default function Login() {
                                         }
                                         aria-label={
                                             showPassword
-                                                ? 'Hide password'
-                                                : 'Show password'
+                                                ? t('auth.hidePassword')
+                                                : t('auth.showPassword')
                                         }
                                     >
                                         {showPassword ? (
@@ -394,17 +406,17 @@ export default function Login() {
                             </FormGroup>
 
                             <ForgotPassword>
-                                <a href="/forgot-password">Forgot Password?</a>
+                                <a href="/forgot-password">{t('auth.forgotPassword')}</a>
                             </ForgotPassword>
 
                             <SubmitButton type="submit" disabled={processing}>
-                                {processing ? 'Signing in...' : 'Login'}
+                                {processing ? t('auth.signingIn') : t('auth.login')}
                             </SubmitButton>
                         </Form>
 
                         <BottomText>
-                            Don't have an account?{' '}
-                            <Link href="/register">Create Account</Link>
+                            {t('auth.noAccount')}{' '}
+                            <Link href="/register">{t('auth.createAccount')}</Link>
                         </BottomText>
                     </FormInner>
                 </FormPanelContainer>

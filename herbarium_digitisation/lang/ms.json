@@ -1,0 +1,15 @@
+{
+    "This email is not registered in our system.": "E-mel ini tidak berdaftar dalam sistem kami.",
+    "The password you entered is incorrect.": "Kata laluan yang anda masukkan tidak betul.",
+    "Your account has been deactivated. Please contact an administrator.": "Akaun anda telah dinyahaktifkan. Sila hubungi pentadbir.",
+    "Account created successfully. Please sign in.": "Akaun berjaya dicipta. Sila log masuk.",
+    "Password reset successfully. Please sign in.": "Kata laluan berjaya ditetapkan semula. Sila log masuk.",
+    "A retrain run is already in progress. Wait for it to finish before starting another.": "Satu latihan semula sedang berjalan. Tunggu sehingga ia selesai sebelum memulakan yang lain.",
+    "Only a completed run can be promoted.": "Hanya latihan yang telah selesai boleh dipromosikan.",
+    "Only a completed run can be discarded.": "Hanya latihan yang telah selesai boleh dibuang.",
+    "Promote failed: :error": "Promosi gagal: :error",
+    "PCD weights promoted.": "Pemberat PCD telah dipromosikan.",
+    "Run discarded.": "Latihan telah dibuang.",
+    "That directory does not exist on the server.": "Direktori tersebut tidak wujud pada pelayan.",
+    "Missing required file(s) in that directory: :files": "Fail yang diperlukan tiada dalam direktori tersebut: :files"
+}

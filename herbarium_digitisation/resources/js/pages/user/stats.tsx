@@ -31,6 +31,7 @@ import {
     typography,
 } from '@/styles/shared';
 import { formatScientificName } from '@/lib/formatScientificName';
+import { useTranslation } from '@/lib/i18n';
 
 const StatGrid = styled.div`
     display: grid;
@@ -348,28 +349,21 @@ function toNameCountArray(obj: Record<string, number>) {
     return Object.entries(obj).map(([name, count]) => ({ name, count }));
 }
 
-const formatDate = (dateStr: string) => {
+const formatDate = (dateStr: string, locale: string) => {
     if (!dateStr) return '—';
     const [datePart] = dateStr.split(' ');
-    const [year, month, day] = datePart.split('-');
-    const months = [
-        'Jan',
-        'Feb',
-        'Mar',
-        'Apr',
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
-        'Nov',
-        'Dec',
-    ];
-    return `${day} ${months[parseInt(month, 10) - 1]} ${year}`;
+    const [year, month, day] = datePart.split('-').map((p) => parseInt(p, 10));
+    const date = new Date(year, month - 1, day);
+    if (isNaN(date.getTime())) return datePart;
+    return date.toLocaleDateString(locale, {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+    });
 };
 
 export default function StatsPage() {
+    const { t, locale } = useTranslation();
     const theme = useTheme() as any;
     const gridColor = `${theme.mutedText}40`;
 
@@ -600,19 +594,22 @@ export default function StatsPage() {
             <StatsMainContent $gap="1.1rem" $overflowY="auto">
                 <PageHeader>
                     <h1>
-                        Herbarium <span>Statistics</span>
+                        {t('stats.titlePrefix')}{' '}
+                        <span>{t('stats.titleHighlight')}</span>
                     </h1>
-                    <p>Insights and trends across the digitised collection</p>
+                    <p>{t('stats.subtitle')}</p>
                 </PageHeader>
 
                 <FilterBar>
                     <FilterGroup>
-                        <FilterLabel>Country</FilterLabel>
+                        <FilterLabel>{t('stats.filters.country')}</FilterLabel>
                         <FilterSelect
                             value={selectedCountry}
                             onChange={(e) => setSelectedCountry(e.target.value)}
                         >
-                            <option value="">All Countries</option>
+                            <option value="">
+                                {t('stats.filters.allCountries')}
+                            </option>
                             {allCountries.map((c) => (
                                 <option key={c} value={c}>
                                     {c}
@@ -622,25 +619,27 @@ export default function StatsPage() {
                     </FilterGroup>
 
                     <FilterGroup>
-                        <FilterLabel>Coordinates</FilterLabel>
+                        <FilterLabel>
+                            {t('stats.filters.coordinates')}
+                        </FilterLabel>
                         <ToggleGroup>
                             <ToggleBtn
                                 $active={coordsFilter === 'all'}
                                 onClick={() => setCoordsFilter('all')}
                             >
-                                All
+                                {t('stats.filters.all')}
                             </ToggleBtn>
                             <ToggleBtn
                                 $active={coordsFilter === 'with'}
                                 onClick={() => setCoordsFilter('with')}
                             >
-                                With
+                                {t('stats.filters.with')}
                             </ToggleBtn>
                             <ToggleBtn
                                 $active={coordsFilter === 'without'}
                                 onClick={() => setCoordsFilter('without')}
                             >
-                                Without
+                                {t('stats.filters.without')}
                             </ToggleBtn>
                         </ToggleGroup>
                     </FilterGroup>
@@ -652,12 +651,12 @@ export default function StatsPage() {
                                 setCoordsFilter('all');
                             }}
                         >
-                            Clear filters
+                            {t('stats.filters.clear')}
                         </ClearBtn>
                     )}
                 </FilterBar>
 
-                <SectionHeading>Herbarium Collection Statistics</SectionHeading>
+                <SectionHeading>{t('stats.sectionHeading')}</SectionHeading>
 
                 <StatGrid>
                     <StatCard>
@@ -670,7 +669,7 @@ export default function StatsPage() {
                                     ? '—'
                                     : (data?.total.toLocaleString() ?? '—')}
                             </StatValue>
-                            <StatLabel>Total Entries</StatLabel>
+                            <StatLabel>{t('stats.cards.total')}</StatLabel>
                         </StatInfo>
                     </StatCard>
 
@@ -685,7 +684,7 @@ export default function StatsPage() {
                                     : (data?.with_coords.toLocaleString() ??
                                       '—')}
                             </StatValue>
-                            <StatLabel>With Coordinates</StatLabel>
+                            <StatLabel>{t('stats.cards.withCoords')}</StatLabel>
                         </StatInfo>
                     </StatCard>
 
@@ -700,7 +699,7 @@ export default function StatsPage() {
                                     : (data?.no_coords.toLocaleString() ??
                                       '—')}
                             </StatValue>
-                            <StatLabel>Missing Coordinates</StatLabel>
+                            <StatLabel>{t('stats.cards.missingCoords')}</StatLabel>
                         </StatInfo>
                     </StatCard>
 
@@ -715,14 +714,14 @@ export default function StatsPage() {
                                     : (data?.with_images.toLocaleString() ??
                                       '—')}
                             </StatValue>
-                            <StatLabel>With Images</StatLabel>
+                            <StatLabel>{t('stats.cards.withImages')}</StatLabel>
                         </StatInfo>
                     </StatCard>
                 </StatGrid>
 
                 {/* Full-width area chart for collection timeline */}
                 <CompactChartCard>
-                    <ChartTitle>Collection Activity Over Time</ChartTitle>
+                    <ChartTitle>{t('stats.charts.activity')}</ChartTitle>
                     {loading ? (
                         <Skeleton />
                     ) : (
@@ -752,10 +751,12 @@ export default function StatsPage() {
                             />
                             <Tooltip
                                 {...tooltipStyle}
-                                labelFormatter={(label) => `Year: ${label}`}
+                                labelFormatter={(label) =>
+                                    t('stats.charts.yearLabel', { year: label })
+                                }
                                 formatter={(value) => [
                                     value,
-                                    'Specimens collected',
+                                    t('stats.charts.specimensCollected'),
                                 ]}
                             />
                             <Line
@@ -772,7 +773,7 @@ export default function StatsPage() {
 
                 {/* Full-width species chart */}
                 <ChartCard>
-                    <ChartTitle>Top 10 Species Collected</ChartTitle>
+                    <ChartTitle>{t('stats.charts.topSpecies')}</ChartTitle>
                     {loading ? (
                         <Skeleton />
                     ) : (
@@ -806,7 +807,7 @@ export default function StatsPage() {
                                     {...tooltipStyle}
                                     cursor={false}
                                     labelFormatter={() => ''}
-                                    formatter={(value) => [value, 'Count']}
+                                    formatter={(value) => [value, t('stats.charts.count')]}
                                 />
                                 <Bar
                                     dataKey="count"
@@ -829,7 +830,7 @@ export default function StatsPage() {
 
                 <ChartsGrid>
                     <ChartCard>
-                        <ChartTitle>Top 10 Collectors</ChartTitle>
+                        <ChartTitle>{t('stats.charts.topCollectors')}</ChartTitle>
                         {loading ? (
                             <Skeleton />
                         ) : (
@@ -869,7 +870,7 @@ export default function StatsPage() {
                                         {...tooltipStyle}
                                         cursor={false}
                                         labelFormatter={() => ''}
-                                        formatter={(value) => [value, 'Count']}
+                                        formatter={(value) => [value, t('stats.charts.count')]}
                                     />
                                     <Bar
                                         dataKey="count"
@@ -891,7 +892,7 @@ export default function StatsPage() {
                     </ChartCard>
 
                     <ChartCard>
-                        <ChartTitle>Specimens by Country</ChartTitle>
+                        <ChartTitle>{t('stats.charts.byCountry')}</ChartTitle>
                         {loading ? (
                             <Skeleton />
                         ) : (
@@ -928,7 +929,7 @@ export default function StatsPage() {
                                         {...tooltipStyle}
                                         cursor={false}
                                         labelFormatter={() => ''}
-                                        formatter={(value) => [value, 'Count']}
+                                        formatter={(value) => [value, t('stats.charts.count')]}
                                     />
                                     <Bar dataKey="count" radius={[0, 4, 4, 0]}>
                                         {countryData.map((_, i) => (
@@ -990,7 +991,7 @@ export default function StatsPage() {
                 {/* Herbarium records table */}
                 <FullWidthChartCard>
                     <ChartTitle>
-                        Herbarium Records
+                        {t('stats.table.title')}
                         {!tableLoading && (
                             <span
                                 style={{
@@ -1001,7 +1002,9 @@ export default function StatsPage() {
                                     color: theme.mutedText,
                                 }}
                             >
-                                — {tableTotal.toLocaleString()} entries
+                                {t('stats.table.entries', {
+                                    n: tableTotal.toLocaleString(),
+                                })}
                             </span>
                         )}
                     </ChartTitle>
@@ -1009,13 +1012,13 @@ export default function StatsPage() {
                         <Table>
                             <thead>
                                 <tr>
-                                    <Th>ID</Th>
+                                    <Th>{t('stats.table.id')}</Th>
                                     <SortableTh
                                         onClick={() =>
                                             handleSort('identified_as')
                                         }
                                     >
-                                        Identified As{' '}
+                                        {t('stats.table.identifiedAs')}{' '}
                                         {sortCol === 'identified_as' ? (
                                             sortDir === 'asc' ? (
                                                 '↑'
@@ -1033,7 +1036,7 @@ export default function StatsPage() {
                                             handleSort('institution_name')
                                         }
                                     >
-                                        Institution{' '}
+                                        {t('stats.table.institution')}{' '}
                                         {sortCol === 'institution_name' ? (
                                             sortDir === 'asc' ? (
                                                 '↑'
@@ -1051,7 +1054,7 @@ export default function StatsPage() {
                                             handleSort('collector_name')
                                         }
                                     >
-                                        Collector{' '}
+                                        {t('stats.table.collector')}{' '}
                                         {sortCol === 'collector_name' ? (
                                             sortDir === 'asc' ? (
                                                 '↑'
@@ -1067,7 +1070,7 @@ export default function StatsPage() {
                                     <SortableTh
                                         onClick={() => handleSort('country')}
                                     >
-                                        Country{' '}
+                                        {t('stats.table.country')}{' '}
                                         {sortCol === 'country' ? (
                                             sortDir === 'asc' ? (
                                                 '↑'
@@ -1085,7 +1088,7 @@ export default function StatsPage() {
                                             handleSort('collection_date')
                                         }
                                     >
-                                        Collection Date{' '}
+                                        {t('stats.table.collectionDate')}{' '}
                                         {sortCol === 'collection_date' ? (
                                             sortDir === 'asc' ? (
                                                 '↑'
@@ -1098,7 +1101,7 @@ export default function StatsPage() {
                                             </span>
                                         )}
                                     </SortableTh>
-                                    <Th>GPS</Th>
+                                    <Th>{t('stats.table.gps')}</Th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1112,7 +1115,7 @@ export default function StatsPage() {
                                                 padding: '2rem',
                                             }}
                                         >
-                                            Loading…
+                                            {t('stats.table.loading')}
                                         </Td>
                                     </tr>
                                 ) : tableData.length === 0 ? (
@@ -1125,7 +1128,7 @@ export default function StatsPage() {
                                                 padding: '2rem',
                                             }}
                                         >
-                                            No records found.
+                                            {t('stats.table.noRecords')}
                                         </Td>
                                     </tr>
                                 ) : (
@@ -1161,6 +1164,7 @@ export default function StatsPage() {
                                                 {row.collection_date
                                                     ? formatDate(
                                                           row.collection_date,
+                                                          locale,
                                                       )
                                                     : '—'}
                                             </Td>
@@ -1175,8 +1179,8 @@ export default function StatsPage() {
                                                 >
                                                     {row.latitude &&
                                                     row.longitude
-                                                        ? 'Yes'
-                                                        : 'No'}
+                                                        ? t('stats.table.yes')
+                                                        : t('stats.table.no')}
                                                 </CoordBadge>
                                             </Td>
                                         </TrHover>
@@ -1187,7 +1191,7 @@ export default function StatsPage() {
                     </TableWrapper>
                     <PaginationBar>
                         <span>
-                            Page{' '}
+                            {t('stats.pagination.page')}{' '}
                             <span
                                 style={{
                                     color: theme.accent,
@@ -1196,7 +1200,7 @@ export default function StatsPage() {
                             >
                                 {tablePage}
                             </span>{' '}
-                            of{' '}
+                            {t('stats.pagination.of')}{' '}
                             <span
                                 style={{
                                     color: theme.accent,
@@ -1213,7 +1217,9 @@ export default function StatsPage() {
                                     fontSize: typography.sizes.small,
                                 }}
                             >
-                                ({tableTotal.toLocaleString()} records)
+                                {t('stats.pagination.records', {
+                                    n: tableTotal.toLocaleString(),
+                                })}
                             </span>
                         </span>
                         <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -1221,25 +1227,25 @@ export default function StatsPage() {
                                 onClick={() => setTablePage(1)}
                                 disabled={tablePage === 1}
                             >
-                                First
+                                {t('stats.pagination.first')}
                             </PageBtn>
                             <PageBtn
                                 onClick={() => setTablePage((p) => p - 1)}
                                 disabled={tablePage === 1}
                             >
-                                ← Prev
+                                {t('stats.pagination.prev')}
                             </PageBtn>
                             <PageBtn
                                 onClick={() => setTablePage((p) => p + 1)}
                                 disabled={tablePage === tablePages}
                             >
-                                Next →
+                                {t('stats.pagination.next')}
                             </PageBtn>
                             <PageBtn
                                 onClick={() => setTablePage(tablePages)}
                                 disabled={tablePage === tablePages}
                             >
-                                Last
+                                {t('stats.pagination.last')}
                             </PageBtn>
                         </div>
                     </PaginationBar>
