@@ -61,6 +61,7 @@ import {
     MainContent,
     PageContainer,
     PageHeader as Header,
+    PaginationRow,
     PrimaryButton,
     ResetZoomButton,
     ZoomButton,
@@ -839,37 +840,6 @@ const ListHeaderRow = styled.div`
     justify-content: space-between;
     gap: 1rem;
     padding: 1.25rem 1.25rem 0;
-`;
-
-const PaginationRow = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 1rem 1.25rem;
-    font-size: ${typography.sizes.small};
-    color: ${(p) => p.theme.mutedText};
-
-    button {
-        padding: 0.4rem 0.8rem;
-        border-radius: 0.5rem;
-        border: 1.5px solid ${(p) => p.theme.mutedText}40;
-        background: ${(p) => p.theme.cardBg};
-        color: ${(p) => p.theme.text};
-        font-size: ${typography.sizes.small};
-        font-weight: 700;
-        cursor: pointer;
-
-        &:hover:not(:disabled) {
-            border-color: ${(p) => p.theme.accent};
-            color: ${(p) => p.theme.accent};
-        }
-
-        &:disabled {
-            opacity: 0.4;
-            cursor: not-allowed;
-        }
-    }
 `;
 
 const DownloadAllLink = styled.a`

@@ -545,6 +545,10 @@ export const en = {
         empty: 'No jobs yet. Submit a batch from the digitisation page or scan a QR code to create your first job.',
         loadFailed: 'Failed to load jobs.',
         retryFailed: 'Retry failed.',
+        showing: 'Showing {{from}}–{{to}} of {{total}}',
+        previous: 'Previous',
+        pageOf: 'Page {{page}} of {{total}}',
+        next: 'Next',
         noJobsOfType: 'No {{type}} jobs.',
         filters: {
             all: 'All',
@@ -1082,6 +1086,15 @@ export const en = {
         stallBody:
             'Processing has not progressed for over 10 minutes. Restart the service to resume — existing results are preserved.',
         stallJoin: ' and ',
+        review: {
+            label: 'Review needed',
+            title: 'Awaiting detection review — {{reviewed}} of {{total}} images reviewed.',
+            body: 'HerbaScan is paused until the detected plant-component boxes are checked on the Annotate page.',
+            open: 'Review detected boxes',
+            skip: 'Skip review — use detected boxes',
+            skipConfirm: 'Skip the box review and let HerbaScan continue with the boxes it detected?',
+            skipFailed: 'Could not resume the job.',
+        },
         loadingResults: 'Loading OCR Results',
         noImageSelected: 'No Image Selected',
         details: 'Details',

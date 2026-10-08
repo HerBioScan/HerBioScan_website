@@ -28,6 +28,16 @@ class DigitisationController extends Controller
     // No callback received while actively submitted for this long → treat as stuck.
     private const STUCK_AFTER_MINUTES = 15;
 
+    // SQL twin of getJobCategory() in resources/js/pages/user/job.tsx — keep in sync.
+    // Order matters: pending review, then completed, then failed, else in progress.
+    private const JOB_CATEGORY_SQL = "CASE
+        WHEN iqc_status = 'completed' AND (ocr_status IS NULL OR ocr_status = 'pending')
+            AND (progress_step IS NULL OR progress_step NOT LIKE '%submitted%') THEN 'pending_review'
+        WHEN ocr_status IN ('completed', 'skipped') AND status IN ('completed', 'skipped') THEN 'successful'
+        WHEN iqc_status = 'failed' OR ocr_status = 'failed' OR status = 'failed' THEN 'failed'
+        ELSE 'processing'
+    END";
+
     public function __construct(
         private readonly UploadStorageService $uploadStorage,
         private readonly HerbascanService $herbascan,
@@ -87,7 +97,37 @@ class DigitisationController extends Controller
     public function jobsSummary(Request $request): JsonResponse
     {
         $perPage = (int) $request->integer('per_page', 12);
-        $perPage = min(max($perPage, 1), 50);
+        $perPage = min(max($perPage, 1), 200);
+
+        // Jobs that have left the upload stage and belong on the Jobs page.
+        $visible = function ($query) {
+            $query->where(function ($query) {
+                $query->whereNotNull('ocr_progress_step')
+                    ->orWhere(function ($statusQuery) {
+                        $statusQuery->whereNotNull('ocr_status')
+                            ->where('ocr_status', '!=', 'pending');
+                    })
+                    ->orWhere('progress_step', 'like', '%submitted%')
+                    ->orWhere('iqc_status', '!=', 'pending');
+            });
+        };
+
+        // Per-category totals for the filter pills, independent of the active
+        // filter and page size (otherwise old failed jobs vanish behind 24
+        // newer completed ones).
+        $counts = array_merge(
+            ['pending_review' => 0, 'successful' => 0, 'processing' => 0, 'failed' => 0],
+            ExtractJob::query()
+                ->tap($visible)
+                ->selectRaw(self::JOB_CATEGORY_SQL.' as category, count(*) as total')
+                ->groupBy('category')
+                ->pluck('total', 'category')
+                ->map(fn($total) => (int) $total)
+                ->all()
+        );
+        $counts['all'] = array_sum($counts);
+
+        $filter = (string) $request->query('filter', 'all');
 
         $jobs = ExtractJob::with([
             'images' => fn($query) => $query
@@ -99,23 +139,15 @@ class DigitisationController extends Controller
                 ->whereNull('pcd_resumed_at')])
             ->withCount(['images as detection_review_total_count' => fn($query) => $query
                 ->whereNotNull('detections_payload')])
-            ->where(function ($query) {
-                $query->whereNotNull('ocr_progress_step')
-                    ->orWhere(function ($statusQuery) {
-                        $statusQuery->whereNotNull('ocr_status')
-                            ->where('ocr_status', '!=', 'pending');
-                    })
-                    ->orWhere('progress_step', 'like', '%submitted%')
-                    ->orWhere('iqc_status', '!=', 'pending');
-            })
-            ->orderByRaw("
-                CASE
-                    WHEN status = 'completed' AND ocr_status = 'completed' THEN 1
-                    WHEN status = 'failed'    OR  ocr_status = 'failed'    THEN 3
-                    ELSE 2
-                END ASC
-            ")
+            ->tap($visible)
+            ->when(
+                in_array($filter, ['pending_review', 'successful', 'processing', 'failed'], true),
+                fn($query) => $query->whereRaw('('.self::JOB_CATEGORY_SQL.') = ?', [$filter])
+            )
+            // Newest first; the page groups into sections itself. (The old
+            // completed-first SQL ordering pushed in-progress/failed jobs off page 1.)
             ->orderByDesc('created_at')
+            ->orderByDesc('job_id')
             ->paginate($perPage);
 
         $items = $jobs->getCollection()->map(function (ExtractJob $job) {
@@ -182,6 +214,7 @@ class DigitisationController extends Controller
                 'per_page' => $jobs->perPage(),
                 'total' => $jobs->total(),
             ],
+            'counts' => $counts,
             'ocr_config' => [
                 'default_engine' => $this->defaultOcrEngine(),
                 'engines' => $this->allowedOcrEngines(),
@@ -695,6 +728,12 @@ class DigitisationController extends Controller
             'herbascan_started_at' => $job->started_at?->toIso8601String(),
             'herbascan_completed_at' => $job->completed_at?->toIso8601String(),
             'herbascan_failed_at' => $job->failed_at?->toIso8601String(),
+            // PCD detection review (HITL): Herbascan pauses each image after YOLO
+            // until its boxes are verified on the Annotate page.
+            'awaiting_detection_review_count' => $job->images
+                ->filter(fn($image) => $image->detections_payload !== null && $image->pcd_resumed_at === null)
+                ->count(),
+            'detection_review_total_count' => $job->images->filter(fn($image) => $image->detections_payload !== null)->count(),
             'images' => $images,
         ]);
     }

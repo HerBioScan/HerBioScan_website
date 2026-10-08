@@ -14,7 +14,6 @@ import {
     PageContainer,
     MainContent,
     PageHeader as Header,
-    SectionHeading,
     StatusBadge,
     HistoryCard,
     FilterBar,
@@ -26,6 +25,7 @@ import {
     BarFill,
     ProgressFooter,
     GlassCard,
+    PaginationRow,
     PrimaryButton,
     typography,
 } from '@/styles/shared';
@@ -112,6 +112,7 @@ type OcrConfig = {
 type JobsSummaryResponse = {
     data: JobSummaryItem[];
     meta?: { current_page?: number; last_page?: number; per_page?: number; total?: number };
+    counts?: Record<FilterKey, number>;
     ocr_config?: OcrConfig;
 };
 
@@ -119,9 +120,19 @@ type JobsSummaryResponse = {
 
 const POLL_INTERVAL_MS = 4000;
 
-const FILTERS: FilterKey[] = ['all', 'pending_review', 'successful', 'processing', 'failed'];
+const PAGE_SIZE = 9;
 
-const SECTIONS: Exclude<FilterKey, 'all'>[] = ['pending_review', 'successful', 'processing', 'failed'];
+const jobsUrlFor = (filter: FilterKey, page: number) =>
+    `/api/digitisation/jobs?per_page=${PAGE_SIZE}&page=${page}&filter=${filter}`;
+
+const pageKey = (filter: FilterKey, page: number) => `${filter}:${page}`;
+
+const FETCH_INIT: RequestInit = {
+    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+    credentials: 'same-origin',
+};
+
+const FILTERS: FilterKey[] = ['all', 'pending_review', 'successful', 'processing', 'failed'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -146,10 +157,6 @@ function getJobCategory(item: JobSummaryItem): Exclude<FilterKey, 'all'> {
 }
 
 // ─── Styled components ────────────────────────────────────────────────────────
-
-const SectionBlock = styled.div`
-    margin-bottom: 2.5rem;
-`;
 
 const HistoryGrid = styled.div`
     display: grid;
@@ -986,10 +993,26 @@ function JobCard({
 
 export default function HistoryPage() {
     const { t } = useTranslation();
-    const [jobs, setJobs] = useState<JobSummaryItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
+    // Filtering and paging happen on the server (a client-side filter only ever
+    // saw the newest page, hiding older failed/in-progress jobs). Fetched pages
+    // are cached per filter+page, and the other filters' current pages plus the
+    // next page are prefetched, so switching pills or pages is instant and
+    // refreshes in the background.
+    const [jobsByKey, setJobsByKey] = useState<Record<string, JobSummaryItem[]>>({});
+    const [pages, setPages] = useState<Partial<Record<FilterKey, number>>>({});
+    const [serverCounts, setServerCounts] = useState<Record<FilterKey, number> | null>(null);
+    const totalPagesFor = (filter: FilterKey) =>
+        Math.max(1, Math.ceil((serverCounts?.[filter] ?? 0) / PAGE_SIZE));
+    const totalPages = totalPagesFor(activeFilter);
+    // Clamped at render (jobs can disappear), never written back.
+    const page = Math.min(pages[activeFilter] ?? 1, totalPages);
+    const cacheKey = pageKey(activeFilter, page);
+    const jobs = jobsByKey[cacheKey] ?? [];
+    const jobsUrl = jobsUrlFor(activeFilter, page);
+    const prefetchingRef = useRef<Set<string>>(new Set());
     const [reviewJobId, setReviewJobId] = useState<string | null>(null);
     const [ocrConfig, setOcrConfig] = useState<OcrConfig | null>(null);
     const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
@@ -1001,21 +1024,20 @@ export default function HistoryPage() {
         if (!window.Echo || !userId) return;
         const channel = window.Echo.private(`digitisation.user.${userId}`);
         channel.listen('DigitisationJobStatusUpdated', () => {
-            fetch('/api/digitisation/jobs?per_page=24', {
-                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                credentials: 'same-origin',
-            })
+            fetch(jobsUrl, FETCH_INIT)
                 .then((r) => r.json())
                 .then((payload: unknown) => {
                     const data = (payload as JobsSummaryResponse).data;
-                    if (Array.isArray(data)) setJobs(data);
+                    if (Array.isArray(data)) setJobsByKey((prev) => ({ ...prev, [cacheKey]: data }));
+                    const counts = (payload as JobsSummaryResponse).counts;
+                    if (counts) setServerCounts(counts);
                     const config = (payload as JobsSummaryResponse).ocr_config;
                     if (config) setOcrConfig(config);
                 })
                 .catch(() => {});
         });
         return () => { window.Echo?.leave(`digitisation.user.${userId}`); };
-    }, [userId]);
+    }, [userId, jobsUrl, cacheKey]);
 
     // Polling fallback
     useEffect(() => {
@@ -1024,10 +1046,7 @@ export default function HistoryPage() {
 
         const poll = async () => {
             try {
-                const response = await fetch('/api/digitisation/jobs?per_page=24', {
-                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                    credentials: 'same-origin',
-                });
+                const response = await fetch(jobsUrl, FETCH_INIT);
                 const payload = await response.json().catch(() => ({}));
                 if (!response.ok) {
                     throw new Error((payload as { message?: string }).message || t('job.loadFailed'));
@@ -1036,11 +1055,15 @@ export default function HistoryPage() {
                 const nextJobs = Array.isArray((payload as JobsSummaryResponse).data)
                     ? (payload as JobsSummaryResponse).data
                     : [];
-                setJobs(nextJobs);
+                setJobsByKey((prev) => ({ ...prev, [cacheKey]: nextJobs }));
                 setError(null);
+                const counts = (payload as JobsSummaryResponse).counts;
+                if (counts) setServerCounts(counts);
                 const config = (payload as JobsSummaryResponse).ocr_config;
                 if (config) setOcrConfig(config);
-                if (nextJobs.length === 0 || nextJobs.some((j) => j.is_active || j.pending_review)) {
+                // Keep polling while anything anywhere is still moving, not just in this filtered view.
+                const anythingActive = counts ? counts.processing > 0 || counts.pending_review > 0 : false;
+                if (nextJobs.length === 0 || anythingActive || nextJobs.some((j) => j.is_active || j.pending_review)) {
                     timerId = window.setTimeout(() => { void poll(); }, POLL_INTERVAL_MS);
                 }
             } catch (err) {
@@ -1058,7 +1081,32 @@ export default function HistoryPage() {
             cancelled = true;
             if (timerId !== null) window.clearTimeout(timerId);
         };
-    }, [t]);
+    }, [t, jobsUrl, cacheKey]);
+
+    // Warm what the user is likely to click next: each other filter's current
+    // page, and this filter's next page. (The visible page is the poll's job.)
+    useEffect(() => {
+        if (!serverCounts) return;
+        const wanted: [FilterKey, number][] = FILTERS.filter((key) => key !== activeFilter && serverCounts[key] > 0).map(
+            (key) => [key, Math.min(pages[key] ?? 1, totalPagesFor(key))],
+        );
+        if (page < totalPages) wanted.push([activeFilter, page + 1]);
+
+        wanted.forEach(([key, pageNo]) => {
+            const k = pageKey(key, pageNo);
+            if (jobsByKey[k] || prefetchingRef.current.has(k)) return;
+            prefetchingRef.current.add(k);
+            fetch(jobsUrlFor(key, pageNo), FETCH_INIT)
+                .then((r) => r.json())
+                .then((payload: unknown) => {
+                    const data = (payload as JobsSummaryResponse).data;
+                    if (Array.isArray(data)) setJobsByKey((prev) => (prev[k] ? prev : { ...prev, [k]: data }));
+                })
+                .catch(() => {})
+                .finally(() => prefetchingRef.current.delete(k));
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- totalPagesFor/pages derive from the listed deps
+    }, [serverCounts, activeFilter, page, totalPages, jobsByKey]);
 
     const handleRetry = useCallback(async (jobId: string) => {
         setRetryingJobId(jobId);
@@ -1101,8 +1149,13 @@ export default function HistoryPage() {
             );
             const payload = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(payload.message || 'Could not resume the job.');
-            setJobs((prev) =>
-                prev.map((j) => (j.job_id === jobId ? { ...j, awaiting_detection_review_count: 0 } : j)),
+            setJobsByKey((prev) =>
+                Object.fromEntries(
+                    Object.entries(prev).map(([key, list]) => [
+                        key,
+                        list.map((j) => (j.job_id === jobId ? { ...j, awaiting_detection_review_count: 0 } : j)),
+                    ]),
+                ),
             );
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Could not resume the job.');
@@ -1111,16 +1164,17 @@ export default function HistoryPage() {
         }
     }, []);
 
-    const counts: Record<Exclude<FilterKey, 'all'>, number> = {
+    // Totals come from the server so pills stay correct beyond the loaded page.
+    const counts: Record<FilterKey, number> = serverCounts ?? {
+        all: jobs.length,
         pending_review: 0,
         successful: 0,
         processing: 0,
         failed: 0,
     };
-    jobs.forEach((j) => { counts[getJobCategory(j)]++; });
 
-    const visibleJobs =
-        activeFilter === 'all' ? jobs : jobs.filter((j) => getJobCategory(j) === activeFilter);
+    // The server already applied the active filter.
+    const visibleJobs = jobs;
 
     const reviewJob = reviewJobId ? jobs.find((j) => j.job_id === reviewJobId) ?? null : null;
 
@@ -1135,19 +1189,19 @@ export default function HistoryPage() {
 
                 {error ? <Banner $tone="error">{error}</Banner> : null}
 
-                {loading && jobs.length === 0 ? (
+                {loading && counts.all === 0 ? (
                     <Banner $tone="info">{t('job.loading')}</Banner>
                 ) : null}
 
-                {!loading && jobs.length === 0 ? (
+                {!loading && counts.all === 0 ? (
                     <Banner $tone="info">{t('job.empty')}</Banner>
                 ) : null}
 
-                {jobs.length > 0 ? (
+                {counts.all > 0 ? (
                     <>
                         <FilterBar>
                             {FILTERS.map((key) => {
-                                const count = key === 'all' ? jobs.length : counts[key];
+                                const count = counts[key];
                                 if (key !== 'all' && count === 0) return null;
                                 return (
                                     <FilterPill
@@ -1162,66 +1216,64 @@ export default function HistoryPage() {
                             })}
                         </FilterBar>
 
-                        {activeFilter === 'all' ? (
-                            <>
-                                {SECTIONS.map((key) => {
-                                    const sectionJobs = jobs.filter((j) => getJobCategory(j) === key);
-                                    if (sectionJobs.length === 0) return null;
-                                    return (
-                                        <SectionBlock key={key}>
-                                            <SectionHeading>
-                                                <span>
-                                                    {t(`job.filters.${key}`)} ({sectionJobs.length})
-                                                </span>
-                                            </SectionHeading>
-                                            <HistoryGrid>
-                                                {sectionJobs.map((item) =>
-                                                    key === 'pending_review' ? (
-                                                        <PendingReviewCard
-                                                            key={item.job_id}
-                                                            item={item}
-                                                            onOpen={() => setReviewJobId(item.job_id)}
-                                                        />
-                                                    ) : (
-                                                        <JobCard
-                                                            key={item.job_id}
-                                                            item={item}
-                                                            onRetry={handleRetry}
-                                                            retrying={retryingJobId === item.job_id}
-                                                            onResumeReview={handleResumeReview}
-                                                            resumingReview={resumingReviewJobId === item.job_id}
-                                                        />
-                                                    )
-                                                )}
-                                            </HistoryGrid>
-                                        </SectionBlock>
-                                    );
-                                })}
-                            </>
-                        ) : (
-                            <HistoryGrid>
-                                {visibleJobs.map((item) =>
-                                    activeFilter === 'pending_review' ? (
-                                        <PendingReviewCard
-                                            key={item.job_id}
-                                            item={item}
-                                            onOpen={() => setReviewJobId(item.job_id)}
-                                        />
-                                    ) : (
-                                        <JobCard
-                                            key={item.job_id}
-                                            item={item}
-                                            onRetry={handleRetry}
-                                            retrying={retryingJobId === item.job_id}
-                                            onResumeReview={handleResumeReview}
-                                            resumingReview={resumingReviewJobId === item.job_id}
-                                        />
-                                    )
-                                )}
-                            </HistoryGrid>
-                        )}
+                        {/* Newest first, one flat list: sections would bury the latest jobs
+                            (e.g. a fresh failed job under 6 older completed ones). The
+                            filter pills above are the categories. */}
+                        <HistoryGrid>
+                            {visibleJobs.map((item) =>
+                                getJobCategory(item) === 'pending_review' ? (
+                                    <PendingReviewCard
+                                        key={item.job_id}
+                                        item={item}
+                                        onOpen={() => setReviewJobId(item.job_id)}
+                                    />
+                                ) : (
+                                    <JobCard
+                                        key={item.job_id}
+                                        item={item}
+                                        onRetry={handleRetry}
+                                        retrying={retryingJobId === item.job_id}
+                                        onResumeReview={handleResumeReview}
+                                        resumingReview={resumingReviewJobId === item.job_id}
+                                    />
+                                )
+                            )}
+                        </HistoryGrid>
 
-                        {activeFilter !== 'all' && visibleJobs.length === 0 ? (
+                        {counts[activeFilter] > PAGE_SIZE ? (
+                            <PaginationRow>
+                                <span>
+                                    {t('job.showing', {
+                                        from: (page - 1) * PAGE_SIZE + 1,
+                                        to: Math.min(page * PAGE_SIZE, counts[activeFilter]),
+                                        total: counts[activeFilter],
+                                    })}
+                                </span>
+                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPages((prev) => ({ ...prev, [activeFilter]: page - 1 }))}
+                                        disabled={page <= 1}
+                                    >
+                                        {t('job.previous')}
+                                    </button>
+                                    <span>{t('job.pageOf', { page, total: totalPages })}</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPages((prev) => ({ ...prev, [activeFilter]: page + 1 }))}
+                                        disabled={page >= totalPages}
+                                    >
+                                        {t('job.next')}
+                                    </button>
+                                </div>
+                            </PaginationRow>
+                        ) : null}
+
+                        {jobsByKey[cacheKey] === undefined ? (
+                            <Banner $tone="info">{t('job.loading')}</Banner>
+                        ) : null}
+
+                        {activeFilter !== 'all' && jobsByKey[cacheKey] !== undefined && visibleJobs.length === 0 ? (
                             <Banner $tone="info">
                                 {t('job.noJobsOfType', { type: t(`job.filters.${activeFilter}`) })}
                             </Banner>

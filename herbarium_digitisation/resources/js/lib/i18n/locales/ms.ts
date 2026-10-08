@@ -548,6 +548,10 @@ export const ms: Dictionary = {
         empty: 'Belum ada kerja. Hantar satu kelompok dari halaman pendigitan atau imbas kod QR untuk mencipta kerja pertama anda.',
         loadFailed: 'Gagal memuatkan kerja.',
         retryFailed: 'Cuba semula gagal.',
+        showing: 'Memaparkan {{from}}–{{to}} daripada {{total}}',
+        previous: 'Sebelumnya',
+        pageOf: 'Halaman {{page}} daripada {{total}}',
+        next: 'Seterusnya',
         noJobsOfType: 'Tiada kerja {{type}}.',
         filters: {
             all: 'Semua',
@@ -1112,6 +1116,15 @@ export const ms: Dictionary = {
         stallBody:
             'Pemprosesan tidak bergerak selama lebih 10 minit. Mulakan semula perkhidmatan untuk menyambung — hasil sedia ada dikekalkan.',
         stallJoin: ' dan ',
+        review: {
+            label: 'Semakan diperlukan',
+            title: 'Menunggu semakan pengesanan — {{reviewed}} daripada {{total}} imej disemak.',
+            body: 'HerbaScan dijeda sehingga kotak komponen tumbuhan yang dikesan disemak di halaman Anotasi.',
+            open: 'Semak kotak yang dikesan',
+            skip: 'Langkau semakan — guna kotak yang dikesan',
+            skipConfirm: 'Langkau semakan kotak dan biarkan HerbaScan meneruskan dengan kotak yang dikesannya?',
+            skipFailed: 'Tidak dapat menyambung semula tugasan.',
+        },
         loadingResults: 'Memuatkan Hasil OCR',
         noImageSelected: 'Tiada Imej Dipilih',
         details: 'Butiran',

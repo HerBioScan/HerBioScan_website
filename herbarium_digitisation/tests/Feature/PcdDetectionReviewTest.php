@@ -124,6 +124,53 @@ it('resumes digitisation on verify when Herbascan accepts the boxes', function (
     });
 });
 
+it('reports detection-review progress on the digitisation results payload', function () {
+    Storage::fake('s3');
+    [$user, $job, $jobImage] = makeJobWithImage();
+    $jobImage->update(['accepted_for_submission' => true, 'detections_payload' => []]);
+
+    $url = "/api/digitisation/jobs/{$job->external_job_id}/ocr-results";
+
+    $this->actingAs($user)->getJson($url)->assertOk()
+        ->assertJsonPath('awaiting_detection_review_count', 1)
+        ->assertJsonPath('detection_review_total_count', 1);
+
+    $jobImage->update(['pcd_resumed_at' => now()]);
+
+    $this->actingAs($user)->getJson($url)->assertOk()
+        ->assertJsonPath('awaiting_detection_review_count', 0)
+        ->assertJsonPath('detection_review_total_count', 1);
+});
+
+it('filters the jobs list by category and reports per-category totals beyond the page size', function () {
+    $user = User::factory()->create();
+    $make = fn (array $attrs) => ExtractJob::create(array_merge(['user_id' => $user->user_id, 'iqc_status' => 'completed', 'progress_step' => 'x_submitted'], $attrs));
+
+    foreach (range(1, 3) as $i) {
+        $make(['status' => 'completed', 'ocr_status' => 'completed']);
+    }
+    // Older than the completed jobs: used to fall off page 1.
+    $failed = $make(['status' => 'running', 'ocr_status' => 'failed', 'ocr_progress_step' => 'ocr_submission_failed', 'created_at' => now()->subDays(5)]);
+    $make(['status' => 'running', 'ocr_status' => 'running', 'created_at' => now()->subDays(6)]);
+
+    $all = $this->actingAs($user)->getJson('/api/digitisation/jobs?per_page=2')->assertOk();
+    $all->assertJsonPath('counts', ['pending_review' => 0, 'successful' => 3, 'processing' => 1, 'failed' => 1, 'all' => 5]);
+
+    $this->actingAs($user)->getJson('/api/digitisation/jobs?per_page=2&filter=failed')->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.job_id', $failed->external_job_id)
+        ->assertJsonPath('counts.successful', 3);
+
+    $this->actingAs($user)->getJson('/api/digitisation/jobs?per_page=2&filter=successful')->assertOk()
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('meta.total', 3);
+
+    // Numbered pages: page 2 holds the remaining job.
+    $this->actingAs($user)->getJson('/api/digitisation/jobs?per_page=2&page=2&filter=successful')->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('meta.current_page', 2);
+});
+
 it('lists the source job on digitisation PCD images and null on manual uploads', function () {
     [$user, $job, $jobImage] = makeJobWithImage();
 

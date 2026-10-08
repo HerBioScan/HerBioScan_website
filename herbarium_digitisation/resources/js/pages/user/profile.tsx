@@ -164,9 +164,24 @@ const IdentityFooter = styled.div`
     gap: 10px;
 `;
 
+// Right-hand column: the profile form on top, a separate preferences card
+// (language, appearance, service status — nothing profile-related) below it.
+const RightColumn = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+    width: 100%;
+`;
+
 const MainContentCard = styled(GlassCard)`
     width: 100%;
+    height: auto;
     justify-content: space-between;
+`;
+
+const PreferencesCard = styled(GlassCard)`
+    width: 100%;
+    height: auto;
 `;
 
 const SectionHeader = styled.div`
@@ -1027,6 +1042,7 @@ export default function ProfilePage() {
                         </IdentityFooter>
                     </ResearcherCard>
 
+                    <RightColumn>
                     <MainContentCard as="form" onSubmit={handleSave}>
                         <div>
                             <SectionHeader>
@@ -1098,65 +1114,6 @@ export default function ProfilePage() {
                                             $readOnly
                                         />
                                     </FieldWrapper>
-                                </InputGroup>
-
-                                <InputGroup>
-                                    <label>
-                                        {t('profile.preferredLanguage')}
-                                    </label>
-                                    <ThemeToggle>
-                                        {SUPPORTED_LOCALES.map((code) => (
-                                            <ModeBtn
-                                                key={code}
-                                                type="button"
-                                                active={locale === code}
-                                                onClick={() => {
-                                                    setData('locale', code);
-                                                    changeLocale(code);
-                                                }}
-                                            >
-                                                {
-                                                    {
-                                                        en: 'EN',
-                                                        zh: '中文',
-                                                        ms: 'BM',
-                                                    }[code]
-                                                }
-                                            </ModeBtn>
-                                        ))}
-                                    </ThemeToggle>
-                                </InputGroup>
-                            </FormGrid>
-
-                            <SectionHeader>
-                                <Sun size={18} strokeWidth={3} />
-                                <h3>{t('profile.appearance')}</h3>
-                            </SectionHeader>
-                            <FormGrid>
-                                <InputGroup>
-                                    <label>{t('profile.displayMode')}</label>
-                                    <ThemeToggle>
-                                        <ModeBtn
-                                            type="button"
-                                            active={!darkMode}
-                                            onClick={() =>
-                                                handleThemeChange(false)
-                                            }
-                                        >
-                                            <Sun size={14} strokeWidth={3} />{' '}
-                                            {t('profile.light')}
-                                        </ModeBtn>
-                                        <ModeBtn
-                                            type="button"
-                                            active={darkMode}
-                                            onClick={() =>
-                                                handleThemeChange(true)
-                                            }
-                                        >
-                                            <Moon size={14} strokeWidth={3} />{' '}
-                                            {t('profile.dark')}
-                                        </ModeBtn>
-                                    </ThemeToggle>
                                 </InputGroup>
                             </FormGrid>
 
@@ -1480,6 +1437,89 @@ export default function ProfilePage() {
                                     twoFactorConfirmed={twoFactorConfirmed}
                                 />
                             </div>
+                            {passwordPending && (
+                                <p
+                                    style={{
+                                        fontSize: typography.sizes.small,
+                                        fontWeight: 700,
+                                        marginTop: '0.6rem',
+                                        color: '#4a6741',
+                                    }}
+                                >
+                                    Password change pending — click Save
+                                    Changes to apply.
+                                </p>
+                            )}
+                        </div>
+
+                        <SaveBtn type="submit" disabled={processing}>
+                            <Save size={20} />
+                            {processing
+                                ? t('common.saving')
+                                : t('common.saveChanges')}
+                        </SaveBtn>
+                    </MainContentCard>
+
+                    <PreferencesCard>
+                        <div>
+                            <SectionHeader>
+                                <Sun size={18} strokeWidth={3} />
+                                <h3>{t('profile.appearance')}</h3>
+                            </SectionHeader>
+                            <FormGrid>
+                                <InputGroup>
+                                    <label>
+                                        {t('profile.preferredLanguage')}
+                                    </label>
+                                    <ThemeToggle>
+                                        {SUPPORTED_LOCALES.map((code) => (
+                                            <ModeBtn
+                                                key={code}
+                                                type="button"
+                                                active={locale === code}
+                                                onClick={() => {
+                                                    setData('locale', code);
+                                                    changeLocale(code);
+                                                }}
+                                            >
+                                                {
+                                                    {
+                                                        en: 'EN',
+                                                        zh: '中文',
+                                                        ms: 'BM',
+                                                    }[code]
+                                                }
+                                            </ModeBtn>
+                                        ))}
+                                    </ThemeToggle>
+                                </InputGroup>
+
+                                <InputGroup>
+                                    <label>{t('profile.displayMode')}</label>
+                                    <ThemeToggle>
+                                        <ModeBtn
+                                            type="button"
+                                            active={!darkMode}
+                                            onClick={() =>
+                                                handleThemeChange(false)
+                                            }
+                                        >
+                                            <Sun size={14} strokeWidth={3} />{' '}
+                                            {t('profile.light')}
+                                        </ModeBtn>
+                                        <ModeBtn
+                                            type="button"
+                                            active={darkMode}
+                                            onClick={() =>
+                                                handleThemeChange(true)
+                                            }
+                                        >
+                                            <Moon size={14} strokeWidth={3} />{' '}
+                                            {t('profile.dark')}
+                                        </ModeBtn>
+                                    </ThemeToggle>
+                                </InputGroup>
+                            </FormGrid>
 
                             <div style={{ marginTop: '2rem' }}>
                                 <SectionHeader>
@@ -1589,28 +1629,9 @@ export default function ProfilePage() {
                                     </StatusFooterNote>
                                 )}
                             </div>
-                            {passwordPending && (
-                                <p
-                                    style={{
-                                        fontSize: typography.sizes.small,
-                                        fontWeight: 700,
-                                        marginTop: '0.6rem',
-                                        color: '#4a6741',
-                                    }}
-                                >
-                                    Password change pending — click Save
-                                    Changes to apply.
-                                </p>
-                            )}
                         </div>
-
-                        <SaveBtn type="submit" disabled={processing}>
-                            <Save size={20} />
-                            {processing
-                                ? t('common.saving')
-                                : t('common.saveChanges')}
-                        </SaveBtn>
-                    </MainContentCard>
+                    </PreferencesCard>
+                    </RightColumn>
                 </LayoutGrid>
             </ContentArea>
             <ProfileFooter />
