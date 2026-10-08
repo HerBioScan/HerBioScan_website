@@ -316,6 +316,8 @@ type PcdImageListItem = {
     split: 'train' | 'val' | 'test' | null;
     annotationCount: number;
     source: 'upload' | 'digitisation';
+    jobId: string | null;
+    jobName: string | null;
     verifiedAt: string | null;
     createdAt: string | null;
 };
@@ -1136,6 +1138,13 @@ function annotationZipFolder(item: AnnotationListItem): string {
     return `annotation-${item.id}`;
 }
 
+// Deep link from the /job "Awaiting Detection Review" card:
+// /manual-annotation?pcd_job=<external job id> opens the PCD list filtered
+// to that digitisation job. Read once at mount (before the useState
+// initialisers below) and stripped from the URL afterwards.
+const initialPcdJobParam = (): string | null =>
+    new URLSearchParams(window.location.search).get('pcd_job');
+
 export default function AdminAnnotate() {
     const { t } = useTranslation();
     const page = usePage<PageProps>();
@@ -1150,9 +1159,11 @@ export default function AdminAnnotate() {
     // PCD list showing whatever actually made it to the server.
     const [annotationType, setAnnotationType] = useState<'ocr' | 'pcd'>(
         () =>
-            page.props.openAnnotation
-                ? 'ocr'
-                : ((sessionStorage.getItem('annotate.annotationType') as 'ocr' | 'pcd' | null) ?? 'ocr'),
+            initialPcdJobParam()
+                ? 'pcd'
+                : page.props.openAnnotation
+                  ? 'ocr'
+                  : ((sessionStorage.getItem('annotate.annotationType') as 'ocr' | 'pcd' | null) ?? 'ocr'),
     );
 
     const [screen, setScreen] = useState<'landing' | 'editor' | 'list' | 'jobs' | 'job'>(
@@ -1702,7 +1713,7 @@ export default function AdminAnnotate() {
     // Only 'list' is worth restoring — 'editor' needs pcdDetail for a
     // specific image, which isn't (and shouldn't be) persisted.
     const [pcdScreen, setPcdScreen] = useState<'landing' | 'editor' | 'list'>(
-        () => (sessionStorage.getItem('annotate.pcdScreen') === 'list' ? 'list' : 'landing'),
+        () => (initialPcdJobParam() || sessionStorage.getItem('annotate.pcdScreen') === 'list' ? 'list' : 'landing'),
     );
     const [pcdSelectedImageId, setPcdSelectedImageId] = useState<number | null>(null);
     const [pcdDetail, setPcdDetail] = useState<PcdImageDetail | null>(null);
@@ -1728,6 +1739,12 @@ export default function AdminAnnotate() {
 
     const [pcdSelectedIds, setPcdSelectedIds] = useState<Set<number>>(new Set());
     const [pcdFolderFilter, setPcdFolderFilter] = useState<string | 'all'>('all');
+    // Separates manual uploads from images imported out of digitisation jobs'
+    // detection review; the job filter only applies to the latter.
+    const [pcdSourceFilter, setPcdSourceFilter] = useState<'all' | 'upload' | 'digitisation'>(() =>
+        initialPcdJobParam() ? 'digitisation' : 'all',
+    );
+    const [pcdJobFilter, setPcdJobFilter] = useState<string | 'all'>(() => initialPcdJobParam() ?? 'all');
     const [pcdIsBulkActing, setPcdIsBulkActing] = useState(false);
     // Raw/unclamped page number — see pcdPage below for why this isn't used directly.
     const [pcdPageRaw, setPcdPageRaw] = useState(1);
@@ -1801,6 +1818,10 @@ export default function AdminAnnotate() {
 
     useEffect(() => {
         void loadPcdImages();
+        // Drop the deep-link param so a reload doesn't re-apply the filter.
+        if (initialPcdJobParam()) {
+            window.history.replaceState(window.history.state, '', window.location.pathname);
+        }
     }, []);
 
     // The actual upload batch runs in pcdUploadManager, independent of this
@@ -2059,14 +2080,24 @@ export default function AdminAnnotate() {
         () => Array.from(new Set(pcdImages.map((img) => img.uploadFolder).filter((f): f is string => f !== null))).sort(),
         [pcdImages],
     );
+    // One entry per digitisation job that has images in the PCD dataset.
+    const pcdJobOptions = useMemo(() => {
+        const jobs = new Map<string, string>();
+        for (const img of pcdImages) {
+            if (img.jobId) jobs.set(img.jobId, img.jobName || img.jobId);
+        }
+        return Array.from(jobs, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+    }, [pcdImages]);
     const pcdFilteredImages = useMemo(
         () =>
-            pcdFolderFilter === 'all'
-                ? pcdImages
-                : pcdImages.filter((img) =>
-                      pcdFolderFilter === '__none__' ? img.uploadFolder === null : img.uploadFolder === pcdFolderFilter,
-                  ),
-        [pcdImages, pcdFolderFilter],
+            pcdImages.filter(
+                (img) =>
+                    (pcdSourceFilter === 'all' || img.source === pcdSourceFilter) &&
+                    (pcdJobFilter === 'all' || img.jobId === pcdJobFilter) &&
+                    (pcdFolderFilter === 'all' ||
+                        (pcdFolderFilter === '__none__' ? img.uploadFolder === null : img.uploadFolder === pcdFolderFilter)),
+            ),
+        [pcdImages, pcdFolderFilter, pcdSourceFilter, pcdJobFilter],
     );
 
     const pcdCurrentIdx = pcdFilteredImages.findIndex((img) => img.id === pcdSelectedImageId);
@@ -3589,6 +3620,44 @@ export default function AdminAnnotate() {
                         <ListHeaderRow>
                             <SectionTitle style={{ margin: 0 }}>{t('annotate.pcd.images')}</SectionTitle>
                             <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                                <Select
+                                    value={pcdSourceFilter}
+                                    onValueChange={(v) => {
+                                        setPcdSourceFilter(v as 'all' | 'upload' | 'digitisation');
+                                        setPcdJobFilter('all');
+                                        setPcdPageRaw(1);
+                                    }}
+                                >
+                                    <SelectTrigger size="sm" style={{ minWidth: '11rem' }}>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">{t('annotate.pcd.allSources')}</SelectItem>
+                                        <SelectItem value="upload">{t('annotate.pcd.sourceUpload')}</SelectItem>
+                                        <SelectItem value="digitisation">{t('annotate.pcd.sourceDigitisation')}</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                {pcdSourceFilter === 'digitisation' && pcdJobOptions.length > 0 && (
+                                    <Select
+                                        value={pcdJobFilter}
+                                        onValueChange={(v) => {
+                                            setPcdJobFilter(v);
+                                            setPcdPageRaw(1);
+                                        }}
+                                    >
+                                        <SelectTrigger size="sm" style={{ minWidth: '11rem' }}>
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="all">{t('annotate.pcd.allJobs')}</SelectItem>
+                                            {pcdJobOptions.map((job) => (
+                                                <SelectItem key={job.id} value={job.id}>
+                                                    {job.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
                                 {pcdFolderNames.length > 0 && (
                                     <Select
                                         value={pcdFolderFilter}

@@ -57,6 +57,7 @@ type JobSummaryItem = {
     is_active: boolean;
     is_stuck: boolean;
     awaiting_detection_review_count: number;
+    detection_review_total_count: number;
     pending_review: boolean;
     preview_url: string | null;
     preview_rotation: number | null;
@@ -942,8 +943,19 @@ function JobCard({
                         <ErrorLabel>Awaiting Detection Review</ErrorLabel>
                         <ErrorText>
                             {item.awaiting_detection_review_count} image(s) need their detected boxes
-                            reviewed on the Annotate page (PCD tab) before segmentation continues.
+                            reviewed on the Annotate page (PCD tab) before segmentation continues.{' '}
+                            ({item.detection_review_total_count - item.awaiting_detection_review_count} of{' '}
+                            {item.detection_review_total_count} reviewed)
                         </ErrorText>
+                        <SmallBtn
+                            $variant="success"
+                            onClick={() =>
+                                router.visit(`/manual-annotation?pcd_job=${encodeURIComponent(item.job_id)}`)
+                            }
+                            style={{ width: '100%', textAlign: 'center', marginTop: '0.4rem' }}
+                        >
+                            Review detected boxes
+                        </SmallBtn>
                         <SmallBtn
                             $variant="neutral"
                             disabled={resumingReview}

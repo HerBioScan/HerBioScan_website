@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\PcdImage;
 use App\Models\PcdRetrainRun;
 use App\Models\PipelineSetting;
+use App\Services\PcdBaseDatasetService;
 use App\Services\PcdRetrainRunStateService;
 use App\Services\PcdRetrainService;
 use Illuminate\Http\Client\ConnectionException;
@@ -19,11 +20,12 @@ use RuntimeException;
 
 class AdminPcdRetrainController extends Controller
 {
-    public function index(PcdRetrainService $retrainService): Response
+    public function index(PcdRetrainService $retrainService, PcdBaseDatasetService $baseDataset): Response
     {
         return Inertia::render('admin/pcd_retrain', [
             'dataset' => [
                 'verified' => $retrainService->verifiedSplitCounts(),
+                'base' => $baseDataset->meta(),
                 'unverified' => PcdImage::whereNull('verified_at')->count(),
                 'threshold' => PipelineSetting::pcdRetrainThreshold(),
             ],
@@ -50,6 +52,30 @@ class AdminPcdRetrainController extends Controller
                 ]),
             'hasActiveRun' => PcdRetrainRun::whereNotIn('status', ['failed', 'promoted', 'discarded'])->exists(),
         ]);
+    }
+
+    /**
+     * Upload (or replace) the labelled YOLO dataset merged into every run.
+     */
+    public function storeBaseDataset(Request $request, PcdBaseDatasetService $baseDataset): RedirectResponse
+    {
+        // PHP upload_max_filesize/post_max_size must allow this; `composer serve` sets 200M.
+        $request->validate(['dataset' => ['required', 'file', 'mimes:zip', 'max:204800']]);
+
+        try {
+            $baseDataset->store($request->file('dataset'));
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['dataset' => $e->getMessage()]);
+        }
+
+        return back()->with('message', __('Base dataset uploaded.'));
+    }
+
+    public function destroyBaseDataset(PcdBaseDatasetService $baseDataset): RedirectResponse
+    {
+        $baseDataset->delete();
+
+        return back()->with('message', __('Base dataset removed.'));
     }
 
     public function store(Request $request, PcdRetrainService $retrainService): RedirectResponse
