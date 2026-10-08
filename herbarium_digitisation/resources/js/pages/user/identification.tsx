@@ -82,6 +82,13 @@ const TabContainer = styled.div`
     flex-shrink: 0;
 `;
 
+const HeaderRightGroup = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+`;
+
 const TabButton = styled.button<{ $active: boolean }>`
     padding: 0.5rem 1.1rem;
     font-size: ${typography.sizes.small};
@@ -110,7 +117,6 @@ const InfoToggle = styled.button`
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    align-self: flex-start;
     padding: 0.4rem 0.75rem;
     background: ${(props) => props.theme.background};
     border: 1px solid ${(props) => props.theme.mutedText}55;
@@ -127,13 +133,6 @@ const InfoToggle = styled.button`
         border-color: ${(props) => props.theme.accent};
         color: ${(props) => props.theme.accent};
     }
-`;
-
-const GlossarySection = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    margin: -1.25rem 0 1.75rem;
 `;
 
 const glossaryFadeIn = keyframes`
@@ -1366,48 +1365,6 @@ export default function Identification() {
                     <h1>{t('identification.title')}</h1>
                     <p>{t('identification.subtitle')}</p>
                 </Header>
-                <GlossarySection>
-                    <InfoToggle onClick={() => setShowGlossary((v) => !v)}>
-                        <Info size={14} />
-                        {showGlossary
-                            ? t('identification.hideExplanation')
-                            : t('identification.whatDoTheseMean')}
-                        <ChevronDown
-                            size={14}
-                            style={{
-                                transform: showGlossary
-                                    ? 'rotate(180deg)'
-                                    : undefined,
-                            }}
-                        />
-                    </InfoToggle>
-                    {showGlossary && (
-                        <InfoBox>
-                            <GlossaryItem>
-                                <GlossaryTerm>
-                                    {t('identification.rawImage')}
-                                </GlossaryTerm>
-                                <span>{t('identification.rawImageBody')}</span>
-                            </GlossaryItem>
-                            <GlossaryItem>
-                                <GlossaryTerm>
-                                    {t('identification.gradcam')}
-                                </GlossaryTerm>
-                                <span>{t('identification.gradcamBody')}</span>
-                                <HeatmapLegendBar />
-                                <HeatmapLegendLabels>
-                                    <span>
-                                        {t('identification.lowInfluence')}
-                                    </span>
-                                    <span>
-                                        {t('identification.highInfluence')}
-                                    </span>
-                                </HeatmapLegendLabels>
-                            </GlossaryItem>
-                        </InfoBox>
-                    )}
-                </GlossarySection>
-
                 {serviceError && (
                     <ServiceErrorBanner>
                         <AlertCircle size={18} />
@@ -1425,21 +1382,77 @@ export default function Identification() {
                                 <ImageCardTitle>
                                     {t('identification.uploadImage')}
                                 </ImageCardTitle>
-                                <TabContainer>
-                                    <TabButton
-                                        $active={activeTab === 'raw'}
-                                        onClick={() => setActiveTab('raw')}
+                                <HeaderRightGroup>
+                                    <TabContainer>
+                                        <TabButton
+                                            $active={activeTab === 'raw'}
+                                            onClick={() => setActiveTab('raw')}
+                                        >
+                                            {t('identification.rawImage')}
+                                        </TabButton>
+                                        <TabButton
+                                            $active={activeTab === 'gradcam'}
+                                            onClick={() =>
+                                                setActiveTab('gradcam')
+                                            }
+                                        >
+                                            {t('identification.gradcam')}
+                                        </TabButton>
+                                    </TabContainer>
+                                    <InfoToggle
+                                        onClick={() =>
+                                            setShowGlossary((v) => !v)
+                                        }
                                     >
-                                        {t('identification.rawImage')}
-                                    </TabButton>
-                                    <TabButton
-                                        $active={activeTab === 'gradcam'}
-                                        onClick={() => setActiveTab('gradcam')}
-                                    >
-                                        {t('identification.gradcam')}
-                                    </TabButton>
-                                </TabContainer>
+                                        <Info size={14} />
+                                        {showGlossary
+                                            ? t('identification.hideExplanation')
+                                            : t('identification.whatDoTheseMean')}
+                                        <ChevronDown
+                                            size={14}
+                                            style={{
+                                                transform: showGlossary
+                                                    ? 'rotate(180deg)'
+                                                    : undefined,
+                                            }}
+                                        />
+                                    </InfoToggle>
+                                </HeaderRightGroup>
                             </ImageCardHeader>
+
+                            {showGlossary && (
+                                <InfoBox>
+                                    <GlossaryItem>
+                                        <GlossaryTerm>
+                                            {t('identification.rawImage')}
+                                        </GlossaryTerm>
+                                        <span>
+                                            {t('identification.rawImageBody')}
+                                        </span>
+                                    </GlossaryItem>
+                                    <GlossaryItem>
+                                        <GlossaryTerm>
+                                            {t('identification.gradcam')}
+                                        </GlossaryTerm>
+                                        <span>
+                                            {t('identification.gradcamBody')}
+                                        </span>
+                                        <HeatmapLegendBar />
+                                        <HeatmapLegendLabels>
+                                            <span>
+                                                {t(
+                                                    'identification.lowInfluence',
+                                                )}
+                                            </span>
+                                            <span>
+                                                {t(
+                                                    'identification.highInfluence',
+                                                )}
+                                            </span>
+                                        </HeatmapLegendLabels>
+                                    </GlossaryItem>
+                                </InfoBox>
+                            )}
 
                             <Dropzone
                                 $canClick={
@@ -1468,7 +1481,9 @@ export default function Identification() {
                                         {isHistoryView
                                             ? t('identification.noImageRecord')
                                             : activeTab === 'raw'
-                                              ? t('identification.clickToUpload')
+                                              ? t(
+                                                    'identification.clickToUpload',
+                                                )
                                               : t(
                                                     'identification.noImageSelected',
                                                 )}
@@ -1482,7 +1497,9 @@ export default function Identification() {
                                                     e.stopPropagation();
                                                     handleZoomIn();
                                                 }}
-                                                title={t('identification.zoomIn')}
+                                                title={t(
+                                                    'identification.zoomIn',
+                                                )}
                                                 disabled={zoomScale >= 3}
                                             >
                                                 +
@@ -1570,274 +1587,286 @@ export default function Identification() {
                                 !predictionloading &&
                                 !jobFailed &&
                                 !jobMeta?.is_shared && (
-                                <VerificationCard $isColumn>
-                                    {Boolean(jobMeta?.is_corrected) && (
-                                        <CorrectedSpeciesBanner>
-                                            {confirmationMessage ? (
-                                                confirmationMessage
-                                            ) : (
-                                                <>
-                                                    {t(
-                                                        'identification.humanCorrectedTo',
-                                                    )}{' '}
-                                                    {jobMeta?.corrected_species
-                                                        ? formatScientificName(
-                                                              jobMeta.corrected_species,
-                                                          )
-                                                        : null}
-                                                </>
-                                            )}
-                                        </CorrectedSpeciesBanner>
-                                    )}
-                                    <div>
-                                        <CardHeading>
-                                            {t(
-                                                'identification.humanVerification',
-                                            )}
-                                        </CardHeading>
-                                        <CardSubtext>
-                                            {t('identification.verifySubtitle')}
-                                        </CardSubtext>
-                                    </div>
-                                    <div ref={dropdownRef}>
-                                        <CustomSelectWrapper>
-                                            {/* Typing Input */}
-                                            <SpeciesInput
-                                                type="text"
-                                                placeholder={t(
-                                                    'identification.searchPlaceholder',
+                                    <VerificationCard $isColumn>
+                                        {Boolean(jobMeta?.is_corrected) && (
+                                            <CorrectedSpeciesBanner>
+                                                {confirmationMessage ? (
+                                                    confirmationMessage
+                                                ) : (
+                                                    <>
+                                                        {t(
+                                                            'identification.humanCorrectedTo',
+                                                        )}{' '}
+                                                        {jobMeta?.corrected_species
+                                                            ? formatScientificName(
+                                                                  jobMeta.corrected_species,
+                                                              )
+                                                            : null}
+                                                    </>
                                                 )}
-                                                value={speciesQuery}
-                                                onChange={(e) => {
-                                                    setSpeciesQuery(
-                                                        e.target.value,
-                                                    );
-                                                    setSelectedSpecies(
-                                                        e.target.value,
-                                                    );
-                                                }}
-                                                onFocus={() =>
-                                                    setDropdownOpen(true)
-                                                }
-                                            />
+                                            </CorrectedSpeciesBanner>
+                                        )}
+                                        <div>
+                                            <CardHeading>
+                                                {t(
+                                                    'identification.humanVerification',
+                                                )}
+                                            </CardHeading>
+                                            <CardSubtext>
+                                                {t(
+                                                    'identification.verifySubtitle',
+                                                )}
+                                            </CardSubtext>
+                                        </div>
+                                        <div ref={dropdownRef}>
+                                            <CustomSelectWrapper>
+                                                {/* Typing Input */}
+                                                <SpeciesInput
+                                                    type="text"
+                                                    placeholder={t(
+                                                        'identification.searchPlaceholder',
+                                                    )}
+                                                    value={speciesQuery}
+                                                    onChange={(e) => {
+                                                        setSpeciesQuery(
+                                                            e.target.value,
+                                                        );
+                                                        setSelectedSpecies(
+                                                            e.target.value,
+                                                        );
+                                                    }}
+                                                    onFocus={() =>
+                                                        setDropdownOpen(true)
+                                                    }
+                                                />
 
-                                            {/* Dropdown Toggle */}
-                                            <CustomSelectButton
-                                                type="button"
-                                                onClick={() =>
-                                                    setDropdownOpen(
-                                                        (prev) => !prev,
-                                                    )
-                                                }
-                                                style={{ marginTop: '0.75rem' }}
-                                            >
-                                                <div
+                                                {/* Dropdown Toggle */}
+                                                <CustomSelectButton
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setDropdownOpen(
+                                                            (prev) => !prev,
+                                                        )
+                                                    }
                                                     style={{
-                                                        overflow: 'hidden',
-                                                        textOverflow:
-                                                            'ellipsis',
+                                                        marginTop: '0.75rem',
                                                     }}
                                                 >
-                                                    {selectedSpecies ? (
-                                                        formatScientificName(
-                                                            selectedSpecies,
-                                                        )
-                                                    ) : (
-                                                        <span
-                                                            style={{
-                                                                color: '#9ca3af',
-                                                            }}
-                                                        >
-                                                            {t(
-                                                                'identification.selectSpecies',
-                                                            )}
-                                                        </span>
-                                                    )}
-                                                </div>
-
-                                                <ChevronRight
-                                                    size={18}
-                                                    style={{
-                                                        transform: dropdownOpen
-                                                            ? 'rotate(90deg)'
-                                                            : 'rotate(0deg)',
-                                                        transition: '0.2s ease',
-                                                    }}
-                                                />
-                                            </CustomSelectButton>
-
-                                            {/* Dropdown */}
-                                            {dropdownOpen && (
-                                                <DropdownMenu>
-                                                    {/* No Results */}
-                                                    {filteredSpecies.length ===
-                                                        0 && (
-                                                        <DropdownItem
-                                                            style={{
-                                                                cursor: 'default',
-                                                                opacity: 0.7,
-                                                            }}
-                                                        >
-                                                            {t(
-                                                                'identification.noMatchingSpecies',
-                                                            )}
-                                                        </DropdownItem>
-                                                    )}
-
-                                                    {/* Results */}
-                                                    {filteredSpecies.map(
-                                                        (species, idx) => (
-                                                            <DropdownItem
-                                                                key={idx}
-                                                                onClick={() => {
-                                                                    setSelectedSpecies(
-                                                                        species.species_name,
-                                                                    );
-                                                                    setSpeciesQuery(
-                                                                        species.species_name,
-                                                                    );
-                                                                    setDropdownOpen(
-                                                                        false,
-                                                                    );
+                                                    <div
+                                                        style={{
+                                                            overflow: 'hidden',
+                                                            textOverflow:
+                                                                'ellipsis',
+                                                        }}
+                                                    >
+                                                        {selectedSpecies ? (
+                                                            formatScientificName(
+                                                                selectedSpecies,
+                                                            )
+                                                        ) : (
+                                                            <span
+                                                                style={{
+                                                                    color: '#9ca3af',
                                                                 }}
                                                             >
-                                                                {formatScientificName(
-                                                                    species.species_name,
-                                                                )}
-                                                            </DropdownItem>
-                                                        ),
-                                                    )}
-                                                </DropdownMenu>
-                                            )}
-                                        </CustomSelectWrapper>
-                                    </div>
-                                    {speciesInfoLoading &&
-                                        Boolean(selectedSpecies.trim()) && (
-                                            <SpeciesInfoPanel>
-                                                {t(
-                                                    'identification.checkingSpecies',
-                                                )}
-                                            </SpeciesInfoPanel>
-                                        )}
-                                    {!speciesInfoLoading &&
-                                        speciesInfo &&
-                                        !speciesInfo.found && (
-                                            <SpeciesInfoPanel>
-                                                {t(
-                                                    'identification.notRecognized',
-                                                )}
-                                            </SpeciesInfoPanel>
-                                        )}
-                                    {!speciesInfoLoading &&
-                                        speciesInfo?.found &&
-                                        speciesInfo.matches?.[0] &&
-                                        (() => {
-                                            const match =
-                                                speciesInfo.matches[0];
-                                            return (
-                                                <SpeciesInfoPanel>
-                                                    {match.status ===
-                                                        'SYNONYM' && (
-                                                        <div>
-                                                            <span className="label">
                                                                 {t(
-                                                                    'identification.synonymOf',
-                                                                )}
-                                                            </span>
-                                                            {formatScientificName(
-                                                                match
-                                                                    .accepted_name?.[0]
-                                                                    ?.scientific_name ||
-                                                                    t(
-                                                                        'identification.unknown',
-                                                                    ),
-                                                            )}{' '}
-                                                            {
-                                                                match
-                                                                    .accepted_name?.[0]
-                                                                    ?.authorship
-                                                            }
-                                                        </div>
-                                                    )}
-                                                    {match.status ===
-                                                        'ACCEPTED' && (
-                                                        <div>
-                                                            <span className="label">
-                                                                {t(
-                                                                    'identification.acceptedName',
-                                                                )}
-                                                            </span>
-                                                            {formatScientificName(
-                                                                match.scientific_name,
-                                                            )}{' '}
-                                                            {match.authorship}
-                                                        </div>
-                                                    )}
-                                                    {match.status ===
-                                                        'UNPLACED' && (
-                                                        <div>
-                                                            <span className="label">
-                                                                {t(
-                                                                    'identification.recognizedName',
-                                                                )}
-                                                            </span>{' '}
-                                                            {t(
-                                                                'identification.unplaced',
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                    {match.synonyms?.length >
-                                                        0 && (
-                                                        <div>
-                                                            <span className="label">
-                                                                {t(
-                                                                    'identification.otherSynonyms',
-                                                                )}
-                                                            </span>
-                                                            {match.synonyms
-                                                                .map(
-                                                                    (s: any) =>
-                                                                        s.scientific_name,
-                                                                )
-                                                                .join(', ')}
-                                                        </div>
-                                                    )}
-                                                    <div>
-                                                        <span className="label">
-                                                            {t(
-                                                                'identification.modelCoverage',
-                                                            )}
-                                                        </span>
-                                                        {match.model_covered ? (
-                                                            <span className="covered">
-                                                                {t(
-                                                                    'identification.covered',
-                                                                    {
-                                                                        id: match.model_class_id,
-                                                                    },
-                                                                )}
-                                                            </span>
-                                                        ) : (
-                                                            <span className="not-covered">
-                                                                {t(
-                                                                    'identification.notCovered',
+                                                                    'identification.selectSpecies',
                                                                 )}
                                                             </span>
                                                         )}
                                                     </div>
+
+                                                    <ChevronRight
+                                                        size={18}
+                                                        style={{
+                                                            transform:
+                                                                dropdownOpen
+                                                                    ? 'rotate(90deg)'
+                                                                    : 'rotate(0deg)',
+                                                            transition:
+                                                                '0.2s ease',
+                                                        }}
+                                                    />
+                                                </CustomSelectButton>
+
+                                                {/* Dropdown */}
+                                                {dropdownOpen && (
+                                                    <DropdownMenu>
+                                                        {/* No Results */}
+                                                        {filteredSpecies.length ===
+                                                            0 && (
+                                                            <DropdownItem
+                                                                style={{
+                                                                    cursor: 'default',
+                                                                    opacity: 0.7,
+                                                                }}
+                                                            >
+                                                                {t(
+                                                                    'identification.noMatchingSpecies',
+                                                                )}
+                                                            </DropdownItem>
+                                                        )}
+
+                                                        {/* Results */}
+                                                        {filteredSpecies.map(
+                                                            (species, idx) => (
+                                                                <DropdownItem
+                                                                    key={idx}
+                                                                    onClick={() => {
+                                                                        setSelectedSpecies(
+                                                                            species.species_name,
+                                                                        );
+                                                                        setSpeciesQuery(
+                                                                            species.species_name,
+                                                                        );
+                                                                        setDropdownOpen(
+                                                                            false,
+                                                                        );
+                                                                    }}
+                                                                >
+                                                                    {formatScientificName(
+                                                                        species.species_name,
+                                                                    )}
+                                                                </DropdownItem>
+                                                            ),
+                                                        )}
+                                                    </DropdownMenu>
+                                                )}
+                                            </CustomSelectWrapper>
+                                        </div>
+                                        {speciesInfoLoading &&
+                                            Boolean(selectedSpecies.trim()) && (
+                                                <SpeciesInfoPanel>
+                                                    {t(
+                                                        'identification.checkingSpecies',
+                                                    )}
                                                 </SpeciesInfoPanel>
-                                            );
-                                        })()}
-                                    <ConfirmButton
-                                        onClick={handleConfirmSpecies}
-                                        disabled={savingCorrection}
-                                    >
-                                        {savingCorrection
-                                            ? t('identification.saving')
-                                            : t('identification.confirmFinal')}
-                                    </ConfirmButton>
-                                </VerificationCard>
-                            )}
+                                            )}
+                                        {!speciesInfoLoading &&
+                                            speciesInfo &&
+                                            !speciesInfo.found && (
+                                                <SpeciesInfoPanel>
+                                                    {t(
+                                                        'identification.notRecognized',
+                                                    )}
+                                                </SpeciesInfoPanel>
+                                            )}
+                                        {!speciesInfoLoading &&
+                                            speciesInfo?.found &&
+                                            speciesInfo.matches?.[0] &&
+                                            (() => {
+                                                const match =
+                                                    speciesInfo.matches[0];
+                                                return (
+                                                    <SpeciesInfoPanel>
+                                                        {match.status ===
+                                                            'SYNONYM' && (
+                                                            <div>
+                                                                <span className="label">
+                                                                    {t(
+                                                                        'identification.synonymOf',
+                                                                    )}
+                                                                </span>
+                                                                {formatScientificName(
+                                                                    match
+                                                                        .accepted_name?.[0]
+                                                                        ?.scientific_name ||
+                                                                        t(
+                                                                            'identification.unknown',
+                                                                        ),
+                                                                )}{' '}
+                                                                {
+                                                                    match
+                                                                        .accepted_name?.[0]
+                                                                        ?.authorship
+                                                                }
+                                                            </div>
+                                                        )}
+                                                        {match.status ===
+                                                            'ACCEPTED' && (
+                                                            <div>
+                                                                <span className="label">
+                                                                    {t(
+                                                                        'identification.acceptedName',
+                                                                    )}
+                                                                </span>
+                                                                {formatScientificName(
+                                                                    match.scientific_name,
+                                                                )}{' '}
+                                                                {
+                                                                    match.authorship
+                                                                }
+                                                            </div>
+                                                        )}
+                                                        {match.status ===
+                                                            'UNPLACED' && (
+                                                            <div>
+                                                                <span className="label">
+                                                                    {t(
+                                                                        'identification.recognizedName',
+                                                                    )}
+                                                                </span>{' '}
+                                                                {t(
+                                                                    'identification.unplaced',
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                        {match.synonyms
+                                                            ?.length > 0 && (
+                                                            <div>
+                                                                <span className="label">
+                                                                    {t(
+                                                                        'identification.otherSynonyms',
+                                                                    )}
+                                                                </span>
+                                                                {match.synonyms
+                                                                    .map(
+                                                                        (
+                                                                            s: any,
+                                                                        ) =>
+                                                                            s.scientific_name,
+                                                                    )
+                                                                    .join(', ')}
+                                                            </div>
+                                                        )}
+                                                        <div>
+                                                            <span className="label">
+                                                                {t(
+                                                                    'identification.modelCoverage',
+                                                                )}
+                                                            </span>
+                                                            {match.model_covered ? (
+                                                                <span className="covered">
+                                                                    {t(
+                                                                        'identification.covered',
+                                                                        {
+                                                                            id: match.model_class_id,
+                                                                        },
+                                                                    )}
+                                                                </span>
+                                                            ) : (
+                                                                <span className="not-covered">
+                                                                    {t(
+                                                                        'identification.notCovered',
+                                                                    )}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </SpeciesInfoPanel>
+                                                );
+                                            })()}
+                                        <ConfirmButton
+                                            onClick={handleConfirmSpecies}
+                                            disabled={savingCorrection}
+                                        >
+                                            {savingCorrection
+                                                ? t('identification.saving')
+                                                : t(
+                                                      'identification.confirmFinal',
+                                                  )}
+                                        </ConfirmButton>
+                                    </VerificationCard>
+                                )}
 
                             <ResultsList>
                                 {!predictionloading &&

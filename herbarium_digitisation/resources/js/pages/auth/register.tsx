@@ -1,11 +1,10 @@
 import React, { FormEvent, ChangeEvent, useState } from 'react';
 import { useForm, Link } from '@inertiajs/react';
 import styled, { createGlobalStyle } from 'styled-components';
-import { Eye, EyeOff } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { suggestedDomain } from '@/lib/emailUtils';
 import { useTranslation } from '@/lib/i18n';
-import { passwordRequirements } from '@/lib/passwordUtils';
 import {
     FormLabel,
     FormSubtitle,
@@ -181,43 +180,34 @@ const FieldError = styled.span`
     font-size: ${typography.sizes.small};
 `;
 
-// Live checklist shown while the user types their password
-const RequirementsList = styled.ul`
-    list-style: none;
-    padding: 0.6rem 0.8rem;
-    margin: 0;
-    background: #f0f0f0;
-    border-radius: 8px;
-    font-size: ${typography.sizes.small};
+// Shown in place of the form once the access request has been submitted
+const SentPanel = styled.div`
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
-`;
+    align-items: center;
+    text-align: center;
+    gap: 1rem;
+    padding: 2.5rem 2rem;
+    border-radius: 16px;
+    background: ${(props) => props.theme.cardBg};
 
-const Requirement = styled.li<{ $met: boolean }>`
-    color: ${(props) => (props.$met ? '#2e7d32' : '#64748b')};
-    &::before {
-        content: '${(props) => (props.$met ? '✓' : '○')}';
-        margin-right: 0.4rem;
+    svg {
+        width: 3.5rem;
+        height: 3.5rem;
+        color: ${(props) => props.theme.secondaryGreen};
     }
-`;
 
-const PasswordWrapper = styled.div`
-    position: relative;
-    display: flex;
-    align-items: center;
-`;
+    h3 {
+        margin: 0;
+        font-size: ${typography.sizes.large};
+        color: ${(props) => props.theme.text};
+    }
 
-const ToggleButton = styled.button`
-    position: absolute;
-    right: 1rem;
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 0;
-    color: ${(props) => props.theme.mutedText};
-    display: flex;
-    align-items: center;
+    p {
+        margin: 0;
+        line-height: 1.6;
+        color: ${(props) => props.theme.mutedText};
+    }
 `;
 
 const BottomText = styled.p`
@@ -235,14 +225,10 @@ const BottomText = styled.p`
 export default function Register() {
     const { t } = useTranslation();
     const { data, setData, post, processing, errors } = useForm({
-        name: '',
         email: '',
-        password: '',
-        password_confirmation: '',
     });
 
-    const [showPassword, setShowPassword] = useState(false);
-    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+    const [submitted, setSubmitted] = useState(false);
     const [emailError, setEmailError] = useState<string | null>(null);
 
     const validateEmailDomain = (email: string) => {
@@ -253,17 +239,17 @@ export default function Register() {
         }
         const domain = email.slice(atIdx + 1);
         const suggestion = suggestedDomain(domain);
-        setEmailError(suggestion ? t('auth.didYouMean', { domain: suggestion }) : null);
+        setEmailError(
+            suggestion ? t('auth.didYouMean', { domain: suggestion }) : null,
+        );
     };
 
-    const reqs = passwordRequirements(data.password);
-    const passwordFocused = data.password.length > 0;
-    const allMet = Object.values(reqs).every(Boolean);
-
+    // Registration is an access request: only the email is sent. The account
+    // stays pending until an admin approves it and emails a set-password link.
     const submit = (e: FormEvent) => {
         e.preventDefault();
         if (emailError) return;
-        post('/register');
+        post('/register', { onSuccess: () => setSubmitted(true) });
     };
 
     return (
@@ -279,183 +265,80 @@ export default function Register() {
                     <FormInner>
                         <Logo>🌿 HerbaScan</Logo>
 
-                        <FormTitle>{t('auth.createAccount')}</FormTitle>
+                        {submitted ? (
+                            <SentPanel>
+                                <CheckCircle2 />
+                                <h3>{t('auth.requestSentTitle')}</h3>
+                                <p>{t('auth.requestSentBody')}</p>
+                                <p>
+                                    <strong>{data.email}</strong>
+                                </p>
+                            </SentPanel>
+                        ) : (
+                            <>
+                                <FormTitle>{t('auth.requestAccess')}</FormTitle>
 
-                        <FormSubtitle>
-                            {t('auth.registerSubtitle')}
-                        </FormSubtitle>
+                                <FormSubtitle>
+                                    {t('auth.requestSubtitle')}
+                                </FormSubtitle>
 
-                        <Form onSubmit={submit}>
-                            <FormGroup>
-                                <FormLabel>{t('auth.fullName')}</FormLabel>
-                                <Input
-                                    type="text"
-                                    placeholder="John Doe"
-                                    maxLength={100}
-                                    value={data.name}
-                                    $hasError={!!errors.name}
-                                    onChange={(
-                                        e: ChangeEvent<HTMLInputElement>,
-                                    ) => setData('name', e.target.value)}
-                                />
-                                {errors.name && (
-                                    <FieldError>{errors.name}</FieldError>
-                                )}
-                            </FormGroup>
-
-                            <FormGroup>
-                                <FormLabel>{t('auth.email')}</FormLabel>
-                                <Input
-                                    type="email"
-                                    placeholder="john@example.com"
-                                    maxLength={254}
-                                    value={data.email}
-                                    $hasError={!!errors.email || !!emailError}
-                                    onChange={(
-                                        e: ChangeEvent<HTMLInputElement>,
-                                    ) => {
-                                        setData('email', e.target.value);
-                                        if (emailError)
-                                            validateEmailDomain(e.target.value);
-                                    }}
-                                    onBlur={() =>
-                                        validateEmailDomain(data.email)
-                                    }
-                                />
-                                {(emailError || errors.email) && (
-                                    <FieldError>
-                                        {emailError ?? errors.email}
-                                    </FieldError>
-                                )}
-                            </FormGroup>
-
-                            <FormGroup>
-                                <FormLabel>{t('auth.password')}</FormLabel>
-                                <PasswordWrapper>
-                                    <Input
-                                        type={
-                                            showPassword ? 'text' : 'password'
-                                        }
-                                        placeholder={t('auth.createPasswordPlaceholder')}
-                                        maxLength={72}
-                                        value={data.password}
-                                        $hasError={!!errors.password}
-                                        style={{
-                                            flex: 1,
-                                            paddingRight: '3rem',
-                                        }}
-                                        onChange={(
-                                            e: ChangeEvent<HTMLInputElement>,
-                                        ) =>
-                                            setData('password', e.target.value)
-                                        }
-                                    />
-                                    <ToggleButton
-                                        type="button"
-                                        onClick={() =>
-                                            setShowPassword((v) => !v)
-                                        }
-                                        aria-label={
-                                            showPassword
-                                                ? t('auth.hidePassword')
-                                                : t('auth.showPassword')
-                                        }
-                                    >
-                                        {showPassword ? (
-                                            <EyeOff size={18} />
-                                        ) : (
-                                            <Eye size={18} />
+                                <Form onSubmit={submit} aria-label="form">
+                                    <FormGroup>
+                                        <FormLabel>{t('auth.email')}</FormLabel>
+                                        <Input
+                                            type="email"
+                                            placeholder="john@example.com"
+                                            maxLength={254}
+                                            value={data.email}
+                                            $hasError={
+                                                !!errors.email || !!emailError
+                                            }
+                                            onChange={(
+                                                e: ChangeEvent<HTMLInputElement>,
+                                            ) => {
+                                                setData(
+                                                    'email',
+                                                    e.target.value,
+                                                );
+                                                if (emailError)
+                                                    validateEmailDomain(
+                                                        e.target.value,
+                                                    );
+                                            }}
+                                            onBlur={() =>
+                                                validateEmailDomain(data.email)
+                                            }
+                                        />
+                                        {(emailError || errors.email) && (
+                                            <FieldError>
+                                                {emailError ?? errors.email}
+                                            </FieldError>
                                         )}
-                                    </ToggleButton>
-                                </PasswordWrapper>
-                                {/* Live checklist — shown as soon as the user starts typing */}
-                                {passwordFocused && !allMet && (
-                                    <RequirementsList>
-                                        <Requirement $met={reqs.minLength}>
-                                            {t('auth.req.minLength')}
-                                        </Requirement>
-                                        <Requirement $met={reqs.hasUpper}>
-                                            {t('auth.req.upper')}
-                                        </Requirement>
-                                        <Requirement $met={reqs.hasLower}>
-                                            {t('auth.req.lower')}
-                                        </Requirement>
-                                        <Requirement $met={reqs.hasNumber}>
-                                            {t('auth.req.number')}
-                                        </Requirement>
-                                        <Requirement $met={reqs.hasSymbol}>
-                                            {t('auth.req.symbol', {
-                                                examples: '! @ # $ % ^ & * _ - + = ?',
-                                            })}
-                                        </Requirement>
-                                    </RequirementsList>
-                                )}
-                                {errors.password && (
-                                    <FieldError>{errors.password}</FieldError>
-                                )}
-                            </FormGroup>
+                                    </FormGroup>
 
-                            <FormGroup>
-                                <FormLabel>{t('auth.confirmPassword')}</FormLabel>
-                                <PasswordWrapper>
-                                    <Input
-                                        type={
-                                            showConfirmPassword
-                                                ? 'text'
-                                                : 'password'
-                                        }
-                                        placeholder={t('auth.confirmPasswordPlaceholder')}
-                                        maxLength={72}
-                                        value={data.password_confirmation}
-                                        $hasError={
-                                            !!errors.password_confirmation
-                                        }
-                                        style={{
-                                            flex: 1,
-                                            paddingRight: '3rem',
-                                        }}
-                                        onChange={(
-                                            e: ChangeEvent<HTMLInputElement>,
-                                        ) =>
-                                            setData(
-                                                'password_confirmation',
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
-                                    <ToggleButton
-                                        type="button"
-                                        onClick={() =>
-                                            setShowConfirmPassword((v) => !v)
-                                        }
-                                        aria-label={
-                                            showConfirmPassword
-                                                ? t('auth.hidePassword')
-                                                : t('auth.showPassword')
-                                        }
+                                    <SubmitButton
+                                        type="submit"
+                                        disabled={processing}
                                     >
-                                        {showConfirmPassword ? (
-                                            <EyeOff size={18} />
-                                        ) : (
-                                            <Eye size={18} />
-                                        )}
-                                    </ToggleButton>
-                                </PasswordWrapper>
-                                {errors.password_confirmation && (
-                                    <FieldError>
-                                        {errors.password_confirmation}
-                                    </FieldError>
-                                )}
-                            </FormGroup>
-
-                            <SubmitButton type="submit" disabled={processing}>
-                                {processing ? t('auth.creating') : t('auth.createAccount')}
-                            </SubmitButton>
-                        </Form>
+                                        {processing
+                                            ? t('auth.sending')
+                                            : t('auth.requestAccess')}
+                                    </SubmitButton>
+                                </Form>
+                            </>
+                        )}
 
                         <BottomText>
-                            {t('auth.haveAccount')}{' '}
-                            <Link href="/login">{t('auth.login')}</Link>
+                            {submitted ? (
+                                <Link href="/login">
+                                    {t('auth.backToLogin')}
+                                </Link>
+                            ) : (
+                                <>
+                                    {t('auth.haveAccount')}{' '}
+                                    <Link href="/login">{t('auth.login')}</Link>
+                                </>
+                            )}
                         </BottomText>
                     </FormInner>
                 </FormPanelContainer>
@@ -475,10 +358,15 @@ export default function Register() {
                     </WebsiteDescription>
 
                     <Circle>
-                        <img src="/auth_img/fresh.jpg" alt={t('auth.plantAlt')} />
+                        <img
+                            src="/auth_img/fresh.jpg"
+                            alt={t('auth.plantAlt')}
+                        />
                     </Circle>
                     <PanelCopyright>
-                        {t('auth.copyright', { year: new Date().getFullYear() })}
+                        {t('auth.copyright', {
+                            year: new Date().getFullYear(),
+                        })}
                     </PanelCopyright>
                 </InfoPanelContainer>
             </PageWrapper>

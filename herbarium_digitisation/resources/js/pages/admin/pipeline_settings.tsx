@@ -1,6 +1,7 @@
 import React from "react";
 import styled from "styled-components";
-import { usePage, router } from '@inertiajs/react';
+import { usePage, router, Link } from '@inertiajs/react';
+import { ArrowLeft } from 'lucide-react';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { useTranslation } from '@/lib/i18n';
@@ -14,11 +15,31 @@ import {
   typography,
 } from '@/styles/shared';
 
+const BackLink = styled(Link)`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: ${(props) => props.theme.accent};
+  text-decoration: none;
+  font-weight: ${typography.weights.extrabold};
+  font-size: ${typography.sizes.small};
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.75rem;
+
+  &:hover {
+    color: ${(props) => props.theme.text};
+  }
+`;
+
 const SettingsGrid = styled.div`
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.5rem;
-  max-width: 640px;
+
+  @media (max-width: 900px) {
+    grid-template-columns: 1fr;
+  }
 `;
 
 const ServiceRow = styled.div`
@@ -26,12 +47,6 @@ const ServiceRow = styled.div`
   align-items: center;
   justify-content: space-between;
   gap: 1.5rem;
-`;
-
-const ServiceInfo = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
 
   h4 {
     margin: 0;
@@ -75,17 +90,70 @@ const SwitchThumb = styled.span`
   display: block;
 `;
 
+const ThresholdInput = styled.input`
+  width: 6rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid #d1d5db;
+  font-size: ${typography.sizes.small};
+  font-weight: ${typography.weights.semibold};
+
+  &:focus {
+    outline: none;
+    border-color: ${(props) => props.theme.accent};
+  }
+`;
+
+const ThresholdRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+`;
+
+const SmallSaveButton = styled.button`
+  padding: 0.6rem 1rem;
+  border-radius: 0.6rem;
+  border: none;
+  background: ${(p) => p.theme.secondaryGreen};
+  color: white;
+  font-weight: ${typography.weights.bold};
+  font-size: ${typography.sizes.small};
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+`;
+
 type ServiceKey = 'iqc' | 'cc' | 'ocr' | 'herbascan';
 
 export default function PipelineSettings() {
   const { t } = useTranslation();
-  const { iqcEnabled, ccEnabled, ocrEnabled, herbascanEnabled } = usePage().props as unknown as {
+  const { iqcEnabled, ccEnabled, ocrEnabled, herbascanEnabled, pcdRetrainThreshold } = usePage().props as unknown as {
     iqcEnabled: boolean;
     ccEnabled: boolean;
     ocrEnabled: boolean;
     herbascanEnabled: boolean;
+    pcdRetrainThreshold: number;
   };
   const [pending, setPending] = React.useState<ServiceKey | null>(null);
+  const [thresholdInput, setThresholdInput] = React.useState(String(pcdRetrainThreshold));
+  const [savingThreshold, setSavingThreshold] = React.useState(false);
+
+  const saveThreshold = () => {
+    const value = Math.max(0, Number(thresholdInput) || 0);
+    setSavingThreshold(true);
+    router.post(
+      '/admin/pipeline-settings/pcd-retrain-threshold',
+      { threshold: value },
+      {
+        preserveScroll: true,
+        preserveState: true,
+        onFinish: () => setSavingThreshold(false),
+      },
+    );
+  };
 
   const toggle = (service: ServiceKey, current: boolean) => {
     setPending(service);
@@ -125,18 +193,25 @@ export default function PipelineSettings() {
 
       <MainContent $gap="2rem" $overflowY="auto">
         <div>
+          <BackLink href="/admin/admin_dashboard">
+            <ArrowLeft size={16} strokeWidth={3} />
+            {t('admin.backToDashboard')}
+          </BackLink>
           <PageTitle>{t('admin.pipelineSettings')}</PageTitle>
           <MutedText>{t('pipeline.subtitle')}</MutedText>
         </div>
 
         <SettingsGrid>
           {services.map((service) => (
-            <Card key={service.key} $isColumn $padding="1.5rem" $gap="1rem">
+            <Card
+              key={service.key}
+              $isColumn
+              $padding="1.5rem"
+              $gap="0.75rem"
+              style={{ height: '100%', boxSizing: 'border-box' }}
+            >
               <ServiceRow>
-                <ServiceInfo>
-                  <h4>{service.label}</h4>
-                  <MutedText>{service.description}</MutedText>
-                </ServiceInfo>
+                <h4>{service.label}</h4>
                 <ServiceControls>
                   <StatusBadge $inline $tone={service.enabled ? 'active' : 'inactive'}>
                     {service.enabled ? t('pipeline.active') : t('pipeline.disabled')}
@@ -153,8 +228,34 @@ export default function PipelineSettings() {
                   </SwitchTrack>
                 </ServiceControls>
               </ServiceRow>
+              <MutedText>{service.description}</MutedText>
             </Card>
           ))}
+
+          <Card $isColumn $padding="1.5rem" $gap="1rem">
+            <ServiceRow>
+              <ServiceInfo>
+                <h4>PCD Auto-Retrain Threshold</h4>
+                <MutedText>
+                  Automatically start a PCD retrain run once this many newly-verified training
+                  images have accumulated since the last run. Set to 0 to disable — you can still
+                  start a run manually from the PCD Retrain page any time.
+                </MutedText>
+              </ServiceInfo>
+              <ThresholdRow>
+                <ThresholdInput
+                  type="number"
+                  min={0}
+                  value={thresholdInput}
+                  onChange={(e) => setThresholdInput(e.target.value)}
+                  disabled={savingThreshold}
+                />
+                <SmallSaveButton onClick={saveThreshold} disabled={savingThreshold}>
+                  {savingThreshold ? 'Saving...' : 'Save'}
+                </SmallSaveButton>
+              </ThresholdRow>
+            </ServiceRow>
+          </Card>
         </SettingsGrid>
 
         <AppFooter />

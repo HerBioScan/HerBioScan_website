@@ -18,6 +18,7 @@ export const en = {
     nav: {
         mainMenu: 'Main Menu',
         home: 'Home',
+        dashboard: 'Dashboard',
         map: 'Map',
         speciesDistribution: 'Species Distribution',
         species: 'Species Catalog',
@@ -1169,6 +1170,12 @@ export const en = {
         confirmPasswordPlaceholder: 'Re-enter password',
         creating: 'Creating...',
         haveAccount: 'Already have an account?',
+        requestAccess: 'Request Access',
+        requestSubtitle: 'Enter your email and an administrator will review your request',
+        sending: 'Sending...',
+        requestSentTitle: 'Request sent',
+        requestSentBody: 'Your request has been sent to the administrator. Once it\'s approved, you\'ll receive an email to set your password.',
+        backToLogin: 'Back to login',
         didYouMean: 'Did you mean @{{domain}}?',
         req: {
             minLength: 'At least 8 characters',
@@ -1187,6 +1194,8 @@ export const en = {
         addNewUser: 'Add New User',
         totalUsers: 'Total Users',
         activeSessions: 'Active Sessions',
+        pendingRequests: 'Pending Requests',
+        confirmDecline: 'Decline the account request from {{email}}?',
         searchPlaceholder: 'Search by name or email...',
         table: {
             userInfo: 'User Info',
@@ -1201,11 +1210,14 @@ export const en = {
         status: {
             active: 'Active',
             inactive: 'Inactive',
+            pending: 'Pending',
         },
         actions: {
             message: 'Message',
             edit: 'Edit',
             delete: 'Delete',
+            approve: 'Approve',
+            decline: 'Decline',
         },
         sendMessage: 'Send Message',
         recipient: 'Recipient:',

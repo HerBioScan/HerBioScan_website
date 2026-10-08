@@ -94,6 +94,9 @@ class DigitisationController extends Controller
                 ->select(['image_id', 'job_id', 'accepted_for_submission', 'normalized_rotation', 'thumbnail_path'])
                 ->orderBy('image_id'),
         ])
+            ->withCount(['images as awaiting_detection_review_count' => fn($query) => $query
+                ->whereNotNull('detections_payload')
+                ->whereNull('pcd_resumed_at')])
             ->where(function ($query) {
                 $query->whereNotNull('ocr_progress_step')
                     ->orWhere(function ($statusQuery) {
@@ -154,6 +157,7 @@ class DigitisationController extends Controller
                 'updated_at' => $job->updated_at?->toIso8601String(),
                 'is_active' => !($herbascanTerminal && $ocrTerminal),
                 'is_stuck' => $this->isJobStuck($job),
+                'awaiting_detection_review_count' => $job->awaitingDetectionReviewCount(),
                 'pending_review' => $isPendingReview,
                 'preview_url' => $previewImage
                     ? ($previewImage->thumbnail_path
@@ -324,8 +328,44 @@ class DigitisationController extends Controller
             return false;
         }
 
+        // Waiting on a human to review detections is not "stuck" — a retry
+        // would resubmit the batch and discard the pending review.
+        if ($job->awaitingDetectionReviewCount() > 0) {
+            return false;
+        }
+
         return $job->updated_at !== null
             && $job->updated_at->lt(now()->subMinutes(self::STUCK_AFTER_MINUTES));
+    }
+
+    /**
+     * Resume every image still awaiting detection review with HerbaScan's raw
+     * YOLO boxes, so the job can carry on without a human reviewing each one.
+     */
+    public function resumeDetectionReview(string $externalJobId): JsonResponse
+    {
+        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+
+        if (!$job) {
+            return response()->json(['message' => 'Digitisation job not found.'], 404);
+        }
+
+        $awaiting = $job->images()->whereNotNull('detections_payload')->whereNull('pcd_resumed_at');
+        $count = (clone $awaiting)->count();
+
+        if ($count === 0) {
+            return response()->json(['message' => 'No images are awaiting detection review.'], 422);
+        }
+
+        try {
+            $this->herbascan->resumeRemainingDetections($job->external_job_id);
+        } catch (Throwable $e) {
+            return response()->json(['message' => 'HerbaScan could not resume the job: ' . $e->getMessage()], 502);
+        }
+
+        $awaiting->update(['pcd_resumed_at' => now()]);
+
+        return response()->json(['message' => "Resumed {$count} image(s) with their detected boxes.", 'resumed' => $count]);
     }
 
     /**
@@ -425,6 +465,7 @@ class DigitisationController extends Controller
         $acceptedImages = $job->images
             ->filter(fn($image) => $image->effectivelyAccepted())
             ->map(fn($image) => array_filter([
+                'image_id' => $image->image_id,
                 'stored_path' => $image->stored_path,
                 'original_filename' => $image->original_filename,
                 'rotation' => $image->effectiveRotation(),

@@ -96,6 +96,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/pcd-images', [PcdAnnotationController::class, 'store'])->name('pcd-images.store');
     Route::post('/api/pcd-images/{image}/infer', [PcdAnnotationController::class, 'infer'])->name('pcd-images.infer');
     Route::put('/api/pcd-images/{image}/annotations', [PcdAnnotationController::class, 'saveAnnotations'])->name('pcd-images.annotations.save');
+    Route::put('/api/pcd-images/{image}/verify', [PcdAnnotationController::class, 'verify'])->name('pcd-images.verify');
     Route::delete('/api/pcd-images/{image}', [PcdAnnotationController::class, 'destroy'])->name('pcd-images.destroy');
     Route::post('/api/pcd-images/bulk-delete', [PcdAnnotationController::class, 'bulkDestroy'])->name('pcd-images.bulk-destroy');
 });
@@ -119,6 +120,14 @@ Route::get('/admin/users/create', [AdminAccountController::class, 'create'])
 Route::post('/admin/users', [AdminAccountController::class, 'store'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.users.store');
+
+Route::post('/admin/users/{user}/approve', [AdminAccountController::class, 'approve'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.approve');
+
+Route::delete('/admin/users/{user}/decline', [AdminAccountController::class, 'decline'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.decline');
 
 Route::get('/admin/wfo-import', [WfoImportController::class, 'index'])
     ->middleware(['auth', 'is_admin'])
@@ -151,6 +160,18 @@ Route::post('/admin/pcd-retrain/{run}/promote', [AdminPcdRetrainController::clas
 Route::post('/admin/pcd-retrain/{run}/discard', [AdminPcdRetrainController::class, 'discard'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.pcd_retrain.discard');
+
+Route::get('/admin/pipeline-settings', [AdminPipelineSettingsController::class, 'index'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pipeline_settings');
+
+Route::post('/admin/pipeline-settings', [AdminPipelineSettingsController::class, 'update'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pipeline_settings.update');
+
+Route::post('/admin/pipeline-settings/pcd-retrain-threshold', [AdminPipelineSettingsController::class, 'updatePcdRetrainThreshold'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pipeline_settings.pcd_retrain_threshold');
 
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
@@ -205,6 +226,8 @@ Route::post('/api/digitisation/jobs/{externalJobId}/submit', [DigitisationContro
     ->name('digitisation.jobs.submit');
 Route::post('/api/digitisation/jobs/{externalJobId}/retry', [DigitisationController::class, 'retryFailedJob'])
     ->name('digitisation.jobs.retry');
+Route::post('/api/digitisation/jobs/{externalJobId}/detection-review/resume-remaining', [DigitisationController::class, 'resumeDetectionReview'])
+    ->name('digitisation.jobs.detection_review.resume_remaining');
 Route::get('/api/digitisation/jobs/{externalJobId}/ocr-results', [DigitisationController::class, 'ocrResults'])
     ->name('digitisation.jobs.ocr-results');
 Route::get('/api/digitisation/jobs/{externalJobId}/outputs', [DigitisationController::class, 'outputs'])

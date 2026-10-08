@@ -1,9 +1,21 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import Register from './register'; // Adjust path as needed
+import Register from './register';
 import { useForm } from '@inertiajs/react';
+import { I18nProvider } from '@/lib/i18n';
 
-// Mock useForm again locally if you want to inspect call arguments
+const renderPage = () =>
+    render(
+        <I18nProvider>
+            <Register />
+        </I18nProvider>,
+    );
+
+// The language switcher reads Inertia page props, which aren't available here.
+vi.mock('@/components/language-switcher', () => ({
+    LanguageSwitcher: () => null,
+}));
+
 vi.mock('@inertiajs/react', async () => {
     const actual = await vi.importActual('@inertiajs/react');
     return {
@@ -17,10 +29,11 @@ describe('Register Page', () => {
     const mockPost = vi.fn();
     const mockSetData = vi.fn();
 
-    // Reset mocks before each test
     beforeEach(() => {
+        mockPost.mockReset();
+        mockSetData.mockReset();
         (useForm as any).mockReturnValue({
-            data: { name: '', email: '', password: '', password_confirmation: '' },
+            data: { email: '' },
             setData: mockSetData,
             post: mockPost,
             processing: false,
@@ -28,63 +41,66 @@ describe('Register Page', () => {
         });
     });
 
-    it('renders the registration form correctly', () => {
-        render(<Register />);
-        
-        expect(screen.getByText(/Create Account/i)).toBeInTheDocument();
-        expect(screen.getByPlaceholderText(/Full Name/i)).toBeInTheDocument();
-        expect(screen.getByPlaceholderText(/Email Address/i)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Register Now/i })).toBeInTheDocument();
+    it('renders an email-only access request form', () => {
+        renderPage();
+
+        expect(screen.getByPlaceholderText('john@example.com')).toBeInTheDocument();
+        expect(screen.queryByPlaceholderText('John Doe')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Request Access/i })).toBeInTheDocument();
     });
 
-    it('calls setData when user types in the input fields', () => {
-        render(<Register />);
-        
-        const nameInput = screen.getByPlaceholderText(/Full Name/i);
-        fireEvent.change(nameInput, { target: { value: 'John Doe' } });
-        
-        expect(mockSetData).toHaveBeenCalledWith('name', 'John Doe');
+    it('calls setData when the user types an email', () => {
+        renderPage();
+
+        fireEvent.change(screen.getByPlaceholderText('john@example.com'), {
+            target: { value: 'jane@example.com' },
+        });
+
+        expect(mockSetData).toHaveBeenCalledWith('email', 'jane@example.com');
     });
 
-    it('submits the form data to the correct route', () => {
-        render(<Register />);
-        
-        // Find the form instead of the button
-        const form = screen.getByRole('form'); // You'll need to add aria-label="form" to your styled Form component for this to work
-        // OR find the button and fire the submit event on it
-        const submitButton = screen.getByRole('button', { name: /Register Now/i });
-        
-        fireEvent.submit(submitButton); // Use fireEvent.submit instead of fireEvent.click
+    it('submits the request to /register', () => {
+        renderPage();
 
-        expect(mockPost).toHaveBeenCalledWith('/register');
+        fireEvent.submit(screen.getByRole('form'));
+
+        expect(mockPost).toHaveBeenCalledWith('/register', expect.objectContaining({ onSuccess: expect.any(Function) }));
     });
 
-    it('shows error messages if they exist in Inertia props', () => {
-        // Force useForm to return an error
+    it('shows the "request sent" panel after a successful submit', () => {
+        mockPost.mockImplementation((_url: string, options: { onSuccess: () => void }) => options.onSuccess());
+        renderPage();
+
+        fireEvent.submit(screen.getByRole('form'));
+
+        expect(screen.getByText(/Request sent/i)).toBeInTheDocument();
+        expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    });
+
+    it('shows error messages returned by the server', () => {
         (useForm as any).mockReturnValue({
-            data: {},
+            data: { email: '' },
             setData: vi.fn(),
             post: vi.fn(),
             processing: false,
-            errors: { email: 'The email is already taken.' },
+            errors: { email: 'This email is already registered or has a pending request.' },
         });
 
-        render(<Register />);
-        expect(screen.getByText('The email is already taken.')).toBeInTheDocument();
+        renderPage();
+        expect(screen.getByText('This email is already registered or has a pending request.')).toBeInTheDocument();
     });
 
-    it('disables the submit button when processing', () => {
+    it('disables the submit button while sending', () => {
         (useForm as any).mockReturnValue({
-            data: {},
+            data: { email: '' },
             setData: vi.fn(),
             post: vi.fn(),
             processing: true,
             errors: {},
         });
 
-        render(<Register />);
-        const button = screen.getByRole('button');
+        renderPage();
+        const button = screen.getByRole('button', { name: /Sending/i });
         expect(button).toBeDisabled();
-        expect(screen.getByText(/Registering.../i)).toBeInTheDocument();
     });
 });

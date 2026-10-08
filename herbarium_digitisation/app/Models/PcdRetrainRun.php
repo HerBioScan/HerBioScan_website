@@ -18,6 +18,7 @@ class PcdRetrainRun extends Model
         'baseline_weights_sha256',
         'candidate_weights_path',
         'error_message',
+        'dataset_image_count_at_trigger',
         'queued_at',
         'started_at',
         'completed_at',

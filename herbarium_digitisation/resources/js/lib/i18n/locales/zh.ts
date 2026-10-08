@@ -20,6 +20,7 @@ export const zh: Dictionary = {
     nav: {
         mainMenu: '主菜单',
         home: '首页',
+        dashboard: '仪表板',
         map: '地图',
         speciesDistribution: '物种分布',
         species: '物种',
@@ -1139,6 +1140,12 @@ export const zh: Dictionary = {
         confirmPasswordPlaceholder: '再次输入密码',
         creating: '创建中...',
         haveAccount: '已有账户？',
+        requestAccess: '申请访问',
+        requestSubtitle: '输入您的电子邮件，管理员将审核您的申请',
+        sending: '发送中...',
+        requestSentTitle: '申请已发送',
+        requestSentBody: '您的申请已发送给管理员。获批后，您将收到一封设置密码的电子邮件。',
+        backToLogin: '返回登录',
         didYouMean: '您是想输入 @{{domain}} 吗？',
         req: {
             minLength: '至少 8 个字符',
@@ -1157,6 +1164,8 @@ export const zh: Dictionary = {
         addNewUser: '添加新用户',
         totalUsers: '用户总数',
         activeSessions: '活跃会话',
+        pendingRequests: '待审核申请',
+        confirmDecline: '拒绝来自 {{email}} 的账户申请？',
         searchPlaceholder: '按姓名或电子邮件搜索...',
         table: {
             userInfo: '用户信息',
@@ -1171,11 +1180,14 @@ export const zh: Dictionary = {
         status: {
             active: '启用',
             inactive: '停用',
+            pending: '待审核',
         },
         actions: {
             message: '发送消息',
             edit: '编辑',
             delete: '删除',
+            approve: '批准',
+            decline: '拒绝',
         },
         sendMessage: '发送消息',
         recipient: '收件人：',

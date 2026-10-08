@@ -13,9 +13,7 @@ import {
   Trash2,
   Mail ,
   X,
-  FolderInput,
-  ToggleLeft,
-  Cpu
+  Check
 } from 'lucide-react';
 import {
   MainContent,
@@ -205,8 +203,27 @@ const SecondaryButton = styled.button`
 
 export default function AdminDashboard() {
   const { t } = useTranslation();
-  const { totalUsers, activeSessions, users } = usePage().props as any;
+  const { totalUsers, activeSessions, pendingCount, users } = usePage().props as any;
   const [search, setSearch] = useState('');
+  const [reviewingId, setReviewingId] = useState<number | null>(null);
+
+  // Pending self-registrations: approving emails a set-password link, declining deletes the request.
+  const approveRequest = (id: number) => {
+    setReviewingId(id);
+    router.post(`/admin/users/${id}/approve`, {}, {
+      preserveScroll: true,
+      onFinish: () => setReviewingId(null),
+    });
+  };
+
+  const declineRequest = (id: number, email: string) => {
+    if (!confirm(t('admin.confirmDecline', { email }))) return;
+    setReviewingId(id);
+    router.delete(`/admin/users/${id}/decline`, {
+      preserveScroll: true,
+      onFinish: () => setReviewingId(null),
+    });
+  };
 
   const [selectedUser, setSelectedUser] = useState<{ id: number; name: string; email: string } | null>(null);
   const [message, setMessage] = useState('');
@@ -249,27 +266,6 @@ export default function AdminDashboard() {
           <HeaderActions>
             <LanguageSwitcher />
             <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-              <Link href="/admin/pipeline-settings" style={{ textDecoration: 'none' }}>
-                <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
-                  alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
-                  border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
-                  <ToggleLeft size={18} style={{ flexShrink: 0 }} /> {t('admin.pipelineSettings')}
-                </PrimaryButton>
-              </Link>
-              <Link href="/admin/wfo-import" style={{ textDecoration: 'none' }}>
-                <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
-                  alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
-                  border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
-                  <FolderInput size={18} style={{ flexShrink: 0 }} /> {t('admin.wfoSpeciesData')}
-                </PrimaryButton>
-              </Link>
-              <Link href="/admin/pcd-retrain" style={{ textDecoration: 'none' }}>
-                <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
-                  alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap', background: 'transparent',
-                  border: '1px solid rgba(0,0,0,0.15)', color: '#64748b' }}>
-                  <Cpu size={18} style={{ flexShrink: 0 }} /> {t('admin.pcdRetraining')}
-                </PrimaryButton>
-              </Link>
               <Link href="/admin/users/create" style={{ textDecoration: 'none' }}>
                 <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',
                   alignItems: 'center', gap: '0.5rem', whiteSpace: 'nowrap' }}>
@@ -288,6 +284,10 @@ export default function AdminDashboard() {
           <StatCard>
             <span>{t('admin.activeSessions')}</span>
             <h4>{activeSessions}</h4>
+          </StatCard>
+          <StatCard>
+            <span>{t('admin.pendingRequests')}</span>
+            <h4>{pendingCount}</h4>
           </StatCard>
         </StatsGrid>
 
@@ -325,7 +325,7 @@ export default function AdminDashboard() {
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((user: { id: number; name: string; email: string; role: 'admin' | 'fds_staff'; status: 'active' | 'inactive'; createdAt: string }) => (
+                filteredUsers.map((user: { id: number; name: string; email: string; role: 'admin' | 'fds_staff'; status: 'active' | 'inactive' | 'pending'; createdAt: string }) => (
                   <tr key={user.id}>
                     <td>
                       <UserName>{user.name}</UserName>
@@ -333,21 +333,42 @@ export default function AdminDashboard() {
                     </td>
                     <td>{user.role === 'admin' ? t('profile.admin') : t('profile.fdsStaff')}</td>
                     <td>
-                      <StatusBadge $inline $tone={user.status}>
-                        {user.status === 'active' ? t('admin.status.active') : t('admin.status.inactive')}
+                      <StatusBadge $inline $tone={user.status === 'pending' ? 'warning' : user.status}>
+                        {t(`admin.status.${user.status}`)}
                       </StatusBadge>
                     </td>
                     <td>{user.createdAt}</td>
                     <td>
-                      <div style={{ display: 'flex', gap: '0.8rem' }}>
-                        <ActionBtn title={t('admin.actions.message')} onClick={() => setSelectedUser(user)}>
-                          <Mail size={16} />
-                        </ActionBtn>
-                        <ActionLink title={t('admin.actions.edit')} href={`/admin/users/${user.id}/edit`}>
-                          <UserCog size={16} />
-                        </ActionLink>
-                        <ActionBtn title={t('admin.actions.delete')}><Trash2 size={16} /></ActionBtn>
-                      </div>
+                      {user.status === 'pending' ? (
+                        <div style={{ display: 'flex', gap: '0.8rem' }}>
+                          <ActionBtn
+                            title={t('admin.actions.approve')}
+                            disabled={reviewingId === user.id}
+                            onClick={() => approveRequest(user.id)}
+                            style={{ color: '#16a34a' }}
+                          >
+                            <Check size={16} />
+                          </ActionBtn>
+                          <ActionBtn
+                            title={t('admin.actions.decline')}
+                            disabled={reviewingId === user.id}
+                            onClick={() => declineRequest(user.id, user.email)}
+                            style={{ color: '#dc2626' }}
+                          >
+                            <X size={16} />
+                          </ActionBtn>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', gap: '0.8rem' }}>
+                          <ActionBtn title={t('admin.actions.message')} onClick={() => setSelectedUser(user)}>
+                            <Mail size={16} />
+                          </ActionBtn>
+                          <ActionLink title={t('admin.actions.edit')} href={`/admin/users/${user.id}/edit`}>
+                            <UserCog size={16} />
+                          </ActionLink>
+                          <ActionBtn title={t('admin.actions.delete')}><Trash2 size={16} /></ActionBtn>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))

@@ -20,6 +20,7 @@ export const ms: Dictionary = {
     nav: {
         mainMenu: 'Menu Utama',
         home: 'Laman Utama',
+        dashboard: 'Papan Pemuka',
         map: 'Peta',
         speciesDistribution: 'Taburan Spesies',
         species: 'Spesies',
@@ -1200,6 +1201,12 @@ export const ms: Dictionary = {
         confirmPasswordPlaceholder: 'Masukkan semula kata laluan',
         creating: 'Mencipta...',
         haveAccount: 'Sudah mempunyai akaun?',
+        requestAccess: 'Mohon Akses',
+        requestSubtitle: 'Masukkan e-mel anda dan pentadbir akan menyemak permohonan anda',
+        sending: 'Menghantar...',
+        requestSentTitle: 'Permohonan dihantar',
+        requestSentBody: 'Permohonan anda telah dihantar kepada pentadbir. Setelah diluluskan, anda akan menerima e-mel untuk menetapkan kata laluan.',
+        backToLogin: 'Kembali ke log masuk',
         didYouMean: 'Adakah anda maksudkan @{{domain}}?',
         req: {
             minLength: 'Sekurang-kurangnya 8 aksara',
@@ -1218,6 +1225,8 @@ export const ms: Dictionary = {
         addNewUser: 'Tambah Pengguna Baharu',
         totalUsers: 'Jumlah Pengguna',
         activeSessions: 'Sesi Aktif',
+        pendingRequests: 'Permohonan Menunggu',
+        confirmDecline: 'Tolak permohonan akaun daripada {{email}}?',
         searchPlaceholder: 'Cari mengikut nama atau e-mel...',
         table: {
             userInfo: 'Maklumat Pengguna',
@@ -1232,11 +1241,14 @@ export const ms: Dictionary = {
         status: {
             active: 'Aktif',
             inactive: 'Tidak Aktif',
+            pending: 'Menunggu',
         },
         actions: {
             message: 'Mesej',
             edit: 'Sunting',
             delete: 'Padam',
+            approve: 'Luluskan',
+            decline: 'Tolak',
         },
         sendMessage: 'Hantar Mesej',
         recipient: 'Penerima:',

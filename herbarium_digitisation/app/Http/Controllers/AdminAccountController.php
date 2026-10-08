@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Notifications\AccountApproved;
+use App\Notifications\AccountRequestDeclined;
 use App\Notifications\NewAccountInvitation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -22,7 +25,9 @@ class AdminAccountController extends Controller
      */
     public function index(): Response
     {
+        // Pending account requests are listed first so the admin sees them straight away.
         $users = User::query()
+            ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
             ->orderBy('name')
             ->get(['user_id', 'name', 'email', 'role', 'status', 'created_at'])
             ->map(fn (User $user) => [
@@ -43,8 +48,41 @@ class AdminAccountController extends Controller
         return Inertia::render('admin/admin_dashboard', [
             'totalUsers'     => User::count(),
             'activeSessions' => $activeSessions,
+            'pendingCount'   => User::where('status', 'pending')->count(),
             'users'          => $users,
         ]);
+    }
+
+    /**
+     * Approve a pending account request and email the user a set-password link.
+     */
+    public function approve(User $user): RedirectResponse
+    {
+        abort_unless($user->status === 'pending', 422);
+
+        $user->update([
+            'status'            => 'active',
+            'email_verified_at' => now(),
+        ]);
+
+        $user->notify(new AccountApproved(Password::createToken($user)));
+
+        return back()->with('success', __('Account approved. A set-password email has been sent.'));
+    }
+
+    /**
+     * Decline a pending account request: notify the requester, then remove it.
+     */
+    public function decline(User $user): RedirectResponse
+    {
+        abort_unless($user->status === 'pending', 422);
+
+        // Route the mail to the address directly since the user record is deleted below.
+        Notification::route('mail', $user->email)->notify(new AccountRequestDeclined());
+
+        $user->delete();
+
+        return back()->with('success', __('Account request declined.'));
     }
 
     /**

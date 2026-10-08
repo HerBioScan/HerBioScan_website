@@ -17,25 +17,22 @@ describe('AuthController::registerPage', function () {
 });
 
 describe('AuthController::register', function () {
-    it('redirects to login after valid registration', function () {
-        $response = $this->post('/register', [
-            'name'                  => 'Alice Smith',
-            'email'                 => 'alice@example.com',
-            'password'              => 'Password1!',
-            'password_confirmation' => 'Password1!',
+    it('creates a pending account request from just an email', function () {
+        $response = $this->post('/register', ['email' => 'alice@example.com']);
+
+        $response->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertDatabaseHas('users', [
+            'email'  => 'alice@example.com',
+            'name'   => 'alice',
+            'status' => 'pending',
+            'role'   => 'fds_staff',
         ]);
-        $response->assertRedirect('/login');
     });
 
     it('returns validation error when email already registered', function () {
         \App\Models\User::factory()->create(['email' => 'dup@example.com']);
 
-        $response = $this->post('/register', [
-            'name'                  => 'Bob Dup',
-            'email'                 => 'dup@example.com',
-            'password'              => 'Password1!',
-            'password_confirmation' => 'Password1!',
-        ]);
+        $response = $this->post('/register', ['email' => 'dup@example.com']);
         $response->assertSessionHasErrors('email');
     });
 });

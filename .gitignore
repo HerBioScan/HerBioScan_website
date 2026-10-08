@@ -18,7 +18,9 @@ digitisation_pipeline/ocr-env
 
 digitisation_pipeline/ner-models
 digitisation_pipeline/__pycache__
+
 herbarium_digitisation/uploads
+herbarium_digitisation/vite.config.ts
 
 image_quality_check/imagequality
 image_quality_check/.env
@@ -46,5 +48,4 @@ create_mock_data/seeder_image
 util
 .vscode
 vendor
-update-ip.ps1
 update-ip.ps1

@@ -115,6 +115,17 @@ class HerbascanService
             $payload['config_overrides'] = json_encode($configOverrides);
         }
 
+        // Opt-in: HerbaScan pauses each image after YOLO detection, posts the
+        // boxes to DigitisationDetectionReviewController, and waits for
+        // resumeDetectionReview(). It needs Laravel's image ids to address
+        // those callbacks (it only knows filenames).
+        if (config('services.herbascan.detection_review')) {
+            $payload['detection_review'] = '1';
+            $payload['image_ids'] = json_encode(
+                collect($images)->pluck('image_id', 'original_filename')->all()
+            );
+        }
+
         $response = $request->post("{$this->baseUrl}/api/v1/jobs/upload", $payload);
 
         if (!$response->successful()) {
@@ -124,6 +135,56 @@ class HerbascanService
         }
 
         return $response->json();
+    }
+
+    /**
+     * Resume a digitisation image's pipeline after human review of its YOLO
+     * detections — Herbascan pauses each image after detection and before
+     * segmentation, waits for this call, then runs segmentation/measurement
+     * using the accepted/corrected boxes instead of its raw YOLO output.
+     *
+     * Not yet implemented on the Herbascan side (Stage 2) — calls will
+     * fail with a RuntimeException until that endpoint exists. Callers must
+     * treat that failure as non-fatal: the accepted boxes are still valid
+     * local PCD training data either way.
+     *
+     * @param  array<int, array{class_id:int, x1:float, y1:float, x2:float, y2:float}>  $boxes  Absolute pixel coords.
+     *
+     * @throws RuntimeException when the microservice returns a non-2xx status
+     */
+    public function resumeDetectionReview(string $jobId, string $imageId, array $boxes): void
+    {
+        $response = Http::timeout(30)
+            ->withHeaders(['Authorization' => 'Bearer '.config('services.herbascan.api_key')])
+            ->post("{$this->baseUrl}/api/v1/digitisation/{$jobId}/images/{$imageId}/resume", [
+                'boxes' => $boxes,
+            ]);
+
+        if (!$response->successful()) {
+            throw new RuntimeException(
+                "Herbascan detection-review resume failed [{$response->status()}]: {$response->body()}"
+            );
+        }
+    }
+
+    /**
+     * Resume every image of a paused job that still awaits detection review,
+     * using HerbaScan's own raw YOLO boxes — the escape hatch for a review
+     * nobody is going to finish.
+     *
+     * @throws RuntimeException when the microservice returns a non-2xx status
+     */
+    public function resumeRemainingDetections(string $jobId): void
+    {
+        $response = Http::timeout(30)
+            ->withHeaders(['Authorization' => 'Bearer '.config('services.herbascan.api_key')])
+            ->post("{$this->baseUrl}/api/v1/digitisation/{$jobId}/resume-remaining");
+
+        if (!$response->successful()) {
+            throw new RuntimeException(
+                "Herbascan resume-remaining failed [{$response->status()}]: {$response->body()}"
+            );
+        }
     }
 
     /**

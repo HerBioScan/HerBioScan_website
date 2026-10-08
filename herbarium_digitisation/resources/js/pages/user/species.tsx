@@ -303,32 +303,76 @@ const ThumbTooltipImg = styled.img`
     border-radius: 0.5rem;
 `;
 
+function getPaginationItems(page: number, totalPages: number): (number | "...")[] {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+
+  // Always show page 1
+  if (page <= 3) {
+    return [1, 2, 3, 4, 5, "...", totalPages];
+  }
+
+  // Near the end
+  if (page >= totalPages - 2) {
+    return [
+      1,
+      "...",
+      totalPages - 4,
+      totalPages - 3,
+      totalPages - 2,
+      totalPages - 1,
+      totalPages,
+    ];
+  }
+
+  // In the middle
+  return [1, "...", page - 1, page, page + 1, "...", totalPages];
+}
+
 function NumberedPagination({
-    page,
-    totalPages,
-    onChange,
+  page,
+  totalPages,
+  onChange,
 }: {
-    page: number;
-    totalPages: number;
-    onChange: (p: number) => void;
+  page: number;
+  totalPages: number;
+  onChange: (p: number) => void;
 }) {
-    if (totalPages <= 1) return null;
-    const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
-    return (
-        <PaginationBar>
-            <PageNumberBtn onClick={() => onChange(page - 1)} disabled={page === 1}>
-                ‹
-            </PageNumberBtn>
-            {pages.map((n) => (
-                <PageNumberBtn key={n} $active={n === page} onClick={() => onChange(n)}>
-                    {n}
-                </PageNumberBtn>
-            ))}
-            <PageNumberBtn onClick={() => onChange(page + 1)} disabled={page === totalPages}>
-                ›
-            </PageNumberBtn>
-        </PaginationBar>
-    );
+  if (totalPages <= 1) return null;
+
+  const pages = getPaginationItems(page, totalPages);
+
+  return (
+    <PaginationBar>
+      <PageNumberBtn onClick={() => onChange(page - 1)} disabled={page === 1}>
+        ‹
+      </PageNumberBtn>
+
+      {pages.map((item, index) =>
+        item === "..." ? (
+          <span key={`ellipsis-${index}`} style={{ padding: "0 4px" }}>
+            ...
+          </span>
+        ) : (
+          <PageNumberBtn
+            key={item}
+            $active={item === page}
+            onClick={() => onChange(item)}
+          >
+            {item}
+          </PageNumberBtn>
+        )
+      )}
+
+      <PageNumberBtn
+        onClick={() => onChange(page + 1)}
+        disabled={page === totalPages}
+      >
+        ›
+      </PageNumberBtn>
+    </PaginationBar>
+  );
 }
 
 function formatMeasurementValue(value: number, unit: string) {

@@ -18,6 +18,9 @@ import {
     RefreshCw,
     BarChart3,
     ScanLine,
+    ToggleLeft,
+    FolderInput,
+    Cpu,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
@@ -52,9 +55,10 @@ const revealTransition = (isCollapsed: boolean) =>
 // Icons sit at the centre of the collapsed 5rem rail: (4rem - 1.1rem) / 2
 const ICON_RAIL_PADDING = '1.45rem';
 
-// Fixed-width slot keeps page content from reflowing; the sidebar overlays it.
-const SidebarSlot = styled.div`
-    width: 5rem;
+// Slot grows with the sidebar so the page content is pushed aside, not overlapped.
+const SidebarSlot = styled.div<CollapsibleProps>`
+    width: ${(props) => (props.$isCollapsed ? '5rem' : '15rem')};
+    transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     height: 100vh;
     flex-shrink: 0;
     position: sticky;
@@ -640,6 +644,7 @@ export function AppSidebar() {
     const user = props.auth?.user;
     const isAdmin = user?.role === 'admin';
     const homeHref = isAdmin ? '/admin/admin_dashboard' : '/';
+    const homeLabel = isAdmin ? t('nav.dashboard') : t('nav.home');
     const isGuest = !user?.name && !sessionStorage.getItem('loggedUserName');
     const fullName =
         user?.name ||
@@ -735,6 +740,24 @@ export function AppSidebar() {
                     icon: PenLine,
                 },
             ],
+        },
+    ];
+
+    const adminLinks = [
+        {
+            href: '/admin/pipeline-settings',
+            label: t('admin.pipelineSettings'),
+            icon: ToggleLeft,
+        },
+        {
+            href: '/admin/wfo-import',
+            label: t('admin.wfoSpeciesData'),
+            icon: FolderInput,
+        },
+        {
+            href: '/admin/pcd-retrain',
+            label: t('admin.pcdRetraining'),
+            icon: Cpu,
         },
     ];
 
@@ -866,7 +889,7 @@ export function AppSidebar() {
     };
 
     return (
-        <SidebarSlot>
+        <SidebarSlot $isCollapsed={isVisuallyCollapsed}>
             <SidebarContainer
                 $isCollapsed={isVisuallyCollapsed}
                 $isAdmin={isAdmin}
@@ -920,109 +943,147 @@ export function AppSidebar() {
 
                     <NavLink
                         href={homeHref}
-                        title={t('nav.home')}
+                        title={homeLabel}
                         className={url === homeHref ? 'active' : ''}
                         $isCollapsed={isVisuallyCollapsed}
                     >
                         <Home size={18} />
                         <LinkText $isCollapsed={isVisuallyCollapsed}>
-                            {t('nav.home')}
+                            {homeLabel}
                         </LinkText>
                     </NavLink>
 
-                    <NavLink
-                        href="/species"
-                        title={t('nav.species')}
-                        className={
-                            url === '/species' || url.startsWith('/species/')
-                                ? 'active'
-                                : ''
-                        }
-                        $isCollapsed={isVisuallyCollapsed}
-                    >
-                        <Sprout size={18} />
-                        <LinkText $isCollapsed={isVisuallyCollapsed}>
-                            {t('nav.species')}
-                        </LinkText>
-                    </NavLink>
-
-                    <NavLink
-                        href="/stats"
-                        title={t('nav.statistics')}
-                        className={url === '/stats' ? 'active' : ''}
-                        $isCollapsed={isVisuallyCollapsed}
-                    >
-                        <PieChart size={18} />
-                        <LinkText $isCollapsed={isVisuallyCollapsed}>
-                            {t('nav.statistics')}
-                        </LinkText>
-                    </NavLink>
-
-                    {navGroups.map((group) => {
-                        const GroupIcon = group.icon;
-                        const isGroupActive = group.items.some(
-                            (item) =>
-                                url === item.href ||
-                                url.startsWith(`${item.href}/`),
-                        );
-
-                        return (
-                            <NavGroupWrapper
-                                key={group.id}
-                                onMouseEnter={() => openGroup(group.id)}
-                                onMouseLeave={scheduleCloseGroup}
-                            >
-                                <GroupTrigger
-                                    type="button"
-                                    title={group.label}
+                    {isAdmin &&
+                        adminLinks.map((item) => {
+                            const ItemIcon = item.icon;
+                            return (
+                                <NavLink
+                                    key={item.href}
+                                    href={item.href}
+                                    title={item.label}
+                                    className={
+                                        url === item.href ||
+                                        url.startsWith(`${item.href}/`)
+                                            ? 'active'
+                                            : ''
+                                    }
                                     $isCollapsed={isVisuallyCollapsed}
-                                    $active={isGroupActive}
                                 >
-                                    <GroupIcon size={18} />
+                                    <ItemIcon size={18} />
                                     <LinkText
                                         $isCollapsed={isVisuallyCollapsed}
                                     >
-                                        {group.label}
+                                        {item.label}
                                     </LinkText>
-                                    <ChevronRight
-                                        size={14}
-                                        className="chevron"
-                                    />
-                                </GroupTrigger>
+                                </NavLink>
+                            );
+                        })}
 
-                                {openGroupId === group.id && (
-                                    <SubMenu $isAdmin={isAdmin}>
-                                        {group.items.map((item) => {
-                                            const ItemIcon = item.icon;
-                                            return (
-                                                <NavLink
-                                                    key={item.href}
-                                                    href={item.href}
-                                                    title={item.label}
-                                                    className={
-                                                        url === item.href ||
-                                                        url.startsWith(
-                                                            `${item.href}/`,
-                                                        )
-                                                            ? 'active'
-                                                            : ''
-                                                    }
-                                                    $isCollapsed={false}
-                                                >
-                                                    <ItemIcon size={18} />
-                                                    <LinkText
-                                                        $isCollapsed={false}
-                                                    >
-                                                        {item.label}
-                                                    </LinkText>
-                                                </NavLink>
-                                            );
-                                        })}
-                                    </SubMenu>
-                                )}
-                            </NavGroupWrapper>
-                        );
-                    })}
+                    {!isAdmin && (
+                        <>
+                            <NavLink
+                                href="/species"
+                                title={t('nav.species')}
+                                className={
+                                    url === '/species' ||
+                                    url.startsWith('/species/')
+                                        ? 'active'
+                                        : ''
+                                }
+                                $isCollapsed={isVisuallyCollapsed}
+                            >
+                                <Sprout size={18} />
+                                <LinkText $isCollapsed={isVisuallyCollapsed}>
+                                    {t('nav.species')}
+                                </LinkText>
+                            </NavLink>
+
+                            <NavLink
+                                href="/stats"
+                                title={t('nav.statistics')}
+                                className={url === '/stats' ? 'active' : ''}
+                                $isCollapsed={isVisuallyCollapsed}
+                            >
+                                <PieChart size={18} />
+                                <LinkText $isCollapsed={isVisuallyCollapsed}>
+                                    {t('nav.statistics')}
+                                </LinkText>
+                            </NavLink>
+
+                            {navGroups.map((group) => {
+                                const GroupIcon = group.icon;
+                                const isGroupActive = group.items.some(
+                                    (item) =>
+                                        url === item.href ||
+                                        url.startsWith(`${item.href}/`),
+                                );
+
+                                return (
+                                    <NavGroupWrapper
+                                        key={group.id}
+                                        onMouseEnter={() => openGroup(group.id)}
+                                        onMouseLeave={scheduleCloseGroup}
+                                    >
+                                        <GroupTrigger
+                                            type="button"
+                                            title={group.label}
+                                            $isCollapsed={isVisuallyCollapsed}
+                                            $active={isGroupActive}
+                                        >
+                                            <GroupIcon size={18} />
+                                            <LinkText
+                                                $isCollapsed={
+                                                    isVisuallyCollapsed
+                                                }
+                                            >
+                                                {group.label}
+                                            </LinkText>
+                                            <ChevronRight
+                                                size={14}
+                                                className="chevron"
+                                            />
+                                        </GroupTrigger>
+
+                                        {openGroupId === group.id && (
+                                            <SubMenu $isAdmin={isAdmin}>
+                                                {group.items.map((item) => {
+                                                    const ItemIcon = item.icon;
+                                                    return (
+                                                        <NavLink
+                                                            key={item.href}
+                                                            href={item.href}
+                                                            title={item.label}
+                                                            className={
+                                                                url ===
+                                                                    item.href ||
+                                                                url.startsWith(
+                                                                    `${item.href}/`,
+                                                                )
+                                                                    ? 'active'
+                                                                    : ''
+                                                            }
+                                                            $isCollapsed={false}
+                                                        >
+                                                            <ItemIcon
+                                                                size={18}
+                                                            />
+                                                            <LinkText
+                                                                $isCollapsed={
+                                                                    false
+                                                                }
+                                                            >
+                                                                {item.label}
+                                                            </LinkText>
+                                                        </NavLink>
+                                                    );
+                                                })}
+                                            </SubMenu>
+                                        )}
+                                    </NavGroupWrapper>
+                                );
+                            })}
+                        </>
+                    )}
                 </Nav>
 
                 {/* Theme Toggle Button */}
