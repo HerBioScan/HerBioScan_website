@@ -1,6 +1,7 @@
 import React from "react";
 import styled from "styled-components";
-import { usePage, router } from '@inertiajs/react';
+import { usePage, router, Link } from '@inertiajs/react';
+import { ArrowLeft } from 'lucide-react';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { useTranslation } from '@/lib/i18n';
@@ -14,11 +15,31 @@ import {
   typography,
 } from '@/styles/shared';
 
+const BackLink = styled(Link)`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: ${(props) => props.theme.accent};
+  text-decoration: none;
+  font-weight: ${typography.weights.extrabold};
+  font-size: ${typography.sizes.small};
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.75rem;
+
+  &:hover {
+    color: ${(props) => props.theme.text};
+  }
+`;
+
 const SettingsGrid = styled.div`
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.5rem;
-  max-width: 640px;
+
+  @media (max-width: 900px) {
+    grid-template-columns: 1fr;
+  }
 `;
 
 const ServiceRow = styled.div`
@@ -26,12 +47,6 @@ const ServiceRow = styled.div`
   align-items: center;
   justify-content: space-between;
   gap: 1.5rem;
-`;
-
-const ServiceInfo = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
 
   h4 {
     margin: 0;
@@ -125,18 +140,25 @@ export default function PipelineSettings() {
 
       <MainContent $gap="2rem" $overflowY="auto">
         <div>
+          <BackLink href="/admin/admin_dashboard">
+            <ArrowLeft size={16} strokeWidth={3} />
+            {t('admin.backToDashboard')}
+          </BackLink>
           <PageTitle>{t('admin.pipelineSettings')}</PageTitle>
           <MutedText>{t('pipeline.subtitle')}</MutedText>
         </div>
 
         <SettingsGrid>
           {services.map((service) => (
-            <Card key={service.key} $isColumn $padding="1.5rem" $gap="1rem">
+            <Card
+              key={service.key}
+              $isColumn
+              $padding="1.5rem"
+              $gap="0.75rem"
+              style={{ height: '100%', boxSizing: 'border-box' }}
+            >
               <ServiceRow>
-                <ServiceInfo>
-                  <h4>{service.label}</h4>
-                  <MutedText>{service.description}</MutedText>
-                </ServiceInfo>
+                <h4>{service.label}</h4>
                 <ServiceControls>
                   <StatusBadge $inline $tone={service.enabled ? 'active' : 'inactive'}>
                     {service.enabled ? t('pipeline.active') : t('pipeline.disabled')}
@@ -153,6 +175,7 @@ export default function PipelineSettings() {
                   </SwitchTrack>
                 </ServiceControls>
               </ServiceRow>
+              <MutedText>{service.description}</MutedText>
             </Card>
           ))}
         </SettingsGrid>
