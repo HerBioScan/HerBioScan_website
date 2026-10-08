@@ -2,14 +2,19 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import {
     CircleMarker,
+    GeoJSON,
     MapContainer,
-    TileLayer,
+    Pane,
+    Polyline,
     useMap,
     useMapEvents,
 } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
+import { feature } from 'topojson-client';
+import worldCountries from 'world-atlas/countries-50m.json';
 import axios from 'axios';
+import { landGeoJSON } from '@/lib/leafletLandMask';
 import {
     ChevronDown,
     Info,
@@ -369,6 +374,7 @@ const OptionSub = styled.span`
     color: ${(props) => props.theme.mutedText};
 `;
 
+
 const InfoToggle = styled.button<{ $accent: string }>`
     display: inline-flex;
     align-items: center;
@@ -482,6 +488,152 @@ const WORLD_BOUNDS: L.LatLngBoundsExpression = [
     [-85, -180],
     [85, 180],
 ];
+
+// Offline vector basemap (same source/approach as map.tsx's LocalBasemap) --
+// bundled world-atlas land/country outlines, no tile server or internet
+// required. landGeoJSON itself comes from lib/leafletLandMask.ts, shared
+// with the raster land-mask so the drawn coastline and the mask are always
+// the exact same shape.
+const countriesGeoJSON = feature(
+    worldCountries as any,
+    (worldCountries as any).objects.countries,
+) as any;
+
+// Latitude/longitude reference grid, drawn every 20 degrees.
+const GRATICULE_LINES: [number, number][][] = (() => {
+    const lines: [number, number][][] = [];
+    for (let lat = -80; lat <= 80; lat += 20) {
+        lines.push([
+            [lat, -180],
+            [lat, 180],
+        ]);
+    }
+    for (let lng = -180; lng <= 180; lng += 20) {
+        lines.push([
+            [-85, lng],
+            [85, lng],
+        ]);
+    }
+    return lines;
+})();
+
+// Stable hash so each country always gets the same shade across re-renders.
+function hashString(str: string): number {
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+        hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+    }
+    return hash;
+}
+
+// Per-country fill in a narrow green/olive hue range, so bordering countries
+// read as distinct regions (like a political atlas) without looking gaudy
+// next to the suitability overlay.
+function countryFillColor(f: any, dark: boolean): string {
+    const key = String(f?.id ?? f?.properties?.name ?? '');
+    const hash = hashString(key);
+    const hue = 68 + (hash % 55);
+    const sat = 26 + (hash % 14);
+    const light = dark ? 15 + (hash % 7) : 76 + (hash % 12);
+    return `hsl(${hue}, ${sat}%, ${light}%)`;
+}
+
+// Matching-resolution (10m) Asia-region country fill, layered on top of the
+// coarse 50m world-atlas countries below.
+const COUNTRIES_ASIA_URL = '/data/countries-asia-10m.json';
+let countriesAsiaPromise: Promise<any> | null = null;
+function loadCountriesAsia(): Promise<any> {
+    if (!countriesAsiaPromise) {
+        countriesAsiaPromise = fetch(COUNTRIES_ASIA_URL).then((res) =>
+            res.json(),
+        );
+    }
+    return countriesAsiaPromise;
+}
+
+function AsiaDetailBasemap({ dark }: { dark: boolean }) {
+    const [countriesAsia, setCountriesAsia] = useState<any>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        loadCountriesAsia().then((data) => {
+            if (!cancelled) setCountriesAsia(data);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    if (!countriesAsia) return null;
+
+    return (
+        <GeoJSON
+            key={`asia-detail-${dark}`}
+            data={countriesAsia}
+            style={(f) => ({
+                fillColor: countryFillColor(f, dark),
+                fillOpacity: 0.9,
+                color: dark ? '#4a6a4a' : '#8fa87f',
+                weight: 0.5,
+            })}
+            interactive={false}
+        />
+    );
+}
+
+function LocalBasemap({ dark }: { dark: boolean }) {
+    const map = useMap();
+
+    useEffect(() => {
+        map.getContainer().style.background = dark ? '#141a26' : '#9fcbe0';
+    }, [dark, map]);
+
+    return (
+        // Own pane, z-index below Leaflet's default tilePane (200) -- unlike
+        // map.tsx, SuitabilityMapLayer/ChangeMapLayer/SwipeCompareLayer draw
+        // into tilePane (or a 250-indexed pane for the swipe compare) when no
+        // explicit pane is given, so the basemap must sit below all of them
+        // rather than just below overlayPane (400).
+        <Pane name="basemapPane" style={{ zIndex: 150 }}>
+            <GeoJSON
+                key={`land-${dark}`}
+                data={landGeoJSON}
+                style={{
+                    fillColor: dark ? '#26301f' : '#d4e6c3',
+                    fillOpacity: 1,
+                    color: dark ? '#3d5e3d' : '#8fb08f',
+                    weight: 0.6,
+                }}
+                interactive={false}
+            />
+            <GeoJSON
+                key={`countries-${dark}`}
+                data={countriesGeoJSON}
+                style={(f) => ({
+                    fillColor: countryFillColor(f, dark),
+                    fillOpacity: 0.9,
+                    color: dark ? '#4a6a4a' : '#8fa87f',
+                    weight: 0.5,
+                })}
+                interactive={false}
+            />
+            <AsiaDetailBasemap dark={dark} />
+            {GRATICULE_LINES.map((positions, i) => (
+                <Polyline
+                    key={`grid-${dark}-${i}`}
+                    positions={positions}
+                    pathOptions={{
+                        color: dark ? '#5a7a8a' : '#ffffff',
+                        weight: 0.5,
+                        opacity: dark ? 0.2 : 0.5,
+                        dashArray: '1 5',
+                    }}
+                    interactive={false}
+                />
+            ))}
+        </Pane>
+    );
+}
 
 interface SpeciesOption {
     plant_id: number;
@@ -665,9 +817,6 @@ export default function SpeciesDistribution() {
     const scenarioShort = selectedScenarioObj
         ? `${periodLabel(selectedScenarioObj.period)} · ${sspLabel(selectedScenarioObj.ssp)}`
         : '';
-    const legendTitle = selectedScenarioObj
-        ? t('distribution.legendFuture', { scenario: scenarioShort })
-        : t('distribution.legendCurrent');
     const badgeTitle =
         effView === 'swipe'
             ? t('distribution.badge.comparing')
@@ -719,10 +868,7 @@ export default function SpeciesDistribution() {
                             center={[5, 105]}
                             zoom={4}
                         >
-                            <TileLayer
-                                url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
-                                maxZoom={15}
-                            />
+                            <LocalBasemap dark={false} />
                             {distribution && (
                                 <>
                                     <FitDistributionBounds
@@ -737,6 +883,7 @@ export default function SpeciesDistribution() {
                                                 selectedScenarioObj.name
                                             }
                                             position={swipePos}
+                                            landMasked
                                         />
                                     ) : effView === 'change' &&
                                       selectedScenarioObj ? (
@@ -747,6 +894,7 @@ export default function SpeciesDistribution() {
                                             scenarioUrl={
                                                 selectedScenarioObj.url
                                             }
+                                            landMasked
                                         />
                                     ) : (
                                         <SuitabilityMapLayer
@@ -754,6 +902,7 @@ export default function SpeciesDistribution() {
                                             scenarioName={
                                                 selectedScenarioObj?.name
                                             }
+                                            landMasked
                                         />
                                     )}
                                     {distribution.occurrencePoints && (
@@ -833,10 +982,7 @@ export default function SpeciesDistribution() {
                                         accent={accent}
                                     />
                                 ) : (
-                                    <SuitabilityLegend
-                                        title={legendTitle}
-                                        accent={accent}
-                                    />
+                                    <SuitabilityLegend accent={accent} />
                                 )}
                             </MapLegend>
                         )}
@@ -956,6 +1102,9 @@ export default function SpeciesDistribution() {
                                         <StepLabel>
                                             {t('distribution.step3Model')}
                                         </StepLabel>
+                                        <HelperText>
+                                            {t('distribution.modelIntro')}
+                                        </HelperText>
                                         <SelectWrapper>
                                             <Select
                                                 value={effGcm}

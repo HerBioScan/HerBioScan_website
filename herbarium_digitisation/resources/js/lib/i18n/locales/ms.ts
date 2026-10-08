@@ -322,6 +322,8 @@ export const ms: Dictionary = {
         step2Emissions: '2. Tahap pelepasan',
         step3Model: '3. Model iklim',
         modelHelp: 'Model penyelidikan yang mensimulasikan iklim masa depan.',
+        modelIntro:
+            'Dibina oleh pusat penyelidikan yang berbeza, jadi setiap satu memberikan hasil yang sedikit berbeza — pilih mana-mana model di bawah.',
         mapView: 'Paparan peta',
         scenarioOnly: 'Senario sahaja',
         suitabilityMap: 'Peta kesesuaian',
@@ -359,8 +361,6 @@ export const ms: Dictionary = {
         summaryChange:
             'Merah = kurang sesuai berbanding hari ini, biru = lebih sesuai, bagi {{desc}}.',
         summarySingle: 'Kesesuaian habitat bagi {{desc}}.',
-        legendFuture: 'Kesesuaian masa depan · {{scenario}}',
-        legendCurrent: 'Kesesuaian iklim semasa',
         legendChange: 'Perubahan daripada iklim semasa',
         periods: {
             nearFuture: 'Masa terdekat',
@@ -383,9 +383,9 @@ export const ms: Dictionary = {
             ssp585: 'pelepasan tinggi',
         },
         sspDescription: {
-            ssp126: 'Tindakan iklim yang kukuh',
-            ssp370: 'Tindakan iklim yang terhad',
-            ssp585: 'Bergantung tinggi pada bahan api fosil, pemanasan paling kuat',
+            ssp126: 'Pelepasan menurun mendadak — pemanasan kekal rendah',
+            ssp370: 'Pelepasan terus meningkat — pemanasan semakin teruk',
+            ssp585: 'Pelepasan terus meningkat pesat — pemanasan paling teruk',
         },
         gcm: {
             gfdl: 'Model Sistem Bumi Geophysical Fluid Dynamics Laboratory, versi 4',

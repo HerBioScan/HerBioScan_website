@@ -320,6 +320,8 @@ export const en = {
         step2Emissions: '2. Emissions level',
         step3Model: '3. Climate model',
         modelHelp: 'Which research model simulated the future climate.',
+        modelIntro:
+            'Built by different research centres, so each gives a slightly different result — pick any model below.',
         mapView: 'Map view',
         scenarioOnly: 'Scenario only',
         suitabilityMap: 'Suitability map',
@@ -357,8 +359,6 @@ export const en = {
         summaryChange:
             'Red = less suitable than today, blue = more suitable, for {{desc}}.',
         summarySingle: 'Habitat suitability for {{desc}}.',
-        legendFuture: 'Future suitability · {{scenario}}',
-        legendCurrent: 'Current climate suitability',
         legendChange: 'Change from current climate',
         periods: {
             nearFuture: 'Near future',
@@ -381,9 +381,9 @@ export const en = {
             ssp585: 'high emissions',
         },
         sspDescription: {
-            ssp126: 'Strong climate action',
-            ssp370: 'Limited climate action',
-            ssp585: 'Fossil-fuel heavy, strongest warming',
+            ssp126: 'Emissions fall sharply — warming stays low',
+            ssp370: 'Emissions keep rising — warming worsens steadily',
+            ssp585: 'Emissions keep rising fast — the most severe warming',
         },
         gcm: {
             gfdl: 'Geophysical Fluid Dynamics Laboratory Earth System Model, version 4',

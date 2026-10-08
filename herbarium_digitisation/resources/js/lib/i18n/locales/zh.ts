@@ -322,6 +322,7 @@ export const zh: Dictionary = {
         step2Emissions: '2. 排放水平',
         step3Model: '3. 气候模型',
         modelHelp: '用于模拟未来气候的研究模型。',
+        modelIntro: '每个模型由不同研究机构构建，结果会略有差异——可在下方选择任一模型。',
         mapView: '地图视图',
         scenarioOnly: '仅情景',
         suitabilityMap: '适宜度地图',
@@ -356,8 +357,6 @@ export const zh: Dictionary = {
         summarySwipe: '左侧：当前气候。右侧：{{desc}}。拖动地图上的手柄进行对比。',
         summaryChange: '红色 = 比现在更不适宜，蓝色 = 更适宜，对应{{desc}}。',
         summarySingle: '{{desc}}的栖息地适宜度。',
-        legendFuture: '未来适宜度 · {{scenario}}',
-        legendCurrent: '当前气候适宜度',
         legendChange: '相对当前气候的变化',
         periods: {
             nearFuture: '近期',
@@ -380,9 +379,9 @@ export const zh: Dictionary = {
             ssp585: '高排放',
         },
         sspDescription: {
-            ssp126: '积极的气候行动',
-            ssp370: '有限的气候行动',
-            ssp585: '高度依赖化石燃料，升温最强',
+            ssp126: '排放量大幅下降，升温保持较低',
+            ssp370: '排放量持续上升，升温逐渐加剧',
+            ssp585: '排放量快速持续上升，升温最为严重',
         },
         gcm: {
             gfdl: '地球物理流体动力学实验室地球系统模型，第 4 版',

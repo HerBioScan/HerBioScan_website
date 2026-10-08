@@ -5,6 +5,7 @@ import SuitabilityMapLayer, {
     colorForChange,
     loadGeoRaster,
 } from '@/components/SuitabilityMapLayer';
+import { attachLandMask } from '@/lib/leafletLandMask';
 
 // Suitability values are 0-1; anything outside this is NoData (e.g. a large
 // negative float) and must not be turned into a colour.
@@ -19,10 +20,12 @@ export function ChangeMapLayer({
     currentUrl,
     scenarioUrl,
     opacity = 0.85,
+    landMasked,
 }: {
     currentUrl: string | null;
     scenarioUrl: string | null;
     opacity?: number;
+    landMasked?: boolean;
 }) {
     const map = useMap();
     const layerRef = useRef<any>(null);
@@ -59,10 +62,11 @@ export function ChangeMapLayer({
                     return colorForChange(fut - cur);
                 },
             });
+            if (landMasked) attachLandMask(layer, map);
             layer.addTo(map);
             layerRef.current = layer;
         })();
-    }, [currentUrl, scenarioUrl, opacity, map]);
+    }, [currentUrl, scenarioUrl, opacity, map, landMasked]);
 
     useEffect(() => {
         return () => {
@@ -89,10 +93,12 @@ export function SwipeCompareLayer({
     distribution,
     scenarioName,
     position,
+    landMasked,
 }: {
     distribution: SuitabilityDistribution;
     scenarioName: string;
     position: number;
+    landMasked?: boolean;
 }) {
     const map = useMap();
     const [ready, setReady] = useState(false);
@@ -141,11 +147,16 @@ export function SwipeCompareLayer({
 
     return (
         <>
-            <SuitabilityMapLayer distribution={distribution} pane={LEFT_PANE} />
+            <SuitabilityMapLayer
+                distribution={distribution}
+                pane={LEFT_PANE}
+                landMasked={landMasked}
+            />
             <SuitabilityMapLayer
                 distribution={distribution}
                 scenarioName={scenarioName}
                 pane={RIGHT_PANE}
+                landMasked={landMasked}
             />
         </>
     );

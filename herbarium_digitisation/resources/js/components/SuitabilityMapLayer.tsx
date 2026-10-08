@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { CircleMarker, useMap } from 'react-leaflet';
 import { typography } from '@/styles/shared';
 import { useTranslation } from '@/lib/i18n';
+import { attachLandMask } from '@/lib/leafletLandMask';
 
 export interface SuitabilityBounds {
     west: number;
@@ -41,6 +42,14 @@ interface SuitabilityMapLayerProps {
     // Leaflet pane to draw into (used by the swipe-compare view, which clips
     // one pane per side). Omit for the default tile pane.
     pane?: string;
+    // Clips each rendered tile to the world-atlas land outline (see
+    // lib/leafletLandMask.ts), so this raster's own coastline -- sourced
+    // from the R pipeline's CHELSA/WorldClim landmask, not Natural Earth --
+    // never extends past a vector basemap drawing that same Natural Earth
+    // shape. Only meaningful paired with that vector basemap
+    // (speciesdistribution.tsx); leave unset over a real tile basemap
+    // (plantdetail.tsx), which has its own accurate coastline already.
+    landMasked?: boolean;
 }
 
 // Compact approximation of R's hcl.colors("Viridis") palette, so the raw
@@ -149,6 +158,7 @@ export default function SuitabilityMapLayer({
     opacity = 0.75,
     scenarioName,
     pane,
+    landMasked,
 }: SuitabilityMapLayerProps) {
     const map = useMap();
     const layerRef = useRef<any>(null);
@@ -191,10 +201,11 @@ export default function SuitabilityMapLayer({
                 pixelValuesToColorFn: (values: number[]) =>
                     colorForContinuous(values[0]),
             });
+            if (landMasked) attachLandMask(georasterLayer, map);
             georasterLayer.addTo(map);
             layerRef.current = georasterLayer;
         })();
-    }, [url, opacity, pane, map]);
+    }, [url, opacity, pane, map, landMasked]);
 
     // Final cleanup only on actual unmount.
     useEffect(() => {
