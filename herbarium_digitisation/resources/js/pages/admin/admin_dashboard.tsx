@@ -360,13 +360,13 @@ export default function AdminDashboard() {
                         </div>
                       ) : (
                         <div style={{ display: 'flex', gap: '0.8rem' }}>
-                          <ActionBtn title={t('admin.actions.message')} onClick={() => setSelectedUser(user)}>
+                          {/*<ActionBtn title={t('admin.actions.message')} onClick={() => setSelectedUser(user)}>
                             <Mail size={16} />
-                          </ActionBtn>
+                          </ActionBtn>*/}
                           <ActionLink title={t('admin.actions.edit')} href={`/admin/users/${user.id}/edit`}>
                             <UserCog size={16} />
                           </ActionLink>
-                          <ActionBtn title={t('admin.actions.delete')}><Trash2 size={16} /></ActionBtn>
+                          {/*<ActionBtn title={t('admin.actions.delete')}><Trash2 size={16} /></ActionBtn>*/}
                         </div>
                       )}
                     </td>
