@@ -34,7 +34,7 @@ class DemoLeafMeasurementSeeder extends Seeder
             // digitisation job to for those.
             ->whereNotNull('sheet_original_path')
             ->get();
-
+        $this->command->info("Found {$sheets->count()} herbarium sheets ready for demo measurement seeding.");
         if ($sheets->isEmpty()) {
             return;
         }
