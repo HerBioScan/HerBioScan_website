@@ -17,14 +17,17 @@ import {
     Trees,
     FileText,
     RotateCcw,
+    Pencil,
+    History,
 } from 'lucide-react';
-import { usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import SuitabilityMapLayer, { SuitabilityLegend } from '@/components/SuitabilityMapLayer';
 import {
     PageContainer,
     MainContent,
+    PrimaryButton,
     ResetZoomButton,
     ZoomButton,
     typography,
@@ -159,6 +162,61 @@ const InfoItem = styled.div`
         font-size: ${typography.sizes.large};
         color: ${(props) => props.theme.text};
         font-weight: 600;
+    }
+`;
+
+const HistoryList = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+`;
+
+const HistoryEntry = styled.div`
+    border: 1px solid ${(props) => props.theme.mutedText}20;
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+`;
+
+const HistoryMeta = styled.div`
+    font-size: ${typography.sizes.small};
+    color: ${(props) => props.theme.mutedText};
+    margin-bottom: 0.6rem;
+
+    strong {
+        color: ${(props) => props.theme.text};
+        font-weight: 800;
+    }
+`;
+
+const HistoryChangeRow = styled.div`
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: ${typography.sizes.small};
+    padding: 0.2rem 0;
+    flex-wrap: wrap;
+
+    .field {
+        min-width: 110px;
+        font-weight: 800;
+        color: ${(props) => props.theme.mutedText};
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        font-size: 0.7rem;
+    }
+
+    .old {
+        color: ${(props) => props.theme.mutedText};
+        text-decoration: line-through;
+    }
+
+    .arrow {
+        color: ${(props) => props.theme.mutedText}80;
+    }
+
+    .new {
+        color: ${(props) => props.theme.text};
+        font-weight: 700;
     }
 `;
 
@@ -310,8 +368,14 @@ const formatDate = (dateStr: string) => {
     return `${day} ${months[parseInt(month, 10) - 1]} ${year}`;
 };
 
+const formatDateTime = (dateStr: string) => {
+    const [datePart, timePart] = dateStr.split(' ');
+    const datePortion = formatDate(datePart);
+    return timePart ? `${datePortion}, ${timePart.slice(0, 5)}` : datePortion;
+};
+
 export default function PlantDetails() {
-    const { plant, distributionModel } = usePage().props as any;
+    const { plant, distributionModel, editHistory } = usePage().props as any;
     const theme = useTheme();
     const { t } = useTranslation();
     const [imageLoading, setImageLoading] = useState(true);
@@ -721,6 +785,24 @@ export default function PlantDetails() {
                                 <Info size={20} color="#c7bebd" />
                                 {t('plantDetail.specimenMetadata')}
                             </h2>
+                            {plant.sheet_id && (
+                                <Link href={`/manual-annotation?sheet_id=${plant.sheet_id}`}>
+                                    <PrimaryButton
+                                        type="button"
+                                        style={{
+                                            width: 'auto',
+                                            padding: '0.5rem 1rem',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '0.4rem',
+                                        }}
+                                        title={t('plantDetail.editTitle')}
+                                    >
+                                        <Pencil size={14} />
+                                        {t('plantDetail.edit')}
+                                    </PrimaryButton>
+                                </Link>
+                            )}
                         </DetailHeader>
 
                         <InfoGrid>
@@ -890,6 +972,61 @@ export default function PlantDetails() {
                         </InfoGrid>
                     </DetailsContainer>
                 </SpecimenLayout>
+
+                <DistributionCard>
+                    <DetailHeader>
+                        <h2
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                            }}
+                        >
+                            <History size={20} color="#c7bebd" />
+                            {t('plantDetail.editHistory')}
+                        </h2>
+                    </DetailHeader>
+
+                    {!editHistory || editHistory.length === 0 ? (
+                        <p
+                            style={{
+                                color: theme.mutedText,
+                                fontSize: typography.sizes.small,
+                            }}
+                        >
+                            {t('plantDetail.noEdits')}
+                        </p>
+                    ) : (
+                        <HistoryList>
+                            {editHistory.map((entry: any, index: number) => (
+                                <HistoryEntry key={index}>
+                                    <HistoryMeta>
+                                        <strong>
+                                            {entry.editedByName ?? t('common.unknown')}
+                                        </strong>
+                                        {entry.editedAt
+                                            ? ` · ${formatDateTime(entry.editedAt)}`
+                                            : ''}
+                                    </HistoryMeta>
+                                    {Object.entries(entry.changes ?? {}).map(
+                                        ([column, change]: [string, any]) => (
+                                            <HistoryChangeRow key={column}>
+                                                <span className="field">
+                                                    {t(`plantDetail.historyFields.${column}` as any)}
+                                                </span>
+                                                <span className="old">
+                                                    {change?.old || t('common.notAvailable')}
+                                                </span>
+                                                <span className="arrow">→</span>
+                                                <span className="new">{change?.new}</span>
+                                            </HistoryChangeRow>
+                                        ),
+                                    )}
+                                </HistoryEntry>
+                            ))}
+                        </HistoryList>
+                    )}
+                </DistributionCard>
 
                 {distributionModel && (
                     <DistributionCard>

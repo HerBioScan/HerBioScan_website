@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\HerbariumSheetEdit;
 use App\Models\SpeciesDistributionModel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,7 @@ class DetailsController extends Controller
             // "loading" forever because $plant came back null either way.
             ->leftJoin('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
             ->select([
+                'herbarium_sheets.sheet_id',
                 'herbarium_sheets.plant_id',
                 'scientific_name',
                 'identified_as',
@@ -53,6 +55,7 @@ class DetailsController extends Controller
         }
 
         $distributionModel = null;
+        $editHistory = [];
 
         if ($plant) {
             $plant->sheet_original_path = $plant->sheet_original_path
@@ -67,11 +70,25 @@ class DetailsController extends Controller
                 $model = SpeciesDistributionModel::where('plant_id', $plant->plant_id)->first();
                 $distributionModel = $model?->toDistributionPayload(env('SDM_OUTPUTS_DISK', 'local'));
             }
+
+            // Every field-level correction an annotator has saved against this
+            // sheet (written by AnnotationController::syncToHerbariumSheet()),
+            // newest first - the specimen's full edit trail.
+            $editHistory = HerbariumSheetEdit::where('sheet_id', $plant->sheet_id)
+                ->with('editor:user_id,name')
+                ->orderByDesc('edited_at')
+                ->get()
+                ->map(fn (HerbariumSheetEdit $edit) => [
+                    'editedAt' => $edit->edited_at?->format('Y-m-d H:i:s'),
+                    'editedByName' => $edit->editor?->name,
+                    'changes' => $edit->changes,
+                ]);
         }
 
         return Inertia::render('user/plantdetail', [
             'plant' => $plant,
             'distributionModel' => $distributionModel,
+            'editHistory' => $editHistory,
         ]);
     }
 }
