@@ -13,6 +13,7 @@ import {
     // PanelLeftOpen,
     Trees,
     PenLine,
+    Printer,
     Sprout,
     ChevronRight,
     RefreshCw,
@@ -739,6 +740,7 @@ export function AppSidebar() {
                     label: t('nav.manualAnnotation'),
                     icon: PenLine,
                 },
+                { href: '/labels', label: t('nav.labels'), icon: Printer },
             ],
         },
     ];

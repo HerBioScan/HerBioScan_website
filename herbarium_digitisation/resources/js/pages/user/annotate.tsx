@@ -48,6 +48,8 @@ import {
     subscribeBatchUpload,
 } from '@/lib/annotationBatchUploadManager';
 import { resolveXsrfCookie } from '@/lib/csrf';
+import { emptyFields, FIELD_ORDER } from '@/lib/herbariumFields';
+import type { CanonicalFieldKey } from '@/lib/herbariumFields';
 import { useTranslation } from '@/lib/i18n';
 import {
     getPcdUploadSnapshot,
@@ -67,42 +69,6 @@ import {
     ZoomButton,
     typography,
 } from '@/styles/shared';
-
-type CanonicalFieldKey =
-    | 'species'
-    | 'genus'
-    | 'family'
-    | 'country'
-    | 'region'
-    | 'locality'
-    | 'elevation'
-    | 'coordinates'
-    | 'institution'
-    | 'collector'
-    | 'collection_date';
-
-const FIELD_ORDER: CanonicalFieldKey[] = [
-    'species',
-    'genus',
-    'family',
-    'country',
-    'region',
-    'locality',
-    'elevation',
-    'coordinates',
-    'institution',
-    'collector',
-    'collection_date',
-];
-
-const emptyFields = (): Record<CanonicalFieldKey, string> =>
-    FIELD_ORDER.reduce(
-        (acc, key) => {
-            acc[key] = '';
-            return acc;
-        },
-        {} as Record<CanonicalFieldKey, string>,
-    );
 
 // Matches the digitisation_pipeline OCR output layout: one folder per
 // specimen containing raw_ocr.txt (the text fed to the VLM), concat.jpg

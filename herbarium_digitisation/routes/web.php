@@ -11,6 +11,7 @@ use App\Http\Controllers\DigitisationController;
 use App\Http\Controllers\PredictionDashboardController;
 use App\Http\Controllers\DigitisationResultController;
 use App\Http\Controllers\EnvironmentalConditionController;
+use App\Http\Controllers\LabelController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\MobileScanController;
 use App\Http\Controllers\NotificationController;
@@ -76,6 +77,11 @@ Route::middleware('auth')->group(function () {
     Route::inertia('/stats', 'user/stats')->name('stats');
 
     Route::get('/manual-annotation', [AnnotationController::class, 'index'])->name('annotation');
+
+    Route::get('/labels', [LabelController::class, 'index'])->name('labels.index');
+    Route::get('/api/labels/sheets/{sheet}', [LabelController::class, 'sheetFields'])->name('labels.sheets.fields');
+    Route::get('/api/labels/history', [LabelController::class, 'history'])->name('labels.history');
+    Route::post('/api/labels/history', [LabelController::class, 'logGeneration'])->name('labels.history.store');
 
     Route::get('/api/annotations/export', [AnnotationController::class, 'export'])->name('annotations.export');
     Route::get('/api/annotations/{annotation}', [AnnotationController::class, 'show'])->name('annotations.show');
