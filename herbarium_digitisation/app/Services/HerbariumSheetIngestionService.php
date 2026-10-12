@@ -44,6 +44,7 @@ class HerbariumSheetIngestionService
 
         $attributes = array_filter([
             'family_name' => $this->nullableValue($editableDetails['family'] ?? null),
+            'vernacular_name' => $this->nullableValue($editableDetails['vernacular_name'] ?? null),
             'identified_as' => $this->nullableValue($speciesQuery),
             'collector_name' => $this->nullableValue($editableDetails['collector'] ?? null),
             'locality' => $this->nullableValue($this->combineLocality($editableDetails)),

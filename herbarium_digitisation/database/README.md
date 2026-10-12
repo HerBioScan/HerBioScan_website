@@ -69,3 +69,31 @@ The queue worker must be running for jobs to complete and fire notifications:
 ```bash
 php artisan queue:work --connection=identification_database --queue=identification
 ```
+
+---
+
+### 2026-10-12 — Label generation history
+
+**What changed and why:**
+The `/labels` PDF label generator fills and downloads labels entirely client-side (`pdf-lib`), so the server has no record of a generation unless the frontend tells it. This migration adds an audit table so a user can see who generated which label, for which specimen (or "Manual entry"), at what size, and when.
+
+---
+
+#### `2026_10_12_000000_create_label_generations_table`
+
+One row per label a user actually downloads (not per preview) — logged by `POST /api/labels/history` right after the browser-triggered download succeeds.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `generation_id` | bigint (PK) | |
+| `sheet_id` | `foreignId`, nullable | FK → `herbarium_sheets.sheet_id` ON DELETE SET NULL — null for manual-entry labels |
+| `generated_by` | `foreignId`, nullable | FK → `users.user_id` ON DELETE SET NULL |
+| `species_name` | string, nullable | Denormalized snapshot — survives even if the sheet is later edited/deleted |
+| `field_values` | jsonb | Snapshot of every field value used to fill the PDF |
+| `size_preset` | string | `a6` / `4x6in` / `custom` |
+| `output_width_mm` / `output_height_mm` | decimal(6,2) | Physical size actually generated |
+| `generated_at` | timestamp, `useCurrent()` | |
+
+Immutable once written, same spirit as `herbarium_sheet_edits` — rows are never updated or deleted alongside the data they describe.
+
+**Related code:** `app/Models/LabelGeneration.php`, `app/Http/Controllers/LabelController.php` (`history()`, `logGeneration()`), routes `GET`/`POST /api/labels/history`, frontend `resources/js/pages/user/labels.tsx` (History tab).

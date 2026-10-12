@@ -438,6 +438,25 @@ Lets a logged-in user scan a QR code with their phone to upload specimen photos 
 
 ---
 
+## PDF Label Generation
+
+`/labels` (sidebar: Sheet Digitisation) generates a print-ready herbarium specimen label PDF, filled entirely client-side with `pdf-lib` — no server-side PDF library involved.
+
+Two modes: **Existing Specimen** (pick a sheet via a search dialog; fields load from `GET /api/labels/sheets/{sheet}`) or **Manual Entry** (fill the same fields for a specimen that isn't digitised yet). Both share one form — the manual-annotation field set minus `genus`/`region`/`country` (the template has no place for them), plus `habitat` and `notes` mapped from `herbarium_sheets.habitat`/`.plant_description`. `locality`+`coordinates` and `habitat`+`elevation` stay as separate editable fields but print combined on one line each, since the template only has one printed line for each pair.
+
+A live preview re-renders (debounced ~400ms after the last edit) next to the form before you download. Pick a size — A6, 4×6in postcard, or custom mm/in — and when printing, select **Actual Size / 100%, no scaling** in the print dialog, since most viewers default to "fit to page" and will silently override the exact physical size otherwise.
+
+The template file lives at `herbarium_digitisation/public/templates/herbarium_label_template.pdf` (small, committed normally — unlike the SDM outputs/herbarium images above, it isn't excluded from the repo). Field coordinates are hand-measured against this file in `resources/js/lib/pdf/labelTemplateCoordinates.ts`; replacing the template means re-measuring them. If the template file is missing, the page shows an alert and disables the download button instead of failing silently.
+
+Every download is logged (best-effort, doesn't block the download if logging fails) to a `label_generations` table — who generated it, when, for which specimen, and at what size — viewable team-wide under the **History** tab on the same page. Needs the migration:
+
+```bash
+cd herbarium_digitisation
+php artisan migrate   # creates label_generations
+```
+
+---
+
 # Testing
 
 Tests use **Pest PHP** with SQLite in-memory database. No external services needed.

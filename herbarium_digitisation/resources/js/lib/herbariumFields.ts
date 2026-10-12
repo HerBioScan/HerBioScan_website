@@ -6,6 +6,7 @@ export type CanonicalFieldKey =
     | 'species'
     | 'genus'
     | 'family'
+    | 'vernacular_name'
     | 'country'
     | 'region'
     | 'locality'
@@ -19,6 +20,7 @@ export const FIELD_ORDER: CanonicalFieldKey[] = [
     'species',
     'genus',
     'family',
+    'vernacular_name',
     'country',
     'region',
     'locality',

@@ -273,7 +273,7 @@ def _normalize_llm_verified(raw_verified: Any) -> dict[str, Any]:
 
 
 CORRECTED_TEXT_FIELDS = [
-    "genus", "species", "family", "collector", "collection_date",
+    "genus", "species", "family", "vernacular_name", "collector", "collection_date",
     "institution", "country", "region", "locality", "elevation", "coordinates",
 ]
 

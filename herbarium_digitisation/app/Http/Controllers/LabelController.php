@@ -19,8 +19,7 @@ class LabelController extends Controller
     public function index(): Response
     {
         $specimens = HerbariumSheets::query()
-            ->orderByDesc('created_at')
-            ->get([
+            ->select([
                 'sheet_id',
                 'scientific_name',
                 'collector_name',
@@ -28,7 +27,12 @@ class LabelController extends Controller
                 'country',
                 'collection_date',
                 'sheet_thumbnail_path',
+                'source_image_id',
+                'created_at',
             ])
+            ->with(['sourceImage.job.user:user_id,name'])
+            ->orderByDesc('created_at')
+            ->get()
             ->map(fn (HerbariumSheets $sheet) => [
                 'sheet_id' => $sheet->sheet_id,
                 'scientific_name' => $sheet->scientific_name,
@@ -39,6 +43,8 @@ class LabelController extends Controller
                 'thumbnail_url' => $sheet->sheet_thumbnail_path
                     ? Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15))
                     : null,
+                'uploaded_by_name' => $sheet->sourceImage?->job?->user?->name,
+                'created_at' => $sheet->created_at?->toIso8601String(),
             ]);
 
         return Inertia::render('user/labels', [
@@ -58,6 +64,7 @@ class LabelController extends Controller
             'species' => $sheet->scientific_name ?? '',
             'genus' => $sheet->genus ?? '',
             'family' => $sheet->family_name ?? '',
+            'vernacular_name' => $sheet->vernacular_name ?? '',
             'country' => $sheet->country ?? '',
             'region' => $sheet->region ?? '',
             'locality' => $sheet->locality ?? '',

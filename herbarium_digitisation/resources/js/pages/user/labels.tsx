@@ -117,6 +117,8 @@ interface SpecimenListItem {
     country: string | null;
     collection_date: string | null;
     thumbnail_url: string | null;
+    uploaded_by_name: string | null;
+    created_at: string | null;
 }
 
 interface LabelsPageProps {
@@ -257,7 +259,10 @@ export default function LabelsPage() {
             const res = await fetch(`/api/labels/sheets/${sheetId}`);
             const data = (await res.json()) as Partial<Record<LabelFieldKey, string>>;
             setFields({ ...emptyFields(), ...data });
-            setExtraFields({ ...emptyExtraFields(), ...data });
+            setExtraFields({
+                habitat: data.habitat ?? '',
+                notes: data.notes ?? '',
+            });
         } finally {
             setIsLoadingFields(false);
         }
@@ -471,7 +476,7 @@ export default function LabelsPage() {
                                             onChange={(e) =>
                                                 setExtraFields((prev) => ({ ...prev, [key]: e.target.value }))
                                             }
-                                            className="border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 flex w-full min-w-0 resize-y rounded-md border bg-transparent px-3 py-1.5 text-base shadow-xs outline-none transition-[color,box-shadow] focus-visible:ring-[3px] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+                                            className="border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 flex w-full min-w-0 resize-y rounded-md border bg-transparent px-3 py-1.5 text-base shadow-xs outline-none transition-[color,box-shadow] focus-visible:ring-[3px] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:border-white/25 dark:bg-white/5"
                                         />
                                     </div>
                                 ))}
@@ -504,6 +509,7 @@ export default function LabelsPage() {
                                     value={customWidth}
                                     onChange={(e) => setCustomWidth(Number(e.target.value))}
                                     style={{ width: '8rem' }}
+                                    className="dark:border-white/25 dark:bg-white/5"
                                 />
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
@@ -516,6 +522,7 @@ export default function LabelsPage() {
                                     value={customHeight}
                                     onChange={(e) => setCustomHeight(Number(e.target.value))}
                                     style={{ width: '8rem' }}
+                                    className="dark:border-white/25 dark:bg-white/5"
                                 />
                             </div>
                             <ToggleGroup
@@ -571,7 +578,7 @@ export default function LabelsPage() {
                 </GenerateLayout>
 
                 <Dialog open={isPickerOpen} onOpenChange={setIsPickerOpen}>
-                    <DialogContent className="sm:max-w-xl">
+                    <DialogContent className="sm:max-w-3xl">
                         <DialogHeader>
                             <DialogTitle>{t('labels.chooseSpecimenTitle')}</DialogTitle>
                         </DialogHeader>
@@ -583,6 +590,7 @@ export default function LabelsPage() {
                                 placeholder={t('labels.searchPlaceholder')}
                                 value={query}
                                 onChange={(e) => setQuery(e.target.value)}
+                                className="dark:border-white/25 dark:bg-white/5"
                             />
                         </div>
 
@@ -595,13 +603,15 @@ export default function LabelsPage() {
                                         <div>
                                             <div style={{ fontWeight: 700 }}>{s.scientific_name ?? t('common.unknown')}</div>
                                             <div style={{ fontSize: typography.sizes.small, opacity: 0.7 }}>
-                                                {s.collector_name ?? t('common.unknown')}
-                                                {s.locality ? ` · ${s.locality}` : ''}
+                                                {t('labels.uploadedBy', { name: s.uploaded_by_name ?? t('labels.unknownUploader') })}
+                                                {s.created_at
+                                                    ? ` · ${t('labels.addedOn', { date: new Date(s.created_at).toLocaleDateString() })}`
+                                                    : ''}
                                             </div>
                                         </div>
-                                        <PrimaryButton type="button" onClick={() => handleSelectSpecimen(s.sheet_id)}>
+                                        <Button type="button" size="sm" onClick={() => handleSelectSpecimen(s.sheet_id)}>
                                             {t('labels.useSpecimen')}
-                                        </PrimaryButton>
+                                        </Button>
                                     </SpecimenRow>
                                 ))}
                             </div>

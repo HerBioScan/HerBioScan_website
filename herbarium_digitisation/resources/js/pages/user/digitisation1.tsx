@@ -110,6 +110,7 @@ type CanonicalOcrDetailKey =
     | 'species'
     | 'genus'
     | 'family'
+    | 'vernacular_name'
     | 'country'
     | 'region'
     | 'locality'
@@ -140,6 +141,7 @@ const OCR_DETAIL_ALIASES: Record<CanonicalOcrDetailKey, string[]> = {
     species: ['species', 'scientific_name', 'taxon', 'taxon_name'],
     genus: ['genus'],
     family: ['family'],
+    vernacular_name: ['vernacular_name', 'vernacular', 'common_name', 'local_name'],
     country: ['country'],
     region: ['region', 'state', 'province'],
     locality: ['locality', 'location', 'place'],
@@ -171,6 +173,7 @@ const OCR_FIELD_DISPLAY_ORDER: CanonicalOcrDetailKey[] = [
     'species',
     'genus',
     'family',
+    'vernacular_name',
     'country',
     'region',
     'locality',

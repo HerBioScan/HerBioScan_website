@@ -27,9 +27,8 @@ export type LabelCoordinate = {
 // so these never need to change for that reason.
 //
 // Deliberately left unmapped (no data source, or intentionally filled in by
-// hand after printing): "No:" (specimen number), "Vern. Name:" (no vernacular
-// name field), "Det:" (the template's own footer says this is added later by
-// a botanist), "Distributed to:".
+// hand after printing): "No:" (specimen number), "Det:" (the template's own
+// footer says this is added later by a botanist), "Distributed to:".
 //
 // y is nudged a touch (1pt) below each label's own measured baseline so
 // filled text reads as sitting on the label's line.
@@ -42,6 +41,7 @@ export const LABEL_COORDINATES: Partial<Record<LabelFieldKey, LabelCoordinate>> 
     collection_date: { x: 48, y: 332, fontSize: 10 },
     family: { x: 60, y: 303, fontSize: 10 },
     species: { x: 54, y: 283, fontSize: 10, font: 'times-italic' },
+    vernacular_name: { x: 84, y: 255, fontSize: 10 },
     locality: { x: 66, y: 200, fontSize: 10, maxWidth: 215, lineHeight: 12 },
     habitat: { x: 63, y: 145, fontSize: 10, maxWidth: 218, lineHeight: 12 },
     notes: { x: 54, y: 108, fontSize: 10, maxWidth: 228, lineHeight: 12 },

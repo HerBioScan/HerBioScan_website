@@ -33,6 +33,7 @@ export function SheetFieldsForm({
                         value={values[key]}
                         disabled={disabled}
                         onChange={(e) => onChange(key, e.target.value)}
+                        className="dark:border-white/25 dark:bg-white/5"
                     />
                 </div>
             ))}

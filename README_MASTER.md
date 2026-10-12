@@ -787,6 +787,29 @@ Related code: `IdentificationRequest::user()` relationship, `ProcessIdentificati
   php artisan queue:work --connection=identification_database --queue=identification
   ```
 
+---
+
+## 17. PDF Label Generation
+
+`/labels` (sidebar: Sheet Digitisation) generates a print-ready herbarium specimen label PDF, filled client-side with `pdf-lib` — no server-side PDF dependency.
+
+**Two modes:**
+- **Existing Specimen** — pick a sheet via a search dialog; its fields load from `GET /api/labels/sheets/{sheet}` (read-only, does not touch `ocr_annotations`).
+- **Manual Entry** — fill the same field set for a specimen that isn't digitised yet.
+
+Both modes share one field form (reuses the manual-annotation field list, minus `genus`/`region`/`country`, which this label template has no place for) plus two label-only fields, `habitat` and `notes`, mapped from `herbarium_sheets.habitat`/`.plant_description`. `locality`+`coordinates` and `habitat`+`elevation` are kept as separate editable fields but print combined (`"{locality}, {coordinates}"`, `"{habitat}, {elevation}"`) since the template has one printed line each.
+
+A live preview (debounced ~400ms after the last edit) re-renders in an embedded viewer next to the form, so edits are visible before downloading. Size is selectable (A6, 4×6in postcard, or custom mm/in) — remember to print at **Actual Size / 100%, no scaling**, since most PDF viewers default to "fit to page," which overrides the exact physical size.
+
+**Template asset:** `public/templates/herbarium_label_template.pdf` (small, committed to the repo — not excluded like the SDM outputs/herbarium images). Field coordinates are hand-measured against this file's native page size in `resources/js/lib/pdf/labelTemplateCoordinates.ts`; if the file is ever replaced, re-measure coordinates against the new layout. If the template is missing, the page shows an alert and disables the download button rather than failing silently.
+
+**History:** every download is logged (best-effort, non-blocking) to a `label_generations` table via `POST /api/labels/history` — who generated it, when, which specimen (or "Manual entry"), and the output size. Viewable team-wide (not per-user) under the **History** tab on the same page, via `GET /api/labels/history`. Requires the migration:
+
+```bash
+php artisan migrate   # creates label_generations
+```
+
+---
 
 ## Docker Website Setup
 
