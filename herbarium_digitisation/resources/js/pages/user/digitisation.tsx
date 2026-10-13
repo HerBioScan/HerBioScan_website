@@ -219,12 +219,6 @@ const ThumbImage = styled.img<{ $rotation: number }>`
     transform-origin: center;
 `;
 
-const ThumbNumber = styled.span`
-    font-size: ${typography.sizes.small};
-    font-weight: 800;
-    color: ${(props) => props.theme.mutedText};
-`;
-
 const PreviewContainer = styled.div`
     flex: 1;
     height: 580px;
@@ -413,17 +407,8 @@ const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
     box-sizing: border-box;
     overflow-wrap: break-word;
     word-break: break-word;
-`;
-
-const AddThumbButton = styled(ThumbBox)`
-    border: 2px dashed ${(props) => props.theme.mutedText};
-    color: ${(props) => props.theme.mutedText};
-    font-size: ${typography.sizes.large};
-    font-weight: 400;
-    &:hover {
-        border-color: ${(props) => props.theme.accent};
-        color: ${(props) => props.theme.accent};
-    }
+    max-height: 6rem;
+    overflow-y: auto;
 `;
 
 const DeleteButton = styled.button`
@@ -1228,8 +1213,7 @@ export default function Digitisation() {
         }
     };
 
-    // Stage picked/dropped files into the slots; nothing is uploaded until
-    // the user presses the Upload button.
+    // Place picked/dropped files into the slots and upload them straight away.
     const stageFiles = (incoming: File[]) => {
         const { accepted, skipped } = filterImages(incoming);
 
@@ -1282,6 +1266,7 @@ export default function Digitisation() {
                   }
                 : null,
         );
+        void submitForIqc(nextFiles);
     };
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -1400,12 +1385,6 @@ export default function Digitisation() {
             .finally(() => {
                 setIsSubmittingBatch(false);
             });
-    };
-
-    const addImageSlot = () => {
-        setImages((prev) => [...prev, null]);
-        setFiles((prev) => [...prev, null]);
-        setActiveIndex(images.length);
     };
 
     const removeImageSlot = (index: number) => {
@@ -1814,36 +1793,32 @@ export default function Digitisation() {
                             {t('digitisation.singleOrMultiple')}
                         </SectionTitle>
 
-                        <ThumbnailRow>
-                            {images.map((img, i) => (
-                                <ThumbBox
-                                    key={i}
-                                    $isActive={activeIndex === i}
-                                    onClick={() => setActiveIndex(i)}
-                                >
-                                    {img ? (
-                                        <ThumbImage
-                                            src={img}
-                                            alt={t('digitisation.specimenAlt', {
-                                                n: i + 1,
-                                            })}
-                                            $rotation={
-                                                slotRotationCorrections[i] ?? 0
-                                            }
-                                        />
-                                    ) : (
-                                        <ThumbNumber>{i + 1}</ThumbNumber>
-                                    )}
-                                </ThumbBox>
-                            ))}
-
-                            <AddThumbButton
-                                $isActive={false}
-                                onClick={addImageSlot}
-                            >
-                                +
-                            </AddThumbButton>
-                        </ThumbnailRow>
+                        {images.some(Boolean) && (
+                            <ThumbnailRow>
+                                {images.map((img, i) =>
+                                    img ? (
+                                        <ThumbBox
+                                            key={i}
+                                            $isActive={activeIndex === i}
+                                            onClick={() => setActiveIndex(i)}
+                                        >
+                                            <ThumbImage
+                                                src={img}
+                                                alt={t(
+                                                    'digitisation.specimenAlt',
+                                                    { n: i + 1 },
+                                                )}
+                                                $rotation={
+                                                    slotRotationCorrections[
+                                                        i
+                                                    ] ?? 0
+                                                }
+                                            />
+                                        </ThumbBox>
+                                    ) : null,
+                                )}
+                            </ThumbnailRow>
+                        )}
 
                         <DropzoneLabel
                             onDragOver={(event) => event.preventDefault()}
@@ -1881,19 +1856,6 @@ export default function Digitisation() {
                         >
                             {t('digitisation.chooseFolder')}
                         </PhoneUploadButton>
-
-                        {files.some(Boolean) &&
-                            !currentJobId &&
-                            !isValidating && (
-                                <PhoneUploadButton
-                                    type="button"
-                                    onClick={() => void submitForIqc(files)}
-                                >
-                                    {t('digitisation.uploadN', {
-                                        n: files.filter(Boolean).length,
-                                    })}
-                                </PhoneUploadButton>
-                            )}
 
                         <PhoneUploadButton
                             type="button"
