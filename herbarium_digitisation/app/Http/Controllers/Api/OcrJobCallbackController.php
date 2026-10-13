@@ -25,7 +25,9 @@ class OcrJobCallbackController extends Controller
             'images.*.stored_path' => ['sometimes', 'nullable', 'string'],
             'images.*.original_filename' => ['sometimes', 'nullable', 'string'],
             'images.*.ocr_text' => ['sometimes', 'nullable', 'string'],
+            'images.*.ner_output' => ['sometimes', 'nullable', 'array'],
             'images.*.llm_verified' => ['sometimes', 'nullable', 'array'],
+            'images.*.llm_corrected_text' => ['sometimes', 'nullable', 'string'],
         ]);
 
         $job = ExtractJob::where('external_job_id', $jobId)->first();
