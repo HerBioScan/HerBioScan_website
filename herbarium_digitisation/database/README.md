@@ -97,3 +97,16 @@ One row per label a user actually downloads (not per preview) — logged by `POS
 Immutable once written, same spirit as `herbarium_sheet_edits` — rows are never updated or deleted alongside the data they describe.
 
 **Related code:** `app/Models/LabelGeneration.php`, `app/Http/Controllers/LabelController.php` (`history()`, `logGeneration()`), routes `GET`/`POST /api/labels/history`, frontend `resources/js/pages/user/labels.tsx` (History tab).
+
+---
+
+### 2026-10-13 — Species attributes (gallery filters)
+
+Morphological attributes from `database/data/ground_truth.json` are stored per species so the species gallery can filter by them.
+
+- `2026_10_13_000000_create_species_attributes_table` — vocabulary: `attribute_id` (PK), `name` (unique), `category` (e.g. `leaf blade`, `midrib`).
+- `2026_10_13_000001_create_plant_species_attribute_table` — pivot `plant_id` <-> `attribute_id` (composite PK, FKs ON DELETE CASCADE).
+
+**Populate:** automatic with `php artisan migrate:fresh --seed` (`SpeciesAttributeSeeder` runs right after `PlantSpeciesSeeder`). On an existing DB you don't want to reseed, run `php artisan migrate` then `php artisan db:seed --class=SpeciesAttributeSeeder` (or `php artisan species:import-attributes`). Species match `plant_species` by binomial; unmatched names are printed as warnings.
+
+**Related code:** `app/Models/SpeciesAttribute.php`, `PlantSpecies::traits()`, `app/Services/SpeciesAttributeImportService.php`.
