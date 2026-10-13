@@ -392,7 +392,7 @@ export const zh: Dictionary = {
             futureProjection: '未来预测',
             currentClimate: '当前气候',
             currentVsScenario: '当前气候 ⟷ {{scenario}}',
-            minusCurrent: '{{scenario}}，减去当前气候',
+            minusCurrent: '{{scenario}} − 当前气候',
             baseline: '基准（历史）气候',
         },
         swipeCurrent: '当前',

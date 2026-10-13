@@ -392,7 +392,7 @@ export const en = {
             futureProjection: 'Future projection',
             currentClimate: 'Current climate',
             currentVsScenario: 'Current climate ⟷ {{scenario}}',
-            minusCurrent: '{{scenario}}, minus current climate',
+            minusCurrent: '{{scenario}} − current climate',
             baseline: 'Baseline (historical) climate',
         },
         swipeCurrent: 'Current',

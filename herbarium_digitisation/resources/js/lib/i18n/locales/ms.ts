@@ -394,7 +394,7 @@ export const ms: Dictionary = {
             futureProjection: 'Unjuran masa depan',
             currentClimate: 'Iklim semasa',
             currentVsScenario: 'Iklim semasa ⟷ {{scenario}}',
-            minusCurrent: '{{scenario}}, tolak iklim semasa',
+            minusCurrent: '{{scenario}} − iklim semasa',
             baseline: 'Iklim garis dasar (sejarah)',
         },
         swipeCurrent: 'Semasa',
