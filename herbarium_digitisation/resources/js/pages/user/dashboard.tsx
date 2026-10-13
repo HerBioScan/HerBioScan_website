@@ -3,7 +3,6 @@ import axios from 'axios';
 import {
     ChevronLeft,
     ChevronRight,
-    ScanText,
     ScanLine,
     Microscope,
     BarChart3,
@@ -362,20 +361,215 @@ const PipelineTitle = styled.h2`
 const PipelineSubtitle = styled.p`
     color: ${(props) => props.theme.mutedText};
     font-size: ${typography.sizes.large};
-    margin: 0 0 5rem 0;
+    margin: 0 0 3rem 0;
 `;
 
-const PipelineGrid = styled.div`
+const WorkflowSection = styled(PipelineSection)`
+    padding: 1.5rem 2rem 2rem;
+
+    h3 {
+        margin-bottom: 0.4rem;
+    }
+`;
+
+const WorkflowBlock = styled.div`
+    max-width: 960px;
+    margin: 0 auto;
+`;
+
+const WorkflowIntro = styled.p`
+    color: ${(props) => props.theme.mutedText};
+    font-size: ${typography.sizes.medium};
+    line-height: 1.6;
+    margin: 0 0 1rem;
+`;
+
+const WorkflowFrame = styled.div`
+    max-width: 760px;
+    margin: 0 auto;
+    border-radius: 1rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.1);
+    overflow: hidden;
+    background: #fff;
+
+    img {
+        display: block;
+        width: 100%;
+        height: auto;
+    }
+`;
+
+const WorkflowStages = styled.div`
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 4rem;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 1rem;
+    margin-top: 1.5rem;
+    text-align: left;
+
+    @media (max-width: 1024px) {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    @media (max-width: 600px) {
+        grid-template-columns: 1fr;
+    }
 `;
 
-const PipelineCard = styled.div`
+const WorkflowStage = styled.div`
+    padding: 0.9rem 1rem;
+    border-radius: 0.8rem;
+    background: ${(props) => props.theme.background};
+`;
+
+const WorkflowStageTitle = styled.h4`
+    margin: 0 0 0.35rem;
+    color: ${(props) => props.theme.accent};
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+`;
+
+const WorkflowStageDesc = styled.p`
+    margin: 0;
+    color: ${(props) => props.theme.mutedText};
+    font-size: ${typography.sizes.small};
+    line-height: 1.5;
+`;
+
+const PipelineList = styled.div`
     display: flex;
     flex-direction: column;
+    gap: 4.5rem;
+    text-align: left;
+`;
+
+const PipelineRow = styled.div<{ $reverse?: boolean }>`
+    display: grid;
+    grid-template-columns: ${(p) => (p.$reverse ? '1.4fr 1fr' : '1fr 1.4fr')};
+    gap: 3.5rem;
     align-items: center;
+
+    & > :first-child {
+        order: ${(p) => (p.$reverse ? 2 : 0)};
+    }
+
+    @media (max-width: 1024px) {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+
+        & > :first-child {
+            order: 0;
+        }
+    }
+`;
+
+const PipelineText = styled.div`
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     gap: 0.75rem;
+`;
+
+const PipelineStepNumber = styled.span`
+    color: ${(props) => props.theme.accent};
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    letter-spacing: 0.2em;
+`;
+
+const ScreenshotFrame = styled.div`
+    position: relative;
+    border-radius: 1rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.1);
+    overflow: hidden;
+    cursor: pointer;
+    background: ${(props) => props.theme.background};
+    transition:
+        transform 0.25s ease,
+        box-shadow 0.25s ease;
+
+    &:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.16);
+    }
+
+    img {
+        display: block;
+        width: 100%;
+        height: auto;
+    }
+`;
+
+const ScreenshotCollage = styled.div`
+    position: relative;
+    aspect-ratio: 3 / 2;
+    cursor: pointer;
+
+    @media (max-width: 600px) {
+        aspect-ratio: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+`;
+
+const CollageMain = styled.div`
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 74%;
+
+    @media (max-width: 600px) {
+        position: static;
+        width: 100%;
+    }
+`;
+
+const ScreenshotCollageImage = styled.img<{ $overlay?: boolean }>`
+    display: block;
+    width: ${(p) => (p.$overlay ? '48%' : '100%')};
+    height: auto;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    border-radius: 0.6rem;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+    ${(p) =>
+        p.$overlay ? 'position: absolute; bottom: 0; left: 0; z-index: 1;' : ''}
+
+    transition:
+        transform 0.25s ease,
+        box-shadow 0.25s ease;
+
+    ${ScreenshotCollage}:hover & {
+        transform: translateY(-4px);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.16);
+    }
+
+    @media (max-width: 600px) {
+        position: static;
+        width: 100%;
+    }
+`;
+
+const ScreenshotFigure = styled.figure`
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+`;
+
+const ScreenshotCaption = styled.figcaption<{ $width?: string }>`
+    width: ${(p) => p.$width ?? '100%'};
+    margin-top: 0.6rem;
+    color: ${(props) => props.theme.mutedText};
+    font-size: ${typography.sizes.small};
+    line-height: 1.5;
+    text-align: center;
+
+    @media (max-width: 600px) {
+        width: 100%;
+    }
 `;
 
 const PipelineIconCircle = styled.div`
@@ -425,6 +619,7 @@ const PipelineTryButton = styled.button`
 `;
 
 const HeaderRow = styled.div`
+    margin-bottom: -1.25rem;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -438,16 +633,88 @@ const HeaderActions = styled.div`
     flex-shrink: 0;
 `;
 
+const workflowStages = [
+    {
+        key: 'input',
+        titleKey: 'dashboard.pipeline.workflow.stages.input.title' as const,
+        descKey: 'dashboard.pipeline.workflow.stages.input.desc' as const,
+    },
+    {
+        key: 'process',
+        titleKey: 'dashboard.pipeline.workflow.stages.process.title' as const,
+        descKey: 'dashboard.pipeline.workflow.stages.process.desc' as const,
+    },
+    {
+        key: 'ai',
+        titleKey: 'dashboard.pipeline.workflow.stages.ai.title' as const,
+        descKey: 'dashboard.pipeline.workflow.stages.ai.desc' as const,
+    },
+    {
+        key: 'database',
+        titleKey: 'dashboard.pipeline.workflow.stages.database.title' as const,
+        descKey: 'dashboard.pipeline.workflow.stages.database.desc' as const,
+    },
+    {
+        key: 'output',
+        titleKey: 'dashboard.pipeline.workflow.stages.output.title' as const,
+        descKey: 'dashboard.pipeline.workflow.stages.output.desc' as const,
+    },
+];
+
+const pipelineSteps = [
+    {
+        key: 'ocr',
+        titleKey: 'dashboard.pipeline.ocr.title' as const,
+        descKey: 'dashboard.pipeline.ocr.desc' as const,
+        icon: <ScanLine size={32} />,
+        href: '/digitisation',
+        images: [
+            {
+                src: '/SheetDigitisation.png',
+                captionKey: 'dashboard.pipeline.ocr.caption' as const,
+            },
+        ],
+    },
+    {
+        key: 'crossDomain',
+        titleKey: 'dashboard.pipeline.crossDomain.title' as const,
+        descKey: 'dashboard.pipeline.crossDomain.desc' as const,
+        icon: <Microscope size={32} />,
+        href: '/identification',
+        images: [
+            {
+                src: '/CrossDomainIdentification.png',
+                captionKey: 'dashboard.pipeline.crossDomain.caption' as const,
+            },
+        ],
+    },
+    {
+        key: 'analytics',
+        titleKey: 'dashboard.pipeline.analytics.title' as const,
+        descKey: 'dashboard.pipeline.analytics.desc' as const,
+        icon: <BarChart3 size={32} />,
+        href: '/stats',
+        images: [
+            {
+                src: '/DataAnalytics1.png',
+                captionKey: 'dashboard.pipeline.analytics.caption1' as const,
+            },
+            {
+                src: '/DataAnalytics2.png',
+                captionKey: 'dashboard.pipeline.analytics.caption2' as const,
+            },
+        ],
+    },
+];
+
 export default function Home() {
     const scrollRef = useRef<HTMLDivElement>(null);
-    const recentScrollRef = useRef<HTMLDivElement>(null);
     const theme = useTheme() as any;
     const { t } = useTranslation();
     const { auth } = usePage().props as any;
     const userName = auth?.user?.name ?? t('common.guest');
 
     const [galleryImages, setGalleryImages] = useState<any[]>([]);
-    const [recentSpecies, setRecentSpecies] = useState<any[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
 
     useEffect(() => {
@@ -455,7 +722,6 @@ export default function Home() {
             try {
                 const response = await axios.get('/home-data');
                 setGalleryImages(response.data.gallery || []);
-                setRecentSpecies(response.data.recent || []);
             } catch (error) {
                 console.error('Dashboard data fetch failed:', error);
             } finally {
@@ -469,16 +735,6 @@ export default function Home() {
         if (scrollRef.current) {
             const scrollAmount = scrollRef.current.clientWidth;
             scrollRef.current.scrollBy({
-                left: direction === 'left' ? -scrollAmount : scrollAmount,
-                behavior: 'smooth',
-            });
-        }
-    };
-
-    const handleRecentScroll = (direction: 'left' | 'right') => {
-        if (recentScrollRef.current) {
-            const scrollAmount = recentScrollRef.current.clientWidth;
-            recentScrollRef.current.scrollBy({
                 left: direction === 'left' ? -scrollAmount : scrollAmount,
                 behavior: 'smooth',
             });
@@ -503,6 +759,36 @@ export default function Home() {
                     </HeaderActions>
                 </HeaderRow>
 
+                <WorkflowSection>
+                    <WorkflowBlock>
+                        <SectionTitle>
+                            {t('dashboard.pipeline.workflow.title')}
+                        </SectionTitle>
+                        <WorkflowIntro>
+                            {t('dashboard.pipeline.workflow.intro')}
+                        </WorkflowIntro>
+                        <WorkflowFrame>
+                            <img
+                                src="/SystemWorkflow.png"
+                                alt={t('dashboard.pipeline.workflow.alt')}
+                                loading="lazy"
+                            />
+                        </WorkflowFrame>
+                        <WorkflowStages>
+                            {workflowStages.map((stage, i) => (
+                                <WorkflowStage key={stage.key}>
+                                    <WorkflowStageTitle>
+                                        {i + 1}. {t(stage.titleKey)}
+                                    </WorkflowStageTitle>
+                                    <WorkflowStageDesc>
+                                        {t(stage.descKey)}
+                                    </WorkflowStageDesc>
+                                </WorkflowStage>
+                            ))}
+                        </WorkflowStages>
+                    </WorkflowBlock>
+                </WorkflowSection>
+
                 <PipelineSection>
                     <SectionTitle>
                         {t('dashboard.pipeline.eyebrow')}
@@ -513,56 +799,97 @@ export default function Home() {
                     <PipelineSubtitle>
                         {t('dashboard.pipeline.subtitle')}
                     </PipelineSubtitle>
-                    <PipelineGrid>
-                        <PipelineCard>
-                            <PipelineIconCircle>
-                                <ScanLine size={32} />
-                            </PipelineIconCircle>
-                            <PipelineStepTitle>
-                                {t('dashboard.pipeline.ocr.title')}
-                            </PipelineStepTitle>
-                            <PipelineStepDesc>
-                                {t('dashboard.pipeline.ocr.desc')}
-                            </PipelineStepDesc>
-                            <PipelineTryButton
-                                onClick={() => router.get('/digitisation')}
-                            >
-                                {t('dashboard.pipeline.tryItOut')}
-                            </PipelineTryButton>
-                        </PipelineCard>
-                        <PipelineCard>
-                            <PipelineIconCircle>
-                                <Microscope size={32} />
-                            </PipelineIconCircle>
-                            <PipelineStepTitle>
-                                {t('dashboard.pipeline.crossDomain.title')}
-                            </PipelineStepTitle>
-                            <PipelineStepDesc>
-                                {t('dashboard.pipeline.crossDomain.desc')}
-                            </PipelineStepDesc>
-                            <PipelineTryButton
-                                onClick={() => router.get('/identification')}
-                            >
-                                {t('dashboard.pipeline.tryItOut')}
-                            </PipelineTryButton>
-                        </PipelineCard>
-                        <PipelineCard>
-                            <PipelineIconCircle>
-                                <BarChart3 size={32} />
-                            </PipelineIconCircle>
-                            <PipelineStepTitle>
-                                {t('dashboard.pipeline.analytics.title')}
-                            </PipelineStepTitle>
-                            <PipelineStepDesc>
-                                {t('dashboard.pipeline.analytics.desc')}
-                            </PipelineStepDesc>
-                            <PipelineTryButton
-                                onClick={() => router.get('/stats')}
-                            >
-                                {t('dashboard.pipeline.tryItOut')}
-                            </PipelineTryButton>
-                        </PipelineCard>
-                    </PipelineGrid>
+
+                    <PipelineList>
+                        {pipelineSteps.map((step, i) => (
+                            <PipelineRow key={step.key} $reverse={i % 2 === 1}>
+                                <PipelineText>
+                                    <PipelineIconCircle>
+                                        {step.icon}
+                                    </PipelineIconCircle>
+                                    <PipelineStepNumber>
+                                        {String(i + 1).padStart(2, '0')}
+                                    </PipelineStepNumber>
+                                    <PipelineStepTitle>
+                                        {t(step.titleKey)}
+                                    </PipelineStepTitle>
+                                    <PipelineStepDesc>
+                                        {t(step.descKey)}
+                                    </PipelineStepDesc>
+                                    <PipelineTryButton
+                                        onClick={() => router.get(step.href)}
+                                    >
+                                        {t('dashboard.pipeline.tryItOut')}
+                                    </PipelineTryButton>
+                                </PipelineText>
+                                <ScreenshotFigure>
+                                    {step.images.length > 1 ? (
+                                        <>
+                                            <ScreenshotCollage
+                                                onClick={() =>
+                                                    router.get(step.href)
+                                                }
+                                            >
+                                                <CollageMain>
+                                                    <ScreenshotCollageImage
+                                                        src={step.images[0].src}
+                                                        alt={t(
+                                                            step.images[0]
+                                                                .captionKey,
+                                                        )}
+                                                        loading="lazy"
+                                                    />
+                                                    <ScreenshotCaption
+                                                        $width="65%"
+                                                        style={{
+                                                            marginLeft: 'auto',
+                                                        }}
+                                                    >
+                                                        {t(
+                                                            step.images[0]
+                                                                .captionKey,
+                                                        )}
+                                                    </ScreenshotCaption>
+                                                </CollageMain>
+                                                <ScreenshotCollageImage
+                                                    $overlay
+                                                    src={step.images[1].src}
+                                                    alt={t(
+                                                        step.images[1]
+                                                            .captionKey,
+                                                    )}
+                                                    loading="lazy"
+                                                />
+                                            </ScreenshotCollage>
+                                            <ScreenshotCaption $width="48%">
+                                                {t(step.images[1].captionKey)}
+                                            </ScreenshotCaption>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <ScreenshotFrame
+                                                onClick={() =>
+                                                    router.get(step.href)
+                                                }
+                                            >
+                                                <img
+                                                    src={step.images[0].src}
+                                                    alt={t(
+                                                        step.images[0]
+                                                            .captionKey,
+                                                    )}
+                                                    loading="lazy"
+                                                />
+                                            </ScreenshotFrame>
+                                            <ScreenshotCaption>
+                                                {t(step.images[0].captionKey)}
+                                            </ScreenshotCaption>
+                                        </>
+                                    )}
+                                </ScreenshotFigure>
+                            </PipelineRow>
+                        ))}
+                    </PipelineList>
                 </PipelineSection>
 
                 <div style={{ scrollSnapAlign: 'start', marginBottom: '4rem' }}>
@@ -615,60 +942,6 @@ export default function Home() {
                         </CarouselContainer>
 
                         <IconButton onClick={() => handleScroll('right')}>
-                            <ChevronRight size={24} />
-                        </IconButton>
-                    </GalleryWrapper>
-                </div>
-
-                <div style={{ scrollSnapAlign: 'start', marginBottom: '4rem' }}>
-                    <SectionTitle style={{ marginTop: '4rem' }}>
-                        {t('dashboard.recent.title')}
-                    </SectionTitle>
-                    <GalleryWrapper>
-                        <IconButton onClick={() => handleRecentScroll('left')}>
-                            <ChevronLeft size={24} />
-                        </IconButton>
-                        <CarouselContainer ref={recentScrollRef}>
-                            {loading ? (
-                                <div
-                                    style={{
-                                        padding: '20px',
-                                        color: theme.mutedText,
-                                    }}
-                                >
-                                    {t('dashboard.recent.loading')}
-                                </div>
-                            ) : (
-                                recentSpecies.map((plant, i) => (
-                                    <GalleryImage
-                                        key={i}
-                                        onClick={() =>
-                                            router.get('/plant-details', {
-                                                sheet_id: plant.id,
-                                            })
-                                        }
-                                        style={{ cursor: 'pointer' }}
-                                    >
-                                        <img
-                                            src={plant.image}
-                                            alt={plant.name}
-                                        />
-                                        <GalleryNameOverlay>
-                                            <span>
-                                                {formatScientificName(
-                                                    plant.name,
-                                                    t(
-                                                        'dashboard.gallery.unknownSpecies',
-                                                    ),
-                                                )}
-                                            </span>
-                                        </GalleryNameOverlay>
-                                    </GalleryImage>
-                                ))
-                            )}
-                        </CarouselContainer>
-
-                        <IconButton onClick={() => handleRecentScroll('right')}>
                             <ChevronRight size={24} />
                         </IconButton>
                     </GalleryWrapper>

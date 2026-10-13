@@ -72,17 +72,48 @@ export const en = {
             title: 'How It Works',
             subtitle: 'Three powerful features that drive our digitisation platform.',
             tryItOut: 'Try it out',
+            workflow: {
+                title: 'System Workflow',
+                intro: 'From a physical specimen to biodiversity insight: how data moves through the platform.',
+                alt: 'System workflow diagram: input, process, AI module, database and output',
+                stages: {
+                    input: {
+                        title: 'Input',
+                        desc: 'Herbarium specimens and field photos enter the platform.',
+                    },
+                    process: {
+                        title: 'Process',
+                        desc: 'Sheets are photographed and digitised automatically.',
+                    },
+                    ai: {
+                        title: 'AI Module',
+                        desc: 'OCR and LLM read labels, organs are segmented and measured, species are identified and their distribution modelled.',
+                    },
+                    database: {
+                        title: 'Database',
+                        desc: 'Results are stored as digital records, combined with environmental data, and fed back to retrain the models.',
+                    },
+                    output: {
+                        title: 'Output',
+                        desc: 'Biodiversity analytics for research and conservation.',
+                    },
+                },
+            },
             ocr: {
                 title: 'Sheet Digitisation',
                 desc: 'Extracts text from plant images or labels with leaf measurement and masking analysis.',
+                caption: 'Upload a herbarium sheet and the label text, species, genus, family and locality are extracted automatically.',
             },
             crossDomain: {
                 title: 'Cross-Domain Identification',
                 desc: 'Species identification across domains leverages herbarium sheets to identify field samples.',
+                caption: 'Upload a field photo and get the top 5 matching species with similarity scores, then verify and confirm the result.',
             },
             analytics: {
                 title: 'Data Analytics',
                 desc: 'Explores specimen statistics, species distribution, coordinate coverage, and collection trends.',
+                caption1: 'Habitat suitability maps under current and future climate scenarios.',
+                caption2: 'Specimen collection locations on an interactive map, filterable by species and year.',
             },
         },
         gallery: {

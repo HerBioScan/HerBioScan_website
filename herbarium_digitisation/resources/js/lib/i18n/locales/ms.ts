@@ -74,17 +74,48 @@ export const ms: Dictionary = {
             title: 'Cara Ia Berfungsi',
             subtitle: 'Tiga ciri hebat yang menggerakkan platform pendigitan kami.',
             tryItOut: 'Cubalah',
+            workflow: {
+                title: 'Aliran Kerja Sistem',
+                intro: 'Daripada spesimen fizikal kepada pandangan biodiversiti: bagaimana data bergerak dalam platform.',
+                alt: 'Rajah aliran kerja sistem: input, proses, modul AI, pangkalan data dan output',
+                stages: {
+                    input: {
+                        title: 'Input',
+                        desc: 'Spesimen herbarium dan foto lapangan dimasukkan ke dalam platform.',
+                    },
+                    process: {
+                        title: 'Proses',
+                        desc: 'Helaian difoto dan didigitalkan secara automatik.',
+                    },
+                    ai: {
+                        title: 'Modul AI',
+                        desc: 'OCR dan LLM membaca label, organ disegmen dan diukur, spesies dikenal pasti dan taburannya dimodelkan.',
+                    },
+                    database: {
+                        title: 'Pangkalan Data',
+                        desc: 'Keputusan disimpan sebagai rekod digital, digabungkan dengan data persekitaran dan disalurkan semula untuk melatih semula model.',
+                    },
+                    output: {
+                        title: 'Output',
+                        desc: 'Analitik biodiversiti untuk penyelidikan dan pemuliharaan.',
+                    },
+                },
+            },
             ocr: {
                 title: 'OCR + HerbaScan',
                 desc: 'Mengekstrak teks daripada imej atau label tumbuhan dengan analisis pengukuran daun dan penyisihan (masking).',
+                caption: 'Muat naik helaian herbarium dan teks label, spesies, genus, famili serta lokaliti diekstrak secara automatik.',
             },
             crossDomain: {
                 title: 'Pengecaman Rentas Domain',
                 desc: 'Pengecaman spesies rentas domain memanfaatkan helaian herbarium untuk mengecam sampel lapangan.',
+                caption: 'Muat naik foto lapangan untuk mendapatkan 5 spesies paling sepadan beserta skor kesamaan, kemudian sahkan keputusan.',
             },
             analytics: {
                 title: 'Analitik Data',
                 desc: 'Meneroka statistik spesimen, taburan spesies, liputan koordinat dan trend pengumpulan.',
+                caption1: 'Peta kesesuaian habitat di bawah senario iklim semasa dan masa hadapan.',
+                caption2: 'Lokasi pengumpulan spesimen pada peta interaktif, boleh ditapis mengikut spesies dan tahun.',
             },
         },
         gallery: {
