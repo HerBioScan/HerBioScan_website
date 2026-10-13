@@ -61,7 +61,6 @@ class DigitisationController extends Controller
                 'run_name'            => $job->job_name,
                 'status'              => $job->status,
                 'iqc_status'          => $job->iqc_status,
-                'ocr_engine'          => $job->ocr_engine,
                 'progress_step'       => $job->progress_step,
                 'error_message'       => $job->error_message,
                 'result_files'        => $job->result_files,
@@ -75,11 +74,6 @@ class DigitisationController extends Controller
 
         return Inertia::render('user/digitisation', [
             'jobs'    => $jobs,
-            'ocrConfig' => [
-                'default_engine' => $this->defaultOcrEngine(),
-                'engines' => $this->allowedOcrEngines(),
-                'fallback_policy' => $this->ocrFallbackPolicy(),
-            ],
             'pipelineSettings' => [
                 'iqc_enabled' => PipelineSetting::iqcEnabled(),
                 'cc_enabled' => PipelineSetting::ccEnabled(),
@@ -174,7 +168,6 @@ class DigitisationController extends Controller
                 'run_name' => $job->job_name,
                 'iqc_status' => $job->iqc_status ?? 'pending',
                 'ocr_status' => $job->ocr_status ?? 'pending',
-                'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
                 'ocr_progress_step' => $job->ocr_progress_step,
                 'ocr_error_message' => $job->ocr_error_message,
                 'herbascan_status' => $job->status ?? 'pending',
@@ -215,11 +208,6 @@ class DigitisationController extends Controller
                 'total' => $jobs->total(),
             ],
             'counts' => $counts,
-            'ocr_config' => [
-                'default_engine' => $this->defaultOcrEngine(),
-                'engines' => $this->allowedOcrEngines(),
-                'fallback_policy' => $this->ocrFallbackPolicy(),
-            ],
         ]);
     }
 
@@ -233,7 +221,6 @@ class DigitisationController extends Controller
         $job = $this->ingestion->createJob(
             $request->input('run_name'),
             $request->sanitizedConfigOverrides(),
-            $this->defaultOcrEngine(),
             $request->user()?->getKey(),
         );
 
@@ -299,7 +286,6 @@ class DigitisationController extends Controller
             ],
             'iqc_status' => $job->iqc_status,
             'ocr_status' => $job->ocr_status,
-            'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
             'ocr_progress_step' => $job->ocr_progress_step,
             'ocr_error_message' => $job->ocr_error_message,
             'progress_step' => $job->progress_step,
@@ -532,32 +518,6 @@ class DigitisationController extends Controller
             $job->update(['job_name' => $runName]);
         }
 
-        $selectedEngine = strtolower(trim((string) $request->input('ocr_engine', $this->defaultOcrEngine())));
-        $allowedEngines = $this->allowedOcrEngines();
-
-        if (!in_array($selectedEngine, $allowedEngines, true)) {
-            return response()->json([
-                'message' => 'Invalid OCR engine selected.',
-                'errors' => [
-                    'ocr_engine' => [
-                        'Selected OCR engine is not supported.',
-                    ],
-                ],
-            ], 422);
-        }
-
-        $fallbackPolicy = strtolower(trim((string) $request->input('fallback_policy', $this->ocrFallbackPolicy())));
-        if (!in_array($fallbackPolicy, ['none', 'per_image'], true)) {
-            return response()->json([
-                'message' => 'Invalid OCR fallback policy selected.',
-                'errors' => [
-                    'fallback_policy' => [
-                        'Selected OCR fallback policy is not supported.',
-                    ],
-                ],
-            ], 422);
-        }
-
         // OCR and HerbaScan run inline (no queue), so a downed/disabled service
         // must never fail the whole request -- each leg is independent, and a
         // problem with one is reported as a non-blocking warning rather than
@@ -580,14 +540,11 @@ class DigitisationController extends Controller
                 $this->ocr->submitStoredImages(
                     $job->external_job_id,
                     $acceptedImages,
-                    $selectedEngine,
-                    $fallbackPolicy,
                     $callbackBaseUrl,
                 );
 
                 $job->update([
                     'ocr_status' => 'queued',
-                    'ocr_engine' => $selectedEngine,
                     'ocr_progress_step' => 'ocr_queued',
                     'ocr_error_message' => null,
                     'ocr_started_at' => $job->ocr_started_at ?? now(),
@@ -648,8 +605,6 @@ class DigitisationController extends Controller
 
         return response()->json([
             'message' => $message,
-            'ocr_engine' => $selectedEngine,
-            'ocr_fallback_policy' => $fallbackPolicy,
             'submitted_images_count' => count($acceptedImages),
             'rejected_images' => $rejectedNames,
             'warnings' => $warnings,
@@ -699,7 +654,7 @@ class DigitisationController extends Controller
                     ])
                     : null,
                 'ocr_status' => $image->ocr_status ?? 'pending',
-                // ocr_text is the raw string produced by the OCR engine (Tesseract/Qwen) before NER/LLM.
+                // ocr_text is the raw string produced by GLM-OCR before the multistage classifier runs.
                 // It is stored separately from ocr_llm_verified so it survives partial-parse failures.
                 'ocr_text' => $image->ocr_text,
                 'llm_verified' => $image->ocr_llm_verified ?? [],
@@ -717,7 +672,6 @@ class DigitisationController extends Controller
             'status' => $job->status,
             'iqc_status' => $job->iqc_status ?? 'pending',
             'ocr_status' => $job->ocr_status ?? 'pending',
-            'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
             'ocr_progress_step' => $job->ocr_progress_step,
             'ocr_error_message' => $job->ocr_error_message,
             'herbascan_status' => $job->status ?? 'pending',
@@ -1209,50 +1163,6 @@ class DigitisationController extends Controller
         }
 
         return null;
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function allowedOcrEngines(): array
-    {
-        $configured = config('services.ocr_pipeline.engines', ['tesseract', 'qwen']);
-
-        if (is_string($configured)) {
-            $configured = explode(',', $configured);
-        }
-
-        $normalized = collect(is_array($configured) ? $configured : [])
-            ->filter(fn($value) => is_string($value) && trim($value) !== '')
-            ->map(fn($value) => strtolower(trim((string) $value)))
-            ->unique()
-            ->values()
-            ->all();
-
-        if ($normalized === []) {
-            return ['tesseract'];
-        }
-
-        return $normalized;
-    }
-
-    private function defaultOcrEngine(): string
-    {
-        $allowed = $this->allowedOcrEngines();
-        $default = strtolower(trim((string) config('services.ocr_pipeline.default_engine', 'tesseract')));
-
-        return in_array($default, $allowed, true)
-            ? $default
-            : $allowed[0];
-    }
-
-    private function ocrFallbackPolicy(): string
-    {
-        $policy = strtolower(trim((string) config('services.ocr_pipeline.fallback_policy', 'per_image')));
-
-        return in_array($policy, ['none', 'per_image'], true)
-            ? $policy
-            : 'per_image';
     }
 
     private function resolveOcrCallbackBaseUrl(Request $request): string

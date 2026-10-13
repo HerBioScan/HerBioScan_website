@@ -42,7 +42,7 @@ type OcrImageResult = {
     corrected_preview_url?: string | null;
     ocr_status: string;
     // Raw OCR string saved by OcrJobStateService from the pipeline callback.
-    // Present for both Tesseract and Qwen; null when the image hasn't been processed yet.
+    // Null when the image hasn't been processed yet.
     ocr_text?: string | null;
     llm_verified: Record<string, unknown>;
     editable_details?: EditableDetails;
@@ -56,7 +56,6 @@ type OcrResultsResponse = {
     status: string;
     iqc_status: string;
     ocr_status: string;
-    ocr_engine?: string | null;
     ocr_progress_step: string | null;
     ocr_error_message: string | null;
     herbascan_status: string;
@@ -187,7 +186,6 @@ const OCR_FIELD_DISPLAY_ORDER: CanonicalOcrDetailKey[] = [
 const OCR_META_DETAIL_KEYS = new Set([
     'field_validation',
     'confidence',
-    'qwen_metrics',
     'raw_output',
     'raw_structured_output',
     'results',
@@ -1637,30 +1635,11 @@ function extractCanonicalOcrDetails(
     return extracted;
 }
 
-// Returns true when the string is Qwen's structured JSON output rather than
-// human-readable OCR text. Qwen does OCR + extraction in one pass and outputs
-// field_validation JSON directly — there is no separate raw text for these jobs.
-function isQwenJsonBlob(text: string): boolean {
-    const trimmed = text.trim().replace(/^json\s*/i, '');
-    try {
-        const parsed = JSON.parse(trimmed);
-        return (
-            typeof parsed === 'object' &&
-            parsed !== null &&
-            'field_validation' in parsed
-        );
-    } catch {
-        return false;
-    }
-}
-
 // Extracts the raw OCR text for display in the read-only textarea.
 // Priority:
-//   1. ocr_text (Tesseract) — human-readable lines extracted from the image.
-//      For Qwen, ocr_text holds the model's structured JSON output, not readable
-//      text, so we return a placeholder instead.
-//   2. llm_verified.raw_output / raw_structured_output — written when the Qwen
-//      LLM response couldn't be parsed as field_validation (error path only).
+//   1. ocr_text — human-readable text GLM-OCR extracted from the image.
+//   2. llm_verified.raw_output / raw_structured_output — fallback written when
+//      the LLM response couldn't be parsed as field_validation (error path only).
 function extractRawOcrText(card: OcrImageResult | null | undefined): string {
     if (!card) return '';
 
@@ -1679,12 +1658,6 @@ function extractRawOcrText(card: OcrImageResult | null | undefined): string {
     }
 
     return '';
-}
-
-// Returns true when the selected card used Qwen (no readable raw text available).
-function isQwenCard(card: OcrImageResult | null | undefined): boolean {
-    if (!card) return false;
-    return typeof card.ocr_text === 'string' && isQwenJsonBlob(card.ocr_text);
 }
 
 function normalizedStem(value: string | null | undefined): string {
@@ -2771,8 +2744,6 @@ export default function Digitisation1() {
         [selectedCard],
     );
 
-    const isQwen = isQwenCard(selectedCard ?? null);
-
     const isOcrPending =
         loading ||
         (!!selectedCard &&
@@ -2917,18 +2888,6 @@ export default function Digitisation1() {
                             </DetailsTable>
 
                             <RunDetailsTable>
-                                <RunDetailRow>
-                                    <label>{t('ocrResults.engineLabel')}</label>
-                                    <RunDetailValue>
-                                        {data?.ocr_engine === 'glm'
-                                            ? 'GLM OCR'
-                                            : data?.ocr_engine === 'qwen'
-                                              ? 'Qwen OCR'
-                                              : data?.ocr_engine === 'tesseract'
-                                                ? 'Tesseract OCR'
-                                                : (data?.ocr_engine ?? t('job.defaultEngine'))}
-                                    </RunDetailValue>
-                                </RunDetailRow>
                                 <RunDetailRow>
                                     <label>{t('ocrResults.ocrLabel')}</label>
                                     <RunDetailValue $color={toneHex(toneForStatus(statusText))}>
@@ -3162,7 +3121,6 @@ export default function Digitisation1() {
                                     <RawOcrGroup>
                                         <label>
                                             {t('ocrResults.rawOcrText')}
-                                            {isQwen ? ' (Qwen)' : ''}
                                         </label>
                                         {isOcrPending ? (
                                             <div
@@ -3204,10 +3162,6 @@ export default function Digitisation1() {
                           : selectedCard.ocr_text === null
                           ? "null"
                           : `"${String(selectedCard.ocr_text).slice(0, 120)}…"`}
-                      </div>
-                      <div>
-                        <strong>isQwenCard:</strong> {String(isQwen)}
-                        {isQwen ? " — Qwen JSON blob detected, no readable raw text" : ""}
                       </div>
                       <div>
                         <strong>rawOcrText (resolved):</strong>{" "}

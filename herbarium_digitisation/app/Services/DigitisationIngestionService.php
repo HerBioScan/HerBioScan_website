@@ -19,7 +19,6 @@ class DigitisationIngestionService
     public function createJob(
         ?string $runName,
         array $configOverrides,
-        string $defaultOcrEngine,
         ?int $userId = null,
     ): ExtractJob {
         $job = ExtractJob::create([
@@ -28,7 +27,6 @@ class DigitisationIngestionService
             'job_name'         => $runName,
             'status'           => 'pending',
             'iqc_status'       => 'pending',
-            'ocr_engine'       => $defaultOcrEngine,
             'progress_step'    => 'upload_received',
             'config_overrides' => $configOverrides ?: null,
         ]);

@@ -393,59 +393,6 @@ const RunNameInput = styled.input`
     }
 `;
 
-const SelectLabel = styled.label`
-    display: block;
-    font-size: ${typography.sizes.small};
-    font-weight: 800;
-    color: ${(props) => props.theme.mutedText};
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    margin-bottom: 0.35rem;
-`;
-
-const OcrEngineSelect = styled.select`
-    width: 100%;
-    padding: 0.65rem 2.25rem 0.65rem 0.9rem;
-    border-radius: 0.6rem;
-    border: 1.5px solid ${(props) => props.theme.mutedText}40;
-    font-size: ${typography.sizes.small};
-    font-weight: 600;
-    color: ${(props) => props.theme.text};
-    outline: none;
-    margin-bottom: 0.75rem;
-    box-sizing: border-box;
-    background-color: ${(props) => props.theme.cardBg};
-    appearance: none;
-    cursor: pointer;
-    transition: border-color 0.18s ease, box-shadow 0.18s ease;
-    background-image: ${(props) =>
-        `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='${encodeURIComponent(
-            props.theme.mutedText,
-        )}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 6 8 10 12 6'/%3E%3C/svg%3E")`};
-    background-repeat: no-repeat;
-    background-position: right 0.85rem center;
-    background-size: 0.75rem;
-
-    &:hover {
-        border-color: ${(props) => props.theme.accent}99;
-    }
-
-    &:focus {
-        border-color: ${(props) => props.theme.accent};
-        box-shadow: 0 0 0 3px ${(props) => props.theme.accent}22;
-    }
-
-    &:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-    }
-
-    option {
-        background: ${(props) => props.theme.cardBg};
-        color: ${(props) => props.theme.text};
-    }
-`;
-
 const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
     margin-top: 0.75rem;
     padding: 0.65rem 0.9rem;
@@ -547,12 +494,6 @@ const OverrideBadge = styled.div`
 export default function Digitisation() {
     const { t } = useTranslation();
 
-    type OcrConfigProps = {
-        default_engine?: string | null;
-        engines?: string[] | null;
-        fallback_policy?: string | null;
-    };
-
     type PipelineSettingsProps = {
         iqc_enabled?: boolean;
         cc_enabled?: boolean;
@@ -561,7 +502,6 @@ export default function Digitisation() {
     };
 
     type PageProps = {
-        ocrConfig?: OcrConfigProps;
         pipelineSettings?: PipelineSettingsProps;
         auth?: { user?: { id: number; name?: string } | null };
     };
@@ -598,25 +538,6 @@ export default function Digitisation() {
 
     const page = usePage<PageProps>();
     const iqcEnabled = page.props.pipelineSettings?.iqc_enabled ?? true;
-    const configuredEngines = Array.isArray(page.props.ocrConfig?.engines)
-        ? page.props.ocrConfig?.engines
-              .filter(
-                  (engine): engine is string =>
-                      typeof engine === 'string' && engine.trim() !== '',
-              )
-              .map((engine) => engine.trim().toLowerCase())
-        : [];
-    const allowedOcrEngines =
-        configuredEngines.length > 0
-            ? Array.from(new Set(configuredEngines))
-            : ['glm', 'tesseract', 'qwen'];
-    const configuredDefaultEngine =
-        typeof page.props.ocrConfig?.default_engine === 'string'
-            ? page.props.ocrConfig.default_engine.trim().toLowerCase()
-            : '';
-    const defaultOcrEngine = allowedOcrEngines.includes(configuredDefaultEngine)
-        ? configuredDefaultEngine
-        : allowedOcrEngines[0];
     const pipelineStages: Array<{
         key: keyof PipelineSettingsProps;
         label: string;
@@ -631,8 +552,6 @@ export default function Digitisation() {
     const [files, setFiles] = useState<(File | null)[]>([null]);
     const [activeIndex, setActiveIndex] = useState(0);
     const [runName, setRunName] = useState('');
-    const [selectedOcrEngine, setSelectedOcrEngine] =
-        useState(defaultOcrEngine);
     const [statusMsg, setStatusMsg] = useState<{
         type: 'success' | 'error';
         text: string;
@@ -787,16 +706,6 @@ export default function Digitisation() {
     useEffect(() => {
         return () => stopPolling();
     }, []);
-
-    useEffect(() => {
-        setSelectedOcrEngine((current) => {
-            if (allowedOcrEngines.includes(current)) {
-                return current;
-            }
-
-            return defaultOcrEngine;
-        });
-    }, [defaultOcrEngine, allowedOcrEngines.join('|')]);
 
     const resetIqcState = () => {
         stopPolling();
@@ -1355,10 +1264,7 @@ export default function Digitisation() {
                         : {}),
                 },
                 credentials: 'include',
-                body: JSON.stringify({
-                    ocr_engine: selectedOcrEngine,
-                    fallback_policy: 'none',
-                }),
+                body: JSON.stringify({}),
             },
         )
             .then(async (response) => {
@@ -1967,30 +1873,6 @@ export default function Digitisation() {
                             value={runName}
                             onChange={(e) => setRunName(e.target.value)}
                         />
-
-                        <SelectLabel htmlFor="ocr-engine-select">
-                            {t('digitisation.ocrEngine')}
-                        </SelectLabel>
-                        <OcrEngineSelect
-                            id="ocr-engine-select"
-                            value={selectedOcrEngine}
-                            onChange={(event) =>
-                                setSelectedOcrEngine(event.target.value)
-                            }
-                            disabled={isSubmittingBatch}
-                        >
-                            {allowedOcrEngines.map((engine) => (
-                                <option key={engine} value={engine}>
-                                    {engine === 'qwen'
-                                        ? 'Qwen OCR'
-                                        : engine === 'tesseract'
-                                          ? 'Tesseract OCR'
-                                          : engine === 'glm'
-                                            ? 'GLM OCR'
-                                            : engine}
-                                </option>
-                            ))}
-                        </OcrEngineSelect>
 
                         <NextButton
                             onClick={handleNextStep}

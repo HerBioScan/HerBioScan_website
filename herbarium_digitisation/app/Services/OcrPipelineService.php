@@ -28,8 +28,6 @@ class OcrPipelineService
     public function submitStoredImages(
         string $jobId,
         array $images,
-        ?string $engine = null,
-        ?string $fallbackPolicy = null,
         ?string $callbackBaseUrl = null,
     ): array
     {
@@ -81,8 +79,6 @@ class OcrPipelineService
         $payload = [
             'job_id' => $jobId,
             'image_manifest' => json_encode($manifest, JSON_THROW_ON_ERROR),
-            'ocr_engine' => $engine ?: (string) config('services.ocr_pipeline.default_engine', 'tesseract'),
-            'fallback_policy' => $fallbackPolicy ?: (string) config('services.ocr_pipeline.fallback_policy', 'per_image'),
         ];
 
         if (is_string($callbackBaseUrl) && trim($callbackBaseUrl) !== '') {
