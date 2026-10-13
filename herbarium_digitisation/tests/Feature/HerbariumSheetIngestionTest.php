@@ -89,7 +89,7 @@ it('updates the same sheet row on a second save instead of creating a duplicate'
     expect(HerbariumSheets::find($secondSheetId)->country)->toBe('New Zealand');
 });
 
-it('does not create a sheet and returns a warning when the species is unrecognized', function () {
+it('still saves the sheet without a plant and returns a warning when the species is unrecognized', function () {
     $image = createIngestionTestImage('job-sheet-unknown-species-001');
 
     $response = $this->postJson(
@@ -103,9 +103,9 @@ it('does not create a sheet and returns a warning when the species is unrecogniz
     );
 
     $response->assertOk();
-    expect($response->json('herbarium_sheet_id'))->toBeNull();
-    expect($response->json('sheet_warning'))->not->toBeNull();
-    expect(HerbariumSheets::where('source_image_id', $image->image_id)->exists())->toBeFalse();
+    expect($response->json('herbarium_sheet_id'))->not->toBeNull();
+    expect($response->json('sheet_warning'))->toContain('not recognized');
+    expect(HerbariumSheets::where('source_image_id', $image->image_id)->first()->plant_id)->toBeNull();
 
     // The OCR edit itself is still saved regardless of sheet publishing.
     expect($image->refresh()->ocr_llm_verified['edited_details']['species'])
