@@ -19,6 +19,12 @@ import { buildMainWorkflowProgress } from '@/lib/workflow-progress';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
 import {
+    ACCEPT,
+    filesFromDrop,
+    filterImages,
+    folderInputProps,
+} from '@/lib/imageFiles';
+import {
     PageContainer,
     MainContent,
     GlassCard as SharedGlassCard,
@@ -175,6 +181,8 @@ const ThumbnailRow = styled.div`
     gap: 1rem;
     margin: 1rem 0 1.5rem 0;
     flex-wrap: wrap;
+    max-height: 16rem; /* big folder batches scroll instead of pushing the page down */
+    overflow-y: auto;
 `;
 
 const ThumbBox = styled.div<{ $isActive: boolean }>`
@@ -693,6 +701,7 @@ export default function Digitisation() {
     });
 
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const folderInputRef = useRef<HTMLInputElement>(null);
     const pollIntervalRef = useRef<number | null>(null);
 
     const stopPolling = () => {
@@ -1105,10 +1114,20 @@ export default function Digitisation() {
                 date: formatDisplayDateTime(new Date()),
             });
         const csrfToken = resolveXsrfCookie();
-        const data = new FormData();
 
-        data.append('run_name', name);
-        uploadEntries.forEach(({ file }) => data.append('files[]', file));
+        // XAMPP caps a request at 20 files / 40 MB, so send the batch in
+        // chunks that append to one job; only the last one starts IQC.
+        const chunks: File[][] = [];
+        let chunkBytes = 0;
+        uploadEntries.forEach(({ file }) => {
+            const last = chunks[chunks.length - 1];
+            if (!last || last.length >= 10 || chunkBytes + file.size > 30e6) {
+                chunks.push([]);
+                chunkBytes = 0;
+            }
+            chunks[chunks.length - 1].push(file);
+            chunkBytes += file.size;
+        });
 
         stopPolling();
         setCurrentJobId(null);
@@ -1140,30 +1159,56 @@ export default function Digitisation() {
         });
 
         try {
-            const response = await fetch('/digitisation', {
-                method: 'POST',
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    ...(csrfToken !== ''
-                        ? {
-                              'X-XSRF-TOKEN': csrfToken,
-                          }
-                        : {}),
-                },
-                credentials: 'include',
-                body: data,
-            });
+            let newJobId: string | undefined;
+            let sent = 0;
 
-            const payload = await response.json().catch(() => ({}));
+            for (const [i, chunk] of chunks.entries()) {
+                const data = new FormData();
+                data.append('run_name', name);
+                data.append('finalize', i === chunks.length - 1 ? '1' : '0');
+                if (newJobId) data.append('job_id', newJobId);
+                chunk.forEach((file) => data.append('files[]', file));
 
-            if (!response.ok) {
-                throw new Error(
-                    payload.message || t('digitisation.msg.uploadFailed'),
-                );
+                const response = await fetch('/digitisation', {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        ...(csrfToken !== ''
+                            ? {
+                                  'X-XSRF-TOKEN': csrfToken,
+                              }
+                            : {}),
+                    },
+                    credentials: 'include',
+                    body: data,
+                });
+
+                const payload = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    throw new Error(
+                        payload.message || t('digitisation.msg.uploadFailed'),
+                    );
+                }
+
+                newJobId = payload.job_id as string | undefined;
+
+                if (!newJobId) {
+                    throw new Error(t('digitisation.msg.noJobId'));
+                }
+
+                sent += chunk.length;
+                if (i < chunks.length - 1) {
+                    setStatusMsg({
+                        type: 'success',
+                        text: t('digitisation.msg.uploadingProgress', {
+                            done: sent,
+                            n: uploadEntries.length,
+                        }),
+                    });
+                }
             }
-
-            const newJobId = payload.job_id as string | undefined;
 
             if (!newJobId) {
                 throw new Error(t('digitisation.msg.noJobId'));
@@ -1183,37 +1228,71 @@ export default function Digitisation() {
         }
     };
 
-    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        const selectedFiles = event.target.files
-            ? Array.from(event.target.files)
-            : [];
-        if (selectedFiles.length === 0) return;
+    // Stage picked/dropped files into the slots; nothing is uploaded until
+    // the user presses the Upload button.
+    const stageFiles = (incoming: File[]) => {
+        const { accepted, skipped } = filterImages(incoming);
 
-        const startIndex = activeIndex;
-        const requiredLength = startIndex + selectedFiles.length;
-
-        const nextImages = [...images];
-        const nextFiles = [...files];
-
-        while (nextImages.length < requiredLength) {
-            nextImages.push(null);
-            nextFiles.push(null);
+        if (accepted.length === 0) {
+            if (skipped > 0) {
+                setStatusMsg({
+                    type: 'error',
+                    text: t('digitisation.msg.noImagesInSelection', {
+                        n: skipped,
+                    }),
+                });
+            }
+            return;
         }
 
-        selectedFiles.forEach((file, offset) => {
-            const slotIndex = startIndex + offset;
-            nextImages[slotIndex] = URL.createObjectURL(file);
-            nextFiles[slotIndex] = file;
+        // A pick after an upload has started begins a fresh batch (the old
+        // files already belong to their own job and must not be re-uploaded).
+        const startFresh = currentJobId !== null;
+        if (startFresh) resetIqcState();
+
+        const nextImages = startFresh ? [] : [...images];
+        const nextFiles = startFresh ? [] : [...files];
+        let cursor = 0;
+        let firstNew = -1;
+
+        accepted.forEach((file) => {
+            // Fill empty slots first, then extend.
+            while (cursor < nextFiles.length && nextFiles[cursor] !== null) {
+                cursor++;
+            }
+            if (cursor === nextFiles.length) {
+                nextImages.push(null);
+                nextFiles.push(null);
+            }
+            nextImages[cursor] = URL.createObjectURL(file);
+            nextFiles[cursor] = file;
+            if (firstNew < 0) firstNew = cursor;
         });
 
         setImages(nextImages);
         setFiles(nextFiles);
-        setStatusMsg(null);
-        void submitForIqc(nextFiles);
+        setActiveIndex(firstNew);
+        setStatusMsg(
+            skipped > 0
+                ? {
+                      type: 'success',
+                      text: t('digitisation.msg.nonImagesSkipped', {
+                          n: skipped,
+                      }),
+                  }
+                : null,
+        );
+    };
 
-        if (fileInputRef.current) {
-            fileInputRef.current.value = '';
-        }
+    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        stageFiles(event.target.files ? Array.from(event.target.files) : []);
+        // Reset so picking the same files/folder again re-fires onChange.
+        event.target.value = '';
+    };
+
+    const handleDrop = async (event: React.DragEvent<HTMLElement>) => {
+        event.preventDefault();
+        stageFiles(await filesFromDrop(event.dataTransfer));
     };
 
     const handleNextStep = () => {
@@ -1766,11 +1845,14 @@ export default function Digitisation() {
                             </AddThumbButton>
                         </ThumbnailRow>
 
-                        <DropzoneLabel>
+                        <DropzoneLabel
+                            onDragOver={(event) => event.preventDefault()}
+                            onDrop={(event) => void handleDrop(event)}
+                        >
                             <input
                                 type="file"
                                 hidden
-                                accept="image/*"
+                                accept={ACCEPT}
                                 multiple
                                 onChange={handleFileChange}
                                 ref={fileInputRef}
@@ -1783,6 +1865,35 @@ export default function Digitisation() {
                                 </span>
                             </span>
                         </DropzoneLabel>
+
+                        <input
+                            type="file"
+                            hidden
+                            multiple
+                            {...folderInputProps}
+                            onChange={handleFileChange}
+                            ref={folderInputRef}
+                        />
+                        <PhoneUploadButton
+                            type="button"
+                            onClick={() => folderInputRef.current?.click()}
+                            disabled={isValidating}
+                        >
+                            {t('digitisation.chooseFolder')}
+                        </PhoneUploadButton>
+
+                        {files.some(Boolean) &&
+                            !currentJobId &&
+                            !isValidating && (
+                                <PhoneUploadButton
+                                    type="button"
+                                    onClick={() => void submitForIqc(files)}
+                                >
+                                    {t('digitisation.uploadN', {
+                                        n: files.filter(Boolean).length,
+                                    })}
+                                </PhoneUploadButton>
+                            )}
 
                         <PhoneUploadButton
                             type="button"

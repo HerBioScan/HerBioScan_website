@@ -488,7 +488,21 @@ export const ms: Dictionary = {
         serviceUnavailable: 'Perkhidmatan Tidak Tersedia',
         uploadImage: 'Muat Naik Imej',
         noImageRecord: 'Tiada imej untuk rekod ini',
-        clickToUpload: '📸 Klik untuk memuat naik foto lapangan',
+        clickToUpload:
+            '📸 Klik untuk memuat naik foto lapangan (atau seret fail / folder)',
+        chooseFolder: '📁 Pilih folder',
+        noImagesInSelection:
+            'Tiada imej disokong ditemui ({{n}} fail dilangkau). Gunakan JPG, PNG atau TIFF.',
+        nonImagesSkipped: '{{n}} fail bukan imej dilangkau.',
+        batchStatus: {
+            queued: 'Beratur',
+            uploading: 'Memuat naik',
+            pending: 'Menunggu',
+            processing: 'Menganalisis',
+            completed: 'Siap',
+            corrected: 'Disahkan',
+            failed: 'Gagal',
+        },
         noImageSelected: 'Tiada Imej Dipilih',
         zoomIn: 'Zum Masuk',
         zoomOut: 'Zum Keluar',
@@ -724,6 +738,11 @@ export const ms: Dictionary = {
                 'Semua imej yang dimuat naik telah ditolak. Sila muat naik semula imej yang lebih jelas.',
             trackFailed: 'Tidak dapat menjejak status semakan kualiti.',
             uploadAtLeastOne: 'Sila muat naik sekurang-kurangnya satu imej.',
+            noImagesInSelection:
+                'Tiada imej disokong ditemui ({{n}} fail dilangkau). Gunakan JPG, PNG atau TIFF.',
+            nonImagesSkipped:
+                '{{n}} fail bukan imej dilangkau (hanya JPG, PNG, TIFF diterima).',
+            uploadingProgress: 'Memuat naik {{done}} / {{n}} imej…',
             runFallback: 'Larian {{date}}',
             uploadedRunning:
                 '{{n}} imej dimuat naik. Menjalankan semakan kualiti...',
@@ -767,7 +786,10 @@ export const ms: Dictionary = {
         overrideActive: 'Atasan kualiti aktif',
         singleOrMultiple: 'Imej Tunggal atau Berbilang',
         specimenAlt: 'Spesimen {{n}}',
-        clickToUpload: 'Klik untuk memuat naik foto spesimen',
+        clickToUpload:
+            'Klik untuk memuat naik foto spesimen (atau seret fail / folder)',
+        chooseFolder: '📁 Pilih folder',
+        uploadN: '⬆ Muat naik {{n}} imej',
         phoneLoginTitle: 'Log masuk untuk memuat naik dari telefon anda',
         uploadFromPhone: '📱 Muat naik dari telefon',
         scanTitle: 'Imbas untuk memuat naik dari telefon anda',
@@ -1200,6 +1222,9 @@ export const ms: Dictionary = {
         noMeasurementsMatched: 'Tiada ukuran sepadan dengan imej dipilih.',
         measurementsPending: 'Ukuran akan dipaparkan di sini sebaik sahaja HerbaScan selesai.',
         leafComponents: 'Komponen Daun',
+        plantComponents: 'Komponen Tumbuhan',
+        selectForPlantComponents: 'Pilih imej untuk melihat komponen tumbuhan bukan daun (bunga, buah, putik, dll.).',
+        noPlantComponentsMatched: 'Tiada komponen tumbuhan bukan daun disegmentasi untuk imej dipilih.',
         selectForLeaf: 'Pilih imej untuk melihat komponen daunnya.',
         noLeafMatched: 'Tiada komponen daun sepadan dengan imej dipilih.',
         leafPending:
@@ -1217,6 +1242,7 @@ export const ms: Dictionary = {
         groups: {
             wholeLeaves: 'Daun Penuh',
             partialLeaves: 'Daun Separa',
+            leaflets: 'Anak Daun',
             unspecified: 'Komponen Tidak Dinyatakan',
         },
         leafComponent: 'Komponen Daun',

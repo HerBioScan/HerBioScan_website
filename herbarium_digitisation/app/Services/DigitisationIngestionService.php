@@ -41,6 +41,18 @@ class DigitisationIngestionService
      */
     public function ingestFilesIntoJob(ExtractJob $job, iterable $files): void
     {
+        $this->startPipeline($job, $this->storeFiles($job, $files));
+    }
+
+    /**
+     * Store files and create their image rows without starting IQC, so a
+     * large batch can arrive over several requests before the pipeline runs.
+     *
+     * @param  iterable<\Illuminate\Http\UploadedFile>  $files
+     * @return array<int, \App\Models\ExtractJobImage>
+     */
+    public function storeFiles(ExtractJob $job, iterable $files): array
+    {
         $images = [];
 
         foreach ($files as $file) {
@@ -65,6 +77,14 @@ class DigitisationIngestionService
             ]);
         }
 
+        return $images;
+    }
+
+    /**
+     * @param  array<int, \App\Models\ExtractJobImage>  $images
+     */
+    public function startPipeline(ExtractJob $job, array $images): void
+    {
         if (PipelineSetting::iqcEnabled()) {
             DispatchImageQualityCheckJob::dispatch($job->getKey())
                 ->onQueue('iqc');

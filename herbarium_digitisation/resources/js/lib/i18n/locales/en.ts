@@ -486,7 +486,21 @@ export const en = {
         serviceUnavailable: 'Service Unavailable',
         uploadImage: 'Upload Image',
         noImageRecord: 'No image available for this record',
-        clickToUpload: '📸 Click to upload field photo',
+        clickToUpload:
+            '📸 Click to upload field photos (or drop files / a folder)',
+        chooseFolder: '📁 Choose a folder',
+        noImagesInSelection:
+            'No supported images found ({{n}} files skipped). Use JPG, PNG or TIFF.',
+        nonImagesSkipped: '{{n}} non-image files skipped.',
+        batchStatus: {
+            queued: 'Queued',
+            uploading: 'Uploading',
+            pending: 'Waiting',
+            processing: 'Analysing',
+            completed: 'Done',
+            corrected: 'Verified',
+            failed: 'Failed',
+        },
         noImageSelected: 'No Image Selected',
         zoomIn: 'Zoom In',
         zoomOut: 'Zoom Out',
@@ -718,6 +732,11 @@ export const en = {
                 'All uploaded images were rejected. Please reupload clearer images.',
             trackFailed: 'Unable to track quality check status.',
             uploadAtLeastOne: 'Please upload at least one image.',
+            noImagesInSelection:
+                'No supported images found ({{n}} files skipped). Use JPG, PNG or TIFF.',
+            nonImagesSkipped:
+                '{{n}} non-image files were skipped (only JPG, PNG, TIFF are accepted).',
+            uploadingProgress: 'Uploading {{done}} / {{n}} images…',
             runFallback: 'Run {{date}}',
             uploadedRunning: 'Uploaded {{n}} image(s). Running quality check...',
             uploadingOnly: 'Uploading {{n}} image(s)...',
@@ -755,7 +774,9 @@ export const en = {
         overrideActive: 'Quality override active',
         singleOrMultiple: 'Single or Multiple Image',
         specimenAlt: 'Specimen {{n}}',
-        clickToUpload: 'Click to upload specimen photo',
+        clickToUpload: 'Click to upload specimen photos (or drop files / a folder)',
+        chooseFolder: '📁 Choose a folder',
+        uploadN: '⬆ Upload {{n}} images',
         phoneLoginTitle: 'Log in to upload from your phone',
         uploadFromPhone: '📱 Upload from phone',
         scanTitle: 'Scan to upload from your phone',
@@ -1170,6 +1191,9 @@ export const en = {
         noMeasurementsMatched: 'No measurements matched the selected image.',
         measurementsPending: 'Measurements will appear here once HerbaScan completes.',
         leafComponents: 'Leaf Components',
+        plantComponents: 'Plant Components',
+        selectForPlantComponents: 'Select an image to view its non-leaf plant components (flowers, fruit, buds, etc.).',
+        noPlantComponentsMatched: 'No non-leaf plant components were segmented for the selected image.',
         selectForLeaf: 'Select an image to view its leaf components.',
         noLeafMatched: 'No leaf components matched the selected image.',
         leafPending:
@@ -1187,6 +1211,7 @@ export const en = {
         groups: {
             wholeLeaves: 'Whole Leaves',
             partialLeaves: 'Partial Leaves',
+            leaflets: 'Leaflets',
             unspecified: 'Unspecified Component',
         },
         leafComponent: 'Leaf Component',
