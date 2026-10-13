@@ -51,15 +51,20 @@ class AuthController extends Controller
 
         $user = User::where('email', $credentials['email'])->first();
 
+        // One generic error for an unknown email and a wrong password, so the
+        // message does not reveal whether an account exists. The unknown-email
+        // path still pays for a hash so the response time doesn't either.
         if (!$user) {
+            Hash::make($request->password);
+
             return back()->withErrors([
-                'email' => __('This email is not registered in our system.'),
+                'email' => __('The email or password you entered is incorrect.'),
             ]);
         }
 
         if (!Hash::check($request->password, $user->password)) {
             return back()->withErrors([
-                'password' => __('The password you entered is incorrect.'),
+                'email' => __('The email or password you entered is incorrect.'),
             ]);
         }
 
