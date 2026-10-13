@@ -1093,6 +1093,7 @@ export const ms: Dictionary = {
     speciesDetail: {
         notFound: 'Spesies tidak ditemui.',
         noSampleImage: 'Tiada Imej Sampel',
+        referenceImages: 'Imej Rujukan',
         scientificName: 'Nama Saintifik',
         measuredSamples: 'Sampel Diukur',
         avgLeafArea: 'Purata Luas Daun',

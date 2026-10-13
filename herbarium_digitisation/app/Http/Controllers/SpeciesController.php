@@ -187,8 +187,16 @@ class SpeciesController extends Controller
             ->sortByDesc('created_at')
             ->values();
 
+        // Reference figures/plates live in public/images/species as Genus_epithet_<n>.png.
+        // ponytail: filesystem glob, no table; move to a DB column if captions/credits are needed.
+        $referenceImages = collect(glob(public_path('images/species/' . str_replace(' ', '_', $binomial) . '_*.png')) ?: [])
+            ->map(fn ($file) => '/images/species/' . basename($file))
+            ->sort(SORT_NATURAL)
+            ->values();
+
         return Inertia::render('user/species-detail', [
             'species' => $plant,
+            'referenceImages' => $referenceImages,
             'herbariumSheets' => $sheets,
             'identificationRequests' => $identifications,
             'synonyms' => $this->wfoLookup->check($plant->scientific_name),

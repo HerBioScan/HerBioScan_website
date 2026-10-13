@@ -1063,6 +1063,7 @@ export const en = {
     speciesDetail: {
         notFound: 'Species not found.',
         noSampleImage: 'No Sample Image',
+        referenceImages: 'Reference Images',
         scientificName: 'Scientific Name',
         measuredSamples: 'Measured Samples',
         avgLeafArea: 'Avg. Leaf Area',

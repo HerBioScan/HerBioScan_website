@@ -1035,6 +1035,7 @@ export const zh: Dictionary = {
     speciesDetail: {
         notFound: '未找到该物种。',
         noSampleImage: '无样本图像',
+        referenceImages: '参考图像',
         scientificName: '学名',
         measuredSamples: '已测量样本',
         avgLeafArea: '平均叶面积',
