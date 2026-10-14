@@ -74,7 +74,7 @@ export const zh: Dictionary = {
             subtitle: '砂拉越植物标本数字化平台',
         },
         pipeline: {
-            eyebrow: '我们的流程',
+            eyebrow: '我们的模块',
             title: '运作方式',
             subtitle: '三大核心功能，驱动我们的数字化平台。',
             tryItOut: '立即体验',

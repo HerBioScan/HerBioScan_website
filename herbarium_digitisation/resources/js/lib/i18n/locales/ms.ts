@@ -74,7 +74,7 @@ export const ms: Dictionary = {
             subtitle: 'Platform Pendigitan Herbarium Sarawak',
         },
         pipeline: {
-            eyebrow: 'Aliran Kerja Kami',
+            eyebrow: 'Modul Kami',
             title: 'Cara Ia Berfungsi',
             subtitle: 'Tiga ciri hebat yang menggerakkan platform pendigitan kami.',
             tryItOut: 'Cubalah',

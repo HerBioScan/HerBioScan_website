@@ -331,7 +331,7 @@ const FooterCopyright = styled.p`
 
 const PipelineSection = styled.section`
     background: ${(props) => props.theme.cardBg};
-    padding: 3rem;
+    padding: 2rem;
     border-radius: 1.5rem;
     border: 1px solid ${(props) => props.theme.background};
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
@@ -353,41 +353,41 @@ const PipelineLabel = styled.p`
 
 const PipelineTitle = styled.h2`
     color: ${(props) => props.theme.accent};
-    font-size: ${typography.sizes.large};
+    font-size: ${typography.sizes.medium};
     font-weight: 800;
-    margin: 0 0 0.8rem 0;
+    margin: 0 0 0.6rem 0;
 `;
 
 const PipelineSubtitle = styled.p`
     color: ${(props) => props.theme.mutedText};
-    font-size: ${typography.sizes.large};
-    margin: 0 0 3rem 0;
+    font-size: ${typography.sizes.medium};
+    margin: 0 0 2rem 0;
 `;
 
 const WorkflowSection = styled(PipelineSection)`
-    padding: 1.5rem 2rem 2rem;
+    padding: 1.25rem 1.5rem 1.5rem;
 
     h3 {
-        margin-bottom: 0.4rem;
+        margin-bottom: 0.3rem;
     }
 `;
 
 const WorkflowBlock = styled.div`
-    max-width: 960px;
+    max-width: 760px;
     margin: 0 auto;
 `;
 
 const WorkflowIntro = styled.p`
     color: ${(props) => props.theme.mutedText};
-    font-size: ${typography.sizes.medium};
-    line-height: 1.6;
-    margin: 0 0 1rem;
+    font-size: ${typography.sizes.small};
+    line-height: 1.5;
+    margin: 0 0 0.75rem;
 `;
 
 const WorkflowFrame = styled.div`
-    max-width: 760px;
+    max-width: 560px;
     margin: 0 auto;
-    border-radius: 1rem;
+    border-radius: 0.8rem;
     border: 1px solid ${(props) => props.theme.mutedText}30;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.1);
     overflow: hidden;
@@ -403,8 +403,8 @@ const WorkflowFrame = styled.div`
 const WorkflowStages = styled.div`
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    gap: 1rem;
-    margin-top: 1.5rem;
+    gap: 0.75rem;
+    margin-top: 1rem;
     text-align: left;
 
     @media (max-width: 1024px) {
@@ -417,38 +417,38 @@ const WorkflowStages = styled.div`
 `;
 
 const WorkflowStage = styled.div`
-    padding: 0.9rem 1rem;
-    border-radius: 0.8rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.6rem;
     background: ${(props) => props.theme.background};
 `;
 
 const WorkflowStageTitle = styled.h4`
-    margin: 0 0 0.35rem;
+    margin: 0 0 0.25rem;
     color: ${(props) => props.theme.accent};
-    font-size: ${typography.sizes.small};
+    font-size: 0.7rem;
     font-weight: 800;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
 `;
 
 const WorkflowStageDesc = styled.p`
     margin: 0;
     color: ${(props) => props.theme.mutedText};
-    font-size: ${typography.sizes.small};
-    line-height: 1.5;
+    font-size: 0.7rem;
+    line-height: 1.4;
 `;
 
 const PipelineList = styled.div`
     display: flex;
     flex-direction: column;
-    gap: 4.5rem;
+    gap: 3rem;
     text-align: left;
 `;
 
 const PipelineRow = styled.div<{ $reverse?: boolean }>`
     display: grid;
     grid-template-columns: ${(p) => (p.$reverse ? '1.4fr 1fr' : '1fr 1.4fr')};
-    gap: 3.5rem;
+    gap: 2.25rem;
     align-items: center;
 
     & > :first-child {
@@ -573,27 +573,27 @@ const ScreenshotCaption = styled.figcaption<{ $width?: string }>`
 `;
 
 const PipelineIconCircle = styled.div`
-    width: 72px;
-    height: 72px;
+    width: 52px;
+    height: 52px;
     border-radius: 50%;
     background: ${(props) => props.theme.accent};
     display: flex;
     align-items: center;
     justify-content: center;
     color: white;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.5rem;
 `;
 
 const PipelineStepTitle = styled.h4`
     color: ${(props) => props.theme.text};
-    font-size: ${typography.sizes.large};
+    font-size: ${typography.sizes.medium};
     font-weight: 700;
     margin: 0;
 `;
 
 const PipelineStepDesc = styled.p`
     color: ${(props) => props.theme.mutedText};
-    font-size: ${typography.sizes.medium};
+    font-size: ${typography.sizes.small};
     line-height: 1.5;
     margin: 0;
 `;
@@ -666,7 +666,7 @@ const pipelineSteps = [
         key: 'ocr',
         titleKey: 'dashboard.pipeline.ocr.title' as const,
         descKey: 'dashboard.pipeline.ocr.desc' as const,
-        icon: <ScanLine size={32} />,
+        icon: <ScanLine size={24} />,
         href: '/digitisation',
         images: [
             {
@@ -679,7 +679,7 @@ const pipelineSteps = [
         key: 'crossDomain',
         titleKey: 'dashboard.pipeline.crossDomain.title' as const,
         descKey: 'dashboard.pipeline.crossDomain.desc' as const,
-        icon: <Microscope size={32} />,
+        icon: <Microscope size={24} />,
         href: '/identification',
         images: [
             {
@@ -692,7 +692,7 @@ const pipelineSteps = [
         key: 'analytics',
         titleKey: 'dashboard.pipeline.analytics.title' as const,
         descKey: 'dashboard.pipeline.analytics.desc' as const,
-        icon: <BarChart3 size={32} />,
+        icon: <BarChart3 size={24} />,
         href: '/stats',
         images: [
             {
@@ -758,36 +758,6 @@ export default function Home() {
                         <LanguageSwitcher />
                     </HeaderActions>
                 </HeaderRow>
-
-                <WorkflowSection>
-                    <WorkflowBlock>
-                        <SectionTitle>
-                            {t('dashboard.pipeline.workflow.title')}
-                        </SectionTitle>
-                        <WorkflowIntro>
-                            {t('dashboard.pipeline.workflow.intro')}
-                        </WorkflowIntro>
-                        <WorkflowFrame>
-                            <img
-                                src="/SystemWorkflow.png"
-                                alt={t('dashboard.pipeline.workflow.alt')}
-                                loading="lazy"
-                            />
-                        </WorkflowFrame>
-                        <WorkflowStages>
-                            {workflowStages.map((stage, i) => (
-                                <WorkflowStage key={stage.key}>
-                                    <WorkflowStageTitle>
-                                        {i + 1}. {t(stage.titleKey)}
-                                    </WorkflowStageTitle>
-                                    <WorkflowStageDesc>
-                                        {t(stage.descKey)}
-                                    </WorkflowStageDesc>
-                                </WorkflowStage>
-                            ))}
-                        </WorkflowStages>
-                    </WorkflowBlock>
-                </WorkflowSection>
 
                 <PipelineSection>
                     <SectionTitle>
@@ -891,6 +861,36 @@ export default function Home() {
                         ))}
                     </PipelineList>
                 </PipelineSection>
+
+                <WorkflowSection>
+                    <WorkflowBlock>
+                        <SectionTitle>
+                            {t('dashboard.pipeline.workflow.title')}
+                        </SectionTitle>
+                        <WorkflowIntro>
+                            {t('dashboard.pipeline.workflow.intro')}
+                        </WorkflowIntro>
+                        <WorkflowFrame>
+                            <img
+                                src="/SystemWorkflow.png"
+                                alt={t('dashboard.pipeline.workflow.alt')}
+                                loading="lazy"
+                            />
+                        </WorkflowFrame>
+                        <WorkflowStages>
+                            {workflowStages.map((stage, i) => (
+                                <WorkflowStage key={stage.key}>
+                                    <WorkflowStageTitle>
+                                        {i + 1}. {t(stage.titleKey)}
+                                    </WorkflowStageTitle>
+                                    <WorkflowStageDesc>
+                                        {t(stage.descKey)}
+                                    </WorkflowStageDesc>
+                                </WorkflowStage>
+                            ))}
+                        </WorkflowStages>
+                    </WorkflowBlock>
+                </WorkflowSection>
 
                 <div style={{ scrollSnapAlign: 'start', marginBottom: '4rem' }}>
                     <SectionTitle style={{ marginTop: '4rem' }}>

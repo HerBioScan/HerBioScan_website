@@ -72,7 +72,7 @@ export const en = {
             subtitle: 'Sarawak Herbarium Digitisation Platform',
         },
         pipeline: {
-            eyebrow: 'Our Pipeline',
+            eyebrow: 'Our Modules',
             title: 'How It Works',
             subtitle: 'Three powerful features that drive our digitisation platform.',
             tryItOut: 'Try it out',
