@@ -23,7 +23,7 @@ export const en = {
         mainMenu: 'Main Menu',
         home: 'Home',
         dashboard: 'Dashboard',
-        map: 'Map',
+        map: 'Species Occurrence',
         speciesDistribution: 'Species Distribution',
         species: 'Species Catalog',
         statistics: 'Herbarium Statistics',
