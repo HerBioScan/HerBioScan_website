@@ -11,7 +11,7 @@
     "Sync failed: :error": "同步失败：:error",
     "Run status synced.": "任务状态已同步。",
     "Promote failed: :error": "推送失败：:error",
-    "PCD weights promoted.": "PCD 权重已推送。",
+    "Plant Component Detector weights promoted.": "植物部件检测器权重已推送。",
     "Run discarded.": "任务已放弃。",
     "That directory does not exist on the server.": "服务器上不存在该目录。",
     "Missing required file(s) in that directory: :files": "该目录缺少必需的文件：:files"

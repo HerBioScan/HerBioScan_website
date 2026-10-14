@@ -308,7 +308,7 @@ class PcdAnnotationController extends Controller
     public function export(PcdDatasetExportService $exportService): BinaryFileResponse|JsonResponse
     {
         try {
-            ['path' => $zipPath] = $exportService->buildZip(includeBase: false);
+            ['path' => $zipPath] = $exportService->buildZip();
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

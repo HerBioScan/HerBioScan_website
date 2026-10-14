@@ -359,98 +359,177 @@ it('refuses to start a retrain run while a split has no verified images', functi
     expect(\App\Models\PcdRetrainRun::count())->toBe(0);
 });
 
-function makeBaseDatasetZip(array $entries): UploadedFile
+function makeImportZip(array $entries, string $name = 'my-data.zip'): UploadedFile
 {
-    $path = tempnam(sys_get_temp_dir(), 'base-ds-').'.zip';
+    $path = tempnam(sys_get_temp_dir(), 'import-ds-').'.zip';
     $zip = new ZipArchive;
     $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
-    foreach ($entries as $name => $contents) {
-        $zip->addFromString($name, $contents);
+    foreach ($entries as $entryName => $contents) {
+        $zip->addFromString($entryName, $contents);
     }
     $zip->close();
 
-    return new UploadedFile($path, 'base.zip', 'application/zip', null, true);
+    return new UploadedFile($path, $name, 'application/zip', null, true);
 }
 
-function fullBaseDatasetEntries(): array
+function tinyJpeg(): string
 {
-    // No test/ folder: the base dataset only has train and val.
+    // Hold the fake: its temp file is deleted as soon as the object is collected.
+    $file = UploadedFile::fake()->image('t.jpg', 20, 20);
+
+    return file_get_contents($file->getRealPath());
+}
+
+function importEntries(): array
+{
     $entries = [];
     foreach (['train', 'val'] as $split) {
-        $entries["images/{$split}/a.jpg"] = 'img-'.$split;
-        $entries["labels/{$split}/a.txt"] = '0 0.5 0.5 0.2 0.2';
+        $entries["images/{$split}/a.jpg"] = tinyJpeg();
+        $entries["labels/{$split}/a.txt"] = "0 0.5 0.5 0.2 0.2\n3 0.3 0.3 0.1 0.1\n";
     }
 
     return $entries;
 }
 
-it('lets an admin upload a base dataset and merges it into the retrain zip', function () {
+it('imports labelled train/val images as verified rows with their annotations', function () {
     Storage::fake('s3');
     $admin = User::factory()->create(['role' => 'admin']);
 
     $this->actingAs($admin)
-        ->post('/admin/pcd-retrain/base-dataset', ['dataset' => makeBaseDatasetZip(fullBaseDatasetEntries())])
+        ->post('/admin/pcd-retrain/import', ['dataset' => makeImportZip(importEntries())])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('pcd_import_report', fn (array $r) => $r['imported'] === ['train' => 1, 'val' => 1]
+            && $r['ignoredTest'] === 0 && $r['skipped'] === []);
+
+    expect(PcdImage::count())->toBe(2);
+    $train = PcdImage::where('split', 'train')->first();
+    expect($train->verified_at)->not->toBeNull()
+        ->and($train->verified_by)->toBe($admin->user_id)
+        ->and($train->source)->toBe('upload')
+        ->and($train->upload_folder)->toBe('my-data')
+        ->and($train->annotations)->toHaveCount(2);
+    expect(PcdAnnotation::where('pcd_image_id', $train->image_id)->pluck('class_id')->all())->toBe([0, 3]);
+    Storage::disk('s3')->assertExists($train->storage_path);
+
+    // Counts as verified, and lands in the retrain export.
+    expect(app(\App\Services\PcdRetrainService::class)->verifiedSplitCounts())->toBe(['train' => 1, 'val' => 1, 'test' => 0]);
+    ['path' => $path, 'summary' => $summary] = app(\App\Services\PcdDatasetExportService::class)->buildZip();
+    expect($summary)->toBe(['train' => 1, 'val' => 1, 'test' => 0]);
+    @unlink($path);
+});
+
+it('skips images with a missing, empty or invalid label and reports why', function () {
+    Storage::fake('s3');
+    $admin = User::factory()->create(['role' => 'admin']);
+    $good = tinyJpeg();
+
+    $entries = importEntries() + [
+        'images/train/nolabel.jpg' => $good,
+        'images/train/empty.jpg' => $good, 'labels/train/empty.txt' => "\n",
+        'images/train/cols.jpg' => $good, 'labels/train/cols.txt' => '0 0.5 0.5 0.2',
+        'images/train/class.jpg' => $good, 'labels/train/class.txt' => '11 0.5 0.5 0.2 0.2',
+        'images/train/range.jpg' => $good, 'labels/train/range.txt' => '0 1.2 0.5 0.2 0.2',
+        'images/val/zero.jpg' => $good, 'labels/val/zero.txt' => '0 0.5 0.5 0 0.2',
+    ];
+
+    $this->actingAs($admin)->post('/admin/pcd-retrain/import', ['dataset' => makeImportZip($entries)])
         ->assertSessionHasNoErrors();
 
-    $base = app(\App\Services\PcdBaseDatasetService::class);
-    expect($base->counts())->toBe(['train' => 1, 'val' => 1, 'test' => 0]);
-
-    // No verified images at all: the base set alone is enough to export,
-    // and its files are prefixed so they can't collide with {image_id}.ext.
-    ['path' => $path] = app(\App\Services\PcdDatasetExportService::class)->buildZip();
-    $zip = new ZipArchive;
-    $zip->open($path);
-    expect($zip->locateName('images/train/base_a.jpg'))->not->toBeFalse();
-    expect($zip->locateName('labels/val/base_a.txt'))->not->toBeFalse();
-    $zip->close();
-    @unlink($path);
-
-    // The manual download stays verified-only.
-    expect(fn () => app(\App\Services\PcdDatasetExportService::class)->buildZip(includeBase: false))
-        ->toThrow(RuntimeException::class);
+    $report = session('pcd_import_report');
+    expect($report['imported'])->toBe(['train' => 1, 'val' => 1]);
+    $reasons = collect($report['skipped'])->mapWithKeys(fn ($s) => [$s['file'] => $s['reason']])->all();
+    expect($reasons)->toBe([
+        'class.jpg' => 'invalid_label', 'cols.jpg' => 'invalid_label', 'empty.jpg' => 'no_label',
+        'nolabel.jpg' => 'no_label', 'range.jpg' => 'invalid_label', 'zero.jpg' => 'invalid_label',
+    ]);
+    expect(collect($report['skipped'])->firstWhere('file', 'class.jpg')['detail'])->toContain('line 1');
+    expect(PcdImage::count())->toBe(2);
 });
 
-it('ignores any test folder in a base dataset zip', function () {
+it('ignores a test folder but reports how many images it held', function () {
     Storage::fake('s3');
-    $base = app(\App\Services\PcdBaseDatasetService::class);
+    $admin = User::factory()->create(['role' => 'admin']);
 
-    $base->store(makeBaseDatasetZip(fullBaseDatasetEntries() + [
-        'images/test/z.jpg' => 'x',
+    $this->actingAs($admin)->post('/admin/pcd-retrain/import', ['dataset' => makeImportZip(importEntries() + [
+        'images/test/z.jpg' => tinyJpeg(),
         'labels/test/z.txt' => '0 0.5 0.5 0.2 0.2',
-    ]));
+    ])]);
 
-    expect($base->counts()['test'])->toBe(0);
+    expect(session('pcd_import_report')['ignoredTest'])->toBe(1);
+    expect(PcdImage::where('split', 'test')->count())->toBe(0);
 });
 
-it('rejects a base dataset with unlabelled images or no YOLO layout', function () {
+it('does not import the same zip twice', function () {
     Storage::fake('s3');
-    $base = app(\App\Services\PcdBaseDatasetService::class);
+    $admin = User::factory()->create(['role' => 'admin']);
 
-    expect(fn () => $base->store(makeBaseDatasetZip(['readme.txt' => 'x'])))
+    $this->actingAs($admin)->post('/admin/pcd-retrain/import', ['dataset' => makeImportZip(importEntries())]);
+    $this->actingAs($admin)->post('/admin/pcd-retrain/import', ['dataset' => makeImportZip(importEntries())]);
+
+    $report = session('pcd_import_report');
+    expect($report['imported'])->toBe(['train' => 0, 'val' => 0]);
+    expect(collect($report['skipped'])->pluck('reason')->unique()->all())->toBe(['duplicate']);
+    expect(PcdImage::count())->toBe(2);
+});
+
+it('skips an image that cannot be decoded without leaving files or rows behind', function () {
+    Storage::fake('s3');
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($admin)->post('/admin/pcd-retrain/import', ['dataset' => makeImportZip([
+        'images/train/broken.jpg' => 'not an image',
+        'labels/train/broken.txt' => '0 0.5 0.5 0.2 0.2',
+    ])]);
+
+    expect(session('pcd_import_report')['skipped'][0]['reason'])->toBe('unreadable');
+    expect(PcdImage::count())->toBe(0);
+    expect(Storage::disk('s3')->allFiles())->toBe([]);
+});
+
+it('rejects a zip with no YOLO layout or too many images', function () {
+    Storage::fake('s3');
+    $admin = User::factory()->create(['role' => 'admin']);
+    $importer = app(\App\Services\PcdDatasetImportService::class);
+
+    expect(fn () => $importer->import(makeImportZip(['readme.txt' => 'x']), $admin))
         ->toThrow(RuntimeException::class, 'No images found');
-    expect(fn () => $base->store(makeBaseDatasetZip(['images/train/a.jpg' => 'x'])))
-        ->toThrow(RuntimeException::class, 'no matching label');
-    expect($base->meta())->toBeNull();
+
+    $many = [];
+    for ($i = 0; $i <= \App\Services\PcdDatasetImportService::MAX_IMAGES; $i++) {
+        $many["images/train/{$i}.jpg"] = 'x';
+    }
+    expect(fn () => $importer->import(makeImportZip($many), $admin))
+        ->toThrow(RuntimeException::class, 'Too many images');
+    expect(PcdImage::count())->toBe(0);
 });
 
-it('counts base-dataset images towards train/val readiness, but test needs a verified image', function () {
+it('only lets an admin import a dataset', function () {
     Storage::fake('s3');
-    \Illuminate\Support\Facades\Queue::fake();
     $user = User::factory()->create();
 
-    app(\App\Services\PcdBaseDatasetService::class)->store(makeBaseDatasetZip(fullBaseDatasetEntries()));
+    $this->actingAs($user)
+        ->post('/admin/pcd-retrain/import', ['dataset' => makeImportZip(importEntries())])
+        ->assertSessionMissing('pcd_import_report');
 
-    expect(fn () => app(\App\Services\PcdRetrainService::class)->startRun($user->user_id))
+    expect(PcdImage::count())->toBe(0);
+});
+
+it('needs a verified test image on top of an import before a run can start', function () {
+    Storage::fake('s3');
+    \Illuminate\Support\Facades\Queue::fake();
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($admin)->post('/admin/pcd-retrain/import', ['dataset' => makeImportZip(importEntries())]);
+
+    expect(fn () => app(\App\Services\PcdRetrainService::class)->startRun($admin->user_id))
         ->toThrow(RuntimeException::class, 'missing: test');
 
     PcdImage::create([
         'original_filename' => 't.jpg', 'storage_path' => 't.jpg', 'width' => 10, 'height' => 10,
-        'split' => 'test', 'uploaded_by' => $user->user_id, 'verified_at' => now(),
+        'split' => 'test', 'uploaded_by' => $admin->user_id, 'verified_at' => now(),
     ]);
 
-    $run = app(\App\Services\PcdRetrainService::class)->startRun($user->user_id);
-
-    expect($run->status)->toBe('pending');
+    expect(app(\App\Services\PcdRetrainService::class)->startRun($admin->user_id)->status)->toBe('pending');
 });
 
 it('stores the requested epochs on the run', function () {

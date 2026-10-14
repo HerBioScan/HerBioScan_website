@@ -11,7 +11,7 @@
     "Sync failed: :error": "Penyegerakan gagal: :error",
     "Run status synced.": "Status latihan telah disegerakkan.",
     "Promote failed: :error": "Promosi gagal: :error",
-    "PCD weights promoted.": "Pemberat PCD telah dipromosikan.",
+    "Plant Component Detector weights promoted.": "Pemberat Pengesan Komponen Tumbuhan telah dipromosikan.",
     "Run discarded.": "Latihan telah dibuang.",
     "That directory does not exist on the server.": "Direktori tersebut tidak wujud pada pelayan.",
     "Missing required file(s) in that directory: :files": "Fail yang diperlukan tiada dalam direktori tersebut: :files"
