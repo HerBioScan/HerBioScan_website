@@ -203,14 +203,11 @@ if (-not $SkipOcr) {
 
 # Herbascan (separate repo)
 if (-not $SkipHerbascan) {
-    Write-Host "[opt]  HerbaScan backend (port 9000)" -ForegroundColor DarkYellow
+    Write-Host "[opt]  HerbaScan backend (port 9000)" -ForegroundColor Yellow
     if (Test-Path $HerbascanPath) {
-        $choice = Read-Host "  Start HerbaScan? (y/N)"
-        if ($choice -eq 'y') {
-            Start-Service -Name "HerbaScan" `
-                -WorkDir $HerbascanPath `
-                -Command ".\.venv\Scripts\Activate.ps1; uvicorn herbascan.api.main:app --host 0.0.0.0 --reload --port 9000"
-        }
+        Start-Service -Name "HerbaScan" `
+            -WorkDir $HerbascanPath `
+            -Command ".\.venv\Scripts\Activate.ps1; uvicorn herbascan.api.main:app --host 0.0.0.0 --reload --port 9000"
     } else {
         Write-Host "  HerbascanPath not found: $HerbascanPath (pass -HerbascanPath to override)" -ForegroundColor Red
     }
