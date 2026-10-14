@@ -699,19 +699,6 @@ export function AppSidebar() {
 
     const navGroups = [
         {
-            id: 'analytics',
-            label: t('nav.analyticsGroup'),
-            icon: BarChart3,
-            items: [
-                { href: '/map', label: t('nav.map'), icon: MapPinned },
-                {
-                    href: '/species-distribution',
-                    label: t('nav.speciesDistribution'),
-                    icon: Trees,
-                },
-            ],
-        },
-        {
             id: 'identification',
             label: t('nav.identificationGroup'),
             icon: Microscope,
@@ -741,6 +728,19 @@ export function AppSidebar() {
                     icon: PenLine,
                 },
                 { href: '/labels', label: t('nav.labels'), icon: Printer },
+            ],
+        },
+        {
+            id: 'analytics',
+            label: t('nav.analyticsGroup'),
+            icon: BarChart3,
+            items: [
+                { href: '/map', label: t('nav.map'), icon: MapPinned },
+                {
+                    href: '/species-distribution',
+                    label: t('nav.speciesDistribution'),
+                    icon: Trees,
+                },
             ],
         },
     ];
@@ -1000,18 +1000,6 @@ export function AppSidebar() {
                                 </LinkText>
                             </NavLink>
 
-                            <NavLink
-                                href="/stats"
-                                title={t('nav.statistics')}
-                                className={url === '/stats' ? 'active' : ''}
-                                $isCollapsed={isVisuallyCollapsed}
-                            >
-                                <PieChart size={18} />
-                                <LinkText $isCollapsed={isVisuallyCollapsed}>
-                                    {t('nav.statistics')}
-                                </LinkText>
-                            </NavLink>
-
                             {navGroups.map((group) => {
                                 const GroupIcon = group.icon;
                                 const isGroupActive = group.items.some(
@@ -1084,6 +1072,18 @@ export function AppSidebar() {
                                     </NavGroupWrapper>
                                 );
                             })}
+
+                            <NavLink
+                                href="/stats"
+                                title={t('nav.statistics')}
+                                className={url === '/stats' ? 'active' : ''}
+                                $isCollapsed={isVisuallyCollapsed}
+                            >
+                                <PieChart size={18} />
+                                <LinkText $isCollapsed={isVisuallyCollapsed}>
+                                    {t('nav.statistics')}
+                                </LinkText>
+                            </NavLink>
                         </>
                     )}
                 </Nav>
