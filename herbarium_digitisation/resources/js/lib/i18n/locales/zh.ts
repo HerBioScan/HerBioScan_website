@@ -545,7 +545,7 @@ export const zh: Dictionary = {
         specimenView: '标本视图 #{{id}}',
     },
     history: {
-        title: '鉴定任务',
+        title: '鉴定历史',
         subtitle: '所有已上传的标本及处理状态',
         loading: '正在加载任务...',
         empty: '未找到鉴定任务。上传图像以开始。',
@@ -651,7 +651,7 @@ export const zh: Dictionary = {
         },
     },
     digitisation: {
-        title: '植物数字化',
+        title: '标本数字化',
         subtitle: '上传标本图像',
         steps: {
             s1: '上传图像',
