@@ -69,7 +69,7 @@ class PlantMeasurementAggregationService
             )
             ->join('extract_job_images as eji', 'eji.image_id', '=', 'primary_img.image_id')
             ->join('herbarium_sheets as hs', 'hs.source_image_id', '=', 'eji.image_id')
-            ->selectRaw('hs.plant_id, pm.component_type, AVG(pm.perimeter) as avg_perimeter, AVG(pm.area) as avg_area, AVG(pm.aspect_ratio) as avg_aspect_ratio')
+            ->selectRaw('hs.plant_id, pm.component_type, AVG(pm.perimeter) as avg_perimeter, AVG(pm.area) as avg_area, AVG(pm.aspect_ratio::double precision) as avg_aspect_ratio')
             ->groupBy('hs.plant_id', 'pm.component_type');
 
         $rows = DB::query()
