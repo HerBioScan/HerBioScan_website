@@ -241,10 +241,11 @@ const ZoomControls = styled.div`
 `;
 
 const ViewToggleControls = styled.div`
-    position: absolute;
-    top: 0.75rem;
-    right: 0.75rem;
-    z-index: 15;
+    width: 100%;
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 0.25rem 0.5rem;
+    z-index: 5;
 `;
 
 
@@ -727,15 +728,25 @@ export default function PlantDetails() {
                                     <ViewToggleControls>
                                         <ToggleGroup
                                             type="single"
+                                            variant="outline"
                                             value={imageView}
                                             onValueChange={(value) => {
                                                 if (value) setImageView(value as 'display' | 'original');
                                             }}
+                                            className="border-2 border-green-600 bg-white shadow-md"
                                         >
-                                            <ToggleGroupItem value="display" aria-label={t('ocrResults.viewCorrected')}>
+                                            <ToggleGroupItem
+                                                value="display"
+                                                aria-label={t('ocrResults.viewCorrected')}
+                                                className="font-semibold text-green-700 data-[state=on]:bg-green-600 data-[state=on]:text-white"
+                                            >
                                                 {t('ocrResults.viewCorrected')}
                                             </ToggleGroupItem>
-                                            <ToggleGroupItem value="original" aria-label={t('ocrResults.viewOriginal')}>
+                                            <ToggleGroupItem
+                                                value="original"
+                                                aria-label={t('ocrResults.viewOriginal')}
+                                                className="font-semibold text-green-700 data-[state=on]:bg-green-600 data-[state=on]:text-white"
+                                            >
                                                 {t('ocrResults.viewOriginal')}
                                             </ToggleGroupItem>
                                         </ToggleGroup>

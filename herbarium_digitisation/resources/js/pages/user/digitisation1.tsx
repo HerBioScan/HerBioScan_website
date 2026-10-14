@@ -427,6 +427,22 @@ const ViewControls = styled.div`
     z-index: 20;
 `;
 
+const AccentToggleGroup = styled(ToggleGroup)`
+    border: 1px solid ${(props) => props.theme.accent};
+    border-radius: 0.375rem;
+    overflow: hidden;
+
+    [data-slot='toggle-group-item'] {
+        color: ${(props) => props.theme.accent};
+        font-weight: ${typography.weights.bold};
+    }
+
+    [data-slot='toggle-group-item'][data-state='on'] {
+        background: ${(props) => props.theme.accent};
+        color: #fff;
+    }
+`;
+
 const CompareButton = styled(ZoomButton)`
     width: auto;
     padding: 0 0.65rem;
@@ -471,7 +487,7 @@ const ComparePane = styled.div`
 
 const ComparePaneLabel = styled.div`
     position: absolute;
-    top: 1rem;
+    bottom: 1rem;
     left: 1rem;
     z-index: 20;
     padding: 0.3rem 0.75rem;
@@ -3122,7 +3138,7 @@ export default function Digitisation1() {
                                         </ZoomControls>
                                         {hasCorrectedImage ? (
                                             <ViewControls>
-                                                <ToggleGroup
+                                                <AccentToggleGroup
                                                     type="single"
                                                     variant="outline"
                                                     size="sm"
@@ -3143,7 +3159,7 @@ export default function Digitisation1() {
                                                     <ToggleGroupItem value="corrected">
                                                         {t('ocrResults.viewCorrected')}
                                                     </ToggleGroupItem>
-                                                </ToggleGroup>
+                                                </AccentToggleGroup>
                                                 <CompareButton
                                                     type="button"
                                                     onClick={() => setIsCompareOpen(true)}
