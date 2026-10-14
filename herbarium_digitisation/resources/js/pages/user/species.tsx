@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { ChevronDown, ChevronUp, LayoutGrid, List as ListIcon, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Info, LayoutGrid, List as ListIcon, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
@@ -110,6 +110,138 @@ const MEASUREMENT_FIELDS: { field: MeasurementField; unit: string; step: number 
 
 const FALLBACK_BOUNDS: RangeSliderValue = { min: 0, max: 1 };
 
+// Short, plain-language glosses for the measurement target and each
+// morphological-attribute category, shown in a click-to-reveal panel next to
+// the filter heading so non-botanists can tell what the terms below it mean.
+// Each entry is an intro line plus one term/meaning pair per line.
+interface TraitInfoData {
+    intro: string;
+    items: { term: string; meaning: string }[];
+}
+
+const TARGET_INFO: TraitInfoData = {
+    intro: 'Which part of the leaf the measurements below are based on:',
+    items: [
+        { term: 'Whole Leaf', meaning: 'blade + petiole together' },
+        { term: 'Blade', meaning: 'the flat leafy part only' },
+        { term: 'Petiole', meaning: 'the stalk only' },
+        { term: 'Aspect Ratio', meaning: 'length ÷ width — higher means a longer, narrower leaf' },
+    ],
+};
+
+const TRAIT_INFO: Record<string, TraitInfoData> = {
+    habit: {
+        intro: 'How tall the tree grows relative to the forest canopy:',
+        items: [
+            { term: 'Emergent Tree', meaning: 'rises above the canopy' },
+            { term: 'Main Canopy Tree', meaning: 'part of the main canopy layer' },
+        ],
+    },
+    'leaf texture': {
+        intro: 'How thick and stiff the leaf feels:',
+        items: [
+            { term: 'Chartaceous', meaning: 'thin, paper-like' },
+            { term: 'Coriaceous', meaning: 'leathery' },
+            { term: 'Thickly Coriaceous', meaning: 'very thick and leathery' },
+            { term: 'Thinly Coriaceous', meaning: 'thin but leathery' },
+        ],
+    },
+    'leaf surface': {
+        intro: "What the leaf's surface looks like:",
+        items: [
+            { term: 'Bullate', meaning: 'puckered or blistered' },
+            { term: 'Concave', meaning: 'curves inward' },
+            { term: 'Corrugated', meaning: 'ridged or wrinkled' },
+            { term: 'Flat', meaning: 'smooth and flat' },
+            { term: 'Folded Between Veins', meaning: 'pleated between the veins' },
+            { term: 'Shiny', meaning: 'glossy' },
+            { term: 'Undulate', meaning: 'wavy' },
+        ],
+    },
+    'leaf blade': {
+        intro: 'The overall outline shape of the leaf:',
+        items: [
+            { term: 'Elliptic', meaning: 'oval, widest in the middle' },
+            { term: 'Lanceolate', meaning: 'narrow and pointed, like a lance' },
+            { term: 'Oblong', meaning: 'longer than wide, with parallel sides' },
+            { term: 'Obovate', meaning: 'egg-shaped, wider toward the tip' },
+            { term: 'Ovate', meaning: 'egg-shaped, wider toward the base' },
+            { term: 'Suborbicular', meaning: 'nearly circular' },
+        ],
+    },
+    'leaf base': {
+        intro: "The shape of the leaf's base, where it meets the stalk:",
+        items: [
+            { term: 'Cordate', meaning: 'heart-shaped' },
+            { term: 'Cuneate', meaning: 'tapering to a point' },
+            { term: 'Obtuse', meaning: 'blunt or rounded' },
+            { term: 'Subcordate', meaning: 'slightly heart-shaped' },
+            { term: 'Subpeltate', meaning: 'stalk attaches near, not at, the edge' },
+        ],
+    },
+    'leaf apex': {
+        intro: 'The shape of the leaf tip:',
+        items: [
+            { term: 'Acuminate', meaning: 'tapering to a long point' },
+            { term: 'Acute', meaning: 'sharply pointed' },
+            { term: 'Cuspidate', meaning: 'ending in a short, sharp spine' },
+            { term: 'Obtuse', meaning: 'blunt or rounded' },
+            { term: 'Retuse', meaning: 'slightly notched' },
+            { term: 'Subacute', meaning: 'somewhat pointed' },
+        ],
+    },
+    'leaf margin': {
+        intro: "The shape of the leaf's edge:",
+        items: [
+            { term: 'Revolute', meaning: 'curled under' },
+            { term: 'Sinuate', meaning: 'wavy' },
+            { term: 'Straight', meaning: 'flat, even edge' },
+            { term: 'Undulate', meaning: 'gently wavy' },
+        ],
+    },
+    midrib: {
+        intro: 'How the central vein (midrib) sits on the leaf surface:',
+        items: [
+            { term: 'Elevated Above', meaning: 'raised on the top surface' },
+            { term: 'Flat Above', meaning: 'level with the top surface' },
+            { term: 'Prominent Below', meaning: 'raised on the underside' },
+            { term: 'Sunken Above', meaning: 'set in a groove on top' },
+        ],
+    },
+    'lateral veins': {
+        intro: 'The side veins branching off the midrib:',
+        items: [
+            { term: 'Ascending', meaning: 'angled upward toward the tip' },
+            { term: 'Dense', meaning: 'closely spaced' },
+            { term: 'Forming Intramarginal Vein', meaning: 'joining into a vein running near the edge' },
+            { term: 'Prominent Below', meaning: 'raised on the underside' },
+            { term: 'Spreading', meaning: 'angled outward' },
+            { term: 'Sunken Above', meaning: 'set in a groove on top' },
+            { term: 'Well-Spaced', meaning: 'evenly spaced apart' },
+        ],
+    },
+    'intercostal venation': {
+        intro: 'The fine network of veins between the side veins:',
+        items: [
+            { term: 'Dense', meaning: 'tightly packed' },
+            { term: 'Elevated', meaning: 'raised above the surface' },
+            { term: 'Obscure', meaning: 'faint, hard to see' },
+            { term: 'Scalariform', meaning: 'ladder-like, with parallel crossbars' },
+            { term: 'Subreticulate', meaning: 'forming a loose net pattern' },
+        ],
+    },
+    petiole: {
+        intro: 'The leaf stalk connecting it to the stem:',
+        items: [
+            { term: 'Articulated', meaning: 'has a joint or swelling where it meets the leaf' },
+            { term: 'Geniculate', meaning: 'bent like a knee' },
+            { term: 'Rugose', meaning: 'wrinkled' },
+            { term: 'Slender', meaning: 'thin' },
+            { term: 'Stout', meaning: 'thick and sturdy' },
+        ],
+    },
+};
+
 type FieldRanges = Record<MeasurementField, RangeSliderValue>;
 type OrganRanges = Record<ComponentType, FieldRanges>;
 
@@ -210,6 +342,101 @@ const AttributeCategoryLabel = styled.span`
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: ${(p) => p.theme.mutedText};
+`;
+
+const HeadingRow = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+`;
+
+const InfoIconButton = styled.button`
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    width: 1.15rem;
+    height: 1.15rem;
+    border: 1px solid ${(p) => p.theme.accent}60;
+    border-radius: 50%;
+    background: ${(p) => p.theme.accent}18;
+    color: ${(p) => p.theme.accent};
+    cursor: pointer;
+    flex-shrink: 0;
+
+    &:hover,
+    &[data-state='open'] {
+        background: ${(p) => p.theme.accent};
+        color: ${(p) => p.theme.cardBg};
+    }
+`;
+
+const TraitInfoPanel = styled.div`
+    margin: -0.15rem 0 0;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.5rem;
+    background: ${(p) => p.theme.accent}12;
+    border: 1px solid ${(p) => p.theme.accent}30;
+    color: ${(p) => p.theme.text};
+    font-size: ${typography.sizes.small};
+    line-height: 1.45;
+`;
+
+const TraitInfoIntro = styled.p`
+    margin: 0 0 0.4rem;
+`;
+
+const TraitInfoList = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+`;
+
+const TraitInfoItem = styled.p`
+    margin: 0;
+
+    strong {
+        font-weight: 700;
+    }
+`;
+
+function TraitInfoButton({ open, onClick, label }: { open: boolean; onClick: () => void; label: string }) {
+    return (
+        <InfoIconButton
+            type="button"
+            aria-label={label}
+            aria-expanded={open}
+            data-state={open ? 'open' : 'closed'}
+            onClick={onClick}
+        >
+            <Info size={14} />
+        </InfoIconButton>
+    );
+}
+
+function TraitInfoContent({ data }: { data: TraitInfoData }) {
+    return (
+        <TraitInfoPanel>
+            <TraitInfoIntro>{data.intro}</TraitInfoIntro>
+            <TraitInfoList>
+                {data.items.map((item) => (
+                    <TraitInfoItem key={item.term}>
+                        <strong>{item.term}:</strong> {item.meaning}
+                    </TraitInfoItem>
+                ))}
+            </TraitInfoList>
+        </TraitInfoPanel>
+    );
+}
+
+const DrawerOverlay = styled.div<{ $open: boolean }>`
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: rgba(0, 0, 0, 0.5);
+    opacity: ${(p) => (p.$open ? 1 : 0)};
+    visibility: ${(p) => (p.$open ? 'visible' : 'hidden')};
+    transition: opacity 0.25s ease, visibility 0.25s;
 `;
 
 const DrawerPanel = styled.aside<{ $open: boolean }>`
@@ -506,6 +733,13 @@ export default function SpeciesGalleryPage() {
     });
     const [attributesOpen, setAttributesOpen] = useState(true);
     const [measurementsOpen, setMeasurementsOpen] = useState(true);
+    const [openTraitInfo, setOpenTraitInfo] = useState<Set<string>>(new Set());
+    const toggleTraitInfo = (key: string) =>
+        setOpenTraitInfo((prev) => {
+            const next = new Set(prev);
+            next.has(key) ? next.delete(key) : next.add(key);
+            return next;
+        });
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [draftAttributes, setDraftAttributes] = useState<Set<number>>(() => new Set());
     const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -707,6 +941,16 @@ export default function SpeciesGalleryPage() {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [drawerVisible]);
 
+    // Lock page scroll behind the drawer, same as the annotation page's panel.
+    useEffect(() => {
+        if (!drawerVisible) return;
+        const original = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = original;
+        };
+    }, [drawerVisible]);
+
     const toggleAttribute = (id: number) => {
         const next = new Set(selectedAttributes);
         if (next.has(id)) next.delete(id);
@@ -874,6 +1118,8 @@ export default function SpeciesGalleryPage() {
                     </FilterBar>
                 )}
 
+                <DrawerOverlay $open={drawerVisible} aria-hidden="true" onClick={() => setDrawerOpen(false)} />
+
                 <DrawerPanel
                     role="dialog"
                     aria-modal="false"
@@ -906,7 +1152,15 @@ export default function SpeciesGalleryPage() {
                             </SectionToggle>
                             {measurementsOpen && (
                                 <div id="species-measurements-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                                    <AttributeCategoryLabel>{t('species.target')}</AttributeCategoryLabel>
+                                    <HeadingRow>
+                                        <AttributeCategoryLabel>{t('species.target')}</AttributeCategoryLabel>
+                                        <TraitInfoButton
+                                            open={openTraitInfo.has('target')}
+                                            onClick={() => toggleTraitInfo('target')}
+                                            label={t('species.target')}
+                                        />
+                                    </HeadingRow>
+                                    {openTraitInfo.has('target') && <TraitInfoContent data={TARGET_INFO} />}
                                     <OrganTrack>
                                         {COMPONENT_TYPES.map((ct) => {
                                             const isActive = componentType === ct.value;
@@ -984,7 +1238,19 @@ export default function SpeciesGalleryPage() {
                                     <div id="species-attribute-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
                                         {attributesByCategory.map(([category, items]) => (
                                             <AttributeCategory key={category}>
-                                                <AttributeGroupHeading>{category}</AttributeGroupHeading>
+                                                <HeadingRow>
+                                                    <AttributeGroupHeading>{category}</AttributeGroupHeading>
+                                                    {TRAIT_INFO[category] && (
+                                                        <TraitInfoButton
+                                                            open={openTraitInfo.has(category)}
+                                                            onClick={() => toggleTraitInfo(category)}
+                                                            label={category}
+                                                        />
+                                                    )}
+                                                </HeadingRow>
+                                                {TRAIT_INFO[category] && openTraitInfo.has(category) && (
+                                                    <TraitInfoContent data={TRAIT_INFO[category]} />
+                                                )}
                                                 <FilterBar style={{ marginBottom: 0 }}>
                                                     {items.map((a) => {
                                                         const label = a.category && a.name.startsWith(`${a.category} `)
