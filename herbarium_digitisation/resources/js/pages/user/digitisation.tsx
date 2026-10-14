@@ -22,7 +22,6 @@ import {
     ACCEPT,
     filesFromDrop,
     filterImages,
-    folderInputProps,
 } from '@/lib/imageFiles';
 import {
     PageContainer,
@@ -686,7 +685,6 @@ export default function Digitisation() {
     });
 
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const folderInputRef = useRef<HTMLInputElement>(null);
     const pollIntervalRef = useRef<number | null>(null);
 
     const stopPolling = () => {
@@ -1840,22 +1838,6 @@ export default function Digitisation() {
                                 </span>
                             </span>
                         </DropzoneLabel>
-
-                        <input
-                            type="file"
-                            hidden
-                            multiple
-                            {...folderInputProps}
-                            onChange={handleFileChange}
-                            ref={folderInputRef}
-                        />
-                        <PhoneUploadButton
-                            type="button"
-                            onClick={() => folderInputRef.current?.click()}
-                            disabled={isValidating}
-                        >
-                            {t('digitisation.chooseFolder')}
-                        </PhoneUploadButton>
 
                         <PhoneUploadButton
                             type="button"

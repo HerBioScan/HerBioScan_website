@@ -779,7 +779,6 @@ export const ms: Dictionary = {
         specimenAlt: 'Spesimen {{n}}',
         clickToUpload:
             'Klik untuk memuat naik foto spesimen (atau seret fail / folder)',
-        chooseFolder: '📁 Pilih folder',
         uploadN: '⬆ Muat naik {{n}} imej',
         phoneLoginTitle: 'Log masuk untuk memuat naik dari telefon anda',
         uploadFromPhone: '📱 Muat naik dari telefon',

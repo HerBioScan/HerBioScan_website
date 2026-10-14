@@ -766,7 +766,6 @@ export const en = {
         singleOrMultiple: 'Single or Multiple Image',
         specimenAlt: 'Specimen {{n}}',
         clickToUpload: 'Click to upload specimen photos (or drop files / a folder)',
-        chooseFolder: '📁 Choose a folder',
         uploadN: '⬆ Upload {{n}} images',
         phoneLoginTitle: 'Log in to upload from your phone',
         uploadFromPhone: '📱 Upload from phone',

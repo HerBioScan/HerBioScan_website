@@ -748,7 +748,6 @@ export const zh: Dictionary = {
         singleOrMultiple: '单张或多张图像',
         specimenAlt: '标本 {{n}}',
         clickToUpload: '点击上传标本照片（或拖放文件/文件夹）',
-        chooseFolder: '📁 选择文件夹',
         uploadN: '⬆ 上传 {{n}} 张图像',
         phoneLoginTitle: '登录后即可从手机上传',
         uploadFromPhone: '📱 从手机上传',
