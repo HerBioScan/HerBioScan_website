@@ -3670,7 +3670,7 @@ export default function AdminAnnotate() {
                                             </SheetDescription>
                                         </SheetHeader>
 
-                                        <div style={{ padding: '0 1rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                                        <div style={{ padding: '0 1rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                                             <div>
                                                 <h3 style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.6rem' }}>
                                                     {t('annotate.pcd.classes')}
@@ -3712,12 +3712,10 @@ export default function AdminAnnotate() {
                                                 </h3>
                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                                                     {PCD_EDGE_CASES.map((ec) => (
-                                                        <div key={ec.key} style={{ fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
+                                                        <p key={ec.key} style={{ fontSize: '0.8rem', margin: 0 }}>
+                                                            <b>{ec.cls === 'skip' ? t('annotate.pcd.skip') : ec.cls}:</b>{' '}
                                                             <span style={{ opacity: 0.85 }}>{t(`annotate.pcd.edge.${ec.key}`)}</span>
-                                                            <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
-                                                                {ec.cls === 'skip' ? t('annotate.pcd.skip') : ec.cls}
-                                                            </span>
-                                                        </div>
+                                                        </p>
                                                     ))}
                                                 </div>
                                             </div>
