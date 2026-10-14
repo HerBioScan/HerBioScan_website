@@ -42,7 +42,7 @@ type OcrImageResult = {
     corrected_preview_url?: string | null;
     ocr_status: string;
     // Raw OCR string saved by OcrJobStateService from the pipeline callback.
-    // Present for both Tesseract and Qwen; null when the image hasn't been processed yet.
+    // Null when the image hasn't been processed yet.
     ocr_text?: string | null;
     llm_verified: Record<string, unknown>;
     editable_details?: EditableDetails;
@@ -56,7 +56,6 @@ type OcrResultsResponse = {
     status: string;
     iqc_status: string;
     ocr_status: string;
-    ocr_engine?: string | null;
     ocr_progress_step: string | null;
     ocr_error_message: string | null;
     herbascan_status: string;
@@ -87,6 +86,8 @@ type PersistedMeasurement = {
 };
 
 type SegmentationArtifact = {
+    // Detector class (leaf_whole / leaf_partial / leaflet / ...) resolved by the server
+    component_class?: string | null;
     artifact_id: number;
     source_path: string;
     kind: string | null;
@@ -103,6 +104,8 @@ type PersistedOutputsResponse = {
     results_imported_at: string | null;
     measurements: PersistedMeasurement[];
     segmentation_artifacts: SegmentationArtifact[];
+    // Non-leaf organs (flowers, fruit, buds, ...) from Segmentation/PlantComponents/
+    plant_component_artifacts?: SegmentationArtifact[];
 };
 
 type EditableDetails = Record<string, string>;
@@ -187,7 +190,6 @@ const OCR_FIELD_DISPLAY_ORDER: CanonicalOcrDetailKey[] = [
 const OCR_META_DETAIL_KEYS = new Set([
     'field_validation',
     'confidence',
-    'qwen_metrics',
     'raw_output',
     'raw_structured_output',
     'results',
@@ -1637,30 +1639,11 @@ function extractCanonicalOcrDetails(
     return extracted;
 }
 
-// Returns true when the string is Qwen's structured JSON output rather than
-// human-readable OCR text. Qwen does OCR + extraction in one pass and outputs
-// field_validation JSON directly — there is no separate raw text for these jobs.
-function isQwenJsonBlob(text: string): boolean {
-    const trimmed = text.trim().replace(/^json\s*/i, '');
-    try {
-        const parsed = JSON.parse(trimmed);
-        return (
-            typeof parsed === 'object' &&
-            parsed !== null &&
-            'field_validation' in parsed
-        );
-    } catch {
-        return false;
-    }
-}
-
 // Extracts the raw OCR text for display in the read-only textarea.
 // Priority:
-//   1. ocr_text (Tesseract) — human-readable lines extracted from the image.
-//      For Qwen, ocr_text holds the model's structured JSON output, not readable
-//      text, so we return a placeholder instead.
-//   2. llm_verified.raw_output / raw_structured_output — written when the Qwen
-//      LLM response couldn't be parsed as field_validation (error path only).
+//   1. ocr_text — human-readable text GLM-OCR extracted from the image.
+//   2. llm_verified.raw_output / raw_structured_output — fallback written when
+//      the LLM response couldn't be parsed as field_validation (error path only).
 function extractRawOcrText(card: OcrImageResult | null | undefined): string {
     if (!card) return '';
 
@@ -1679,12 +1662,6 @@ function extractRawOcrText(card: OcrImageResult | null | undefined): string {
     }
 
     return '';
-}
-
-// Returns true when the selected card used Qwen (no readable raw text available).
-function isQwenCard(card: OcrImageResult | null | undefined): boolean {
-    if (!card) return false;
-    return typeof card.ocr_text === 'string' && isQwenJsonBlob(card.ocr_text);
 }
 
 function normalizedStem(value: string | null | undefined): string {
@@ -1888,6 +1865,43 @@ function inferSegmentationGroup(artifact: SegmentationArtifact): {
     };
 }
 
+/**
+ * HerbaScan names non-leaf crops `<stem>__<class_name>_<x1>-<y1>-<x2>-<y2>.jpg`
+ * (e.g. `abc__flower_one_20-20-60-60.jpg`), so the class survives in the filename.
+ */
+function inferPlantComponentGroup(artifact: SegmentationArtifact): {
+    key: string;
+    title: string;
+} {
+    const basename =
+        artifact.source_path.replace(/\\/g, '/').split('/').pop() ?? '';
+    const match = basename.match(/__(.+?)_\d+-\d+-\d+-\d+\.[^.]+$/);
+    const className = artifact.component_class ?? (match ? match[1] : '');
+
+    if (className === '') {
+        return { key: 'unspecified_component', title: 'Unspecified Component' };
+    }
+
+    return {
+        key: normalizeSegmentationGroupKey(className),
+        title: formatReadableLabel(className, 'Unspecified Component'),
+    };
+}
+
+/**
+ * `<stem>__<label>_<x1>-<y1>-<x2>-<y2>` -> { stem, bbox }. The label differs
+ * between a crop (`leaf_partial`) and its measurement's component_name (`leaf`),
+ * so stem + bbox is the stable crop <-> measurement link.
+ */
+function parseCropKey(name: string): { stem: string; bbox: string } | null {
+    const match = name
+        .replace(/\.[^.]+$/, '')
+        .toLowerCase()
+        .match(/^(.+?)__.+?_(\d+-\d+-\d+-\d+)$/);
+
+    return match ? { stem: match[1], bbox: match[2] } : null;
+}
+
 function linkMeasurementToArtifact(
     artifact: SegmentationArtifact,
     measurements: PersistedMeasurement[],
@@ -1899,16 +1913,39 @@ function linkMeasurementToArtifact(
             .pop()
             ?.replace(/\.[^.]+$/, '')
             .toLowerCase() ?? '';
+    const artifactKey = parseCropKey(basename);
 
     return (
         measurements.find((m) => {
             if (!m.component_name) return false;
             const c = m.component_name.trim().toLowerCase();
+            const measurementKey = parseCropKey(c);
+            if (artifactKey && measurementKey) {
+                return (
+                    artifactKey.stem === measurementKey.stem &&
+                    artifactKey.bbox === measurementKey.bbox
+                );
+            }
             return (
                 basename === c || basename.includes(c) || c.includes(basename)
             );
         }) ?? null
     );
+}
+
+function leafGroupFromClass(
+    className: string | null | undefined,
+): { key: string; title: string } | null {
+    switch (className) {
+        case 'leaf_whole':
+            return { key: 'whole_leaves', title: 'Whole Leaves' };
+        case 'leaf_partial':
+            return { key: 'partial_leaves', title: 'Partial Leaves' };
+        case 'leaflet':
+            return { key: 'leaflets', title: 'Leaflets' };
+        default:
+            return null;
+    }
 }
 
 /**
@@ -2022,6 +2059,7 @@ export default function Digitisation1() {
     const translateGroupTitle = (group: SegmentationGroup): string => {
         if (group.key === 'whole_leaves') return t('ocrResults.groups.wholeLeaves');
         if (group.key === 'partial_leaves') return t('ocrResults.groups.partialLeaves');
+        if (group.key === 'leaflets') return t('ocrResults.groups.leaflets');
         if (group.key === 'unspecified_component') return t('ocrResults.groups.unspecified');
         return group.title;
     };
@@ -2392,6 +2430,44 @@ export default function Digitisation1() {
         };
     }, [previewArtifact]);
 
+    const plantComponentArtifacts = outputs?.plant_component_artifacts ?? [];
+    const filteredPlantComponents = useMemo(() => {
+        const stored = plantComponentArtifacts.filter((artifact) =>
+            Boolean(artifact.preview_url),
+        );
+
+        if (!selectedCard) {
+            return stored;
+        }
+
+        return stored.filter((artifact) =>
+            containsImageToken(artifact.source_path, selectedImageTokens),
+        );
+    }, [plantComponentArtifacts, selectedCard, selectedImageTokens]);
+
+    const groupedPlantComponents = useMemo<
+        { key: string; title: string; artifacts: SegmentationArtifact[] }[]
+    >(() => {
+        const grouped = new Map<
+            string,
+            { key: string; title: string; artifacts: SegmentationArtifact[] }
+        >();
+
+        filteredPlantComponents.forEach((artifact) => {
+            const info = inferPlantComponentGroup(artifact);
+            const existing = grouped.get(info.key);
+            if (existing) {
+                existing.artifacts.push(artifact);
+            } else {
+                grouped.set(info.key, { ...info, artifacts: [artifact] });
+            }
+        });
+
+        return Array.from(grouped.values()).sort((a, b) =>
+            a.title.localeCompare(b.title),
+        );
+    }, [filteredPlantComponents]);
+
     const filteredSegmentations = useMemo(() => {
         if (!selectedCard) {
             return storedSegmentations;
@@ -2445,20 +2521,22 @@ export default function Digitisation1() {
             );
             const linked: LinkedLeafComponent = { artifact, measurement };
 
-            // HerbaScan writes every segmentation crop (whole and partial leaves
-            // alike) into the same folder with a bbox-only filename — the class
-            // never survives into the artifact's own path. The linked measurement
-            // row still carries the authoritative component_type, so prefer that
-            // for grouping and only fall back to the path guess when unmatched.
+            // The detector class (from the crop filename, or the matching
+            // Crops/Plant crop for older jobs) is authoritative. Without it,
+            // fall back to the linked measurement's component_type, then to a
+            // path guess (which defaults to Whole Leaves, so it's the last resort).
+            const classGroup = leafGroupFromClass(artifact.component_class);
             const measuredGroup = measurement?.component_type
                 ? detectLeafGroup(measurement.component_type)
                 : null;
-            const groupInfo = measuredGroup
-                ? {
-                      key: normalizeSegmentationGroupKey(measuredGroup),
-                      title: measuredGroup,
-                  }
-                : inferSegmentationGroup(artifact);
+            const groupInfo =
+                classGroup ??
+                (measuredGroup
+                    ? {
+                          key: normalizeSegmentationGroupKey(measuredGroup),
+                          title: measuredGroup,
+                      }
+                    : inferSegmentationGroup(artifact));
             const existingGroup = grouped.get(groupInfo.key);
 
             if (existingGroup) {
@@ -2476,6 +2554,7 @@ export default function Digitisation1() {
         const priorityByKey: Record<string, number> = {
             whole_leaves: 0,
             partial_leaves: 1,
+            leaflets: 2,
         };
 
         return Array.from(grouped.values()).sort((a, b) => {
@@ -2771,8 +2850,6 @@ export default function Digitisation1() {
         [selectedCard],
     );
 
-    const isQwen = isQwenCard(selectedCard ?? null);
-
     const isOcrPending =
         loading ||
         (!!selectedCard &&
@@ -2917,18 +2994,6 @@ export default function Digitisation1() {
                             </DetailsTable>
 
                             <RunDetailsTable>
-                                <RunDetailRow>
-                                    <label>{t('ocrResults.engineLabel')}</label>
-                                    <RunDetailValue>
-                                        {data?.ocr_engine === 'glm'
-                                            ? 'GLM OCR'
-                                            : data?.ocr_engine === 'qwen'
-                                              ? 'Qwen OCR'
-                                              : data?.ocr_engine === 'tesseract'
-                                                ? 'Tesseract OCR'
-                                                : (data?.ocr_engine ?? t('job.defaultEngine'))}
-                                    </RunDetailValue>
-                                </RunDetailRow>
                                 <RunDetailRow>
                                     <label>{t('ocrResults.ocrLabel')}</label>
                                     <RunDetailValue $color={toneHex(toneForStatus(statusText))}>
@@ -3162,7 +3227,6 @@ export default function Digitisation1() {
                                     <RawOcrGroup>
                                         <label>
                                             {t('ocrResults.rawOcrText')}
-                                            {isQwen ? ' (Qwen)' : ''}
                                         </label>
                                         {isOcrPending ? (
                                             <div
@@ -3204,10 +3268,6 @@ export default function Digitisation1() {
                           : selectedCard.ocr_text === null
                           ? "null"
                           : `"${String(selectedCard.ocr_text).slice(0, 120)}…"`}
-                      </div>
-                      <div>
-                        <strong>isQwenCard:</strong> {String(isQwen)}
-                        {isQwen ? " — Qwen JSON blob detected, no readable raw text" : ""}
                       </div>
                       <div>
                         <strong>rawOcrText (resolved):</strong>{" "}
@@ -3560,6 +3620,60 @@ export default function Digitisation1() {
                                                 </SegmentationGroupCard>
                                             );
                                         })}
+                                    </SegmentationGroups>
+                                )}
+                            </OutputCard>
+
+                            <OutputCard>
+                                <OutputCardTitle>
+                                    {t('ocrResults.plantComponents')}
+                                </OutputCardTitle>
+
+                                {groupedPlantComponents.length === 0 ? (
+                                    <EmptyOutputText>
+                                        {!selectedCard
+                                            ? t('ocrResults.selectForPlantComponents')
+                                            : t('ocrResults.noPlantComponentsMatched')}
+                                    </EmptyOutputText>
+                                ) : (
+                                    <SegmentationGroups>
+                                        {groupedPlantComponents.map((group) => (
+                                            <SegmentationGroupCard key={group.key}>
+                                                <SegmentationGroupHeader>
+                                                    <SegmentationGroupTitle>
+                                                        {group.title}
+                                                    </SegmentationGroupTitle>
+                                                    <SegmentationGroupCount>
+                                                        {t(
+                                                            group.artifacts.length === 1
+                                                                ? 'ocrResults.imageCount'
+                                                                : 'ocrResults.imagesCount',
+                                                            { n: group.artifacts.length },
+                                                        )}
+                                                    </SegmentationGroupCount>
+                                                </SegmentationGroupHeader>
+
+                                                <SegmentationGrid>
+                                                    {group.artifacts.map((artifact) => (
+                                                        <SegmentationTile key={artifact.artifact_id}>
+                                                            <SegmentationThumbButton
+                                                                $selected={false}
+                                                                title={artifact.source_path}
+                                                                onClick={() =>
+                                                                    setPreviewArtifact(artifact)
+                                                                }
+                                                            >
+                                                                <img
+                                                                    src={artifact.preview_url ?? ''}
+                                                                    alt={artifact.source_path}
+                                                                    loading="lazy"
+                                                                />
+                                                            </SegmentationThumbButton>
+                                                        </SegmentationTile>
+                                                    ))}
+                                                </SegmentationGrid>
+                                            </SegmentationGroupCard>
+                                        ))}
                                     </SegmentationGroups>
                                 )}
                             </OutputCard>

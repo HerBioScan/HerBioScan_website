@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\HerbariumSheets;
 use App\Models\IdentificationRequest;
 use App\Models\PlantSpecies;
+use App\Models\SpeciesAttribute;
 use App\Services\PlantMeasurementAggregationService;
 use App\Services\WfoSpeciesLookupService;
 use Illuminate\Support\Facades\Storage;
@@ -21,8 +22,15 @@ class SpeciesController extends Controller
     public function index()
     {
         $species = PlantSpecies::query()
+            ->with('traits:attribute_id')
             ->orderBy('scientific_name')
             ->get(['plant_id', 'scientific_name', 'sample_sheet_image_path', 'sample_field_photo_path']);
+
+        $attributes = SpeciesAttribute::query()
+            ->withCount('species')
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get(['attribute_id', 'name', 'category']);
 
         // Prefer the same generated sheet thumbnails the map page uses over the
         // (often large, externally-hosted) plant_species sample images.
@@ -52,6 +60,8 @@ class SpeciesController extends Controller
 
             $plant->sheets_count = (int) ($sheetCountsByPlantId->get($plant->plant_id) ?? 0);
             $plant->measurements = $measurementAveragesByPlantId[$plant->plant_id] ?? [];
+            $plant->attribute_ids = $plant->traits->pluck('attribute_id')->values()->all();
+            $plant->unsetRelation('traits');
 
             return $plant;
         });
@@ -103,6 +113,7 @@ class SpeciesController extends Controller
         return Inertia::render('user/species', [
             'species' => $species,
             'specimens' => $specimens,
+            'attributes' => $attributes,
         ]);
     }
 
@@ -176,8 +187,16 @@ class SpeciesController extends Controller
             ->sortByDesc('created_at')
             ->values();
 
+        // Reference figures/plates live in public/images/species as Genus_epithet_<n>.png.
+        // ponytail: filesystem glob, no table; move to a DB column if captions/credits are needed.
+        $referenceImages = collect(glob(public_path('images/species/' . str_replace(' ', '_', $binomial) . '_*.png')) ?: [])
+            ->map(fn ($file) => '/images/species/' . basename($file))
+            ->sort(SORT_NATURAL)
+            ->values();
+
         return Inertia::render('user/species-detail', [
             'species' => $plant,
+            'referenceImages' => $referenceImages,
             'herbariumSheets' => $sheets,
             'identificationRequests' => $identifications,
             'synonyms' => $this->wfoLookup->check($plant->scientific_name),

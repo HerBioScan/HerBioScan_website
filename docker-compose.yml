@@ -31,7 +31,7 @@ services:
   #   ports: ['8001:8001']
   #   networks: [herbarium]
   #
-  # digitisation_pipeline OCR app (port 8002, + qwen_app:8003 / glm_app:8004 variants):
+  # digitisation_pipeline OCR app (port 8002, GLM-OCR - GPU required):
   #   build: ./digitisation_pipeline
   #   env_file: [./digitisation_pipeline/.env]
   #   ports: ['8002:8002']

@@ -213,7 +213,10 @@ Route::get('/forgot-password', [AuthController::class, 'forgotPasswordPage'])->m
 Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('guest')->name('password.email');
 Route::get('/reset-password/{token}', [AuthController::class, 'resetPasswordPage'])->middleware('guest')->name('password.reset');
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('guest')->name('password.update');
-Route::get('/two-factor-challenge', fn () => Inertia::render('auth/two-factor-challenge'))->name('two-factor.login')->middleware('guest');
+// Like Fortify's default: only show the challenge while a password-verified login is pending.
+Route::get('/two-factor-challenge', fn (Request $request) => $request->session()->has('login.id')
+    ? Inertia::render('auth/two-factor-challenge')
+    : redirect()->route('login'))->name('two-factor.login')->middleware('guest');
 
 // identification service route
 // Route::post('/api/identify', [PredictController::class, 'identify']);

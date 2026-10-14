@@ -148,14 +148,12 @@ php artisan queue:work --queue=iqc,default
 
 # OCR Pipeline Microservice
 
-The OCR service runs OCR -> NER -> LLM verification and sends async callbacks to Laravel.
-It now supports plug-and-play OCR engines via request fields:
+The OCR service is a single GPU-backed FastAPI service (GLM-OCR) that runs
+YOLO text-region detection -> GLM-OCR -> multistage classifier (regex/taxonomy + guided LLM)
+and sends async callbacks to Laravel. There is one engine; no `ocr_engine` / `fallback_policy` request fields.
 
-- `ocr_engine`: `tesseract` (default) or `qwen`
-- `fallback_policy`: `per_image` (default) or `none`
-
-Remember to download requirements.txt, and run cuda_check.py to ensure GPU is connected. If not, really unoptimized stuff happens and computer freezes.
-The Qwen model can be downloaded and used locally by running hf_setup.py.
+Remember to install requirements.txt, and run cuda_check.py to ensure GPU is connected. A GPU is required.
+The GLM-OCR weights must be placed locally in `digitisation_pipeline/models/glm-ocr` (no downloader is provided).
 
 ### 1. Go to the OCR pipeline directory
 
@@ -177,11 +175,10 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Go to the app directory and install models, sanity checks
+### 4. Go to the app directory and run the GPU sanity check
 
 ```
 cd app
-python hf_setup.py
 python cuda_check.py
 ```
 
@@ -191,16 +188,10 @@ python cuda_check.py
 python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 ```
 
-### 6. Run the Qwen OCR service for `ocr_engine=qwen`
+### 6. Pull the LLM model and start Ollama for LLM Cross Checking
 
 ```
-python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003
-```
-
-### 7. Pull the LLM model and start Ollama for LLM Cross Checking
-
-```
-ollama pull llama3:8b
+ollama pull qwen2.5:7b-instruct
 ```
 
 Then ensure Ollama is running before starting the OCR service.
@@ -220,7 +211,7 @@ netsh advfirewall firewall add rule name="Allow 8002" dir=in action=allow protoc
 
 This command allows firewall rules to specific ports to allow communication explicitly.
 
-DO NOT RUN QWEN_OCR WITHOUT GPU
+DO NOT RUN THE OCR SERVICE WITHOUT GPU
 
 ## Local Herbarium Sheet Images
 

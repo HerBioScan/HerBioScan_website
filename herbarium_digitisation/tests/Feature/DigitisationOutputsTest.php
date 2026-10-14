@@ -40,7 +40,7 @@ it('returns persisted measurements and segmented artifacts for a job', function 
 
     $segmentedArtifact = ExtractJobArtifact::create([
         'job_id' => $job->job_id,
-        'source_path' => 'run/Plant_Components/Segmentation_Whole_Leaves/leaf.png',
+        'source_path' => 'run/Segmentation/Leaves/leaf.png',
         'kind' => 'segmentation_image',
         'media_type' => 'image',
         'extension' => '.png',
@@ -103,4 +103,74 @@ it('streams persisted segmented artifact preview from storage', function () {
 
     $response->assertOk();
     $response->assertHeader('Content-Type', 'image/png');
+});
+
+it('splits leaf crops and non-leaf plant component crops into separate lists', function () {
+    $job = ExtractJob::create([
+        'external_job_id' => 'job-components-001',
+        'job_name' => 'Components Run',
+        'status' => 'completed',
+    ]);
+
+    $make = fn (string $path) => ExtractJobArtifact::create([
+        'job_id' => $job->job_id,
+        'source_path' => $path,
+        'kind' => 'segmentation_image',
+        'media_type' => 'image',
+        'extension' => '.jpg',
+        'mime_type' => 'image/jpeg',
+        'storage_status' => 'pending',
+    ]);
+
+    $leaf = $make('run/Segmentation/Leaves/a__leaf_10-10-50-50.jpg');
+    $flower = $make('run/Segmentation/PlantComponents/a__flower_one_20-20-60-60.jpg');
+    $make('run/Crops/Plant/a__cls5_20-20-60-60.jpg');
+
+    $response = $this->getJson("/api/digitisation/jobs/{$job->external_job_id}/outputs")->assertOk();
+
+    expect(collect($response->json('segmentation_artifacts'))->pluck('artifact_id')->all())
+        ->toBe([$leaf->artifact_id]);
+    expect(collect($response->json('plant_component_artifacts'))->pluck('artifact_id')->all())
+        ->toBe([$flower->artifact_id]);
+});
+
+it('resolves each crop class from its filename or from the matching Crops/Plant crop', function () {
+    $job = ExtractJob::create([
+        'external_job_id' => 'job-class-001',
+        'job_name' => 'Class Run',
+        'status' => 'completed',
+    ]);
+
+    $make = fn (string $path) => ExtractJobArtifact::create([
+        'job_id' => $job->job_id,
+        'source_path' => $path,
+        'kind' => 'segmentation_image',
+        'media_type' => 'image',
+        'extension' => '.jpg',
+        'mime_type' => 'image/jpeg',
+        'storage_status' => 'pending',
+    ]);
+
+    // New-style: class is in the filename.
+    $make('run/Segmentation/Leaves/a__leaf_partial_10-10-50-50.jpg');
+    // Old-style: bare __leaf_<bbox>, class only recoverable from Crops/Plant (cls1 = leaf_partial).
+    $make('run/Segmentation/Leaves/a__leaf_640-380-1245-1045.jpg');
+    $make('run/Crops/Plant/a__cls1_640-380-1245-1045.jpg');
+    // Old-style with no matching crop: class stays unknown.
+    $make('run/Segmentation/Leaves/a__leaf_1-2-3-4.jpg');
+    $make('run/Segmentation/PlantComponents/a__flower_one_20-20-60-60.jpg');
+
+    $response = $this->getJson("/api/digitisation/jobs/{$job->external_job_id}/outputs")->assertOk();
+
+    $byName = fn (string $list) => collect($response->json($list))
+        ->mapWithKeys(fn ($a) => [basename($a['source_path']) => $a['component_class']]);
+
+    expect($byName('segmentation_artifacts')->all())->toBe([
+        'a__leaf_partial_10-10-50-50.jpg' => 'leaf_partial',
+        'a__leaf_640-380-1245-1045.jpg' => 'leaf_partial',
+        'a__leaf_1-2-3-4.jpg' => null,
+    ]);
+    expect($byName('plant_component_artifacts')->all())->toBe([
+        'a__flower_one_20-20-60-60.jpg' => 'flower_one',
+    ]);
 });

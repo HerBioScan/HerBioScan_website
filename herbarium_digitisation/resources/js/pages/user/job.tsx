@@ -39,7 +39,6 @@ type JobSummaryItem = {
     run_name: string | null;
     iqc_status: string;
     ocr_status: string;
-    ocr_engine: string | null;
     ocr_progress_step: string | null;
     ocr_error_message: string | null;
     herbascan_status: string;
@@ -103,17 +102,10 @@ function ccBadgeLabel(
     }
 }
 
-type OcrConfig = {
-    default_engine: string;
-    engines: string[];
-    fallback_policy: string;
-};
-
 type JobsSummaryResponse = {
     data: JobSummaryItem[];
     meta?: { current_page?: number; last_page?: number; per_page?: number; total?: number };
     counts?: Record<FilterKey, number>;
-    ocr_config?: OcrConfig;
 };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -446,55 +438,17 @@ const RunNameInput = styled.input`
     &:focus { border-color: ${(p) => p.theme.accent}; }
 `;
 
-const OcrEngineSelect = styled.select`
-    width: 100%;
-    padding: 0.65rem 2.25rem 0.65rem 0.9rem;
-    border-radius: 0.6rem;
-    border: 1.5px solid ${(p) => p.theme.mutedText}40;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: ${(p) => p.theme.text};
-    outline: none;
-    box-sizing: border-box;
-    background-color: ${(p) => p.theme.cardBg};
-    appearance: none;
-    cursor: pointer;
-    transition: border-color 0.18s ease, box-shadow 0.18s ease;
-    background-image: ${(p) =>
-        `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='${encodeURIComponent(
-            p.theme.mutedText,
-        )}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 6 8 10 12 6'/%3E%3C/svg%3E")`};
-    background-repeat: no-repeat;
-    background-position: right 0.85rem center;
-    background-size: 0.75rem;
-
-    &:hover {
-        border-color: ${(p) => p.theme.accent}99;
-    }
-
-    &:focus {
-        border-color: ${(p) => p.theme.accent};
-        box-shadow: 0 0 0 3px ${(p) => p.theme.accent}22;
-    }
-
-    option {
-        background: ${(p) => p.theme.cardBg};
-        color: ${(p) => p.theme.text};
-    }
-`;
-
 const ModalFields = styled.div`
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
     gap: 1rem;
 `;
 
 // ─── Review Modal Component ───────────────────────────────────────────────────
 
-function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
+function ReviewModal({ jobId, runName, onClose, onStarted }: {
     jobId: string;
     runName: string | null;
-    ocrConfig: OcrConfig | null;
     onClose: () => void;
     onStarted: () => void;
 }) {
@@ -505,11 +459,7 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
     // ponytail: rotation state is per-image so we track in a map
     const [rotations, setRotations] = useState<Record<number, number>>({});
     const [runNameInput, setRunNameInput] = useState(runName ?? '');
-    const [selectedEngine, setSelectedEngine] = useState(
-        ocrConfig?.default_engine ?? 'glm',
-    );
     const timerRef = useRef<number | null>(null);
-    const engineOptions = ocrConfig?.engines?.length ? ocrConfig.engines : ['glm'];
 
     const fetchDetail = useCallback(async () => {
         const res = await fetch(
@@ -589,7 +539,6 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                     credentials: 'same-origin',
                     body: JSON.stringify({
                         run_name: runNameInput.trim(),
-                        ocr_engine: selectedEngine,
                     }),
                 },
             );
@@ -640,26 +589,6 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                             value={runNameInput}
                             onChange={(e) => setRunNameInput(e.target.value)}
                         />
-                    </div>
-                    <div>
-                        <FieldLabel htmlFor="review-ocr-engine">{t('job.review.ocrEngine')}</FieldLabel>
-                        <OcrEngineSelect
-                            id="review-ocr-engine"
-                            value={selectedEngine}
-                            onChange={(e) => setSelectedEngine(e.target.value)}
-                        >
-                            {engineOptions.map((engine) => (
-                                <option key={engine} value={engine}>
-                                    {engine === 'glm'
-                                        ? 'GLM OCR'
-                                        : engine === 'qwen'
-                                          ? 'Qwen OCR'
-                                          : engine === 'tesseract'
-                                            ? 'Tesseract OCR'
-                                            : engine}
-                                </option>
-                            ))}
-                        </OcrEngineSelect>
                     </div>
                 </ModalFields>
 
@@ -827,14 +756,6 @@ function JobCard({
     const { t } = useTranslation();
     const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
     const herbascanProgress = serviceProgressPercent(item.herbascan_status, item.herbascan_progress_step);
-    const engineLabel =
-        item.ocr_engine === 'glm'
-            ? 'GLM OCR'
-            : item.ocr_engine === 'qwen'
-              ? 'Qwen OCR'
-              : item.ocr_engine === 'tesseract'
-                ? 'Tesseract OCR'
-                : (item.ocr_engine ?? t('job.defaultEngine'));
 
     const workflow = buildMainWorkflowProgress({
         hasUploadedImages: item.uploaded_images_count > 0,
@@ -902,7 +823,6 @@ function JobCard({
                         {item.failed_images_count > 0 && t('job.failedCount', { n: item.failed_images_count })}
                     </InlineMeta>
                 )}
-                <InlineMeta>{t('job.ocrEngine', { engine: engineLabel })}</InlineMeta>
 
                 <ClickableModule href={buildDetailsHref('ocr')} $enabled={canOpenDetails}>
                     <label>
@@ -1014,7 +934,6 @@ export default function HistoryPage() {
     const jobsUrl = jobsUrlFor(activeFilter, page);
     const prefetchingRef = useRef<Set<string>>(new Set());
     const [reviewJobId, setReviewJobId] = useState<string | null>(null);
-    const [ocrConfig, setOcrConfig] = useState<OcrConfig | null>(null);
     const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
     const [resumingReviewJobId, setResumingReviewJobId] = useState<string | null>(null);
     const userId = (usePage().props as any).auth?.user?.user_id as number | undefined;
@@ -1031,8 +950,6 @@ export default function HistoryPage() {
                     if (Array.isArray(data)) setJobsByKey((prev) => ({ ...prev, [cacheKey]: data }));
                     const counts = (payload as JobsSummaryResponse).counts;
                     if (counts) setServerCounts(counts);
-                    const config = (payload as JobsSummaryResponse).ocr_config;
-                    if (config) setOcrConfig(config);
                 })
                 .catch(() => {});
         });
@@ -1059,8 +976,6 @@ export default function HistoryPage() {
                 setError(null);
                 const counts = (payload as JobsSummaryResponse).counts;
                 if (counts) setServerCounts(counts);
-                const config = (payload as JobsSummaryResponse).ocr_config;
-                if (config) setOcrConfig(config);
                 // Keep polling while anything anywhere is still moving, not just in this filtered view.
                 const anythingActive = counts ? counts.processing > 0 || counts.pending_review > 0 : false;
                 if (nextJobs.length === 0 || anythingActive || nextJobs.some((j) => j.is_active || j.pending_review)) {
@@ -1288,7 +1203,6 @@ export default function HistoryPage() {
                 <ReviewModal
                     jobId={reviewJob.job_id}
                     runName={reviewJob.run_name}
-                    ocrConfig={ocrConfig}
                     onClose={() => setReviewJobId(null)}
                     onStarted={() => setReviewJobId(null)}
                 />

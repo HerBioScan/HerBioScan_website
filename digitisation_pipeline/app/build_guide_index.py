@@ -6,13 +6,14 @@ or editing guide content.
 Usage:
     python build_guide_index.py
 """
-from categorization_guide import CategorizationGuide, DEFAULT_GUIDE_DIR
+import config
+from stages.guide import Guide
 
 
 def main():
-    guide = CategorizationGuide()
-    count = guide.index(DEFAULT_GUIDE_DIR)
-    print(f"Indexed {count} guide entries from {DEFAULT_GUIDE_DIR}")
+    guide = Guide()
+    count = guide.index(config.GUIDE_DIR)
+    print(f"Indexed {count} guide entries from {config.GUIDE_DIR}")
     print(f"Collection now has {guide.collection.count()} entries total.")
 
 

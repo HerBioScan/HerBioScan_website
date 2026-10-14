@@ -32,7 +32,7 @@ describe('OcrPipelineService', function () {
 
         $svc = new OcrPipelineService($storage);
 
-        expect(fn() => $svc->submitStoredImages('job-1', [], null, null, null))
+        expect(fn() => $svc->submitStoredImages('job-1', [], null))
             ->toThrow(\RuntimeException::class, 'aborted');
     });
 
@@ -52,7 +52,7 @@ describe('OcrPipelineService', function () {
             'stored_path' => 'some/path.jpg',
             'original_filename' => 'a.jpg',
             'corrected_storage_path' => 'digitisation/corrected/job-1/a_corrected.jpg',
-        ]], null, null, null);
+        ]], null);
 
         Http::assertSent(function ($request) {
             return str_contains($request->body(), 'corrected-bytes');

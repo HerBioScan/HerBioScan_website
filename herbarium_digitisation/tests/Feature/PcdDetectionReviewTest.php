@@ -319,6 +319,7 @@ it('imports detections for a guest job that has no owning user', function () {
 });
 
 it('does not start a retrain run until every split has a verified image', function () {
+    Storage::fake('s3');
     \Illuminate\Support\Facades\Queue::fake();
     $user = User::factory()->create();
     \App\Models\PipelineSetting::updatePcdRetrainThreshold(2);
@@ -349,6 +350,7 @@ it('does not start a retrain run until every split has a verified image', functi
 });
 
 it('refuses to start a retrain run while a split has no verified images', function () {
+    Storage::fake('s3');
     \Illuminate\Support\Facades\Queue::fake();
     $user = User::factory()->create();
 
@@ -452,6 +454,7 @@ it('counts base-dataset images towards train/val readiness, but test needs a ver
 });
 
 it('stores the requested epochs on the run', function () {
+    Storage::fake('s3');
     \Illuminate\Support\Facades\Queue::fake();
     $user = User::factory()->create();
 
@@ -539,6 +542,7 @@ it('cancels a running run via Herbascan and closes it locally even if Herbascan 
 });
 
 it('only retries a failed run, reusing its epochs', function () {
+    Storage::fake('s3');
     \Illuminate\Support\Facades\Queue::fake();
     $admin = User::factory()->create(['role' => 'admin']);
     foreach (['train', 'val', 'test'] as $split) {

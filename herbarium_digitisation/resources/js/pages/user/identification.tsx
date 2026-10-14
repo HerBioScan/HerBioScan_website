@@ -6,6 +6,12 @@ import { formatScientificName } from '@/lib/formatScientificName';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
 import {
+    ACCEPT,
+    filesFromDrop,
+    filterImages,
+    folderInputProps,
+} from '@/lib/imageFiles';
+import {
     ChevronRight,
     ChevronDown,
     X,
@@ -224,6 +230,76 @@ const Dropzone = styled.div<{ $canClick: boolean; $isHistoryView?: boolean }>`
       pointer-events: none;
     }
   `}
+`;
+
+const BatchControls = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+    font-size: 0.8rem;
+    color: ${(props) => props.theme.mutedText};
+`;
+
+const BatchButton = styled.button`
+    padding: 0.4rem 0.8rem;
+    border-radius: 0.6rem;
+    border: 1px solid ${(props) => props.theme.mutedText + '80'};
+    background: transparent;
+    color: ${(props) => props.theme.text};
+    font-weight: 600;
+    font-size: 0.8rem;
+    cursor: pointer;
+
+    &:hover {
+        border-color: ${(props) => props.theme.accent};
+    }
+`;
+
+const BatchStrip = styled.div`
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    padding-bottom: 0.25rem;
+    overflow-x: auto;
+`;
+
+const BatchThumb = styled.button<{ $active: boolean }>`
+    position: relative;
+    flex: 0 0 auto;
+    width: 4.5rem;
+    height: 4.5rem;
+    padding: 0;
+    border-radius: 0.6rem;
+    overflow: hidden;
+    cursor: pointer;
+    background: ${(props) => props.theme.background};
+    border: 2px solid
+        ${(props) => (props.$active ? props.theme.accent : 'transparent')};
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+`;
+
+const BatchBadge = styled.span<{ $status: string }>`
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0.1rem 0;
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-align: center;
+    color: #fff;
+    background: ${(props) =>
+        props.$status === 'failed'
+            ? '#c0392b'
+            : props.$status === 'completed' || props.$status === 'corrected'
+              ? '#2e8b57'
+              : '#555'};
 `;
 
 const ReadOnlyBadge = styled.div`
@@ -880,6 +956,26 @@ export default function Identification() {
 
     // Submission-level error (POST to /api/identify failed before a request_id was issued)
     const [serviceError, setServiceError] = useState<string | null>(null);
+    const [skippedNotice, setSkippedNotice] = useState<string | null>(null);
+
+    // Batch queue (only used when more than one image is picked)
+    type BatchItem = {
+        file: File;
+        previewUrl: string;
+        requestId: number | null;
+        status:
+            | 'queued'
+            | 'uploading'
+            | 'pending'
+            | 'processing'
+            | 'completed'
+            | 'corrected'
+            | 'failed';
+        error?: string;
+    };
+    const [batch, setBatch] = useState<BatchItem[]>([]);
+    const [batchSelected, setBatchSelected] = useState<number | null>(null);
+    const folderInputRef = useRef<HTMLInputElement>(null);
 
     //Human in the loop:
     const [speciesOptions, setSpeciesOptions] = useState<any[]>([]);
@@ -918,59 +1014,64 @@ export default function Identification() {
         };
     }, []);
 
-    // On component mount, check if we're in history view and load existing request status
-    useEffect(() => {
-        const loadExistingRequest = async () => {
-            if (!id) return;
+    // Load an existing request's status/result into the detail panel. Used by
+    // history view and by selecting an item in the batch queue.
+    const latestLoadRef = useRef<number | null>(null);
+    const loadRequest = async (reqId: number) => {
+        latestLoadRef.current = reqId;
+        setPredictionLoading(true);
+        try {
+            const res = await fetch(`/api/identification-status/${reqId}`);
+            const data = await res.json();
 
-            setPredictionLoading(true);
-            try {
-                const res = await fetch(`/api/identification-status/${id}`);
-                const data = await res.json();
+            // The user picked another queue item while this was in flight.
+            if (latestLoadRef.current !== reqId) return;
 
-                if (
-                    data.status === 'completed' ||
-                    data.status === 'corrected'
-                ) {
-                    // 1. Use the fully-formed, signed image_url returned from the Laravel model accessor
-                    setImageUrl(data.image_url);
-                    setCurrentFile(null);
+            if (
+                data.status === 'completed' ||
+                data.status === 'corrected'
+            ) {
+                // 1. Use the fully-formed, signed image_url returned from the Laravel model accessor
+                setImageUrl(data.image_url);
+                setCurrentFile(null);
 
-                    // 2. Use the fully-formed heatmap_url returned from your Laravel controller
-                    setHeatmapUrl(data.heatmap_url);
+                // 2. Use the fully-formed heatmap_url returned from your Laravel controller
+                setHeatmapUrl(data.heatmap_url);
 
-                    setPredictions(
-                        (data.predictions || []).map((p: any) => ({
-                            name: p.species,
-                            score: Number(p.confidence),
-                            refs: getRefs(p.class_index),
-                        })),
-                    );
-                    setJobMeta(data);
-                    setActiveTab('raw');
-                    setPredictionLoading(false);
-                } else if (
-                    data.status === 'processing' ||
-                    data.status === 'pending'
-                ) {
-                    setImageUrl(data.image_url);
-                    setJobMeta(data);
-                    setRequestId(data.id);
-                    setPredictionLoading(true);
-                } else if (data.status === 'failed') {
-                    setJobFailed(true);
-                    setJobErrorMessage(data.error_message || null);
-                    setPredictionLoading(false);
-                } else {
-                    setPredictionLoading(false);
-                }
-            } catch (err) {
-                console.error('Failed to load existing identification:', err);
+                setPredictions(
+                    (data.predictions || []).map((p: any) => ({
+                        name: p.species,
+                        score: Number(p.confidence),
+                        refs: getRefs(p.class_index),
+                    })),
+                );
+                setJobMeta(data);
+                setActiveTab('raw');
+                setPredictionLoading(false);
+            } else if (
+                data.status === 'processing' ||
+                data.status === 'pending'
+            ) {
+                setImageUrl(data.image_url);
+                setJobMeta(data);
+                setRequestId(data.id);
+                setPredictionLoading(true);
+            } else if (data.status === 'failed') {
+                setJobFailed(true);
+                setJobErrorMessage(data.error_message || null);
+                setPredictionLoading(false);
+            } else {
                 setPredictionLoading(false);
             }
-        };
+        } catch (err) {
+            console.error('Failed to load existing identification:', err);
+            setPredictionLoading(false);
+        }
+    };
 
-        loadExistingRequest();
+    // On component mount, check if we're in history view and load existing request status
+    useEffect(() => {
+        if (id) void loadRequest(id);
     }, [id]);
 
     // WebSocket subscription — replaces the old setInterval polling.
@@ -1142,9 +1243,13 @@ export default function Identification() {
     // Block navigation while a file is uploading / being submitted
     // (before the request_id is returned). Once the job is queued the user
     // can safely leave — they will be notified via the bell.
+    const batchUploading = batch.some(
+        (item) => item.status === 'queued' || item.status === 'uploading',
+    );
     useEffect(() => {
         const isPreSubmission =
-            predictionloading && !requestId && !isHistoryView;
+            (predictionloading && !requestId && !isHistoryView) ||
+            batchUploading;
         if (!isPreSubmission) return;
 
         const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -1161,7 +1266,71 @@ export default function Identification() {
             window.removeEventListener('beforeunload', handleBeforeUnload);
             removeInertiaGuard();
         };
-    }, [predictionloading, requestId, isHistoryView, t]);
+    }, [predictionloading, requestId, isHistoryView, batchUploading, t]);
+
+    // Show the selected queue item in the detail panel. Re-runs when the item's
+    // request id arrives (upload finished) or its upload fails.
+    const selectedItem =
+        batchSelected !== null ? (batch[batchSelected] ?? null) : null;
+    const selectedRequestId = selectedItem?.requestId ?? null;
+    const selectedFailed = selectedItem?.status === 'failed';
+    useEffect(() => {
+        if (!selectedItem) return;
+
+        resetResultState();
+        setActiveTab('raw');
+        setImageUrl(selectedItem.previewUrl);
+        setCurrentFile(selectedItem.file);
+
+        if (selectedItem.requestId) {
+            setRequestId(selectedItem.requestId);
+            void loadRequest(selectedItem.requestId);
+        } else if (selectedItem.status === 'failed') {
+            latestLoadRef.current = null;
+            setPredictionLoading(false);
+            setServiceError(selectedItem.error ?? null);
+        } else {
+            latestLoadRef.current = null;
+            setPredictionLoading(true); // still queued / uploading
+        }
+    }, [batchSelected, selectedRequestId, selectedFailed]);
+
+    // Keep the queue strip's status badges fresh. At most 10 unfinished items
+    // are polled per tick (the server processes them roughly in order).
+    useEffect(() => {
+        const unfinished = (item: BatchItem) =>
+            item.requestId !== null &&
+            (item.status === 'pending' || item.status === 'processing');
+        if (!batch.some(unfinished)) return;
+
+        const interval = setInterval(async () => {
+            const targets = batch.filter(unfinished).slice(0, 10);
+            const results = await Promise.all(
+                targets.map(async (item) => {
+                    try {
+                        const res = await fetch(
+                            `/api/identification-status/${item.requestId}`,
+                        );
+                        return [item.requestId, (await res.json()).status];
+                    } catch {
+                        return null;
+                    }
+                }),
+            );
+            const latest = new Map(
+                results.filter(Boolean) as [number, BatchItem['status']][],
+            );
+            setBatch((prev) =>
+                prev.map((item) =>
+                    item.requestId !== null && latest.has(item.requestId)
+                        ? { ...item, status: latest.get(item.requestId)! }
+                        : item,
+                ),
+            );
+        }, 4000);
+
+        return () => clearInterval(interval);
+    }, [batch]);
 
     // Handle file upload
     const getCsrfHeader = (): Record<string, string> => {
@@ -1184,74 +1353,162 @@ export default function Identification() {
         return metaToken ? { 'X-CSRF-TOKEN': metaToken } : {};
     };
 
-    async function handleFileSelect(
-        event: React.ChangeEvent<HTMLInputElement>,
-    ) {
-        if (isHistoryView) return;
-        const file = event.target.files?.[0];
-        if (!file) return;
-
-        // Reset all prior error / result state for the new attempt
+    // Reset all prior error / result state before showing a different image.
+    function resetResultState() {
         setServiceError(null);
         setJobFailed(false);
         setJobErrorMessage(null);
         setPredictions([]);
         setRequestId(null);
         setConfirmationMessage(null);
-
-        setImageUrl(URL.createObjectURL(file));
-        setCurrentFile(file);
         setHeatmapUrl(null);
-        setPredictionLoading(true);
+        setJobMeta(null);
+    }
 
+    // POST one image to /api/identify and return its request id.
+    // Throws Error(message) for HTTP errors; network failures surface as TypeError.
+    async function postIdentify(file: File): Promise<number> {
         const formData = new FormData();
         formData.append('file', file);
 
-        try {
-            const response = await fetch('/api/identify', {
-                method: 'POST',
-                headers: {
-                    ...getCsrfHeader(),
-                },
-                body: formData,
-                credentials: 'include',
-            });
+        const response = await fetch('/api/identify', {
+            method: 'POST',
+            headers: {
+                ...getCsrfHeader(),
+            },
+            body: formData,
+            credentials: 'include',
+        });
 
-            if (!response.ok) {
-                const errorText = await response.text();
-                console.error(
-                    `Identify endpoint returned ${response.status}`,
-                    errorText,
-                );
-                // Prefer the server's own message (e.g. storage unavailable)
-                let serverError: string | null = null;
-                try {
-                    serverError = JSON.parse(errorText)?.error ?? null;
-                } catch {
-                    // non-JSON body (HTML error page) — fall back below
-                }
-                setPredictionLoading(false);
-                setImageUrl(null);
-                setServiceError(
-                    serverError ??
+        if (!response.ok) {
+            const errorText = await response.text();
+            console.error(
+                `Identify endpoint returned ${response.status}`,
+                errorText,
+            );
+            // Prefer the server's own message (e.g. storage unavailable)
+            let serverError: string | null = null;
+            try {
+                const body = JSON.parse(errorText);
+                serverError =
+                    body?.error ?? body?.errors?.file?.[0] ?? null;
+            } catch {
+                // non-JSON body (HTML error page) — fall back below
+            }
+            throw new Error(
+                serverError ??
                     (response.status >= 500
                         ? t('identification.pipelineNotResponding')
                         : t('identification.submissionFailed', {
                               status: response.status,
                           })),
-                );
-                return;
-            }
+            );
+        }
 
-            const data = await response.json();
-            setRequestId(data.request_id);
+        return (await response.json()).request_id;
+    }
+
+    const uploadErrorText = (err: unknown) =>
+        err instanceof TypeError
+            ? t('identification.cannotReachServerCheck')
+            : err instanceof Error
+              ? err.message
+              : t('identification.cannotReachServerCheck');
+
+    async function submitSingle(file: File) {
+        setBatch([]);
+        setBatchSelected(null);
+        resetResultState();
+
+        setImageUrl(URL.createObjectURL(file));
+        setCurrentFile(file);
+        setPredictionLoading(true);
+
+        try {
+            setRequestId(await postIdentify(file));
             setPredictionLoading(true);
         } catch (err) {
             console.error('Identify API error:', err);
             setPredictionLoading(false);
             setImageUrl(null);
-            setServiceError(t('identification.cannotReachServerCheck'));
+            setServiceError(uploadErrorText(err));
         }
+    }
+
+    async function submitBatch(files: File[]) {
+        const items: BatchItem[] = files.map((file) => ({
+            file,
+            previewUrl: URL.createObjectURL(file),
+            requestId: null,
+            status: 'queued',
+        }));
+        const patch = (index: number, change: Partial<BatchItem>) =>
+            setBatch((prev) =>
+                prev.map((item, i) =>
+                    i === index ? { ...item, ...change } : item,
+                ),
+            );
+
+        setBatch(items);
+        setBatchSelected(0);
+
+        // A few uploads at a time; the server queue + FastAPI do the real work.
+        let next = 0;
+        const worker = async () => {
+            while (next < items.length) {
+                const index = next++;
+                patch(index, { status: 'uploading' });
+                try {
+                    patch(index, {
+                        requestId: await postIdentify(items[index].file),
+                        status: 'pending',
+                    });
+                } catch (err) {
+                    console.error('Identify API error:', err);
+                    patch(index, {
+                        status: 'failed',
+                        error: uploadErrorText(err),
+                    });
+                }
+            }
+        };
+        await Promise.all([worker(), worker(), worker()]);
+    }
+
+    function handleFiles(picked: File[]) {
+        if (isHistoryView) return;
+        const { accepted, skipped } = filterImages(picked);
+
+        if (accepted.length === 0) {
+            if (skipped > 0) {
+                setServiceError(
+                    t('identification.noImagesInSelection', { n: skipped }),
+                );
+            }
+            return;
+        }
+
+        if (skipped > 0) {
+            setSkippedNotice(t('identification.nonImagesSkipped', { n: skipped }));
+        } else {
+            setSkippedNotice(null);
+        }
+
+        void (accepted.length === 1
+            ? submitSingle(accepted[0])
+            : submitBatch(accepted));
+    }
+
+    function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
+        handleFiles(event.target.files ? Array.from(event.target.files) : []);
+        // Reset so picking the same files/folder again re-fires onChange.
+        event.target.value = '';
+    }
+
+    async function handleDrop(event: React.DragEvent<HTMLElement>) {
+        event.preventDefault();
+        if (isHistoryView || activeTab !== 'raw') return;
+        handleFiles(await filesFromDrop(event.dataTransfer));
     }
 
     async function handleConfirmSpecies() {
@@ -1472,15 +1729,29 @@ export default function Identification() {
                                     activeTab === 'raw' &&
                                     fileInputRef.current?.click()
                                 }
+                                onDragOver={(e) => e.preventDefault()}
+                                onDrop={(e) => void handleDrop(e)}
                             >
                                 {/* Always show the file input if not history view */}
                                 {!isHistoryView && (
-                                    <input
-                                        type="file"
-                                        ref={fileInputRef}
-                                        hidden
-                                        onChange={handleFileSelect}
-                                    />
+                                    <>
+                                        <input
+                                            type="file"
+                                            ref={fileInputRef}
+                                            hidden
+                                            accept={ACCEPT}
+                                            multiple
+                                            onChange={handleFileSelect}
+                                        />
+                                        <input
+                                            type="file"
+                                            ref={folderInputRef}
+                                            hidden
+                                            multiple
+                                            {...folderInputProps}
+                                            onChange={handleFileSelect}
+                                        />
+                                    </>
                                 )}
 
                                 {!imageUrl ? (
@@ -1586,6 +1857,46 @@ export default function Identification() {
                                     </>
                                 )}
                             </Dropzone>
+
+                            {!isHistoryView && (
+                                <BatchControls>
+                                    <BatchButton
+                                        type="button"
+                                        onClick={() =>
+                                            folderInputRef.current?.click()
+                                        }
+                                    >
+                                        {t('identification.chooseFolder')}
+                                    </BatchButton>
+                                    {skippedNotice && (
+                                        <span>{skippedNotice}</span>
+                                    )}
+                                </BatchControls>
+                            )}
+
+                            {batch.length > 1 && (
+                                <BatchStrip>
+                                    {batch.map((item, i) => (
+                                        <BatchThumb
+                                            key={i}
+                                            type="button"
+                                            $active={batchSelected === i}
+                                            title={item.error ?? item.file.name}
+                                            onClick={() => setBatchSelected(i)}
+                                        >
+                                            <img
+                                                src={item.previewUrl}
+                                                alt={item.file.name}
+                                            />
+                                            <BatchBadge $status={item.status}>
+                                                {t(
+                                                    `identification.batchStatus.${item.status}`,
+                                                )}
+                                            </BatchBadge>
+                                        </BatchThumb>
+                                    ))}
+                                </BatchStrip>
+                            )}
                         </Card>
                     </LeftColumn>
 

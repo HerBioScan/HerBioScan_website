@@ -61,7 +61,6 @@ class DigitisationController extends Controller
                 'run_name'            => $job->job_name,
                 'status'              => $job->status,
                 'iqc_status'          => $job->iqc_status,
-                'ocr_engine'          => $job->ocr_engine,
                 'progress_step'       => $job->progress_step,
                 'error_message'       => $job->error_message,
                 'result_files'        => $job->result_files,
@@ -75,11 +74,6 @@ class DigitisationController extends Controller
 
         return Inertia::render('user/digitisation', [
             'jobs'    => $jobs,
-            'ocrConfig' => [
-                'default_engine' => $this->defaultOcrEngine(),
-                'engines' => $this->allowedOcrEngines(),
-                'fallback_policy' => $this->ocrFallbackPolicy(),
-            ],
             'pipelineSettings' => [
                 'iqc_enabled' => PipelineSetting::iqcEnabled(),
                 'cc_enabled' => PipelineSetting::ccEnabled(),
@@ -174,7 +168,6 @@ class DigitisationController extends Controller
                 'run_name' => $job->job_name,
                 'iqc_status' => $job->iqc_status ?? 'pending',
                 'ocr_status' => $job->ocr_status ?? 'pending',
-                'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
                 'ocr_progress_step' => $job->ocr_progress_step,
                 'ocr_error_message' => $job->ocr_error_message,
                 'herbascan_status' => $job->status ?? 'pending',
@@ -215,11 +208,6 @@ class DigitisationController extends Controller
                 'total' => $jobs->total(),
             ],
             'counts' => $counts,
-            'ocr_config' => [
-                'default_engine' => $this->defaultOcrEngine(),
-                'engines' => $this->allowedOcrEngines(),
-                'fallback_policy' => $this->ocrFallbackPolicy(),
-            ],
         ]);
     }
 
@@ -229,16 +217,31 @@ class DigitisationController extends Controller
      */
     public function store(SubmitDigitisationJobRequest $request): RedirectResponse|JsonResponse
     {
-        // Create the local record immediately so we can track IQC and downstream states.
-        $job = $this->ingestion->createJob(
-            $request->input('run_name'),
-            $request->sanitizedConfigOverrides(),
-            $this->defaultOcrEngine(),
-            $request->user()?->getKey(),
-        );
+        $userId = $request->user()?->getKey();
+
+        if ($request->filled('job_id')) {
+            // Later chunk of a batch: append to the job, but only while the
+            // pipeline hasn't started and only to the caller's own job.
+            $job = ExtractJob::where('external_job_id', $request->input('job_id'))
+                ->where('user_id', $userId)
+                ->where('iqc_status', 'pending')
+                ->firstOrFail();
+        } else {
+            // Create the local record immediately so we can track IQC and downstream states.
+            $job = $this->ingestion->createJob(
+                $request->input('run_name'),
+                $request->sanitizedConfigOverrides(),
+                $userId,
+            );
+        }
 
         try {
-            $this->ingestion->ingestFilesIntoJob($job, $request->file('files'));
+            $this->ingestion->storeFiles($job, $request->file('files'));
+
+            // finalize defaults to true so a plain single POST behaves as before.
+            if ($request->boolean('finalize', true)) {
+                $this->ingestion->startPipeline($job, $job->images()->get()->all());
+            }
         } catch (Throwable $e) {
             $job->update([
                 'status'        => 'failed',
@@ -299,7 +302,6 @@ class DigitisationController extends Controller
             ],
             'iqc_status' => $job->iqc_status,
             'ocr_status' => $job->ocr_status,
-            'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
             'ocr_progress_step' => $job->ocr_progress_step,
             'ocr_error_message' => $job->ocr_error_message,
             'progress_step' => $job->progress_step,
@@ -532,32 +534,6 @@ class DigitisationController extends Controller
             $job->update(['job_name' => $runName]);
         }
 
-        $selectedEngine = strtolower(trim((string) $request->input('ocr_engine', $this->defaultOcrEngine())));
-        $allowedEngines = $this->allowedOcrEngines();
-
-        if (!in_array($selectedEngine, $allowedEngines, true)) {
-            return response()->json([
-                'message' => 'Invalid OCR engine selected.',
-                'errors' => [
-                    'ocr_engine' => [
-                        'Selected OCR engine is not supported.',
-                    ],
-                ],
-            ], 422);
-        }
-
-        $fallbackPolicy = strtolower(trim((string) $request->input('fallback_policy', $this->ocrFallbackPolicy())));
-        if (!in_array($fallbackPolicy, ['none', 'per_image'], true)) {
-            return response()->json([
-                'message' => 'Invalid OCR fallback policy selected.',
-                'errors' => [
-                    'fallback_policy' => [
-                        'Selected OCR fallback policy is not supported.',
-                    ],
-                ],
-            ], 422);
-        }
-
         // OCR and HerbaScan run inline (no queue), so a downed/disabled service
         // must never fail the whole request -- each leg is independent, and a
         // problem with one is reported as a non-blocking warning rather than
@@ -580,14 +556,11 @@ class DigitisationController extends Controller
                 $this->ocr->submitStoredImages(
                     $job->external_job_id,
                     $acceptedImages,
-                    $selectedEngine,
-                    $fallbackPolicy,
                     $callbackBaseUrl,
                 );
 
                 $job->update([
                     'ocr_status' => 'queued',
-                    'ocr_engine' => $selectedEngine,
                     'ocr_progress_step' => 'ocr_queued',
                     'ocr_error_message' => null,
                     'ocr_started_at' => $job->ocr_started_at ?? now(),
@@ -648,8 +621,6 @@ class DigitisationController extends Controller
 
         return response()->json([
             'message' => $message,
-            'ocr_engine' => $selectedEngine,
-            'ocr_fallback_policy' => $fallbackPolicy,
             'submitted_images_count' => count($acceptedImages),
             'rejected_images' => $rejectedNames,
             'warnings' => $warnings,
@@ -699,7 +670,7 @@ class DigitisationController extends Controller
                     ])
                     : null,
                 'ocr_status' => $image->ocr_status ?? 'pending',
-                // ocr_text is the raw string produced by the OCR engine (Tesseract/Qwen) before NER/LLM.
+                // ocr_text is the raw string produced by GLM-OCR before the multistage classifier runs.
                 // It is stored separately from ocr_llm_verified so it survives partial-parse failures.
                 'ocr_text' => $image->ocr_text,
                 'llm_verified' => $image->ocr_llm_verified ?? [],
@@ -717,7 +688,6 @@ class DigitisationController extends Controller
             'status' => $job->status,
             'iqc_status' => $job->iqc_status ?? 'pending',
             'ocr_status' => $job->ocr_status ?? 'pending',
-            'ocr_engine' => $job->ocr_engine ?? $this->defaultOcrEngine(),
             'ocr_progress_step' => $job->ocr_progress_step,
             'ocr_error_message' => $job->ocr_error_message,
             'herbascan_status' => $job->status ?? 'pending',
@@ -785,23 +755,44 @@ class DigitisationController extends Controller
                 ];
             });
 
+        // Class lookup for crops whose filename predates the class label:
+        // Crops/Plant/<stem>__cls<id>_<bbox>.jpg shares stem + bbox with the
+        // Segmentation crop, and the id maps to HerbaScan's PLANT_CLASSES.
+        $plantCropClassByKey = [];
+        foreach ($job->artifacts as $artifact) {
+            $name = basename(str_replace('\\', '/', (string) $artifact->source_path));
+            if (str_contains(strtolower(str_replace('\\', '/', (string) $artifact->source_path)), 'crops/plant')
+                && preg_match('/^(.+?)__cls(\d+)_(\d+-\d+-\d+-\d+)\.[^.]+$/', $name, $m)
+            ) {
+                $plantCropClassByKey[$m[1] . '|' . $m[3]] = self::PLANT_CLASSES[(int) $m[2]] ?? null;
+            }
+        }
+
+        $mapArtifact = fn($artifact) => [
+            'component_class' => $this->resolveComponentClass($artifact, $plantCropClassByKey),
+            'artifact_id' => $artifact->artifact_id,
+            'source_path' => $artifact->source_path,
+            'kind' => $artifact->kind,
+            'media_type' => $artifact->media_type,
+            'mime_type' => $artifact->mime_type,
+            'size_bytes' => $artifact->stored_size_bytes ?? $artifact->source_size_bytes,
+            'storage_status' => $artifact->storage_status,
+            'preview_url' => $artifact->isStored()
+                ? route('digitisation.jobs.artifacts.preview', [
+                    'externalJobId' => $job->external_job_id,
+                    'artifactId' => $artifact->artifact_id,
+                ])
+                : null,
+        ];
+
         $segmentationArtifacts = $job->artifacts
-            ->filter(fn($artifact) => $this->isSegmentedArtifact($artifact))
-            ->map(fn($artifact) => [
-                'artifact_id' => $artifact->artifact_id,
-                'source_path' => $artifact->source_path,
-                'kind' => $artifact->kind,
-                'media_type' => $artifact->media_type,
-                'mime_type' => $artifact->mime_type,
-                'size_bytes' => $artifact->stored_size_bytes ?? $artifact->source_size_bytes,
-                'storage_status' => $artifact->storage_status,
-                'preview_url' => $artifact->isStored()
-                    ? route('digitisation.jobs.artifacts.preview', [
-                        'externalJobId' => $job->external_job_id,
-                        'artifactId' => $artifact->artifact_id,
-                    ])
-                    : null,
-            ])
+            ->filter(fn($artifact) => $this->isSegmentedArtifact($artifact, 'segmentation/leaves'))
+            ->map($mapArtifact)
+            ->values();
+
+        $plantComponentArtifacts = $job->artifacts
+            ->filter(fn($artifact) => $this->isSegmentedArtifact($artifact, 'segmentation/plantcomponents'))
+            ->map($mapArtifact)
             ->values();
 
         return response()->json([
@@ -810,6 +801,7 @@ class DigitisationController extends Controller
             'results_imported_at' => $job->results_imported_at?->toIso8601String(),
             'measurements' => $measurements,
             'segmentation_artifacts' => $segmentationArtifacts,
+            'plant_component_artifacts' => $plantComponentArtifacts,
         ]);
     }
 
@@ -1095,15 +1087,48 @@ class DigitisationController extends Controller
         return $normalized;
     }
 
-    private function isSegmentedArtifact(ExtractJobArtifact $artifact): bool
+    /** HerbaScan PLANT_CLASSES (herbascan/detection/detectors.py), keyed by detector class id. */
+    private const PLANT_CLASSES = [
+        0 => 'leaf_whole', 1 => 'leaf_partial', 2 => 'leaflet',
+        3 => 'seed_fruit_one', 4 => 'seed_fruit_many', 5 => 'flower_one', 6 => 'flower_many',
+        7 => 'bud', 8 => 'specimen', 9 => 'roots', 10 => 'wood',
+    ];
+
+    /**
+     * Detector class of a segmentation crop: from its own filename
+     * (<stem>__<class_name>_<bbox>.jpg) when HerbaScan wrote the class there,
+     * otherwise from the matching Crops/Plant crop (same stem + bbox). Null when
+     * neither is available (e.g. the Detectron2 backend's plain __leaf_<bbox>).
+     *
+     * @param  array<string, string|null>  $plantCropClassByKey
+     */
+    private function resolveComponentClass(ExtractJobArtifact $artifact, array $plantCropClassByKey): ?string
     {
+        $name = basename(str_replace('\\', '/', (string) $artifact->source_path));
+        if (!preg_match('/^(.+?)__(.+?)_(\d+-\d+-\d+-\d+)\.[^.]+$/', $name, $m)) {
+            return null;
+        }
+
+        if (in_array($m[2], self::PLANT_CLASSES, true)) {
+            return $m[2];
+        }
+
+        return $plantCropClassByKey[$m[1] . '|' . $m[3]] ?? null;
+    }
+
+    private function isSegmentedArtifact(ExtractJobArtifact $artifact, string $folder): bool
+    {
+        // $folder is 'segmentation/leaves' (leaf classes only) or
+        // 'segmentation/plantcomponents' (non-leaf organs: flowers, fruit, bud,
+        // specimen, roots, wood) — HerbaScan keeps the two in separate folders.
         // "Leaf Components" is meant to show only actual segmented leaf crops
-        // (HerbaScan writes those to Segmentation/Leaves/<stem>__leaf_N.jpg,
+        // (HerbaScan writes those to Segmentation/Leaves/<stem>__leaf_<bbox>.jpg,
         // one per record.segmentation_leaves entry) — not every image artifact
         // the job produced (archival crops of rulers/labels/barcodes, full-page
         // overlays/censored images, or non-leaf plant parts like flowers/seeds/
         // wood/roots under Crops/Plant). Those never have a matching measurement
-        // row, since measurements are leaf landmark results.
+        // row, since measurements are leaf landmark results. Non-leaf masks are
+        // served separately under 'plant_component_artifacts'.
         $isImage = false;
         $mediaType = strtolower((string) ($artifact->media_type ?? ''));
         if ($mediaType !== '') {
@@ -1118,7 +1143,7 @@ class DigitisationController extends Controller
         }
 
         $normalizedPath = str_replace('\\', '/', (string) ($artifact->source_path ?? ''));
-        return str_contains(strtolower($normalizedPath), 'segmentation/leaves');
+        return str_contains(strtolower($normalizedPath), $folder);
     }
 
     private function extractEditableDetails(array $llmVerified): array
@@ -1209,50 +1234,6 @@ class DigitisationController extends Controller
         }
 
         return null;
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function allowedOcrEngines(): array
-    {
-        $configured = config('services.ocr_pipeline.engines', ['tesseract', 'qwen']);
-
-        if (is_string($configured)) {
-            $configured = explode(',', $configured);
-        }
-
-        $normalized = collect(is_array($configured) ? $configured : [])
-            ->filter(fn($value) => is_string($value) && trim($value) !== '')
-            ->map(fn($value) => strtolower(trim((string) $value)))
-            ->unique()
-            ->values()
-            ->all();
-
-        if ($normalized === []) {
-            return ['tesseract'];
-        }
-
-        return $normalized;
-    }
-
-    private function defaultOcrEngine(): string
-    {
-        $allowed = $this->allowedOcrEngines();
-        $default = strtolower(trim((string) config('services.ocr_pipeline.default_engine', 'tesseract')));
-
-        return in_array($default, $allowed, true)
-            ? $default
-            : $allowed[0];
-    }
-
-    private function ocrFallbackPolicy(): string
-    {
-        $policy = strtolower(trim((string) config('services.ocr_pipeline.fallback_policy', 'per_image')));
-
-        return in_array($policy, ['none', 'per_image'], true)
-            ? $policy
-            : 'per_image';
     }
 
     private function resolveOcrCallbackBaseUrl(Request $request): string

@@ -2,6 +2,8 @@
 
 ## 1. Standalone GLM-OCR pipeline
 
+> **Update:** GLM-OCR is now the sole OCR engine and is merged into `app.py` on :8002. `glm_app.py`, `qwen_app.py`, `qwen_pipeline.py`, Tesseract (`ocr_engine.py`), NER and `llm_check.py` were removed, and Laravel no longer sends `ocr_engine`/`fallback_policy`. The text below is kept as historical context.
+
 Added a third OCR pipeline alongside Tesseract (`app.py`) and Qwen (`qwen_app.py`), following the Qwen service's architecture. Scoped as **standalone only** — not wired into `app.py`'s engine selector or the Laravel frontend.
 
 - **`app/glm_pipeline.py`** — textbox-only YOLO detection (`conf >= 0.7`, `cls == 0`, no line detection), regions sorted into reading order, then zero-gap vertical concat (crops stacked flush with matched widths — GLM treats whitespace as end-of-document), then GLM-OCR inference via `apply_chat_template` + `generate`. Logic ported from the user-supplied `glm3.py` reference script.

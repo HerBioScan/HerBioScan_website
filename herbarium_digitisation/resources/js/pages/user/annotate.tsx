@@ -73,7 +73,7 @@ import {
 // Matches the digitisation_pipeline OCR output layout: one folder per
 // specimen containing raw_ocr.txt (the text fed to the VLM), concat.jpg
 // (the concatenated region crops the VLM actually saw), and optionally
-// other pipeline artifacts (qwen_output.txt, metrics.json, ...) we ignore.
+// other pipeline artifacts (metrics.json, ...) we ignore.
 const RAW_OCR_FILENAME = 'raw_ocr.txt';
 const CONCAT_FILENAME_PATTERN = /^concat\.(png|jpe?g)$/i;
 const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png'];
