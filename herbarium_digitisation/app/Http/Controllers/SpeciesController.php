@@ -77,7 +77,7 @@ class SpeciesController extends Controller
         }
 
         foreach ($attributeIds as $attributeId) {
-            $query->whereHas('traits', fn ($t) => $t->where('attribute_id', $attributeId));
+            $query->whereHas('traits', fn ($t) => $t->where('species_attributes.attribute_id', $attributeId));
         }
 
         $candidates = $query->orderBy('scientific_name')
