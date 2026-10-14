@@ -133,6 +133,7 @@ const TRAIT_INFO: Record<string, TraitInfoData> = {
     habit: {
         intro: 'How tall the tree grows relative to the forest canopy:',
         items: [
+            { term: 'Canopy', meaning: 'the upper leafy layer formed by the crowns of forest trees' },
             { term: 'Emergent Tree', meaning: 'rises above the canopy' },
             { term: 'Main Canopy Tree', meaning: 'part of the main canopy layer' },
         ],
