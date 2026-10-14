@@ -8,23 +8,29 @@ use App\Models\PlantSpecies;
 use App\Models\SpeciesAttribute;
 use App\Services\PlantMeasurementAggregationService;
 use App\Services\WfoSpeciesLookupService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 class SpeciesController extends Controller
 {
+    private const PAGE_SIZE = 10;
+
+    // Grid-view "list mode" shows every row that matches the current filters
+    // (no slicing); this caps how many rows that mode can ever pull per request.
+    private const MAX_PER_PAGE = 1000;
+
     public function __construct(
         private WfoSpeciesLookupService $wfoLookup,
         private PlantMeasurementAggregationService $measurements,
     ) {
     }
 
-    public function index()
+    public function index(Request $request)
     {
-        $species = PlantSpecies::query()
-            ->with('traits:attribute_id')
-            ->orderBy('scientific_name')
-            ->get(['plant_id', 'scientific_name', 'sample_sheet_image_path', 'sample_field_photo_path']);
+        $tab = $request->query('tab') === 'specimens' ? 'specimens' : 'species';
+        $perPage = max(1, min(self::MAX_PER_PAGE, (int) $request->query('per_page', self::PAGE_SIZE)));
 
         $attributes = SpeciesAttribute::query()
             ->withCount('species')
@@ -32,89 +38,185 @@ class SpeciesController extends Controller
             ->orderBy('name')
             ->get(['attribute_id', 'name', 'category']);
 
-        // Prefer the same generated sheet thumbnails the map page uses over the
-        // (often large, externally-hosted) plant_species sample images.
+        $speciesResult = $tab === 'species'
+            ? $this->paginatedSpecies($request, $perPage)
+            : ['data' => [], 'meta' => $this->emptyMeta($perPage)];
+
+        $specimensResult = $tab === 'specimens'
+            ? $this->paginatedSpecimens($request, $perPage)
+            : ['data' => [], 'meta' => $this->emptyMeta($perPage)];
+
+        return Inertia::render('user/species', [
+            'species' => $speciesResult['data'],
+            'speciesMeta' => $speciesResult['meta'],
+            'specimens' => $specimensResult['data'],
+            'specimensMeta' => $specimensResult['meta'],
+            'attributes' => $attributes,
+            'measurementBounds' => $this->measurements->globalBoundsByComponentType(),
+        ]);
+    }
+
+    /**
+     * Search + attribute filters run in SQL (indexed scientific_name, pivot
+     * lookup). The measurement-range filter stays in PHP, same as before,
+     * because it filters on a per-plant AVERAGE across sheets, not a raw
+     * column - but it now only has to average the already-narrowed candidate
+     * set instead of every species in the system.
+     */
+    private function paginatedSpecies(Request $request, int $perPage): array
+    {
+        $search = trim((string) $request->query('q', ''));
+        $attributeIds = $this->toIntArray($request->query('attrs', []));
+        $ranges = $this->parseRanges($request->query('ranges', []));
+        $page = max(1, (int) $request->query('page', 1));
+
+        $query = PlantSpecies::query()->with('traits:attribute_id');
+
+        if ($search !== '') {
+            $query->where('scientific_name', 'like', "%{$search}%");
+        }
+
+        foreach ($attributeIds as $attributeId) {
+            $query->whereHas('traits', fn ($t) => $t->where('attribute_id', $attributeId));
+        }
+
+        $candidates = $query->orderBy('scientific_name')
+            ->get(['plant_id', 'scientific_name', 'sample_sheet_image_path', 'sample_field_photo_path']);
+
+        $measurementAverages = $this->measurements->averagesByPlantIds($candidates->pluck('plant_id')->all());
+
+        if (!empty($ranges)) {
+            $candidates = $candidates->filter(function ($plant) use ($ranges, $measurementAverages) {
+                $averages = $measurementAverages[$plant->plant_id] ?? [];
+
+                foreach ($ranges as [$organ, $field, $min, $max]) {
+                    $value = $averages[$organ][$field] ?? null;
+                    if ($value === null || $value < $min || $value > $max) {
+                        return false;
+                    }
+                }
+
+                return true;
+            })->values();
+        }
+
+        $total = $candidates->count();
+        $pageItems = $candidates->forPage($page, $perPage)->values();
+
         $thumbnailsByPlantId = HerbariumSheets::query()
-            ->whereIn('plant_id', $species->pluck('plant_id'))
+            ->whereIn('plant_id', $pageItems->pluck('plant_id'))
             ->whereNotNull('sheet_thumbnail_path')
             ->select('plant_id', 'sheet_thumbnail_path')
             ->get()
             ->groupBy('plant_id')
             ->map(fn ($sheets) => $sheets->first()->sheet_thumbnail_path);
 
-        // Total digitised-sheet count per species (separate from the thumbnail
-        // query above, which only counts sheets that HAVE a thumbnail).
         $sheetCountsByPlantId = HerbariumSheets::query()
-            ->whereIn('plant_id', $species->pluck('plant_id'))
+            ->whereIn('plant_id', $pageItems->pluck('plant_id'))
             ->selectRaw('plant_id, COUNT(*) as sheet_count')
             ->groupBy('plant_id')
             ->pluck('sheet_count', 'plant_id');
 
-        $measurementAveragesByPlantId = $this->measurements->averagesByPlantIds($species->pluck('plant_id')->all());
-
-        $species = $species->map(function ($plant) use ($thumbnailsByPlantId, $sheetCountsByPlantId, $measurementAveragesByPlantId) {
+        $data = $pageItems->map(function ($plant) use ($thumbnailsByPlantId, $sheetCountsByPlantId, $measurementAverages) {
             $thumbnailPath = $thumbnailsByPlantId->get($plant->plant_id);
-            $plant->thumbnail_url = $thumbnailPath
-                ? Storage::disk('s3')->temporaryUrl($thumbnailPath, now()->addMinutes(15))
-                : null;
 
+            $plant->thumbnail_url = $thumbnailPath ? $this->signedUrl($thumbnailPath) : null;
             $plant->sheets_count = (int) ($sheetCountsByPlantId->get($plant->plant_id) ?? 0);
-            $plant->measurements = $measurementAveragesByPlantId[$plant->plant_id] ?? [];
+            $plant->measurements = $measurementAverages[$plant->plant_id] ?? [];
             $plant->attribute_ids = $plant->traits->pluck('attribute_id')->values()->all();
             $plant->unsetRelation('traits');
 
             return $plant;
-        });
+        })->values();
 
-        $specimens = HerbariumSheets::query()
+        return ['data' => $data, 'meta' => $this->meta($page, $perPage, $total)];
+    }
+
+    private function paginatedSpecimens(Request $request, int $perPage): array
+    {
+        $search = trim((string) $request->query('q', ''));
+        $mineOnly = $request->boolean('mine');
+        $page = max(1, (int) $request->query('page', 1));
+        $highlightSheetId = $request->query('highlight');
+        $currentUserId = $request->user()?->user_id;
+
+        $query = HerbariumSheets::query()
             ->with([
                 'sourceImage.job:job_id,user_id',
                 'sourceImage.job.user:user_id,name',
                 'lastAnnotatedBy:user_id,name',
-            ])
-            ->orderByDesc('created_at')
-            ->get([
-                'sheet_id',
-                'plant_id',
-                'scientific_name',
-                'collector_name',
-                'locality',
-                'country',
-                'collection_date',
-                'sheet_thumbnail_path',
-                'sheet_original_path',
-                'source_image_id',
-                'created_at',
-                'last_annotated_at',
-                'last_annotated_by',
-            ])
-            ->map(function ($sheet) {
-                $uploader = $sheet->sourceImage?->job?->user;
+            ]);
 
-                return [
-                    'sheet_id' => $sheet->sheet_id,
-                    'plant_id' => $sheet->plant_id,
-                    'scientific_name' => $sheet->scientific_name,
-                    'collector_name' => $sheet->collector_name,
-                    'locality' => $sheet->locality,
-                    'country' => $sheet->country,
-                    'collection_date' => $sheet->collection_date?->toIso8601String(),
-                    'thumbnail_url' => $sheet->sheet_thumbnail_path
-                        ? Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15))
-                        : null,
-                    'created_at' => $sheet->created_at?->toIso8601String(),
-                    'uploaded_by_user_id' => $uploader?->user_id,
-                    'uploaded_by_name' => $uploader?->name,
-                    'last_annotated_at' => $sheet->last_annotated_at?->toIso8601String(),
-                    'last_annotated_by_name' => $sheet->lastAnnotatedBy?->name,
-                ];
+        if ($mineOnly && $currentUserId) {
+            $query->whereHas('sourceImage.job', fn ($j) => $j->where('user_id', $currentUserId));
+        }
+
+        if ($search !== '') {
+            $query->where(function ($w) use ($search) {
+                $w->where('scientific_name', 'like', "%{$search}%")
+                    ->orWhere('collector_name', 'like', "%{$search}%");
             });
+        }
 
-        return Inertia::render('user/species', [
-            'species' => $species,
-            'specimens' => $specimens,
-            'attributes' => $attributes,
+        $query->orderByDesc('created_at')->orderByDesc('sheet_id');
+
+        // Jump straight to the page containing the just-saved specimen (the
+        // annotation editor redirects here with ?highlight=<sheet_id>) instead
+        // of landing on page 1 of an unrelated list.
+        if ($highlightSheetId && !$request->filled('page')) {
+            $target = HerbariumSheets::query()->find($highlightSheetId, ['sheet_id', 'created_at']);
+
+            if ($target) {
+                $countBefore = (clone $query)->where(function ($w) use ($target) {
+                    $w->where('created_at', '>', $target->created_at)
+                        ->orWhere(function ($w2) use ($target) {
+                            $w2->where('created_at', $target->created_at)
+                                ->where('sheet_id', '>', $target->sheet_id);
+                        });
+                })->count();
+
+                $page = (int) floor($countBefore / $perPage) + 1;
+            }
+        }
+
+        $total = (clone $query)->count();
+        $sheets = $query->forPage($page, $perPage)->get([
+            'sheet_id',
+            'plant_id',
+            'scientific_name',
+            'collector_name',
+            'locality',
+            'country',
+            'collection_date',
+            'sheet_thumbnail_path',
+            'sheet_original_path',
+            'source_image_id',
+            'created_at',
+            'last_annotated_at',
+            'last_annotated_by',
         ]);
+
+        $data = $sheets->map(function ($sheet) {
+            $uploader = $sheet->sourceImage?->job?->user;
+
+            return [
+                'sheet_id' => $sheet->sheet_id,
+                'plant_id' => $sheet->plant_id,
+                'scientific_name' => $sheet->scientific_name,
+                'collector_name' => $sheet->collector_name,
+                'locality' => $sheet->locality,
+                'country' => $sheet->country,
+                'collection_date' => $sheet->collection_date?->toIso8601String(),
+                'thumbnail_url' => $sheet->sheet_thumbnail_path ? $this->signedUrl($sheet->sheet_thumbnail_path) : null,
+                'created_at' => $sheet->created_at?->toIso8601String(),
+                'uploaded_by_user_id' => $uploader?->user_id,
+                'uploaded_by_name' => $uploader?->name,
+                'last_annotated_at' => $sheet->last_annotated_at?->toIso8601String(),
+                'last_annotated_by_name' => $sheet->lastAnnotatedBy?->name,
+            ];
+        })->values();
+
+        return ['data' => $data, 'meta' => $this->meta($page, $perPage, $total)];
     }
 
     public function show($plantId)
@@ -155,11 +257,11 @@ class SpeciesController extends Controller
 
         $sheets = $sheets->map(function ($sheet) use ($sampleMeasurementsBySheetId) {
             $resolvedOriginal = $sheet->sheet_original_path
-                ? Storage::disk('s3')->temporaryUrl($sheet->sheet_original_path, now()->addMinutes(15))
+                ? $this->signedUrl($sheet->sheet_original_path)
                 : ($sheet->sheet_image_path ?? null);
 
             $sheet->sheet_thumbnail_path = $sheet->sheet_thumbnail_path
-                ? Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15))
+                ? $this->signedUrl($sheet->sheet_thumbnail_path)
                 : $resolvedOriginal;
 
             $sheet->measurements = $sampleMeasurementsBySheetId[$sheet->sheet_id] ?? [];
@@ -213,5 +315,88 @@ class SpeciesController extends Controller
     {
         $tokens = preg_split('/\s+/', trim($name));
         return implode(' ', array_slice($tokens, 0, 2));
+    }
+
+    /**
+     * S3 presigned URLs are computed locally (HMAC signing, no network round
+     * trip) but still cost CPU per call, and these pages can sign dozens of
+     * them per request. Cache a bit short of the URL's own validity window so
+     * a cached URL is never served past its expiry.
+     */
+    private function signedUrl(string $path, int $validMinutes = 15): string
+    {
+        $cacheKey = 'species-gallery:signed-url:' . md5($path);
+
+        return Cache::remember(
+            $cacheKey,
+            now()->addMinutes($validMinutes - 5),
+            fn () => Storage::disk('s3')->temporaryUrl($path, now()->addMinutes($validMinutes)),
+        );
+    }
+
+    /**
+     * attrs arrives as a comma-separated string, e.g. "3,7,12".
+     */
+    private function toIntArray($raw): array
+    {
+        if (is_string($raw)) {
+            $raw = $raw === '' ? [] : explode(',', $raw);
+        }
+
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_map('intval', $raw)));
+    }
+
+    /**
+     * ranges arrives as a JSON-encoded string, e.g.
+     * {"whole_leaf":{"avg_area":{"min":1,"max":5}}}.
+     *
+     * @return array<int, array{0: string, 1: string, 2: float, 3: float}>
+     */
+    private function parseRanges($raw): array
+    {
+        $result = [];
+
+        if (is_string($raw)) {
+            $raw = $raw === '' ? [] : (json_decode($raw, true) ?? []);
+        }
+
+        if (!is_array($raw)) {
+            return $result;
+        }
+
+        foreach ($raw as $organ => $fields) {
+            if (!is_array($fields)) {
+                continue;
+            }
+
+            foreach ($fields as $field => $range) {
+                if (!is_array($range) || !isset($range['min'], $range['max'])) {
+                    continue;
+                }
+
+                $result[] = [(string) $organ, (string) $field, (float) $range['min'], (float) $range['max']];
+            }
+        }
+
+        return $result;
+    }
+
+    private function meta(int $page, int $perPage, int $total): array
+    {
+        return [
+            'page' => $page,
+            'perPage' => $perPage,
+            'total' => $total,
+            'totalPages' => max(1, (int) ceil($total / $perPage)),
+        ];
+    }
+
+    private function emptyMeta(int $perPage): array
+    {
+        return ['page' => 1, 'perPage' => $perPage, 'total' => 0, 'totalPages' => 1];
     }
 }

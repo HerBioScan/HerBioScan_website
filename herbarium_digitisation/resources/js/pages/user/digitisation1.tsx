@@ -13,6 +13,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
+import { formatElapsedDuration } from '@/lib/formatElapsedDuration';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
@@ -58,6 +59,9 @@ type OcrResultsResponse = {
     ocr_status: string;
     ocr_progress_step: string | null;
     ocr_error_message: string | null;
+    ocr_started_at: string | null;
+    ocr_completed_at: string | null;
+    ocr_failed_at: string | null;
     herbascan_status: string;
     herbascan_progress_step: string | null;
     uploaded_images_count: number;
@@ -2313,6 +2317,14 @@ export default function Digitisation1() {
     const herbascanStatus =
         data?.herbascan_status ?? data?.status ?? 'pending';
     const herbascanTone = toneForStatus(herbascanStatus);
+    const ocrEndedAt = data?.ocr_completed_at ?? data?.ocr_failed_at ?? null;
+    const herbascanEndedAt =
+        data?.herbascan_completed_at ?? data?.herbascan_failed_at ?? null;
+    const ocrElapsed = formatElapsedDuration(data?.ocr_started_at, ocrEndedAt);
+    const herbascanElapsed = formatElapsedDuration(
+        data?.herbascan_started_at,
+        herbascanEndedAt,
+    );
     const workflowProgress = buildMainWorkflowProgress({
         hasUploadedImages: (data?.uploaded_images_count ?? 0) > 0,
         iqcStatus,
@@ -2895,27 +2907,62 @@ export default function Digitisation1() {
                                 {(statusText !== '' &&
                                     statusText !== 'pending' &&
                                     statusText !== 'not_started') ||
-                                data?.herbascan_started_at ? (
-                                    <InfoRow>
-                                        <label>{t('ocrResults.started')}</label>
-                                        <span>
-                                            {data?.herbascan_started_at
-                                                ? formatDisplayDateTime(
-                                                      data.herbascan_started_at,
-                                                  )
-                                                : '—'}
-                                        </span>
-                                    </InfoRow>
+                                data?.ocr_started_at ? (
+                                    <>
+                                        <InfoRow>
+                                            <label>{t('ocrResults.ocrStarted')}</label>
+                                            <span>
+                                                {data?.ocr_started_at
+                                                    ? formatDisplayDateTime(
+                                                          data.ocr_started_at,
+                                                      )
+                                                    : '—'}
+                                            </span>
+                                        </InfoRow>
+                                        <InfoRow>
+                                            <label>{t('ocrResults.ocrEnded')}</label>
+                                            <span>
+                                                {ocrEndedAt
+                                                    ? formatDisplayDateTime(ocrEndedAt)
+                                                    : '—'}
+                                            </span>
+                                        </InfoRow>
+                                        <InfoRow>
+                                            <label>{t('ocrResults.ocrElapsed')}</label>
+                                            <span>{ocrElapsed ?? '—'}</span>
+                                        </InfoRow>
+                                    </>
                                 ) : null}
-                                {data?.herbascan_completed_at ? (
-                                    <InfoRow>
-                                        <label>{t('ocrResults.completed')}</label>
-                                        <span>
-                                            {formatDisplayDateTime(
-                                                data.herbascan_completed_at,
-                                            )}
-                                        </span>
-                                    </InfoRow>
+                                {(herbascanStatus !== '' &&
+                                    herbascanStatus !== 'pending' &&
+                                    herbascanStatus !== 'not_started') ||
+                                data?.herbascan_started_at ? (
+                                    <>
+                                        <InfoRow>
+                                            <label>{t('ocrResults.herbascanStarted')}</label>
+                                            <span>
+                                                {data?.herbascan_started_at
+                                                    ? formatDisplayDateTime(
+                                                          data.herbascan_started_at,
+                                                      )
+                                                    : '—'}
+                                            </span>
+                                        </InfoRow>
+                                        <InfoRow>
+                                            <label>{t('ocrResults.herbascanEnded')}</label>
+                                            <span>
+                                                {herbascanEndedAt
+                                                    ? formatDisplayDateTime(
+                                                          herbascanEndedAt,
+                                                      )
+                                                    : '—'}
+                                            </span>
+                                        </InfoRow>
+                                        <InfoRow>
+                                            <label>{t('ocrResults.herbascanElapsed')}</label>
+                                            <span>{herbascanElapsed ?? '—'}</span>
+                                        </InfoRow>
+                                    </>
                                 ) : null}
                                 {stalledServices.length > 0 ? (
                                     <InfoRow>

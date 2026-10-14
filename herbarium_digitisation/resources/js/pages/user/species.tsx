@@ -25,7 +25,10 @@ import {
     typography,
 } from '@/styles/shared';
 
+// Must match SpeciesController::PAGE_SIZE - grid view asks the server for one
+// page at a time; list view asks for everything (up to MAX_PER_PAGE) instead.
 const PAGE_SIZE = 10;
+const LIST_VIEW_PER_PAGE = 1000;
 
 type ComponentType = 'whole_leaf' | 'blade' | 'petiole';
 
@@ -76,16 +79,28 @@ interface SpecimenItem {
     last_annotated_by_name: string | null;
 }
 
+interface PageMeta {
+    page: number;
+    perPage: number;
+    total: number;
+    totalPages: number;
+}
+
+type MeasurementField = 'avg_perimeter' | 'avg_area' | 'avg_aspect_ratio';
+
+type MeasurementBounds = Partial<Record<string, Partial<Record<MeasurementField, { min: number; max: number }>>>>;
+
 interface SpeciesPageProps {
     species: SpeciesGalleryItem[];
+    speciesMeta: PageMeta;
     specimens: SpecimenItem[];
+    specimensMeta: PageMeta;
     attributes: SpeciesAttribute[];
+    measurementBounds: MeasurementBounds;
     auth?: { user?: { user_id: number } | null };
 }
 
 type CatalogMode = 'species' | 'specimens';
-
-type MeasurementField = 'avg_perimeter' | 'avg_area' | 'avg_aspect_ratio';
 
 const MEASUREMENT_FIELDS: { field: MeasurementField; unit: string; step: number }[] = [
     { field: 'avg_perimeter', unit: 'cm', step: 0.1 },
@@ -422,6 +437,34 @@ function formatMeasurementValue(value: number, unit: string) {
     return `${value}${unit ? ` ${unit}` : ''}`;
 }
 
+// Only send ranges that actually narrow a field below its full bounds, so the
+// backend (and the URL) only carries filters the user actually set.
+function activeRangesParam(ranges: OrganRanges, bounds: OrganRanges) {
+    const out: Record<string, Record<string, { min: number; max: number }>> = {};
+
+    COMPONENT_TYPES.forEach(({ value: organ }) => {
+        MEASUREMENT_FIELDS.forEach(({ field }) => {
+            const r = ranges[organ][field];
+            const b = bounds[organ][field];
+            if (r.min > b.min || r.max < b.max) {
+                out[organ] = out[organ] ?? {};
+                out[organ][field] = { min: r.min, max: r.max };
+            }
+        });
+    });
+
+    return out;
+}
+
+function parseRangesParam(raw: string | null): Partial<Record<string, Partial<Record<MeasurementField, { min: number; max: number }>>>> | null {
+    if (!raw) return null;
+    try {
+        return JSON.parse(raw);
+    } catch {
+        return null;
+    }
+}
+
 function MeasurementSummary({ avg }: { avg?: MeasurementAverage }) {
     const { t } = useTranslation();
     if (!avg) return <span style={{ opacity: 0.5 }}>—</span>;
@@ -433,7 +476,15 @@ function MeasurementSummary({ avg }: { avg?: MeasurementAverage }) {
 }
 
 export default function SpeciesGalleryPage() {
-    const { species, specimens, attributes = [], auth } = usePage().props as unknown as SpeciesPageProps;
+    const {
+        species,
+        speciesMeta,
+        specimens,
+        specimensMeta,
+        attributes = [],
+        measurementBounds,
+        auth,
+    } = usePage().props as unknown as SpeciesPageProps;
     const { t } = useTranslation();
     const currentUserId = auth?.user?.user_id ?? null;
     const initialParams = useMemo(
@@ -444,12 +495,15 @@ export default function SpeciesGalleryPage() {
         initialParams?.get('tab') === 'specimens' ? 'specimens' : 'species',
     );
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-    const [query, setQuery] = useState('');
-    const [page, setPage] = useState(1);
-    const [specimenPage, setSpecimenPage] = useState(1);
-    const [mineOnly, setMineOnly] = useState(false);
+    const [query, setQuery] = useState(() => initialParams?.get('q') ?? '');
+    const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [mineOnly, setMineOnly] = useState(() => initialParams?.get('mine') === '1');
     const [componentType, setComponentType] = useState<ComponentType>('whole_leaf');
-    const [selectedAttributes, setSelectedAttributes] = useState<Set<number>>(() => new Set());
+    const [selectedAttributes, setSelectedAttributes] = useState<Set<number>>(() => {
+        const raw = initialParams?.get('attrs');
+        if (!raw) return new Set();
+        return new Set(raw.split(',').map(Number).filter((n) => !Number.isNaN(n)));
+    });
     const [attributesOpen, setAttributesOpen] = useState(true);
     const [measurementsOpen, setMeasurementsOpen] = useState(true);
     const [drawerOpen, setDrawerOpen] = useState(false);
@@ -473,6 +527,8 @@ export default function SpeciesGalleryPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // Global min/max across every species (not just the current filtered page),
+    // computed server-side so the sliders' full range stays stable while filtering.
     const boundsByOrgan = useMemo(() => {
         const result = {} as OrganRanges;
 
@@ -480,29 +536,33 @@ export default function SpeciesGalleryPage() {
             const bounds = {} as FieldRanges;
 
             MEASUREMENT_FIELDS.forEach(({ field }) => {
-                const values = species
-                    .map((s) => s.measurements[organ]?.[field])
-                    .filter((v): v is number => typeof v === 'number');
-
-                bounds[field] = values.length > 0
-                    ? { min: Math.min(...values), max: Math.max(...values) }
-                    : { ...FALLBACK_BOUNDS };
+                bounds[field] = measurementBounds[organ]?.[field] ?? { ...FALLBACK_BOUNDS };
             });
 
             result[organ] = bounds;
         });
 
         return result;
-    }, [species]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [measurementBounds]);
 
-    const [rangesByOrgan, setRangesByOrgan] = useState(boundsByOrgan);
-    const [draftRanges, setDraftRanges] = useState(boundsByOrgan);
+    // Reconstruct an active range filter from the URL (e.g. after a refresh)
+    // so the drawer reflects what the server actually filtered by.
+    const initialRanges = useMemo(() => {
+        const parsed = parseRangesParam(initialParams?.get('ranges') ?? null);
+        if (!parsed) return boundsByOrgan;
 
-    useEffect(() => {
-        setRangesByOrgan(boundsByOrgan);
-        setDraftRanges(boundsByOrgan);
-        setPage(1);
-    }, [boundsByOrgan]);
+        const merged = { ...boundsByOrgan };
+        (Object.keys(parsed) as ComponentType[]).forEach((organ) => {
+            if (!merged[organ]) return;
+            merged[organ] = { ...merged[organ], ...parsed[organ] };
+        });
+        return merged;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const [rangesByOrgan, setRangesByOrgan] = useState(initialRanges);
+    const [draftRanges, setDraftRanges] = useState(initialRanges);
 
     const activeFieldsByOrgan = useMemo(() => {
         const result = {} as Record<ComponentType, MeasurementField[]>;
@@ -517,6 +577,51 @@ export default function SpeciesGalleryPage() {
 
         return result;
     }, [rangesByOrgan, boundsByOrgan]);
+
+    // Fires a server round-trip carrying the full current filter set (GET
+    // requests aren't incremental) plus whatever this call wants to change.
+    // Each caller passes the NEW value of whatever it just changed, rather
+    // than relying on state that may not have re-rendered yet.
+    const navigate = (overrides: {
+        tab?: CatalogMode;
+        q?: string;
+        mine?: boolean;
+        attrs?: number[];
+        ranges?: OrganRanges;
+        page?: number;
+        viewMode?: 'grid' | 'list';
+    }) => {
+        const tab = overrides.tab ?? catalogMode;
+        const vm = overrides.viewMode ?? viewMode;
+        const attrs = overrides.attrs ?? Array.from(selectedAttributes);
+        const ranges = overrides.ranges ?? rangesByOrgan;
+        const mine = overrides.mine ?? mineOnly;
+        const q = overrides.q ?? query;
+        const page = overrides.page ?? 1;
+
+        const params: Record<string, string | number> = {
+            tab,
+            page,
+            per_page: vm === 'list' ? LIST_VIEW_PER_PAGE : PAGE_SIZE,
+        };
+        if (q) params.q = q;
+
+        if (tab === 'species') {
+            if (attrs.length) params.attrs = attrs.join(',');
+            const rangesParam = activeRangesParam(ranges, boundsByOrgan);
+            if (Object.keys(rangesParam).length) params.ranges = JSON.stringify(rangesParam);
+        } else if (mine) {
+            params.mine = 1;
+        }
+
+        router.get('/species', params, { preserveState: true, preserveScroll: true, replace: true });
+    };
+
+    const handleQueryChange = (value: string) => {
+        setQuery(value);
+        if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = setTimeout(() => navigate({ q: value, page: 1 }), 350);
+    };
 
     const formatBound = (n: number) => Number(n.toFixed(2));
 
@@ -537,11 +642,9 @@ export default function SpeciesGalleryPage() {
     );
 
     const resetMeasurement = (organ: ComponentType, field: MeasurementField) => {
-        setRangesByOrgan((prev) => ({
-            ...prev,
-            [organ]: { ...prev[organ], [field]: boundsByOrgan[organ][field] },
-        }));
-        setPage(1);
+        const next = { ...rangesByOrgan, [organ]: { ...rangesByOrgan[organ], [field]: boundsByOrgan[organ][field] } };
+        setRangesByOrgan(next);
+        navigate({ ranges: next, page: 1 });
     };
 
     const attributesByCategory = useMemo(() => {
@@ -573,8 +676,8 @@ export default function SpeciesGalleryPage() {
     const applyDrawer = () => {
         setRangesByOrgan(draftRanges);
         setSelectedAttributes(new Set(draftAttributes));
-        setPage(1);
         setDrawerOpen(false);
+        navigate({ ranges: draftRanges, attrs: Array.from(draftAttributes), page: 1 });
     };
 
     const resetAll = () => {
@@ -582,7 +685,7 @@ export default function SpeciesGalleryPage() {
         setDraftRanges(boundsByOrgan);
         setSelectedAttributes(new Set());
         setDraftAttributes(new Set());
-        setPage(1);
+        navigate({ ranges: boundsByOrgan, attrs: [], page: 1 });
     };
 
     const toggleDraftAttribute = (id: number) => {
@@ -605,90 +708,16 @@ export default function SpeciesGalleryPage() {
     }, [drawerVisible]);
 
     const toggleAttribute = (id: number) => {
-        setSelectedAttributes((prev) => {
-            const next = new Set(prev);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
-            return next;
-        });
-        setPage(1);
+        const next = new Set(selectedAttributes);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        setSelectedAttributes(next);
+        navigate({ attrs: Array.from(next), page: 1 });
     };
 
-    const visibleSpecies = useMemo(() => {
-        const normalized = query.trim().toLowerCase();
-
-        return species.filter((s) => {
-            if (normalized && !s.scientific_name.toLowerCase().includes(normalized)) {
-                return false;
-            }
-
-            // A species must have every selected attribute.
-            if (selectedAttributes.size > 0) {
-                const own = new Set(s.attribute_ids ?? []);
-                for (const id of selectedAttributes) {
-                    if (!own.has(id)) return false;
-                }
-            }
-
-            // Filters from every organ apply together.
-            return COMPONENT_TYPES.every(({ value: organ }) => {
-                const activeFields = activeFieldsByOrgan[organ];
-                if (activeFields.length === 0) return true;
-
-                const avg = s.measurements[organ];
-                if (!avg) return false;
-
-                return activeFields.every(
-                    (field) =>
-                        avg[field] >= rangesByOrgan[organ][field].min &&
-                        avg[field] <= rangesByOrgan[organ][field].max,
-                );
-            });
-        });
-    }, [species, query, selectedAttributes, activeFieldsByOrgan, rangesByOrgan]);
-
-    const totalPages = Math.max(1, Math.ceil(visibleSpecies.length / PAGE_SIZE));
-    const safePage = Math.min(page, totalPages);
-
-    const paginatedSpecies = useMemo(
-        () => visibleSpecies.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
-        [visibleSpecies, safePage],
-    );
-
-    // Already sorted newest-first by the backend (orderByDesc('created_at')) -
-    // filtering here preserves that order, so no extra client-side sort needed.
-    const visibleSpecimens = useMemo(() => {
-        const normalized = query.trim().toLowerCase();
-
-        return specimens.filter((s) => {
-            if (mineOnly && s.uploaded_by_user_id !== currentUserId) {
-                return false;
-            }
-
-            if (!normalized) return true;
-
-            return (
-                s.scientific_name.toLowerCase().includes(normalized) ||
-                (s.collector_name ?? '').toLowerCase().includes(normalized)
-            );
-        });
-    }, [specimens, query, mineOnly, currentUserId]);
-
-    useEffect(() => {
-        if (highlightSheetId === null) return;
-        const idx = visibleSpecimens.findIndex((s) => s.sheet_id === highlightSheetId);
-        if (idx === -1) return;
-        setSpecimenPage(Math.floor(idx / PAGE_SIZE) + 1);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [highlightSheetId, visibleSpecimens]);
-
-    const specimenTotalPages = Math.max(1, Math.ceil(visibleSpecimens.length / PAGE_SIZE));
-    const safeSpecimenPage = Math.min(specimenPage, specimenTotalPages);
-
-    const paginatedSpecimens = useMemo(
-        () => visibleSpecimens.slice((safeSpecimenPage - 1) * PAGE_SIZE, safeSpecimenPage * PAGE_SIZE),
-        [visibleSpecimens, safeSpecimenPage],
-    );
+    // species/specimens are now exactly the current filtered+paginated page
+    // from the server (see SpeciesController::paginatedSpecies/paginatedSpecimens);
+    // speciesMeta/specimensMeta carry the page/total info the UI needs.
 
     return (
         <PageContainer>
@@ -700,23 +729,23 @@ export default function SpeciesGalleryPage() {
                         {catalogMode === 'species'
                             ? viewMode === 'grid'
                                 ? t('species.showingRange', {
-                                      from: paginatedSpecies.length ? (safePage - 1) * PAGE_SIZE + 1 : 0,
-                                      to: (safePage - 1) * PAGE_SIZE + paginatedSpecies.length,
-                                      total: visibleSpecies.length,
+                                      from: species.length ? (speciesMeta.page - 1) * speciesMeta.perPage + 1 : 0,
+                                      to: (speciesMeta.page - 1) * speciesMeta.perPage + species.length,
+                                      total: speciesMeta.total,
                                   })
                                 : t('species.showingAll', {
-                                      shown: visibleSpecies.length,
-                                      total: species.length,
+                                      shown: species.length,
+                                      total: speciesMeta.total,
                                   })
                             : viewMode === 'grid'
                               ? t('species.showingRangeSpecimens', {
-                                    from: paginatedSpecimens.length ? (safeSpecimenPage - 1) * PAGE_SIZE + 1 : 0,
-                                    to: (safeSpecimenPage - 1) * PAGE_SIZE + paginatedSpecimens.length,
-                                    total: visibleSpecimens.length,
+                                    from: specimens.length ? (specimensMeta.page - 1) * specimensMeta.perPage + 1 : 0,
+                                    to: (specimensMeta.page - 1) * specimensMeta.perPage + specimens.length,
+                                    total: specimensMeta.total,
                                 })
                               : t('species.showingAllSpecimens', {
-                                    shown: visibleSpecimens.length,
-                                    total: specimens.length,
+                                    shown: specimens.length,
+                                    total: specimensMeta.total,
                                 })}
                     </p>
                 </Header>
@@ -738,10 +767,22 @@ export default function SpeciesGalleryPage() {
                 )}
 
                 <FilterBar style={{ marginBottom: '1.5rem' }}>
-                    <FilterPill $active={catalogMode === 'species'} onClick={() => setCatalogMode('species')}>
+                    <FilterPill
+                        $active={catalogMode === 'species'}
+                        onClick={() => {
+                            setCatalogMode('species');
+                            navigate({ tab: 'species', page: 1 });
+                        }}
+                    >
                         By Species
                     </FilterPill>
-                    <FilterPill $active={catalogMode === 'specimens'} onClick={() => setCatalogMode('specimens')}>
+                    <FilterPill
+                        $active={catalogMode === 'specimens'}
+                        onClick={() => {
+                            setCatalogMode('specimens');
+                            navigate({ tab: 'specimens', page: 1 });
+                        }}
+                    >
                         By Specimen
                     </FilterPill>
                 </FilterBar>
@@ -757,11 +798,7 @@ export default function SpeciesGalleryPage() {
                                     : t('species.searchPlaceholderSpecimens')
                             }
                             value={query}
-                            onChange={(e) => {
-                                setQuery(e.target.value);
-                                setPage(1);
-                                setSpecimenPage(1);
-                            }}
+                            onChange={(e) => handleQueryChange(e.target.value)}
                         />
                     </SearchBar>
 
@@ -770,8 +807,9 @@ export default function SpeciesGalleryPage() {
                             <FilterPill
                                 $active={mineOnly}
                                 onClick={() => {
-                                    setMineOnly((v) => !v);
-                                    setSpecimenPage(1);
+                                    const next = !mineOnly;
+                                    setMineOnly(next);
+                                    navigate({ mine: next, page: 1 });
                                 }}
                             >
                                 My uploads only
@@ -784,11 +822,23 @@ export default function SpeciesGalleryPage() {
                                 {activeFilterCount > 0 && <PillCount $active>{activeFilterCount}</PillCount>}
                             </FilterPill>
                         )}
-                        <FilterPill $active={viewMode === 'grid'} onClick={() => setViewMode('grid')}>
+                        <FilterPill
+                            $active={viewMode === 'grid'}
+                            onClick={() => {
+                                setViewMode('grid');
+                                navigate({ viewMode: 'grid', page: 1 });
+                            }}
+                        >
                             <LayoutGrid size={14} />
                             {t('species.grid')}
                         </FilterPill>
-                        <FilterPill $active={viewMode === 'list'} onClick={() => setViewMode('list')}>
+                        <FilterPill
+                            $active={viewMode === 'list'}
+                            onClick={() => {
+                                setViewMode('list');
+                                navigate({ viewMode: 'list', page: 1 });
+                            }}
+                        >
                             <ListIcon size={14} />
                             {t('species.list')}
                         </FilterPill>
@@ -974,12 +1024,12 @@ export default function SpeciesGalleryPage() {
 
                 {catalogMode === 'species' && (
                 viewMode === 'grid' ? (
-                    paginatedSpecies.length === 0 ? (
+                    species.length === 0 ? (
                         <EmptyStateText>{t('species.noMatch')}</EmptyStateText>
                     ) : (
                         <>
                             <SpeciesGrid>
-                                {paginatedSpecies.map((s) => (
+                                {species.map((s) => (
                                     <Link
                                         key={s.plant_id}
                                         href={`/species/${s.plant_id}`}
@@ -1014,10 +1064,14 @@ export default function SpeciesGalleryPage() {
                                 ))}
                             </SpeciesGrid>
 
-                            <Pagination page={safePage} totalPages={totalPages} onChange={setPage} />
+                            <Pagination
+                                page={speciesMeta.page}
+                                totalPages={speciesMeta.totalPages}
+                                onChange={(n) => navigate({ page: n })}
+                            />
                         </>
                     )
-                ) : visibleSpecies.length === 0 ? (
+                ) : species.length === 0 ? (
                     <EmptyStateText>{t('species.noMatch')}</EmptyStateText>
                 ) : (
                     <ListScrollArea>
@@ -1032,7 +1086,7 @@ export default function SpeciesGalleryPage() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {visibleSpecies.map((s) => {
+                                {species.map((s) => {
                                     const avg = s.measurements[componentType];
                                     return (
                                         <ListRow key={s.plant_id} onClick={() => router.get(`/species/${s.plant_id}`)}>
@@ -1073,12 +1127,12 @@ export default function SpeciesGalleryPage() {
 
                 {catalogMode === 'specimens' && (
                     viewMode === 'grid' ? (
-                        paginatedSpecimens.length === 0 ? (
+                        specimens.length === 0 ? (
                             <EmptyStateText>No specimens match your search.</EmptyStateText>
                         ) : (
                             <>
                                 <SpeciesGrid>
-                                    {paginatedSpecimens.map((s) => (
+                                    {specimens.map((s) => (
                                         <Link
                                             key={s.sheet_id}
                                             href={`/plant-details?sheet_id=${s.sheet_id}`}
@@ -1131,13 +1185,13 @@ export default function SpeciesGalleryPage() {
                                 </SpeciesGrid>
 
                                 <Pagination
-                                    page={safeSpecimenPage}
-                                    totalPages={specimenTotalPages}
-                                    onChange={setSpecimenPage}
+                                    page={specimensMeta.page}
+                                    totalPages={specimensMeta.totalPages}
+                                    onChange={(n) => navigate({ page: n })}
                                 />
                             </>
                         )
-                    ) : visibleSpecimens.length === 0 ? (
+                    ) : specimens.length === 0 ? (
                         <EmptyStateText>No specimens match your search.</EmptyStateText>
                     ) : (
                         <ListScrollArea>
@@ -1152,7 +1206,7 @@ export default function SpeciesGalleryPage() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {visibleSpecimens.map((s) => (
+                                    {specimens.map((s) => (
                                         <ListRow
                                             key={s.sheet_id}
                                             onClick={() => router.get(`/plant-details?sheet_id=${s.sheet_id}`)}
