@@ -15,6 +15,8 @@ use App\Services\UploadStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -404,6 +406,51 @@ class DigitisationController extends Controller
         $awaiting->update(['pcd_resumed_at' => now()]);
 
         return response()->json(['message' => "Resumed {$count} image(s) with their detected boxes.", 'resumed' => $count]);
+    }
+
+    /**
+     * Discard a job that finished IQC but was never submitted to OCR/HerbaScan.
+     * Image, artifact and measurement rows go with it via ON DELETE CASCADE;
+     * stored files are cleaned up best-effort.
+     */
+    public function destroyPendingReview(string $externalJobId): JsonResponse
+    {
+        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+
+        if (!$job) {
+            return response()->json(['message' => 'Digitisation job not found.'], 404);
+        }
+
+        $isPendingReview = $job->iqc_status === 'completed'
+            && in_array($job->ocr_status, [null, 'pending'], true)
+            && !str_contains((string) $job->progress_step, 'submitted');
+
+        if (!$isPendingReview) {
+            return response()->json(['message' => 'Only jobs pending review can be removed.'], 422);
+        }
+
+        $images = $job->images()->get(['stored_path', 'thumbnail_path', 'corrected_path']);
+
+        $job->delete();
+
+        foreach ($images as $image) {
+            try {
+                $remote = array_filter([$image->thumbnail_path, $image->corrected_path]);
+                if ($remote !== []) {
+                    Storage::disk('s3')->delete($remote);
+                }
+                if ($image->stored_path) {
+                    File::delete($this->uploadStorage->absolutePath($image->stored_path));
+                }
+            } catch (Throwable $e) {
+                Log::warning('destroyPendingReview: file cleanup failed', [
+                    'job_id' => $externalJobId,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return response()->json(['message' => 'Job removed.']);
     }
 
     /**
@@ -1090,7 +1137,7 @@ class DigitisationController extends Controller
     }
 
     /** HerbaScan PLANT_CLASSES (herbascan/detection/detectors.py), keyed by detector class id. */
-    private const PLANT_CLASSES = [
+    public const PLANT_CLASSES = [
         0 => 'leaf_whole', 1 => 'leaf_partial', 2 => 'leaflet',
         3 => 'seed_fruit_one', 4 => 'seed_fruit_many', 5 => 'flower_one', 6 => 'flower_many',
         7 => 'bud', 8 => 'specimen', 9 => 'roots', 10 => 'wood',

@@ -1950,6 +1950,21 @@ export default function AdminAnnotate() {
     // ─── PCD annotation state/handlers ──────────────────────────────────────
 
     const [pcdImages, setPcdImages] = useState<PcdImageListItem[]>([]);
+    // classId -> sample image URL for the class guide; classes without one are absent.
+    const [pcdClassSamples, setPcdClassSamples] = useState<Record<number, string>>({});
+    // Refetched on every open: the signed URLs expire after 15 minutes.
+    const loadPcdClassSamples = async (open: boolean) => {
+        if (!open) return;
+        try {
+            const payload = await apiFetch('/api/pcd-class-samples');
+            const samples = payload.samples as { classId: number; url: string | null }[];
+            setPcdClassSamples(
+                Object.fromEntries(samples.filter((s) => s.url).map((s) => [s.classId, s.url as string])),
+            );
+        } catch {
+            // Samples are a nicety; the guide still works without them.
+        }
+    };
     // Only 'list' is worth restoring — 'editor' needs pcdDetail for a
     // specific image, which isn't (and shouldn't be) persisted.
     const [pcdScreen, setPcdScreen] = useState<'landing' | 'editor' | 'list'>(
@@ -3656,7 +3671,7 @@ export default function AdminAnnotate() {
                                     {pcdIsInferring ? t('annotate.pcd.running') : t('annotate.pcd.runInference')}
                                 </PrimaryButton>
 
-                                <Sheet>
+                                <Sheet onOpenChange={loadPcdClassSamples}>
                                     <SheetTrigger asChild>
                                         <ToolbarButton type="button" title={t('annotate.pcd.classGuide')}>
                                             <HelpCircle size={16} />
@@ -3679,7 +3694,7 @@ export default function AdminAnnotate() {
                                                     {PCD_CLASSES.map((c) => (
                                                         <div key={c.id} style={{ display: 'flex', gap: '0.6rem', alignItems: 'flex-start' }}>
                                                             <PcdBoxSwatch $color={c.color} style={{ marginTop: '0.3rem' }} />
-                                                            <div>
+                                                            <div style={{ flex: 1, minWidth: 0 }}>
                                                                 <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>
                                                                     {c.id} · {c.name}
                                                                 </div>
@@ -3687,6 +3702,22 @@ export default function AdminAnnotate() {
                                                                     {t(`annotate.pcd.classDesc.${c.name}`)}
                                                                 </div>
                                                             </div>
+                                                            {pcdClassSamples[c.id] ? (
+                                                                <img
+                                                                    src={pcdClassSamples[c.id]}
+                                                                    alt={c.name}
+                                                                    loading="lazy"
+                                                                    style={{
+                                                                        flexShrink: 0,
+                                                                        width: 96,
+                                                                        height: 72,
+                                                                        objectFit: 'contain',
+                                                                        borderRadius: 8,
+                                                                        background: 'rgba(0,0,0,0.05)',
+                                                                        border: `2px solid ${c.color}`,
+                                                                    }}
+                                                                />
+                                                            ) : null}
                                                         </div>
                                                     ))}
                                                 </div>

@@ -96,7 +96,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/annotation-batches/{batch}/entries', [AnnotationBatchController::class, 'storeEntry'])->name('annotation-batches.entries.store');
     Route::delete('/api/annotation-batches/{batch}', [AnnotationBatchController::class, 'destroy'])->name('annotation-batches.destroy');
 
-    Route::get('/api/pcd-images/export', [PcdAnnotationController::class, 'export'])->name('pcd-images.export');
+    Route::get('/api/pcd-class-samples', [PcdAnnotationController::class, 'classSamples'])->name('pcd.class-samples');
+    Route::get('/api/pcd-images/export',[PcdAnnotationController::class, 'export'])->name('pcd-images.export');
     Route::get('/api/pcd-images', [PcdAnnotationController::class, 'index'])->name('pcd-images.index');
     Route::get('/api/pcd-images/{image}', [PcdAnnotationController::class, 'show'])->name('pcd-images.show');
     Route::post('/api/pcd-images', [PcdAnnotationController::class, 'store'])->name('pcd-images.store');
@@ -257,6 +258,8 @@ Route::post('/api/digitisation/jobs/{externalJobId}/submit', [DigitisationContro
     ->name('digitisation.jobs.submit');
 Route::post('/api/digitisation/jobs/{externalJobId}/retry', [DigitisationController::class, 'retryFailedJob'])
     ->name('digitisation.jobs.retry');
+Route::delete('/api/digitisation/jobs/{externalJobId}', [DigitisationController::class, 'destroyPendingReview'])
+    ->name('digitisation.jobs.destroy');
 Route::post('/api/digitisation/jobs/{externalJobId}/detection-review/resume-remaining', [DigitisationController::class, 'resumeDetectionReview'])
     ->name('digitisation.jobs.detection_review.resume_remaining');
 Route::get('/api/digitisation/jobs/{externalJobId}/ocr-results', [DigitisationController::class, 'ocrResults'])

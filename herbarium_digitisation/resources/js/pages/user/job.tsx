@@ -251,6 +251,12 @@ const Banner = styled.div<{ $tone: 'error' | 'info' }>`
     font-weight: 700;
 `;
 
+// The status badge is absolutely positioned top-right; start the title below it
+// so the centred "Run name" label no longer runs underneath.
+const JobTitleArea = styled(CardTitleArea)`
+    padding-top: 3.25rem;
+`;
+
 const ReviewCardButton = styled.button`
     width: 100%;
     text-align: left;
@@ -694,7 +700,17 @@ function ReviewModal({ jobId, runName, onClose, onStarted }: {
 
 // ─── Pending Review Card ───────────────────────────────────────────────────────
 
-function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () => void }) {
+function PendingReviewCard({
+    item,
+    onOpen,
+    onRemove,
+    removing,
+}: {
+    item: JobSummaryItem;
+    onOpen: () => void;
+    onRemove: (item: JobSummaryItem) => void;
+    removing: boolean;
+}) {
     const { t } = useTranslation();
     const rotation = normalizeRotationDegrees(item.preview_rotation);
     return (
@@ -702,12 +718,12 @@ function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () 
             {/* ponytail: badge tone 'warning' not in StatusTone — use processing as orange proxy */}
             <StatusBadge $tone="processing">{t('job.status.pendingReview')}</StatusBadge>
 
-            <CardTitleArea>
+            <JobTitleArea>
                 <div className="species-label">{t('job.runName')}</div>
                 <h3>{item.run_name || t('job.jobFallback', { id: item.job_id.slice(0, 8) })}</h3>
-            </CardTitleArea>
+            </JobTitleArea>
 
-            <CardImageStage $height="280px">
+            <CardImageStage $height="400px">
                 {item.preview_url ? (
                     <CardImagePreview
                         src={item.preview_url}
@@ -719,7 +735,7 @@ function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () 
                 )}
             </CardImageStage>
 
-            <ProgressFooter $gap="8px">
+            <ProgressFooter $gap="8px" $pushDown>
                 <InlineMeta>
                     {item.uploaded_images_count === 1
                         ? t('job.imageUploaded')
@@ -733,6 +749,16 @@ function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () 
                         {t('job.reviewAndStart')}
                     </PrimaryButton>
                 </ReviewCardButton>
+
+                <SmallBtn
+                    type="button"
+                    $variant="danger"
+                    disabled={removing}
+                    onClick={() => onRemove(item)}
+                    style={{ width: '100%', textAlign: 'center', padding: '0.5rem 0.6rem' }}
+                >
+                    {removing ? t('job.removing') : t('job.removeJob')}
+                </SmallBtn>
             </ProgressFooter>
         </HistoryCard>
     );
@@ -792,10 +818,10 @@ function JobCard({
         <HistoryCard key={item.job_id}>
             <StatusBadge $tone={badgeTone}>{statusText}</StatusBadge>
 
-            <CardTitleArea>
+            <JobTitleArea>
                 <div className="species-label">{t('job.runName')}</div>
                 <h3>{item.run_name || t('job.jobFallback', { id: item.job_id.slice(0, 8) })}</h3>
-            </CardTitleArea>
+            </JobTitleArea>
 
             <CardImageStage $height="400px">
                 {item.preview_url ? (
@@ -936,6 +962,7 @@ export default function HistoryPage() {
     const [reviewJobId, setReviewJobId] = useState<string | null>(null);
     const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
     const [resumingReviewJobId, setResumingReviewJobId] = useState<string | null>(null);
+    const [removingJobId, setRemovingJobId] = useState<string | null>(null);
     const userId = (usePage().props as any).auth?.user?.user_id as number | undefined;
 
     // WebSocket live-updates
@@ -1079,6 +1106,36 @@ export default function HistoryPage() {
         }
     }, []);
 
+    const handleRemove = useCallback(async (item: JobSummaryItem) => {
+        const name = item.run_name || t('job.jobFallback', { id: item.job_id.slice(0, 8) });
+        if (!window.confirm(t('job.removeConfirm', { name }))) return;
+        setRemovingJobId(item.job_id);
+        setError(null);
+        try {
+            const res = await fetch(`/api/digitisation/jobs/${encodeURIComponent(item.job_id)}`, {
+                method: 'DELETE',
+                headers: { Accept: 'application/json', 'X-XSRF-TOKEN': resolveXsrfCookie() },
+                credentials: 'same-origin',
+            });
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(payload.message || t('job.removeFailed'));
+            setJobsByKey((prev) =>
+                Object.fromEntries(
+                    Object.entries(prev).map(([key, list]) => [key, list.filter((j) => j.job_id !== item.job_id)]),
+                ),
+            );
+            setServerCounts((prev) =>
+                prev
+                    ? { ...prev, all: Math.max(0, prev.all - 1), pending_review: Math.max(0, prev.pending_review - 1) }
+                    : prev,
+            );
+        } catch (err) {
+            setError(err instanceof Error ? err.message : t('job.removeFailed'));
+        } finally {
+            setRemovingJobId(null);
+        }
+    }, [t]);
+
     // Totals come from the server so pills stay correct beyond the loaded page.
     const counts: Record<FilterKey, number> = serverCounts ?? {
         all: jobs.length,
@@ -1141,6 +1198,8 @@ export default function HistoryPage() {
                                         key={item.job_id}
                                         item={item}
                                         onOpen={() => setReviewJobId(item.job_id)}
+                                        onRemove={handleRemove}
+                                        removing={removingJobId === item.job_id}
                                     />
                                 ) : (
                                     <JobCard
