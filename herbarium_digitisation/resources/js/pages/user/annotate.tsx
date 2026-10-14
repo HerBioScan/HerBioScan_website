@@ -24,6 +24,7 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { Pagination } from '@/components/pagination';
 import {
     Select,
     SelectContent,
@@ -64,7 +65,6 @@ import {
     MainContent,
     PageContainer,
     PageHeader as Header,
-    PaginationRow,
     PrimaryButton,
     ResetZoomButton,
     ZoomButton,
@@ -4165,32 +4165,12 @@ export default function AdminAnnotate() {
                             </tbody>
                         </ListTable>
 
-                        {pcdFilteredImages.length > 0 && (
-                            <PaginationRow>
-                                <span>
-                                    {t('annotate.pcd.showing', {
-                                        from: (pcdPage - 1) * PCD_PAGE_SIZE + 1,
-                                        to: Math.min(pcdPage * PCD_PAGE_SIZE, pcdFilteredImages.length),
-                                        total: pcdFilteredImages.length,
-                                    })}
-                                </span>
-                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                                    <button type="button" onClick={() => setPcdPageRaw(pcdPage - 1)} disabled={pcdPage <= 1}>
-                                        {t('annotate.pcd.previous')}
-                                    </button>
-                                    <span>
-                                        {t('annotate.pcd.pageOf', { page: pcdPage, total: pcdTotalPages })}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setPcdPageRaw(pcdPage + 1)}
-                                        disabled={pcdPage >= pcdTotalPages}
-                                    >
-                                        {t('annotate.pcd.next')}
-                                    </button>
-                                </div>
-                            </PaginationRow>
-                        )}
+                        <Pagination
+                            page={pcdPage}
+                            totalPages={pcdTotalPages}
+                            onChange={setPcdPageRaw}
+                            style={{ margin: '1.25rem 0' }}
+                        />
                     </GlassCard>
                 )}
                 </>

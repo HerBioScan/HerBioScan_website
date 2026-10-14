@@ -16,6 +16,10 @@ export const ms: Dictionary = {
         notAvailable: 'T/A',
         unknown: 'Tidak Diketahui',
         copyright: '© {{year}} HerbaScan. Hak cipta terpelihara.',
+        pagination: {
+            previous: 'Sebelumnya',
+            next: 'Seterusnya',
+        },
     },
     nav: {
         mainMenu: 'Menu Utama',
@@ -321,15 +325,6 @@ export const ms: Dictionary = {
             yes: 'Ya',
             no: 'Tidak',
         },
-        pagination: {
-            page: 'Halaman',
-            of: 'daripada',
-            records: '({{n}} rekod)',
-            first: 'Pertama',
-            prev: '← Sebelum',
-            next: 'Seterusnya →',
-            last: 'Terakhir',
-        },
     },
     map: {
         resetView: 'SET SEMULA PAPARAN',
@@ -605,10 +600,6 @@ export const ms: Dictionary = {
         empty: 'Belum ada kerja. Hantar satu kelompok dari halaman pendigitan atau imbas kod QR untuk mencipta kerja pertama anda.',
         loadFailed: 'Gagal memuatkan kerja.',
         retryFailed: 'Cuba semula gagal.',
-        showing: 'Memaparkan {{from}}–{{to}} daripada {{total}}',
-        previous: 'Sebelumnya',
-        pageOf: 'Halaman {{page}} daripada {{total}}',
-        next: 'Seterusnya',
         noJobsOfType: 'Tiada kerja {{type}}.',
         filters: {
             all: 'Semua',
@@ -1036,10 +1027,6 @@ export const ms: Dictionary = {
             noImages: 'Belum ada imej dimuat naik.',
             noImagesFolder: 'Tiada imej dalam folder ini.',
             annotate: 'Anotasi',
-            showing: 'Memaparkan {{from}}–{{to}} daripada {{total}}',
-            previous: 'Sebelumnya',
-            pageOf: 'Halaman {{page}} daripada {{total}}',
-            next: 'Seterusnya',
             classDesc: {
                 leaf_whole:
                     'Garis bentuk boleh dikesan sepenuhnya, walaupun pita atau batang melintasinya',

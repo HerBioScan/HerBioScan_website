@@ -14,6 +14,10 @@ export const en = {
         notAvailable: 'N/A',
         unknown: 'Unknown',
         copyright: '© {{year}} HerbaScan. All rights reserved.',
+        pagination: {
+            previous: 'Previous',
+            next: 'Next',
+        },
     },
     nav: {
         mainMenu: 'Main Menu',
@@ -319,15 +323,6 @@ export const en = {
             yes: 'Yes',
             no: 'No',
         },
-        pagination: {
-            page: 'Page',
-            of: 'of',
-            records: '({{n}} records)',
-            first: 'First',
-            prev: '← Prev',
-            next: 'Next →',
-            last: 'Last',
-        },
     },
     map: {
         resetView: 'RESET VIEW',
@@ -602,10 +597,6 @@ export const en = {
         empty: 'No jobs yet. Submit a batch from the digitisation page or scan a QR code to create your first job.',
         loadFailed: 'Failed to load jobs.',
         retryFailed: 'Retry failed.',
-        showing: 'Showing {{from}}–{{to}} of {{total}}',
-        previous: 'Previous',
-        pageOf: 'Page {{page}} of {{total}}',
-        next: 'Next',
         noJobsOfType: 'No {{type}} jobs.',
         filters: {
             all: 'All',
@@ -1012,10 +1003,6 @@ export const en = {
             noImages: 'No images uploaded yet.',
             noImagesFolder: 'No images in this folder.',
             annotate: 'Annotate',
-            showing: 'Showing {{from}}–{{to}} of {{total}}',
-            previous: 'Previous',
-            pageOf: 'Page {{page}} of {{total}}',
-            next: 'Next',
             classDesc: {
                 leaf_whole: 'Outline fully traceable, even if tape or a stem crosses over it',
                 leaf_partial: 'Edge hidden by overlap, folding, or cropping',

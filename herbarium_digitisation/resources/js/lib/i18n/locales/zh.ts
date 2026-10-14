@@ -16,6 +16,10 @@ export const zh: Dictionary = {
         notAvailable: '暂无',
         unknown: '未知',
         copyright: '© {{year}} HerbaScan。保留所有权利。',
+        pagination: {
+            previous: '上一页',
+            next: '下一页',
+        },
     },
     nav: {
         mainMenu: '主菜单',
@@ -321,15 +325,6 @@ export const zh: Dictionary = {
             yes: '有',
             no: '无',
         },
-        pagination: {
-            page: '第',
-            of: '页，共',
-            records: '（{{n}} 条记录）',
-            first: '首页',
-            prev: '← 上一页',
-            next: '下一页 →',
-            last: '末页',
-        },
     },
     map: {
         resetView: '重置视图',
@@ -591,10 +586,6 @@ export const zh: Dictionary = {
         empty: '暂无任务。请从数字化页面提交一批图像，或扫描二维码以创建您的第一个任务。',
         loadFailed: '加载任务失败。',
         retryFailed: '重试失败。',
-        showing: '显示第 {{from}}–{{to}} 项，共 {{total}} 项',
-        previous: '上一页',
-        pageOf: '第 {{page}} 页，共 {{total}} 页',
-        next: '下一页',
         noJobsOfType: '没有{{type}}的任务。',
         filters: {
             all: '全部',
@@ -987,10 +978,6 @@ export const zh: Dictionary = {
             noImages: '尚未上传任何图像。',
             noImagesFolder: '此文件夹中没有图像。',
             annotate: '标注',
-            showing: '显示第 {{from}}–{{to}} 项，共 {{total}} 项',
-            previous: '上一页',
-            pageOf: '第 {{page}} 页，共 {{total}} 页',
-            next: '下一页',
             classDesc: {
                 leaf_whole: '轮廓可完整描出，即使有胶带或茎从上面穿过',
                 leaf_partial: '边缘因重叠、折叠或裁切而被遮挡',

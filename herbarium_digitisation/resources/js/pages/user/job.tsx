@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { Pagination } from '@/components/pagination';
 import {
     buildMainWorkflowProgress,
     normalizeWorkflowStatus,
@@ -25,7 +26,6 @@ import {
     BarFill,
     ProgressFooter,
     GlassCard,
-    PaginationRow,
     PrimaryButton,
     typography,
 } from '@/styles/shared';
@@ -1155,34 +1155,13 @@ export default function HistoryPage() {
                             )}
                         </HistoryGrid>
 
-                        {counts[activeFilter] > PAGE_SIZE ? (
-                            <PaginationRow>
-                                <span>
-                                    {t('job.showing', {
-                                        from: (page - 1) * PAGE_SIZE + 1,
-                                        to: Math.min(page * PAGE_SIZE, counts[activeFilter]),
-                                        total: counts[activeFilter],
-                                    })}
-                                </span>
-                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                                    <button
-                                        type="button"
-                                        onClick={() => setPages((prev) => ({ ...prev, [activeFilter]: page - 1 }))}
-                                        disabled={page <= 1}
-                                    >
-                                        {t('job.previous')}
-                                    </button>
-                                    <span>{t('job.pageOf', { page, total: totalPages })}</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setPages((prev) => ({ ...prev, [activeFilter]: page + 1 }))}
-                                        disabled={page >= totalPages}
-                                    >
-                                        {t('job.next')}
-                                    </button>
-                                </div>
-                            </PaginationRow>
-                        ) : null}
+                        <Pagination
+                            page={page}
+                            totalPages={totalPages}
+                            onChange={(p) =>
+                                setPages((prev) => ({ ...prev, [activeFilter]: p }))
+                            }
+                        />
 
                         {jobsByKey[cacheKey] === undefined ? (
                             <Banner $tone="info">{t('job.loading')}</Banner>

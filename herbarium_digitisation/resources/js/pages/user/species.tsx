@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { Pagination } from '@/components/pagination';
 import { RangeSlider, RangeSliderValue } from '@/components/RangeSlider';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -363,38 +364,6 @@ const SearchInput = styled.input`
     }
 `;
 
-const PaginationBar = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    margin: 2rem 0 3rem;
-`;
-
-const PageNumberBtn = styled.button<{ $active?: boolean }>`
-    min-width: 2.25rem;
-    height: 2.25rem;
-    padding: 0 0.6rem;
-    background: ${(p) => (p.$active ? p.theme.accent : p.theme.cardBg)};
-    color: ${(p) => (p.$active ? '#fff' : p.theme.text)};
-    border: 1.5px solid ${(p) => (p.$active ? p.theme.accent : p.theme.mutedText + '40')};
-    border-radius: 8px;
-    font-size: ${typography.sizes.small};
-    font-weight: 700;
-    cursor: pointer;
-    transition: background 0.15s, color 0.15s;
-
-    &:hover:not(:disabled) {
-        border-color: ${(p) => p.theme.accent};
-        color: ${(p) => (p.$active ? '#fff' : p.theme.accent)};
-    }
-    &:disabled {
-        opacity: 0.35;
-        cursor: default;
-    }
-`;
-
 const ListScrollArea = styled.div`
     max-height: 70vh;
     overflow-y: auto;
@@ -448,78 +417,6 @@ const ThumbTooltipImg = styled.img`
     display: block;
     border-radius: 0.5rem;
 `;
-
-function getPaginationItems(page: number, totalPages: number): (number | "...")[] {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, i) => i + 1);
-  }
-
-  // Always show page 1
-  if (page <= 3) {
-    return [1, 2, 3, 4, 5, "...", totalPages];
-  }
-
-  // Near the end
-  if (page >= totalPages - 2) {
-    return [
-      1,
-      "...",
-      totalPages - 4,
-      totalPages - 3,
-      totalPages - 2,
-      totalPages - 1,
-      totalPages,
-    ];
-  }
-
-  // In the middle
-  return [1, "...", page - 1, page, page + 1, "...", totalPages];
-}
-
-function NumberedPagination({
-  page,
-  totalPages,
-  onChange,
-}: {
-  page: number;
-  totalPages: number;
-  onChange: (p: number) => void;
-}) {
-  if (totalPages <= 1) return null;
-
-  const pages = getPaginationItems(page, totalPages);
-
-  return (
-    <PaginationBar>
-      <PageNumberBtn onClick={() => onChange(page - 1)} disabled={page === 1}>
-        ‹
-      </PageNumberBtn>
-
-      {pages.map((item, index) =>
-        item === "..." ? (
-          <span key={`ellipsis-${index}`} style={{ padding: "0 4px" }}>
-            ...
-          </span>
-        ) : (
-          <PageNumberBtn
-            key={item}
-            $active={item === page}
-            onClick={() => onChange(item)}
-          >
-            {item}
-          </PageNumberBtn>
-        )
-      )}
-
-      <PageNumberBtn
-        onClick={() => onChange(page + 1)}
-        disabled={page === totalPages}
-      >
-        ›
-      </PageNumberBtn>
-    </PaginationBar>
-  );
-}
 
 function formatMeasurementValue(value: number, unit: string) {
     return `${value}${unit ? ` ${unit}` : ''}`;
@@ -1117,7 +1014,7 @@ export default function SpeciesGalleryPage() {
                                 ))}
                             </SpeciesGrid>
 
-                            <NumberedPagination page={safePage} totalPages={totalPages} onChange={setPage} />
+                            <Pagination page={safePage} totalPages={totalPages} onChange={setPage} />
                         </>
                     )
                 ) : visibleSpecies.length === 0 ? (
@@ -1233,7 +1130,7 @@ export default function SpeciesGalleryPage() {
                                     ))}
                                 </SpeciesGrid>
 
-                                <NumberedPagination
+                                <Pagination
                                     page={safeSpecimenPage}
                                     totalPages={specimenTotalPages}
                                     onChange={setSpecimenPage}
