@@ -225,7 +225,7 @@ Visit `http://localhost:8000`.
 
 > **Large uploads:** bare `php artisan serve` uses the default `php.ini` limits (2 MB uploads), so high-res
 > scans fail. Use `composer serve` (or `composer dev`) instead — it starts the server with
-> `upload_max_filesize`/`post_max_size` = 200M, no `php.ini` edits needed.
+> `upload_max_filesize`/`post_max_size` = 500M, no `php.ini` edits needed.
 
 For active frontend development, run these in separate terminals instead of `npm run build`:
 

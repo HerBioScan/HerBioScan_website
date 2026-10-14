@@ -63,8 +63,8 @@ class AdminPcdRetrainController extends Controller
      */
     public function importDataset(Request $request, PcdDatasetImportService $importer): RedirectResponse
     {
-        // PHP upload_max_filesize/post_max_size must allow this; `composer serve` sets 200M.
-        $request->validate(['dataset' => ['required', 'file', 'mimes:zip', 'max:204800']]);
+        // PHP upload_max_filesize/post_max_size must allow this; `composer serve` sets 500M.
+        $request->validate(['dataset' => ['required', 'file', 'mimes:zip', 'max:512000']]);
 
         try {
             $report = $importer->import($request->file('dataset'), $request->user());

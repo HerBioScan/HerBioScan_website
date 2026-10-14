@@ -20,7 +20,7 @@ use ZipArchive;
  */
 class PcdDatasetImportService
 {
-    public const MAX_IMAGES = 200;
+    public const MAX_IMAGES = 500;
 
     private const MAX_CLASS_ID = 10;
 
@@ -105,7 +105,7 @@ class PcdDatasetImportService
         $imported = ['train' => 0, 'val' => 0];
         $skipped = [];
 
-        // 200 images x (decode + three s3 writes) can outlast the dev server's 300 s.
+        // 500 images x (decode + three s3 writes) can outlast the dev server's 300 s.
         @set_time_limit(0);
 
         foreach ($images as $key => $image) {
