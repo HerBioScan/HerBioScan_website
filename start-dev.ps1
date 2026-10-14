@@ -84,6 +84,12 @@ Start-Service -Name "Reverb" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "php artisan reverb:start"
 
+# 5b. Scheduler (hourly PCD auto-retrain threshold check)
+Write-Host "[5b] Scheduler (schedule:work)" -ForegroundColor Yellow
+Start-Service -Name "Scheduler" `
+    -WorkDir "$Root\herbarium_digitisation" `
+    -Command "php artisan schedule:work"
+
 # 6. SeaweedFS object storage
 if (-not $SkipSeaweed) {
     Write-Host "[6/10] SeaweedFS object storage (S3 API :8333, filer UI :8888)" -ForegroundColor Yellow
