@@ -16,6 +16,7 @@ import {
     ChevronDown,
     X,
     Maximize2,
+    UploadCloud,
     Lock,
     AlertCircle,
     Info,
@@ -200,15 +201,21 @@ const HeatmapLegendLabels = styled.div`
     color: ${(props) => props.theme.mutedText};
 `;
 
-const Dropzone = styled.div<{ $canClick: boolean; $isHistoryView?: boolean }>`
+const Dropzone = styled.div<{
+    $canClick: boolean;
+    $isHistoryView?: boolean;
+    $isEmpty?: boolean;
+}>`
     flex: 1;
-    min-height: 0;
+    min-height: 420px;
     background: ${(props) => props.theme.background};
-    border: 1px solid
+    border: ${(props) => (props.$isEmpty ? '2px dashed' : '1px solid')}
         ${(props) =>
             props.$isHistoryView
                 ? props.theme.mutedText + '80'
-                : props.theme.mutedText + '40'};
+                : props.$isEmpty
+                  ? props.theme.mutedText + '60'
+                  : props.theme.mutedText + '40'};
     border-radius: 1.25rem;
     display: flex;
     flex-direction: column;
@@ -218,6 +225,16 @@ const Dropzone = styled.div<{ $canClick: boolean; $isHistoryView?: boolean }>`
     overflow: hidden;
     transition: all 0.2s;
     position: relative;
+
+    ${(props) =>
+        props.$isEmpty &&
+        props.$canClick &&
+        `
+    &:hover {
+      border-color: ${props.theme.accent};
+      background: ${props.theme.accent}0d;
+    }
+  `}
 
     ${(props) =>
         props.$isHistoryView &&
@@ -352,8 +369,10 @@ const PreviewImage = styled.img<{
     $y: number;
     $isDragging: boolean;
 }>`
-    width: 100%;
-    max-height: 100%;
+    position: absolute;
+    inset: 1rem;
+    width: calc(100% - 2rem);
+    height: calc(100% - 2rem);
     object-fit: contain;
     border-radius: 0.5rem;
     transition: ${(props) =>
@@ -369,13 +388,34 @@ const PreviewImage = styled.img<{
     }
 `;
 
+const UploadIconBadge = styled.div`
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: ${(props) => props.theme.accent}1a;
+    color: ${(props) => props.theme.accent};
+`;
+
+const EmptyUploadStack = styled.div`
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: 2rem 1.5rem;
+    max-width: 28rem;
+`;
+
 const ResultsList = styled.div`
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
-    overflow-y: visible;
-    padding: 15px 10px 15px 5px;
-    overflow-x: visible;
+    max-height: 24rem;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0.25rem 0.5rem 0.25rem 0.25rem;
 
     &::-webkit-scrollbar {
         width: 5px;
@@ -719,8 +759,18 @@ const VerificationCard = styled(Card)`
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
+    flex-shrink: 0;
 
     /* FIX: Overrides fixed heights so the card expands to fit the button */
+    height: auto;
+    min-height: max-content;
+`;
+const ResultsCard = styled(Card)`
+    gap: 1rem;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
     height: auto;
     min-height: max-content;
 `;
@@ -1027,10 +1077,7 @@ export default function Identification() {
             // The user picked another queue item while this was in flight.
             if (latestLoadRef.current !== reqId) return;
 
-            if (
-                data.status === 'completed' ||
-                data.status === 'corrected'
-            ) {
+            if (data.status === 'completed' || data.status === 'corrected') {
                 // 1. Use the fully-formed, signed image_url returned from the Laravel model accessor
                 setImageUrl(data.image_url);
                 setCurrentFile(null);
@@ -1390,8 +1437,7 @@ export default function Identification() {
             let serverError: string | null = null;
             try {
                 const body = JSON.parse(errorText);
-                serverError =
-                    body?.error ?? body?.errors?.file?.[0] ?? null;
+                serverError = body?.error ?? body?.errors?.file?.[0] ?? null;
             } catch {
                 // non-JSON body (HTML error page) — fall back below
             }
@@ -1489,7 +1535,9 @@ export default function Identification() {
         }
 
         if (skipped > 0) {
-            setSkippedNotice(t('identification.nonImagesSkipped', { n: skipped }));
+            setSkippedNotice(
+                t('identification.nonImagesSkipped', { n: skipped }),
+            );
         } else {
             setSkippedNotice(null);
         }
@@ -1671,8 +1719,12 @@ export default function Identification() {
                                     >
                                         <Info size={14} />
                                         {showGlossary
-                                            ? t('identification.hideExplanation')
-                                            : t('identification.whatDoTheseMean')}
+                                            ? t(
+                                                  'identification.hideExplanation',
+                                              )
+                                            : t(
+                                                  'identification.whatDoTheseMean',
+                                              )}
                                         <ChevronDown
                                             size={14}
                                             style={{
@@ -1724,6 +1776,7 @@ export default function Identification() {
                                     !isHistoryView && activeTab === 'raw'
                                 }
                                 $isHistoryView={isHistoryView}
+                                $isEmpty={!imageUrl && !isHistoryView}
                                 onClick={() =>
                                     !isHistoryView &&
                                     activeTab === 'raw' &&
@@ -1756,17 +1809,39 @@ export default function Identification() {
 
                                 {!imageUrl ? (
                                     // No image case: show empty state
-                                    <EmptyStateText>
-                                        {isHistoryView
-                                            ? t('identification.noImageRecord')
-                                            : activeTab === 'raw'
-                                              ? t(
+                                    isHistoryView || activeTab !== 'raw' ? (
+                                        <EmptyStateText>
+                                            {isHistoryView
+                                                ? t(
+                                                      'identification.noImageRecord',
+                                                  )
+                                                : t(
+                                                      'identification.noImageSelected',
+                                                  )}
+                                        </EmptyStateText>
+                                    ) : (
+                                        <EmptyUploadStack>
+                                            <UploadIconBadge>
+                                                <UploadCloud size={32} />
+                                            </UploadIconBadge>
+                                            <EmptyStateText>
+                                                {t(
                                                     'identification.clickToUpload',
-                                                )
-                                              : t(
-                                                    'identification.noImageSelected',
                                                 )}
-                                    </EmptyStateText>
+                                            </EmptyStateText>
+                                            <BatchButton
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    folderInputRef.current?.click();
+                                                }}
+                                            >
+                                                {t(
+                                                    'identification.chooseFolder',
+                                                )}
+                                            </BatchButton>
+                                        </EmptyUploadStack>
+                                    )
                                 ) : (
                                     // Image exists: show it with optional badge
                                     <>
@@ -1858,16 +1933,18 @@ export default function Identification() {
                                 )}
                             </Dropzone>
 
-                            {!isHistoryView && (
+                            {!isHistoryView && (imageUrl || skippedNotice) && (
                                 <BatchControls>
-                                    <BatchButton
-                                        type="button"
-                                        onClick={() =>
-                                            folderInputRef.current?.click()
-                                        }
-                                    >
-                                        {t('identification.chooseFolder')}
-                                    </BatchButton>
+                                    {imageUrl && (
+                                        <BatchButton
+                                            type="button"
+                                            onClick={() =>
+                                                folderInputRef.current?.click()
+                                            }
+                                        >
+                                            {t('identification.chooseFolder')}
+                                        </BatchButton>
+                                    )}
                                     {skippedNotice && (
                                         <span>{skippedNotice}</span>
                                     )}
@@ -1902,6 +1979,310 @@ export default function Identification() {
 
                     {!!imageUrl && (
                         <RightColumn>
+                            <ResultsCard $isColumn>
+                                {!predictionloading &&
+                                    !jobFailed &&
+                                    predictions.length > 0 && (
+                                        <CardHeading
+                                            style={{ marginBottom: 0 }}
+                                        >
+                                            {t('identification.top5')}
+                                        </CardHeading>
+                                    )}
+                                <ResultsList>
+                                    {/* STATE 1: No image */}
+                                    {!imageUrl && (
+                                        <div
+                                            style={{
+                                                textAlign: 'center',
+                                                padding: '40px',
+                                                color: '#9ca3af',
+                                            }}
+                                        >
+                                            {t('identification.uploadToStart')}
+                                        </div>
+                                    )}
+
+                                    {/* STATE 2: Loading */}
+                                    {imageUrl &&
+                                        predictionloading &&
+                                        !jobMeta?.is_stuck && (
+                                            <LoadingSkeleton>
+                                                <SkeletonCard />
+                                                <SkeletonCard />
+                                                <SkeletonCard />
+                                                <SkeletonCard />
+                                                <SkeletonCard />
+                                            </LoadingSkeleton>
+                                        )}
+
+                                    {/* STATE 2 (stuck): no progress in a while — likely no queue worker running */}
+                                    {imageUrl &&
+                                        predictionloading &&
+                                        jobMeta?.is_stuck && (
+                                            <StuckJobCard>
+                                                <span
+                                                    style={{
+                                                        fontSize:
+                                                            typography.sizes
+                                                                .xlarge,
+                                                    }}
+                                                >
+                                                    ⏳
+                                                </span>
+                                                <h4>
+                                                    {t(
+                                                        'identification.noProgress',
+                                                    )}
+                                                </h4>
+                                                <p>
+                                                    {t(
+                                                        'identification.stuckBody',
+                                                    )}
+                                                </p>
+                                                {jobMeta?.user_id ===
+                                                currentUserId ? (
+                                                    <ConfirmButton
+                                                        onClick={
+                                                            handleRetryStuckJob
+                                                        }
+                                                        disabled={
+                                                            retryingStuckJob
+                                                        }
+                                                    >
+                                                        {retryingStuckJob
+                                                            ? t(
+                                                                  'identification.retrying',
+                                                              )
+                                                            : t(
+                                                                  'identification.retry',
+                                                              )}
+                                                    </ConfirmButton>
+                                                ) : (
+                                                    <p
+                                                        style={{
+                                                            fontSize:
+                                                                typography.sizes
+                                                                    .small,
+                                                            opacity: 0.7,
+                                                        }}
+                                                    >
+                                                        {t(
+                                                            'identification.onlySubmitter',
+                                                        )}
+                                                    </p>
+                                                )}
+                                            </StuckJobCard>
+                                        )}
+
+                                    {/* STATE 2.5: Job failed */}
+                                    {!predictionloading &&
+                                        jobFailed &&
+                                        (isConnectivityError(
+                                            jobErrorMessage,
+                                        ) ? (
+                                            <InvalidImageCard>
+                                                <span
+                                                    style={{
+                                                        fontSize:
+                                                            typography.sizes
+                                                                .xlarge,
+                                                    }}
+                                                >
+                                                    ⚠️
+                                                </span>
+                                                <h4>
+                                                    {t(
+                                                        'identification.serviceUnavailableTitle',
+                                                    )}
+                                                </h4>
+                                                <p>
+                                                    {t(
+                                                        'identification.serviceUnavailableBody',
+                                                    )}
+                                                </p>
+                                                {jobErrorMessage && (
+                                                    <p
+                                                        style={{
+                                                            fontSize:
+                                                                typography.sizes
+                                                                    .small,
+                                                            opacity: 0.7,
+                                                            marginTop:
+                                                                '0.25rem',
+                                                        }}
+                                                    >
+                                                        {jobErrorMessage}
+                                                    </p>
+                                                )}
+                                            </InvalidImageCard>
+                                        ) : (
+                                            <InvalidImageCard>
+                                                <span
+                                                    style={{
+                                                        fontSize:
+                                                            typography.sizes
+                                                                .xlarge,
+                                                    }}
+                                                >
+                                                    🌿
+                                                </span>
+                                                <h4>
+                                                    {t(
+                                                        'identification.notPlantTitle',
+                                                    )}
+                                                </h4>
+                                                <p>
+                                                    {t(
+                                                        'identification.notPlantBody',
+                                                    )}
+                                                </p>
+                                                {jobErrorMessage && (
+                                                    <p
+                                                        style={{
+                                                            fontSize:
+                                                                typography.sizes
+                                                                    .small,
+                                                            opacity: 0.7,
+                                                            marginTop:
+                                                                '0.25rem',
+                                                        }}
+                                                    >
+                                                        {jobErrorMessage}
+                                                    </p>
+                                                )}
+                                            </InvalidImageCard>
+                                        ))}
+
+                                    {/* STATE 3: Results */}
+                                    {!predictionloading &&
+                                        !jobFailed &&
+                                        predictions.map((res, i) => (
+                                            <ResultCardContainer key={i}>
+                                                <ResultMainRow
+                                                    onClick={() =>
+                                                        setExpandedIndex(
+                                                            expandedIndex === i
+                                                                ? null
+                                                                : i,
+                                                        )
+                                                    }
+                                                >
+                                                    <ToggleIcon
+                                                        $isExpanded={
+                                                            expandedIndex === i
+                                                        }
+                                                    >
+                                                        <ChevronRight
+                                                            size={20}
+                                                        />
+                                                    </ToggleIcon>
+
+                                                    <SpeciesInfo>
+                                                        <h4>
+                                                            {t(
+                                                                'identification.nameAndSimilarity',
+                                                            )}
+                                                        </h4>
+                                                        <p>
+                                                            {formatScientificName(
+                                                                res.name,
+                                                            )}
+                                                        </p>
+                                                        <ProgressBar
+                                                            $width={res.score}
+                                                        >
+                                                            <div />
+                                                        </ProgressBar>
+                                                    </SpeciesInfo>
+
+                                                    <ScoreText>
+                                                        {res.score.toFixed(2)}%
+                                                    </ScoreText>
+                                                </ResultMainRow>
+
+                                                <ExpandedDetails
+                                                    $isExpanded={
+                                                        expandedIndex === i
+                                                    }
+                                                >
+                                                    <h5
+                                                        style={{
+                                                            fontSize:
+                                                                typography.sizes
+                                                                    .small,
+                                                            textTransform:
+                                                                'uppercase',
+                                                            color: '#9ca3af',
+                                                            margin: '0 0 5px 0',
+                                                        }}
+                                                    >
+                                                        {t(
+                                                            'identification.similarReferences',
+                                                        )}
+                                                    </h5>
+
+                                                    <ReferenceGrid>
+                                                        {res.refs.map(
+                                                            (url, refIdx) => (
+                                                                <RefSquare
+                                                                    key={refIdx}
+                                                                    onClick={(
+                                                                        e,
+                                                                    ) => {
+                                                                        e.stopPropagation();
+                                                                        setSelectedRef(
+                                                                            {
+                                                                                species:
+                                                                                    res.name,
+                                                                                id:
+                                                                                    refIdx +
+                                                                                    1,
+                                                                                url: url,
+                                                                            },
+                                                                        );
+                                                                    }}
+                                                                >
+                                                                    <RefImage
+                                                                        src={
+                                                                            url
+                                                                        }
+                                                                        alt={t(
+                                                                            'identification.referenceAlt',
+                                                                            {
+                                                                                n: refIdx,
+                                                                            },
+                                                                        )}
+                                                                        onError={(
+                                                                            e,
+                                                                        ) => {
+                                                                            const square =
+                                                                                e
+                                                                                    .currentTarget
+                                                                                    .parentElement;
+                                                                            if (
+                                                                                square
+                                                                            )
+                                                                                square.style.display =
+                                                                                    'none';
+                                                                        }}
+                                                                    />
+                                                                    <Maximize2
+                                                                        size={
+                                                                            16
+                                                                        }
+                                                                        className="hover-icon"
+                                                                    />
+                                                                </RefSquare>
+                                                            ),
+                                                        )}
+                                                    </ReferenceGrid>
+                                                </ExpandedDetails>
+                                            </ResultCardContainer>
+                                        ))}
+                                </ResultsList>
+                            </ResultsCard>
+
                             {imageUrl &&
                                 !predictionloading &&
                                 !jobFailed &&
@@ -2186,293 +2567,6 @@ export default function Identification() {
                                         </ConfirmButton>
                                     </VerificationCard>
                                 )}
-
-                            <ResultsList>
-                                {!predictionloading &&
-                                    !jobFailed &&
-                                    predictions.length > 0 && (
-                                        <CardHeading
-                                            style={{
-                                                padding: '0 5px',
-                                                marginBottom: 0,
-                                            }}
-                                        >
-                                            {t('identification.top5')}
-                                        </CardHeading>
-                                    )}
-
-                                {/* STATE 1: No image */}
-                                {!imageUrl && (
-                                    <div
-                                        style={{
-                                            textAlign: 'center',
-                                            padding: '40px',
-                                            color: '#9ca3af',
-                                        }}
-                                    >
-                                        {t('identification.uploadToStart')}
-                                    </div>
-                                )}
-
-                                {/* STATE 2: Loading */}
-                                {imageUrl &&
-                                    predictionloading &&
-                                    !jobMeta?.is_stuck && (
-                                        <LoadingSkeleton>
-                                            <SkeletonCard />
-                                            <SkeletonCard />
-                                            <SkeletonCard />
-                                            <SkeletonCard />
-                                            <SkeletonCard />
-                                        </LoadingSkeleton>
-                                    )}
-
-                                {/* STATE 2 (stuck): no progress in a while — likely no queue worker running */}
-                                {imageUrl &&
-                                    predictionloading &&
-                                    jobMeta?.is_stuck && (
-                                        <StuckJobCard>
-                                            <span
-                                                style={{
-                                                    fontSize:
-                                                        typography.sizes.xlarge,
-                                                }}
-                                            >
-                                                ⏳
-                                            </span>
-                                            <h4>
-                                                {t('identification.noProgress')}
-                                            </h4>
-                                            <p>
-                                                {t('identification.stuckBody')}
-                                            </p>
-                                            {jobMeta?.user_id ===
-                                            currentUserId ? (
-                                                <ConfirmButton
-                                                    onClick={
-                                                        handleRetryStuckJob
-                                                    }
-                                                    disabled={retryingStuckJob}
-                                                >
-                                                    {retryingStuckJob
-                                                        ? t(
-                                                              'identification.retrying',
-                                                          )
-                                                        : t(
-                                                              'identification.retry',
-                                                          )}
-                                                </ConfirmButton>
-                                            ) : (
-                                                <p
-                                                    style={{
-                                                        fontSize:
-                                                            typography.sizes
-                                                                .small,
-                                                        opacity: 0.7,
-                                                    }}
-                                                >
-                                                    {t(
-                                                        'identification.onlySubmitter',
-                                                    )}
-                                                </p>
-                                            )}
-                                        </StuckJobCard>
-                                    )}
-
-                                {/* STATE 2.5: Job failed */}
-                                {!predictionloading &&
-                                    jobFailed &&
-                                    (isConnectivityError(jobErrorMessage) ? (
-                                        <InvalidImageCard>
-                                            <span
-                                                style={{
-                                                    fontSize:
-                                                        typography.sizes.xlarge,
-                                                }}
-                                            >
-                                                ⚠️
-                                            </span>
-                                            <h4>
-                                                {t(
-                                                    'identification.serviceUnavailableTitle',
-                                                )}
-                                            </h4>
-                                            <p>
-                                                {t(
-                                                    'identification.serviceUnavailableBody',
-                                                )}
-                                            </p>
-                                            {jobErrorMessage && (
-                                                <p
-                                                    style={{
-                                                        fontSize:
-                                                            typography.sizes
-                                                                .small,
-                                                        opacity: 0.7,
-                                                        marginTop: '0.25rem',
-                                                    }}
-                                                >
-                                                    {jobErrorMessage}
-                                                </p>
-                                            )}
-                                        </InvalidImageCard>
-                                    ) : (
-                                        <InvalidImageCard>
-                                            <span
-                                                style={{
-                                                    fontSize:
-                                                        typography.sizes.xlarge,
-                                                }}
-                                            >
-                                                🌿
-                                            </span>
-                                            <h4>
-                                                {t(
-                                                    'identification.notPlantTitle',
-                                                )}
-                                            </h4>
-                                            <p>
-                                                {t(
-                                                    'identification.notPlantBody',
-                                                )}
-                                            </p>
-                                            {jobErrorMessage && (
-                                                <p
-                                                    style={{
-                                                        fontSize:
-                                                            typography.sizes
-                                                                .small,
-                                                        opacity: 0.7,
-                                                        marginTop: '0.25rem',
-                                                    }}
-                                                >
-                                                    {jobErrorMessage}
-                                                </p>
-                                            )}
-                                        </InvalidImageCard>
-                                    ))}
-
-                                {/* STATE 3: Results */}
-                                {!predictionloading &&
-                                    !jobFailed &&
-                                    predictions.map((res, i) => (
-                                        <ResultCardContainer key={i}>
-                                            <ResultMainRow
-                                                onClick={() =>
-                                                    setExpandedIndex(
-                                                        expandedIndex === i
-                                                            ? null
-                                                            : i,
-                                                    )
-                                                }
-                                            >
-                                                <ToggleIcon
-                                                    $isExpanded={
-                                                        expandedIndex === i
-                                                    }
-                                                >
-                                                    <ChevronRight size={20} />
-                                                </ToggleIcon>
-
-                                                <SpeciesInfo>
-                                                    <h4>
-                                                        {t(
-                                                            'identification.nameAndSimilarity',
-                                                        )}
-                                                    </h4>
-                                                    <p>
-                                                        {formatScientificName(
-                                                            res.name,
-                                                        )}
-                                                    </p>
-                                                    <ProgressBar
-                                                        $width={res.score}
-                                                    >
-                                                        <div />
-                                                    </ProgressBar>
-                                                </SpeciesInfo>
-
-                                                <ScoreText>
-                                                    {res.score.toFixed(2)}%
-                                                </ScoreText>
-                                            </ResultMainRow>
-
-                                            <ExpandedDetails
-                                                $isExpanded={
-                                                    expandedIndex === i
-                                                }
-                                            >
-                                                <h5
-                                                    style={{
-                                                        fontSize:
-                                                            typography.sizes
-                                                                .small,
-                                                        textTransform:
-                                                            'uppercase',
-                                                        color: '#9ca3af',
-                                                        margin: '0 0 5px 0',
-                                                    }}
-                                                >
-                                                    {t(
-                                                        'identification.similarReferences',
-                                                    )}
-                                                </h5>
-
-                                                <ReferenceGrid>
-                                                    {res.refs.map(
-                                                        (url, refIdx) => (
-                                                            <RefSquare
-                                                                key={refIdx}
-                                                                onClick={(
-                                                                    e,
-                                                                ) => {
-                                                                    e.stopPropagation();
-                                                                    setSelectedRef(
-                                                                        {
-                                                                            species:
-                                                                                res.name,
-                                                                            id:
-                                                                                refIdx +
-                                                                                1,
-                                                                            url: url,
-                                                                        },
-                                                                    );
-                                                                }}
-                                                            >
-                                                                <RefImage
-                                                                    src={url}
-                                                                    alt={t(
-                                                                        'identification.referenceAlt',
-                                                                        {
-                                                                            n: refIdx,
-                                                                        },
-                                                                    )}
-                                                                    onError={(
-                                                                        e,
-                                                                    ) => {
-                                                                        const square =
-                                                                            e
-                                                                                .currentTarget
-                                                                                .parentElement;
-                                                                        if (
-                                                                            square
-                                                                        )
-                                                                            square.style.display =
-                                                                                'none';
-                                                                    }}
-                                                                />
-                                                                <Maximize2
-                                                                    size={16}
-                                                                    className="hover-icon"
-                                                                />
-                                                            </RefSquare>
-                                                        ),
-                                                    )}
-                                                </ReferenceGrid>
-                                            </ExpandedDetails>
-                                        </ResultCardContainer>
-                                    ))}
-                            </ResultsList>
                         </RightColumn>
                     )}
                 </ContentGrid>
