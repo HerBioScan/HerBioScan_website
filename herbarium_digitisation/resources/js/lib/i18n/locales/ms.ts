@@ -980,6 +980,8 @@ export const ms: Dictionary = {
             uploadFolderTitle: 'Muat Naik Folder',
             uploadFolderDesc:
                 'Pilih folder imej untuk memuat naik setiap imej di dalamnya sekali gus.',
+            dropzone: 'Seret & lepas imej atau folder di sini',
+            showAllBoxes: 'Tunjukkan semua kotak',
             browseTitle: 'Layari Imej',
             browseDesc: 'Anotasi imej, atau eksport set data YOLO.',
             uploadedCount: '{{n}} dimuat naik',

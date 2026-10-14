@@ -933,6 +933,8 @@ export const zh: Dictionary = {
             uploadImagesDesc: '从您的设备上传一张或多张原始标本图像进行标注。',
             uploadFolderTitle: '上传文件夹',
             uploadFolderDesc: '选择一个图像文件夹，一次性上传其中的所有图像。',
+            dropzone: '将图像或文件夹拖放到此处',
+            showAllBoxes: '显示所有框',
             browseTitle: '浏览图像',
             browseDesc: '标注图像，或导出 YOLO 数据集。',
             uploadedCount: '已上传 {{n}} 张',

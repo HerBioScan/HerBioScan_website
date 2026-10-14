@@ -956,6 +956,8 @@ export const en = {
             uploadImagesDesc: 'Upload one or more raw specimen images from your device to annotate.',
             uploadFolderTitle: 'Upload Folder',
             uploadFolderDesc: 'Select a folder of images to upload every image inside it at once.',
+            dropzone: 'Drag & drop images or folders here',
+            showAllBoxes: 'Show all boxes',
             browseTitle: 'Browse Images',
             browseDesc: 'Annotate images, or export the YOLO dataset.',
             uploadedCount: '{{n}} uploaded',
