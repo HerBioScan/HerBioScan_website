@@ -558,7 +558,7 @@ export const ms: Dictionary = {
         specimenView: 'Paparan Spesimen #{{id}}',
     },
     history: {
-        title: 'Kerja Pengecaman',
+        title: 'Sejarah Pengecaman',
         subtitle: 'Semua spesimen yang dimuat naik dan status pemprosesan',
         loading: 'Memuatkan kerja...',
         empty: 'Tiada kerja pengecaman ditemui. Muat naik imej untuk bermula.',
@@ -667,7 +667,7 @@ export const ms: Dictionary = {
         },
     },
     digitisation: {
-        title: 'Pendigitan Tumbuhan',
+        title: 'Pendigitan Helaian',
         subtitle: 'Muat naik imej spesimen',
         steps: {
             s1: 'Muat Naik Imej',

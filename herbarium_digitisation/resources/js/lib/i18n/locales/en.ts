@@ -556,7 +556,7 @@ export const en = {
         specimenView: 'Specimen View #{{id}}',
     },
     history: {
-        title: 'Identification Jobs',
+        title: 'Identification History',
         subtitle: 'All uploaded specimens and processing status',
         loading: 'Loading jobs...',
         empty: 'No identification jobs found. Upload an image to start.',
@@ -663,7 +663,7 @@ export const en = {
         },
     },
     digitisation: {
-        title: 'Plant Digitisation',
+        title: 'Sheet Digitisation',
         subtitle: 'Upload a specimen image',
         steps: {
             s1: 'Upload Image',
