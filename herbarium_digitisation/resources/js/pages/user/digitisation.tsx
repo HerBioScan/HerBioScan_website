@@ -5,7 +5,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { ServiceStatusBadge } from '@/components/service-status-badge';
 import {
     Dialog,
     DialogContent,
@@ -1585,16 +1584,6 @@ export default function Digitisation() {
                             }))}
                         />
                     </Header>
-                    <ServiceStatusBadge
-                        services={[
-                            'laravel',
-                            'database',
-                            'reverb',
-                            'iqc',
-                            'cc',
-                            'ocr',
-                        ]}
-                    />
                 </HeaderRow>
 
                 <LayoutGrid>
