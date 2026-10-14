@@ -103,13 +103,24 @@ class SpeciesController extends Controller
         $total = $candidates->count();
         $pageItems = $candidates->forPage($page, $perPage)->values();
 
+        // Same fallback as show(): prefer the generated thumbnail, but fall
+        // back to the sheet's original/full image when no thumbnail was
+        // generated, instead of leaving the card blank.
         $thumbnailsByPlantId = HerbariumSheets::query()
             ->whereIn('plant_id', $pageItems->pluck('plant_id'))
-            ->whereNotNull('sheet_thumbnail_path')
-            ->select('plant_id', 'sheet_thumbnail_path')
+            ->select('plant_id', 'sheet_thumbnail_path', 'sheet_original_path', 'sheet_image_path')
             ->get()
+            ->map(function ($sheet) {
+                $sheet->resolved_thumbnail = $sheet->sheet_thumbnail_path
+                    ? $this->signedUrl($sheet->sheet_thumbnail_path)
+                    : ($sheet->sheet_original_path
+                        ? $this->signedUrl($sheet->sheet_original_path)
+                        : $sheet->sheet_image_path);
+
+                return $sheet;
+            })
             ->groupBy('plant_id')
-            ->map(fn ($sheets) => $sheets->first()->sheet_thumbnail_path);
+            ->map(fn ($sheets) => $sheets->first(fn ($s) => $s->resolved_thumbnail)?->resolved_thumbnail);
 
         $sheetCountsByPlantId = HerbariumSheets::query()
             ->whereIn('plant_id', $pageItems->pluck('plant_id'))
@@ -118,9 +129,7 @@ class SpeciesController extends Controller
             ->pluck('sheet_count', 'plant_id');
 
         $data = $pageItems->map(function ($plant) use ($thumbnailsByPlantId, $sheetCountsByPlantId, $measurementAverages) {
-            $thumbnailPath = $thumbnailsByPlantId->get($plant->plant_id);
-
-            $plant->thumbnail_url = $thumbnailPath ? $this->signedUrl($thumbnailPath) : null;
+            $plant->thumbnail_url = $thumbnailsByPlantId->get($plant->plant_id);
             $plant->sheets_count = (int) ($sheetCountsByPlantId->get($plant->plant_id) ?? 0);
             $plant->measurements = $measurementAverages[$plant->plant_id] ?? [];
             $plant->attribute_ids = $plant->traits->pluck('attribute_id')->values()->all();
