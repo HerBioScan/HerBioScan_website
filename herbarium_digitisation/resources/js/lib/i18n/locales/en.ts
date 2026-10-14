@@ -1139,6 +1139,8 @@ export const en = {
         ocrLabel: 'OCR',
         herbascanLabel: 'HerbaScan',
         viewInGallery: 'View in Gallery',
+        saveReminder:
+            "Don't forget to review the extracted details and click Save — that's what adds this specimen to the gallery.",
         stallTitle: '{{services}} may be down or crashed.',
         stallBody:
             'Processing has not progressed for over 10 minutes. Restart the service to resume — existing results are preserved.',

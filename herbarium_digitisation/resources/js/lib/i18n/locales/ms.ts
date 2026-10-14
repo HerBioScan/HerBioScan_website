@@ -1170,6 +1170,8 @@ export const ms: Dictionary = {
         ocrLabel: 'OCR',
         herbascanLabel: 'HerbaScan',
         viewInGallery: 'Lihat di Galeri',
+        saveReminder:
+            'Jangan lupa semak butiran yang diekstrak dan klik Simpan — itulah yang menambah spesimen ini ke dalam galeri.',
         stallTitle: '{{services}} mungkin terhenti atau ranap.',
         stallBody:
             'Pemprosesan tidak bergerak selama lebih 10 minit. Mulakan semula perkhidmatan untuk menyambung — hasil sedia ada dikekalkan.',

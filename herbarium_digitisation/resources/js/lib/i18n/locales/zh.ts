@@ -1111,6 +1111,7 @@ export const zh: Dictionary = {
         ocrLabel: 'OCR',
         herbascanLabel: 'HerbaScan',
         viewInGallery: '在图库中查看',
+        saveReminder: '别忘了检查提取的详细信息并点击保存——这样才能将该标本添加到图库中。',
         stallTitle: '{{services}} 可能已停止运行或崩溃。',
         stallBody: '处理已超过 10 分钟没有进展。请重启服务以继续——现有结果会被保留。',
         stallJoin: ' 和 ',

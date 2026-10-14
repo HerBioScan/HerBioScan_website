@@ -296,9 +296,19 @@ const RunDetailValue = styled.span<{ $color?: string }>`
 
 const GalleryColumn = styled.div`
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 0.6rem;
     min-width: 10rem;
+    text-align: center;
+`;
+
+const SaveReminderText = styled.p`
+    margin: 0;
+    font-size: ${typography.sizes.small};
+    color: ${(props) => props.theme.mutedText};
+    max-width: 14rem;
 `;
 
 const InfoRow = styled.div`
@@ -3057,13 +3067,18 @@ export default function Digitisation1() {
 
                             <GalleryColumn>
                                 {workflowProgress.isCompleted && (
-                                    <PrimaryButton
-                                        type="button"
-                                        style={{ width: 'auto', padding: '0.6rem 1.1rem' }}
-                                        onClick={() => router.visit('/species?tab=specimens')}
-                                    >
-                                        {t('ocrResults.viewInGallery')}
-                                    </PrimaryButton>
+                                    <>
+                                        <PrimaryButton
+                                            type="button"
+                                            style={{ width: 'auto', padding: '0.6rem 1.1rem' }}
+                                            onClick={() => router.visit('/species?tab=specimens')}
+                                        >
+                                            {t('ocrResults.viewInGallery')}
+                                        </PrimaryButton>
+                                        <SaveReminderText>
+                                            {t('ocrResults.saveReminder')}
+                                        </SaveReminderText>
+                                    </>
                                 )}
                             </GalleryColumn>
                         </StatusPanelBody>
