@@ -519,7 +519,7 @@ class AnnotationController extends Controller
         // delete when the annotation's image path genuinely differs from what
         // the sheet is still pointing at (a real replacement upload).
         $sheetImagePaths = $sheet
-            ? array_filter([$sheet->sheet_original_path, $sheet->sheet_image_path, $sheet->sheet_thumbnail_path])
+            ? array_filter([$sheet->sheet_original_path, $sheet->sheet_image_path, $sheet->sheet_thumbnail_path, $sheet->sheet_uncorrected_path])
             : [];
 
         if ($annotation->original_image_path && !in_array($annotation->original_image_path, $sheetImagePaths, true)) {

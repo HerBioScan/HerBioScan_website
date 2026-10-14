@@ -231,6 +231,8 @@ Route::get('/identification/{id}', function ($id) {
 Route::get('/herbarium-sheets', [MapController::class, 'getSpecimens']);
 // plant detail
 Route::get('/plant-details', [DetailsController::class, 'show']);
+Route::get('/api/herbarium-sheets/{sheetId}/original-preview', [DetailsController::class, 'originalPreview'])
+    ->name('herbarium-sheets.original-preview');
 
 // ─── Species Distribution ──────────────────────────────────────────────────
 Route::get('/api/species-distribution', [SpeciesDistributionController::class, 'index']);

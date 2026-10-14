@@ -24,15 +24,26 @@ function makeJobWithImage(): array
         'job_id' => $job->job_id,
         'original_filename' => 'sheet.jpg',
         'stored_path' => 'uploads/job-detect-001/sheet.jpg',
-        // corrected_path already lives on s3 (post colour-correction) — the
-        // controller prefers it over the local original, which keeps this
-        // test disk-fake-friendly (File:: reads the real filesystem, Storage
-        // fakes don't intercept it).
-        'corrected_path' => 'digitisation/corrected/sheet.jpg',
         'accepted_for_submission' => true,
     ]);
 
     return [$user, $job, $jobImage];
+}
+
+/**
+ * Writes real bytes at the location UploadStorageService::absolutePath()
+ * resolves $jobImage->stored_path to. The detection-review controller reads
+ * the original upload straight off the local disk (File::get()), which
+ * Storage::fake('s3') doesn't intercept — callers must unlink the returned
+ * path (and its directory, if now empty) once done.
+ */
+function putOriginalUploadFile(ExtractJobImage $jobImage, string $contents): string
+{
+    $absolutePath = app(\App\Services\UploadStorageService::class)->absolutePath($jobImage->stored_path);
+    \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($absolutePath));
+    file_put_contents($absolutePath, $contents);
+
+    return $absolutePath;
 }
 
 it('imports an unverified PCD candidate from a detections callback, idempotently', function () {
@@ -41,8 +52,8 @@ it('imports an unverified PCD candidate from a detections callback, idempotently
 
     [$user, $job, $jobImage] = makeJobWithImage();
 
-    Storage::disk('s3')->put(
-        'digitisation/corrected/sheet.jpg',
+    $absolutePath = putOriginalUploadFile(
+        $jobImage,
         UploadedFile::fake()->image('sheet.jpg', 400, 300)->getContent(),
     );
 
@@ -78,6 +89,9 @@ it('imports an unverified PCD candidate from a detections callback, idempotently
     );
     $second->assertOk();
     expect(PcdImage::where('source_extract_job_image_id', $jobImage->image_id)->count())->toBe(1);
+
+    unlink($absolutePath);
+    @rmdir(dirname($absolutePath));
 });
 
 it('resumes digitisation on verify when Herbascan accepts the boxes', function () {
@@ -300,8 +314,8 @@ it('imports detections for a guest job that has no owning user', function () {
 
     [$user, $job, $jobImage] = makeJobWithImage();
     $job->update(['user_id' => null]);
-    Storage::disk('s3')->put(
-        'digitisation/corrected/sheet.jpg',
+    $absolutePath = putOriginalUploadFile(
+        $jobImage,
         UploadedFile::fake()->image('sheet.jpg', 400, 300)->getContent(),
     );
 
@@ -316,6 +330,9 @@ it('imports detections for a guest job that has no owning user', function () {
     expect($pcdImage->uploaded_by)->toBeNull();
     expect($pcdImage->annotations()->count())->toBe(1);
     expect($pcdImage->annotations()->first()->annotator_id)->toBeNull();
+
+    unlink($absolutePath);
+    @rmdir(dirname($absolutePath));
 });
 
 it('does not start a retrain run until every split has a verified image', function () {

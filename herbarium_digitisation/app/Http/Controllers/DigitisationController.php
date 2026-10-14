@@ -507,10 +507,9 @@ class DigitisationController extends Controller
                 'stored_path' => $image->stored_path,
                 'original_filename' => $image->original_filename,
                 'rotation' => $image->effectiveRotation(),
-                // When colour correction succeeded, downstream (HerbaScan/OCR)
-                // reads this SeaweedFS-archived corrected copy instead of the
-                // original upload -- see HerbascanService/OcrPipelineService.
-                'corrected_storage_path' => $image->cc_decision === 'corrected' ? $image->corrected_path : null,
+                // Colour correction's output is for display/the herbarium record
+                // only - OCR and HerbaScan always read the original upload
+                // (plus the rotation decided above), never the corrected copy.
             ], fn($value) => $value !== null))
             ->filter(fn(array $image) => $this->uploadStorage->exists($image['stored_path']))
             ->values()

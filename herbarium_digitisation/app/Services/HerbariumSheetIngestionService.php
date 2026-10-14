@@ -52,6 +52,10 @@ class HerbariumSheetIngestionService
             'sheet_thumbnail_path' => $image->thumbnail_path,
             'sheet_image_path' => $image->corrected_path ?? $image->thumbnail_path,
             'sheet_original_path' => $image->corrected_path ?? $image->thumbnail_path,
+            // True pre-colour-correction original, always the raw upload - unlike
+            // sheet_original_path above, which (despite its name) prefers the
+            // corrected version. Lets pages offer an original/corrected toggle.
+            'sheet_uncorrected_path' => $image->stored_path,
             'latitude' => $latitude,
             'longitude' => $longitude,
             'institution_name' => $this->nullableValue($editableDetails['institution'] ?? null),
