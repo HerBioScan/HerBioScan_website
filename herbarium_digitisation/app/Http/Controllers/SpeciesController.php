@@ -57,6 +57,18 @@ class SpeciesController extends Controller
     }
 
     /**
+     * Case-insensitive "contains" pattern for use with `LOWER(column) LIKE ?`.
+     * PostgreSQL's LIKE is case-sensitive, so both sides are lowercased, and
+     * LIKE wildcards in the user's input are escaped so they match literally.
+     */
+    private function likePattern(string $search): string
+    {
+        $escaped = addcslashes(mb_strtolower($search), '\\%_');
+
+        return "%{$escaped}%";
+    }
+
+    /**
      * Search + attribute filters run in SQL (indexed scientific_name, pivot
      * lookup). The measurement-range filter stays in PHP, same as before,
      * because it filters on a per-plant AVERAGE across sheets, not a raw
@@ -73,7 +85,7 @@ class SpeciesController extends Controller
         $query = PlantSpecies::query()->with('traits:attribute_id');
 
         if ($search !== '') {
-            $query->where('scientific_name', 'like', "%{$search}%");
+            $query->whereRaw('LOWER(scientific_name) LIKE ?', [$this->likePattern($search)]);
         }
 
         foreach ($attributeIds as $attributeId) {
@@ -162,8 +174,9 @@ class SpeciesController extends Controller
 
         if ($search !== '') {
             $query->where(function ($w) use ($search) {
-                $w->where('scientific_name', 'like', "%{$search}%")
-                    ->orWhere('collector_name', 'like', "%{$search}%");
+                $pattern = $this->likePattern($search);
+                $w->whereRaw('LOWER(scientific_name) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(collector_name) LIKE ?', [$pattern]);
             });
         }
 

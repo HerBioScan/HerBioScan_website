@@ -273,6 +273,8 @@ export const zh: Dictionary = {
             avg_aspect_ratio: '长宽比',
         },
         summaryAr: '长宽比',
+        search: '搜索',
+        clearSearch: '清除搜索',
         noMeasurementsShort: '暂无测量数据',
         importedOn: '导入于 {{date}}',
         table: {

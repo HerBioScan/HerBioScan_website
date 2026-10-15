@@ -597,12 +597,19 @@ const Toolbar = styled.div`
     margin-bottom: 2rem;
 `;
 
-const SearchBar = styled.div`
+const SearchBar = styled.form`
+    display: flex;
+    align-items: stretch;
+    gap: 0.5rem;
+    max-width: 30rem;
+    flex: 1;
+`;
+
+const SearchInputWrap = styled.div`
     position: relative;
-    max-width: 24rem;
     flex: 1;
 
-    svg {
+    .search-icon {
         position: absolute;
         top: 50%;
         left: 0.9rem;
@@ -611,10 +618,46 @@ const SearchBar = styled.div`
     }
 `;
 
+const SearchClearButton = styled.button`
+    position: absolute;
+    top: 50%;
+    right: 0.5rem;
+    transform: translateY(-50%);
+    display: inline-flex;
+    padding: 0.25rem;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: ${(p) => p.theme.mutedText};
+    cursor: pointer;
+
+    &:hover {
+        color: ${(p) => p.theme.accent};
+        background: ${(p) => p.theme.navHover};
+    }
+`;
+
+const SearchButton = styled.button`
+    padding: 0 1.1rem;
+    border: none;
+    border-radius: 0.75rem;
+    background: ${(p) => p.theme.accent};
+    color: #ffffff;
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+
+    &:hover {
+        filter: brightness(0.92);
+    }
+`;
+
 const SearchInput = styled.input`
     width: 100%;
     box-sizing: border-box;
-    padding: 0.65rem 0.9rem 0.65rem 2.5rem;
+    padding: 0.65rem 2.25rem 0.65rem 2.5rem;
     border-radius: 0.75rem;
     border: 1px solid ${(p) => p.theme.mutedText}30;
     background: ${(p) => p.theme.cardBg};
@@ -744,7 +787,8 @@ export default function SpeciesGalleryPage() {
     );
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
     const [query, setQuery] = useState(() => initialParams?.get('q') ?? '');
-    const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // The query last sent to the server; searching only fires on explicit submit.
+    const [appliedQuery, setAppliedQuery] = useState(() => initialParams?.get('q') ?? '');
     const [mineOnly, setMineOnly] = useState(() => initialParams?.get('mine') === '1');
     const [componentType, setComponentType] = useState<ComponentType>('whole_leaf');
     const [selectedAttributes, setSelectedAttributes] = useState<Set<number>>(() => {
@@ -872,10 +916,16 @@ export default function SpeciesGalleryPage() {
         router.get('/species', params, { preserveState: true, preserveScroll: true, replace: true });
     };
 
-    const handleQueryChange = (value: string) => {
-        setQuery(value);
-        if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
-        searchDebounceRef.current = setTimeout(() => navigate({ q: value, page: 1 }), 350);
+    const submitSearch = (value: string = query) => {
+        const q = value.trim();
+        if (q === appliedQuery) return;
+        setAppliedQuery(q);
+        navigate({ q, page: 1 });
+    };
+
+    const clearSearch = () => {
+        setQuery('');
+        submitSearch('');
     };
 
     const formatBound = (n: number) => Number(n.toFixed(2));
@@ -1053,18 +1103,32 @@ export default function SpeciesGalleryPage() {
                 </FilterBar>
 
                 <Toolbar>
-                    <SearchBar>
-                        <Search size={16} />
-                        <SearchInput
-                            type="text"
-                            placeholder={
-                                catalogMode === 'species'
-                                    ? t('species.searchPlaceholder')
-                                    : t('species.searchPlaceholderSpecimens')
-                            }
-                            value={query}
-                            onChange={(e) => handleQueryChange(e.target.value)}
-                        />
+                    <SearchBar
+                        role="search"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            submitSearch();
+                        }}
+                    >
+                        <SearchInputWrap>
+                            <Search size={16} className="search-icon" />
+                            <SearchInput
+                                type="text"
+                                placeholder={
+                                    catalogMode === 'species'
+                                        ? t('species.searchPlaceholder')
+                                        : t('species.searchPlaceholderSpecimens')
+                                }
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                            />
+                            {query && (
+                                <SearchClearButton type="button" onClick={clearSearch} aria-label={t('species.clearSearch')}>
+                                    <X size={14} />
+                                </SearchClearButton>
+                            )}
+                        </SearchInputWrap>
+                        <SearchButton type="submit">{t('species.search')}</SearchButton>
                     </SearchBar>
 
                     <FilterBar style={{ marginBottom: 0 }}>

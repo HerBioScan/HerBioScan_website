@@ -273,6 +273,8 @@ export const ms: Dictionary = {
             avg_aspect_ratio: 'Nisbah Aspek',
         },
         summaryAr: 'NA',
+        search: 'Cari',
+        clearSearch: 'Kosongkan carian',
         noMeasurementsShort: 'Tiada ukuran direkodkan',
         importedOn: 'Diimport {{date}}',
         table: {

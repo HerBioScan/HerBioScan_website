@@ -271,6 +271,8 @@ export const en = {
             avg_aspect_ratio: 'Aspect Ratio',
         },
         summaryAr: 'AR',
+        search: 'Search',
+        clearSearch: 'Clear search',
         noMeasurementsShort: 'No measurements recorded',
         importedOn: 'Imported {{date}}',
         table: {
