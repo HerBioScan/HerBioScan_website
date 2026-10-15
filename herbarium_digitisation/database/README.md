@@ -110,3 +110,9 @@ Morphological attributes from `database/data/ground_truth.json` are stored per s
 **Populate:** automatic with `php artisan migrate:fresh --seed` (`SpeciesAttributeSeeder` runs right after `PlantSpeciesSeeder`). On an existing DB you don't want to reseed, run `php artisan migrate` then `php artisan db:seed --class=SpeciesAttributeSeeder` (or `php artisan species:import-attributes`). Species match `plant_species` by binomial; unmatched names are printed as warnings.
 
 **Related code:** `app/Models/SpeciesAttribute.php`, `PlantSpecies::traits()`, `app/Services/SpeciesAttributeImportService.php`.
+
+### 2026-10-15 — WFO name cross-check data seeded
+
+`WfoSeeder` (called from `DatabaseSeeder`, after `GeonamesSeeder`) loads the filtered *Dipterocarpus* WFO extract in `database/data/filtered_Dipterocarpus/` into `wfo_names`, `wfo_taxa` and `wfo_synonyms` via `php artisan wfo:import`, so the species-name cross-check works after `php artisan migrate:fresh --seed`.
+
+**Safe to re-run:** the seeder skips when `wfo_names` already has rows, because `wfo:import` truncates those tables. To load a full WFO dump instead, use the admin WFO import page or `php artisan wfo:import <directory>`. To seed only this: `php artisan db:seed --class=WfoSeeder`. It needs the native PHP `pgsql` extension.
