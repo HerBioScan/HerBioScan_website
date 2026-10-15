@@ -1175,6 +1175,8 @@ export const ms: Dictionary = {
         herbascanStarted: 'HerbaScan Dimulakan',
         herbascanEnded: 'HerbaScan Tamat',
         herbascanElapsed: 'HerbaScan Masa Berlalu',
+        runStarted: 'Bermula',
+        runEnded: 'Tamat',
         warningLabel: 'Amaran',
         errorLabel: 'Ralat',
         ocrLabel: 'OCR',

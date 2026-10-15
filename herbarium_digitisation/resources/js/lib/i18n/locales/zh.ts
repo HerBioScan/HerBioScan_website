@@ -1116,6 +1116,8 @@ export const zh: Dictionary = {
         herbascanStarted: 'HerbaScan 开始时间',
         herbascanEnded: 'HerbaScan 结束时间',
         herbascanElapsed: 'HerbaScan 耗时',
+        runStarted: '开始',
+        runEnded: '结束',
         warningLabel: '警告',
         errorLabel: '错误',
         ocrLabel: 'OCR',

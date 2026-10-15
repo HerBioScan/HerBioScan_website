@@ -233,7 +233,7 @@ const StatusPanel = styled.section`
 
 const StatusPanelBody = styled.div`
     display: grid;
-    grid-template-columns: 1.4fr 1fr auto;
+    grid-template-columns: 1fr 1.3fr auto;
     gap: 2rem;
     align-items: start;
 
@@ -264,9 +264,8 @@ const RunDetailsTable = styled.div`
 
 const RunDetailRow = styled.div`
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
+    flex-direction: column;
+    gap: 0.2rem;
     padding: 0.55rem 0.9rem;
     border-bottom: 1px solid ${(props) => props.theme.mutedText}20;
     background: ${(props) => props.theme.background};
@@ -292,6 +291,18 @@ const RunDetailValue = styled.span<{ $color?: string }>`
     letter-spacing: 0.04em;
     text-align: right;
     color: ${(props) => props.$color ?? props.theme.text};
+`;
+
+const RunDetailHead = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+`;
+
+const RunDetailMeta = styled.span`
+    font-size: ${typography.sizes.small};
+    color: ${(props) => props.theme.mutedText};
 `;
 
 const GalleryColumn = styled.div`
@@ -2351,6 +2362,31 @@ export default function Digitisation1() {
         data?.herbascan_started_at,
         herbascanEndedAt,
     );
+    // One muted line per service instead of three label/value rows each.
+    const runTiming = (
+        started: string | null | undefined,
+        ended: string | null | undefined,
+        elapsed: string | null,
+    ) => {
+        const s = started ? formatDisplayDateTime(started) : null;
+        const e = ended ? formatDisplayDateTime(ended) : null;
+        const range =
+            s && e
+                ? `${s} → ${e}`
+                : s
+                  ? `${t('ocrResults.runStarted')} ${s}`
+                  : e
+                    ? `${t('ocrResults.runEnded')} ${e}`
+                    : null;
+
+        return range && elapsed ? `${range} · ${elapsed}` : range;
+    };
+    const ocrTiming = runTiming(data?.ocr_started_at, ocrEndedAt, ocrElapsed);
+    const herbascanTiming = runTiming(
+        data?.herbascan_started_at,
+        herbascanEndedAt,
+        herbascanElapsed,
+    );
     const workflowProgress = buildMainWorkflowProgress({
         hasUploadedImages: (data?.uploaded_images_count ?? 0) > 0,
         iqcStatus,
@@ -2930,66 +2966,6 @@ export default function Digitisation1() {
                                         })}
                                     </span>
                                 </InfoRow>
-                                {(statusText !== '' &&
-                                    statusText !== 'pending' &&
-                                    statusText !== 'not_started') ||
-                                data?.ocr_started_at ? (
-                                    <>
-                                        <InfoRow>
-                                            <label>{t('ocrResults.ocrStarted')}</label>
-                                            <span>
-                                                {data?.ocr_started_at
-                                                    ? formatDisplayDateTime(
-                                                          data.ocr_started_at,
-                                                      )
-                                                    : '—'}
-                                            </span>
-                                        </InfoRow>
-                                        <InfoRow>
-                                            <label>{t('ocrResults.ocrEnded')}</label>
-                                            <span>
-                                                {ocrEndedAt
-                                                    ? formatDisplayDateTime(ocrEndedAt)
-                                                    : '—'}
-                                            </span>
-                                        </InfoRow>
-                                        <InfoRow>
-                                            <label>{t('ocrResults.ocrElapsed')}</label>
-                                            <span>{ocrElapsed ?? '—'}</span>
-                                        </InfoRow>
-                                    </>
-                                ) : null}
-                                {(herbascanStatus !== '' &&
-                                    herbascanStatus !== 'pending' &&
-                                    herbascanStatus !== 'not_started') ||
-                                data?.herbascan_started_at ? (
-                                    <>
-                                        <InfoRow>
-                                            <label>{t('ocrResults.herbascanStarted')}</label>
-                                            <span>
-                                                {data?.herbascan_started_at
-                                                    ? formatDisplayDateTime(
-                                                          data.herbascan_started_at,
-                                                      )
-                                                    : '—'}
-                                            </span>
-                                        </InfoRow>
-                                        <InfoRow>
-                                            <label>{t('ocrResults.herbascanEnded')}</label>
-                                            <span>
-                                                {herbascanEndedAt
-                                                    ? formatDisplayDateTime(
-                                                          herbascanEndedAt,
-                                                      )
-                                                    : '—'}
-                                            </span>
-                                        </InfoRow>
-                                        <InfoRow>
-                                            <label>{t('ocrResults.herbascanElapsed')}</label>
-                                            <span>{herbascanElapsed ?? '—'}</span>
-                                        </InfoRow>
-                                    </>
-                                ) : null}
                                 {stalledServices.length > 0 ? (
                                     <InfoRow>
                                         <label>{t('ocrResults.warningLabel')}</label>
@@ -3068,16 +3044,22 @@ export default function Digitisation1() {
 
                             <RunDetailsTable>
                                 <RunDetailRow>
-                                    <label>{t('ocrResults.ocrLabel')}</label>
-                                    <RunDetailValue $color={toneHex(toneForStatus(statusText))}>
-                                        {translateStatus(statusText)}
-                                    </RunDetailValue>
+                                    <RunDetailHead>
+                                        <label>{t('ocrResults.ocrLabel')}</label>
+                                        <RunDetailValue $color={toneHex(toneForStatus(statusText))}>
+                                            {translateStatus(statusText)}
+                                        </RunDetailValue>
+                                    </RunDetailHead>
+                                    {ocrTiming ? <RunDetailMeta>{ocrTiming}</RunDetailMeta> : null}
                                 </RunDetailRow>
                                 <RunDetailRow>
-                                    <label>{t('ocrResults.herbascanLabel')}</label>
-                                    <RunDetailValue $color={toneHex(herbascanTone)}>
-                                        {translateStatus(herbascanStatus)}
-                                    </RunDetailValue>
+                                    <RunDetailHead>
+                                        <label>{t('ocrResults.herbascanLabel')}</label>
+                                        <RunDetailValue $color={toneHex(herbascanTone)}>
+                                            {translateStatus(herbascanStatus)}
+                                        </RunDetailValue>
+                                    </RunDetailHead>
+                                    {herbascanTiming ? <RunDetailMeta>{herbascanTiming}</RunDetailMeta> : null}
                                 </RunDetailRow>
                             </RunDetailsTable>
 

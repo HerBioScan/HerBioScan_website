@@ -1144,6 +1144,8 @@ export const en = {
         herbascanStarted: 'HerbaScan Started',
         herbascanEnded: 'HerbaScan Ended',
         herbascanElapsed: 'HerbaScan Elapsed',
+        runStarted: 'Started',
+        runEnded: 'Ended',
         warningLabel: 'Warning',
         errorLabel: 'Error',
         ocrLabel: 'OCR',
