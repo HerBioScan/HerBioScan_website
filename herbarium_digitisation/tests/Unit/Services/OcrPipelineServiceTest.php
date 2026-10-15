@@ -5,7 +5,6 @@ use App\Services\UploadStorageService;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Storage;
 
 uses(Tests\TestCase::class);
 
@@ -32,16 +31,18 @@ describe('OcrPipelineService', function () {
 
         $svc = new OcrPipelineService($storage);
 
-        expect(fn() => $svc->submitStoredImages('job-1', [], null, null, null))
+        expect(fn() => $svc->submitStoredImages('job-1', [], null))
             ->toThrow(\RuntimeException::class, 'aborted');
     });
 
-    it('submits the corrected copy from SeaweedFS instead of the original when available', function () {
-        Storage::fake('s3');
-        Storage::disk('s3')->put('digitisation/corrected/job-1/a_corrected.jpg', 'corrected-bytes');
-
+    it('always submits the original upload, never a corrected copy', function () {
         $storage = Mockery::mock(UploadStorageService::class);
-        $storage->shouldNotReceive('absolutePath');
+        $tmpFile = tempnam(sys_get_temp_dir(), 'ocrpipelinetest_');
+        file_put_contents($tmpFile, 'original-bytes');
+
+        $storage->shouldReceive('absolutePath')
+            ->with('some/path.jpg')
+            ->andReturn($tmpFile);
 
         Config::set('services.ocr_pipeline.url', 'http://ocr-service');
         Http::fake(['http://ocr-service/*' => Http::response(['status' => 'accepted'], 200)]);
@@ -51,11 +52,12 @@ describe('OcrPipelineService', function () {
         $svc->submitStoredImages('job-1', [[
             'stored_path' => 'some/path.jpg',
             'original_filename' => 'a.jpg',
-            'corrected_storage_path' => 'digitisation/corrected/job-1/a_corrected.jpg',
-        ]], null, null, null);
+        ]], null);
 
         Http::assertSent(function ($request) {
-            return str_contains($request->body(), 'corrected-bytes');
+            return str_contains($request->body(), 'original-bytes');
         });
+
+        unlink($tmpFile);
     });
 });

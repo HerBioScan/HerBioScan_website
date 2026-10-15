@@ -111,7 +111,7 @@ class DemoLeafMeasurementSeeder extends Seeder
             'status' => 'completed',
             'iqc_status' => 'completed',
             'ocr_status' => 'completed',
-            'ocr_engine' => 'tesseract',
+            'ocr_engine' => 'glm',
             'ocr_progress_step' => 'results_imported',
             'progress_step' => 'completed',
             'success' => 'SUCCESS',

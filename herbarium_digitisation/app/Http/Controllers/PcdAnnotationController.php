@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\PcdAnnotation;
 use App\Models\PcdImage;
 use App\Services\HerbascanService;
+use App\Services\PcdClassSampleService;
 use App\Services\PcdDatasetExportService;
 use App\Services\PcdImageStorageService;
 use App\Services\PcdInferenceService;
@@ -23,6 +24,14 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class PcdAnnotationController extends Controller
 {
+    /**
+     * One sample image per class for the annotation guide (url null = none yet).
+     */
+    public function classSamples(PcdClassSampleService $samples): JsonResponse
+    {
+        return response()->json(['samples' => $samples->samples()]);
+    }
+
     /**
      * List uploaded PCD images, for the PCD tab of the manual-annotation page.
      */
@@ -308,7 +317,7 @@ class PcdAnnotationController extends Controller
     public function export(PcdDatasetExportService $exportService): BinaryFileResponse|JsonResponse
     {
         try {
-            ['path' => $zipPath] = $exportService->buildZip(includeBase: false);
+            ['path' => $zipPath] = $exportService->buildZip();
         } catch (RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

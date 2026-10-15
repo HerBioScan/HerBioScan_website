@@ -223,13 +223,13 @@ const ScenarioBadge = styled.div<{ $accent: string }>`
     display: flex;
     flex-direction: column;
     gap: 0.15rem;
-    max-width: 22rem;
     padding: 0.55rem 0.9rem;
     background: ${(props) => props.theme.sidebar};
     border: 1px solid ${(props) => props.theme.background}80;
     border-left: 5px solid ${(props) => props.$accent};
     border-radius: 10px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+    white-space: nowrap;
 `;
 
 const BadgeTitle = styled.span<{ $accent: string }>`
@@ -288,7 +288,6 @@ const SwipeLabel = styled.span<{ $side: 'left' | 'right' }>`
     position: absolute;
     top: 5rem;
     ${(props) => (props.$side === 'left' ? 'right: 1.2rem;' : 'left: 1.2rem;')}
-    max-width: 14rem;
     padding: 0.3rem 0.65rem;
     border-radius: 8px;
     background: rgba(17, 24, 39, 0.82);
@@ -701,17 +700,9 @@ export default function SpeciesDistribution() {
         const info = PERIOD_INFO[p];
         return info ? t(`distribution.periods.${info.key}`) : p;
     };
-    const periodLabelLower = (p: string) => {
-        const info = PERIOD_INFO[p];
-        return info ? t(`distribution.periodsLower.${info.key}`) : p;
-    };
     const sspLabel = (s: string) => {
         const info = SSP_INFO[s];
         return info ? t(`distribution.ssp.${info.key}`) : s;
-    };
-    const sspLabelLower = (s: string) => {
-        const info = SSP_INFO[s];
-        return info ? t(`distribution.sspLower.${info.key}`) : s;
     };
     const envVarLabel = (v: EnvVariable) =>
         isEnvVarCode(v.code) ? t(`distribution.env.vars.${v.code}`) : v.label;
@@ -732,6 +723,27 @@ export default function SpeciesDistribution() {
     const [showGlossary, setShowGlossary] = useState(false);
     const [view, setView] = useState<'single' | 'swipe' | 'change'>('single');
     const [swipePos, setSwipePos] = useState(0.5);
+
+    // Environmental conditions are read for one specific scenario/raster, so a
+    // stale lat/lng query must be cleared whenever the scenario it was taken
+    // against changes -- otherwise the panel keeps showing values for the
+    // previous period/emissions/model/view until the user re-clicks the map.
+    const updatePeriod = (p: string) => {
+        setPeriod(p);
+        setEnvQuery(null);
+    };
+    const updateSsp = (s: string) => {
+        setSsp(s);
+        setEnvQuery(null);
+    };
+    const updateGcm = (g: string) => {
+        setGcm(g);
+        setEnvQuery(null);
+    };
+    const updateView = (v: 'single' | 'swipe' | 'change') => {
+        setView(v);
+        setEnvQuery(null);
+    };
     const mapSectionRef = useRef<HTMLDivElement>(null);
     const draggingRef = useRef(false);
 
@@ -837,21 +849,6 @@ export default function SpeciesDistribution() {
               : selectedScenarioObj
                 ? `${periodLabel(selectedScenarioObj.period)} (${PERIOD_INFO[selectedScenarioObj.period]?.years ?? selectedScenarioObj.period}) · ${sspLabel(selectedScenarioObj.ssp)}`
                 : t('distribution.badge.baseline');
-    const scenarioDescription = selectedScenarioObj
-        ? t('distribution.scenarioDesc', {
-              period: periodLabelLower(selectedScenarioObj.period),
-              years:
-                  PERIOD_INFO[selectedScenarioObj.period]?.years ??
-                  selectedScenarioObj.period,
-              ssp: sspLabelLower(selectedScenarioObj.ssp),
-          })
-        : '';
-    const scenarioSummary =
-        effView === 'swipe'
-            ? t('distribution.summarySwipe', { desc: scenarioDescription })
-            : effView === 'change'
-              ? t('distribution.summaryChange', { desc: scenarioDescription })
-              : t('distribution.summarySingle', { desc: scenarioDescription });
 
     return (
         <>
@@ -1047,152 +1044,6 @@ export default function SpeciesDistribution() {
                                 )}
 
                                 {mode === 'future' && (
-                                    <>
-                                        <StepLabel>
-                                            {t('distribution.step1Period')}
-                                        </StepLabel>
-                                        <OptionGrid
-                                            $columns={periodOptions.length}
-                                        >
-                                            {periodOptions.map((p) => (
-                                                <OptionButton
-                                                    key={p}
-                                                    $active={p === effPeriod}
-                                                    $accent={FUTURE_ACCENT}
-                                                    onClick={() => setPeriod(p)}
-                                                >
-                                                    <OptionTitle>
-                                                        {periodLabel(p)}
-                                                    </OptionTitle>
-                                                    <OptionSub>
-                                                        {PERIOD_INFO[p]
-                                                            ?.years ?? p}
-                                                    </OptionSub>
-                                                </OptionButton>
-                                            ))}
-                                        </OptionGrid>
-
-                                        <StepLabel>
-                                            {t('distribution.step2Emissions')}
-                                        </StepLabel>
-                                        <OptionGrid $columns={1}>
-                                            {sspOptions.map((s) => (
-                                                <OptionButton
-                                                    key={s}
-                                                    $active={s === effSsp}
-                                                    $accent={FUTURE_ACCENT}
-                                                    onClick={() => setSsp(s)}
-                                                >
-                                                    <OptionTitle>
-                                                        {sspLabel(s)}
-                                                        {SSP_INFO[s] &&
-                                                            ` (${SSP_INFO[s].code})`}
-                                                    </OptionTitle>
-                                                    {SSP_INFO[s] && (
-                                                        <OptionSub>
-                                                            {t(
-                                                                `distribution.sspDescription.${SSP_INFO[s].key}`,
-                                                            )}
-                                                        </OptionSub>
-                                                    )}
-                                                </OptionButton>
-                                            ))}
-                                        </OptionGrid>
-
-                                        <StepLabel>
-                                            {t('distribution.step3Model')}
-                                        </StepLabel>
-                                        <HelperText>
-                                            {t('distribution.modelIntro')}
-                                        </HelperText>
-                                        <SelectWrapper>
-                                            <Select
-                                                value={effGcm}
-                                                onChange={(e) =>
-                                                    setGcm(e.target.value)
-                                                }
-                                            >
-                                                {gcmOptions.map((g) => (
-                                                    <option key={g} value={g}>
-                                                        {g}
-                                                    </option>
-                                                ))}
-                                            </Select>
-                                            <SelectChevron size={16} />
-                                        </SelectWrapper>
-                                        <HelperText>
-                                            {GCM_KEY[effGcm]
-                                                ? t(
-                                                      `distribution.gcm.${GCM_KEY[effGcm]}`,
-                                                  )
-                                                : t('distribution.modelHelp')}
-                                        </HelperText>
-
-                                        <StepLabel>
-                                            {t('distribution.mapView')}
-                                        </StepLabel>
-                                        <OptionGrid $columns={3}>
-                                            <OptionButton
-                                                $active={effView === 'single'}
-                                                $accent={FUTURE_ACCENT}
-                                                onClick={() =>
-                                                    setView('single')
-                                                }
-                                            >
-                                                <OptionTitle>
-                                                    {t(
-                                                        'distribution.scenarioOnly',
-                                                    )}
-                                                </OptionTitle>
-                                                <OptionSub>
-                                                    {t(
-                                                        'distribution.suitabilityMap',
-                                                    )}
-                                                </OptionSub>
-                                            </OptionButton>
-                                            <OptionButton
-                                                $active={effView === 'swipe'}
-                                                $accent={FUTURE_ACCENT}
-                                                onClick={() => setView('swipe')}
-                                            >
-                                                <OptionTitle>
-                                                    {t('distribution.compare')}
-                                                </OptionTitle>
-                                                <OptionSub>
-                                                    {t(
-                                                        'distribution.dragToSwipe',
-                                                    )}
-                                                </OptionSub>
-                                            </OptionButton>
-                                            <OptionButton
-                                                $active={effView === 'change'}
-                                                $accent={FUTURE_ACCENT}
-                                                onClick={() =>
-                                                    setView('change')
-                                                }
-                                            >
-                                                <OptionTitle>
-                                                    {t(
-                                                        'distribution.changeMap',
-                                                    )}
-                                                </OptionTitle>
-                                                <OptionSub>
-                                                    {t('distribution.gainLoss')}
-                                                </OptionSub>
-                                            </OptionButton>
-                                        </OptionGrid>
-                                        <InfoBox>
-                                            <strong>
-                                                {t(
-                                                    'distribution.whatYoureSeeing',
-                                                )}
-                                            </strong>
-                                            <span>{scenarioSummary}</span>
-                                        </InfoBox>
-                                    </>
-                                )}
-
-                                {mode === 'future' && (
                                     <InfoToggle
                                         $accent={FUTURE_ACCENT}
                                         onClick={() =>
@@ -1250,6 +1101,150 @@ export default function SpeciesDistribution() {
                                             </>
                                         }
                                     </InfoBox>
+                                )}
+
+                                {mode === 'future' && (
+                                    <>
+                                        <StepLabel>
+                                            {t('distribution.step1Period')}
+                                        </StepLabel>
+                                        <OptionGrid
+                                            $columns={periodOptions.length}
+                                        >
+                                            {periodOptions.map((p) => (
+                                                <OptionButton
+                                                    key={p}
+                                                    $active={p === effPeriod}
+                                                    $accent={FUTURE_ACCENT}
+                                                    onClick={() =>
+                                                        updatePeriod(p)
+                                                    }
+                                                >
+                                                    <OptionTitle>
+                                                        {periodLabel(p)}
+                                                    </OptionTitle>
+                                                    <OptionSub>
+                                                        {PERIOD_INFO[p]
+                                                            ?.years ?? p}
+                                                    </OptionSub>
+                                                </OptionButton>
+                                            ))}
+                                        </OptionGrid>
+
+                                        <StepLabel>
+                                            {t('distribution.step2Emissions')}
+                                        </StepLabel>
+                                        <OptionGrid $columns={1}>
+                                            {sspOptions.map((s) => (
+                                                <OptionButton
+                                                    key={s}
+                                                    $active={s === effSsp}
+                                                    $accent={FUTURE_ACCENT}
+                                                    onClick={() =>
+                                                        updateSsp(s)
+                                                    }
+                                                >
+                                                    <OptionTitle>
+                                                        {sspLabel(s)}
+                                                        {SSP_INFO[s] &&
+                                                            ` (${SSP_INFO[s].code})`}
+                                                    </OptionTitle>
+                                                    {SSP_INFO[s] && (
+                                                        <OptionSub>
+                                                            {t(
+                                                                `distribution.sspDescription.${SSP_INFO[s].key}`,
+                                                            )}
+                                                        </OptionSub>
+                                                    )}
+                                                </OptionButton>
+                                            ))}
+                                        </OptionGrid>
+
+                                        <StepLabel>
+                                            {t('distribution.step3Model')}
+                                        </StepLabel>
+                                        <HelperText>
+                                            {t('distribution.modelIntro')}
+                                        </HelperText>
+                                        <SelectWrapper>
+                                            <Select
+                                                value={effGcm}
+                                                onChange={(e) =>
+                                                    updateGcm(e.target.value)
+                                                }
+                                            >
+                                                {gcmOptions.map((g) => (
+                                                    <option key={g} value={g}>
+                                                        {g}
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                            <SelectChevron size={16} />
+                                        </SelectWrapper>
+                                        <HelperText>
+                                            {GCM_KEY[effGcm]
+                                                ? t(
+                                                      `distribution.gcm.${GCM_KEY[effGcm]}`,
+                                                  )
+                                                : t('distribution.modelHelp')}
+                                        </HelperText>
+
+                                        <StepLabel>
+                                            {t('distribution.mapView')}
+                                        </StepLabel>
+                                        <OptionGrid $columns={3}>
+                                            <OptionButton
+                                                $active={effView === 'single'}
+                                                $accent={FUTURE_ACCENT}
+                                                onClick={() =>
+                                                    updateView('single')
+                                                }
+                                            >
+                                                <OptionTitle>
+                                                    {t(
+                                                        'distribution.scenarioOnly',
+                                                    )}
+                                                </OptionTitle>
+                                                <OptionSub>
+                                                    {t(
+                                                        'distribution.suitabilityMap',
+                                                    )}
+                                                </OptionSub>
+                                            </OptionButton>
+                                            <OptionButton
+                                                $active={effView === 'swipe'}
+                                                $accent={FUTURE_ACCENT}
+                                                onClick={() =>
+                                                    updateView('swipe')
+                                                }
+                                            >
+                                                <OptionTitle>
+                                                    {t('distribution.compare')}
+                                                </OptionTitle>
+                                                <OptionSub>
+                                                    {t(
+                                                        'distribution.dragToSwipe',
+                                                    )}
+                                                </OptionSub>
+                                            </OptionButton>
+                                            <OptionButton
+                                                $active={effView === 'change'}
+                                                $accent={FUTURE_ACCENT}
+                                                onClick={() =>
+                                                    updateView('change')
+                                                }
+                                            >
+                                                <OptionTitle>
+                                                    {t(
+                                                        'distribution.changeMap',
+                                                    )}
+                                                </OptionTitle>
+                                                <OptionSub>
+                                                    {t('distribution.gainLoss')}
+                                                </OptionSub>
+                                            </OptionButton>
+                                        </OptionGrid>
+                                    </>
                                 )}
                             </PanelSection>
                         )}

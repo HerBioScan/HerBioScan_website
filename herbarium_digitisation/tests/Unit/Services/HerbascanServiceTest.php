@@ -4,7 +4,6 @@ use App\Services\HerbascanService;
 use App\Services\UploadStorageService;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Storage;
 
 uses(Tests\TestCase::class);
 
@@ -56,12 +55,14 @@ describe('HerbascanService', function () {
             ->toThrow(\RuntimeException::class);
     });
 
-    it('submits the corrected copy from SeaweedFS instead of the original when available', function () {
-        Storage::fake('s3');
-        Storage::disk('s3')->put('digitisation/corrected/job-uuid/a_corrected.jpg', 'corrected-bytes');
-
+    it('always submits the original upload, never a corrected copy', function () {
         $storage = Mockery::mock(UploadStorageService::class);
-        $storage->shouldNotReceive('absolutePath');
+        $tmpFile = tempnam(sys_get_temp_dir(), 'herbascantest_');
+        file_put_contents($tmpFile, 'original-bytes');
+
+        $storage->shouldReceive('absolutePath')
+            ->with('some/path.jpg')
+            ->andReturn($tmpFile);
 
         Config::set('services.herbascan.url', 'http://herbascan-service');
         Http::fake(['http://herbascan-service/*' => Http::response(['status' => 'accepted'], 200)]);
@@ -71,19 +72,21 @@ describe('HerbascanService', function () {
         $svc->submitStoredImages('job-uuid', 'Test Run', [[
             'stored_path' => 'some/path.jpg',
             'original_filename' => 'a.jpg',
-            'corrected_storage_path' => 'digitisation/corrected/job-uuid/a_corrected.jpg',
         ]]);
 
         Http::assertSent(function ($request) {
-            return str_contains($request->body(), 'corrected-bytes');
+            return str_contains($request->body(), 'original-bytes');
         });
+
+        unlink($tmpFile);
     });
 
     it('sends the detection_review flag and filename -> image id map only when review is enabled', function () {
-        Storage::fake('s3');
-        Storage::disk('s3')->put('c/a.jpg', 'bytes');
+        $tmpFile = tempnam(sys_get_temp_dir(), 'herbascantest_');
+        file_put_contents($tmpFile, 'bytes');
 
         $storage = Mockery::mock(UploadStorageService::class);
+        $storage->shouldReceive('absolutePath')->with('some/path.jpg')->andReturn($tmpFile);
         Config::set('services.herbascan.url', 'http://herbascan-service');
         Http::fake(['http://herbascan-service/*' => Http::response(['status' => 'accepted'], 200)]);
 
@@ -91,7 +94,6 @@ describe('HerbascanService', function () {
             'image_id' => 42,
             'stored_path' => 'some/path.jpg',
             'original_filename' => 'a.jpg',
-            'corrected_storage_path' => 'c/a.jpg',
         ]];
 
         Config::set('services.herbascan.detection_review', false);
@@ -102,5 +104,7 @@ describe('HerbascanService', function () {
         (new HerbascanService($storage))->submitStoredImages('job-uuid', 'Run', $images);
         Http::assertSent(fn($request) => str_contains($request->body(), 'detection_review')
             && str_contains($request->body(), '{"a.jpg":42}'));
+
+        unlink($tmpFile);
     });
 });

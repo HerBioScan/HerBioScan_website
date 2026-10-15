@@ -20,7 +20,7 @@ use ZipArchive;
 class AnnotationController extends Controller
 {
     private const FIELD_KEYS = [
-        'species', 'genus', 'family', 'country', 'region', 'locality',
+        'species', 'genus', 'family', 'vernacular_name', 'country', 'region', 'locality',
         'elevation', 'coordinates', 'institution', 'collector', 'collection_date',
     ];
 
@@ -84,6 +84,7 @@ class AnnotationController extends Controller
                     'species'         => $sheet->scientific_name ?? '',
                     'genus'           => $sheet->genus ?? '',
                     'family'          => $sheet->family_name ?? '',
+                    'vernacular_name' => $sheet->vernacular_name ?? '',
                     'country'         => $sheet->country ?? '',
                     'region'          => $sheet->region ?? '',
                     'locality'        => $sheet->locality ?? '',
@@ -431,6 +432,7 @@ class AnnotationController extends Controller
         'species' => 'scientific_name',
         'genus' => 'genus',
         'family' => 'family_name',
+        'vernacular_name' => 'vernacular_name',
         'country' => 'country',
         'region' => 'region',
         'locality' => 'locality',
@@ -517,7 +519,7 @@ class AnnotationController extends Controller
         // delete when the annotation's image path genuinely differs from what
         // the sheet is still pointing at (a real replacement upload).
         $sheetImagePaths = $sheet
-            ? array_filter([$sheet->sheet_original_path, $sheet->sheet_image_path, $sheet->sheet_thumbnail_path])
+            ? array_filter([$sheet->sheet_original_path, $sheet->sheet_image_path, $sheet->sheet_thumbnail_path, $sheet->sheet_uncorrected_path])
             : [];
 
         if ($annotation->original_image_path && !in_array($annotation->original_image_path, $sheetImagePaths, true)) {

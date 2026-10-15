@@ -54,6 +54,6 @@ GUIDE_DIR = path("GUIDE_DIR", "resources/categorization_guide")
 GUIDE_DB_DIR = path("GUIDE_DB_DIR", "app/categorization_guide_db")
 
 FIELDS = [
-    "species", "genus", "family", "country", "region", "locality",
+    "species", "genus", "family", "vernacular_name", "country", "region", "locality",
     "elevation", "coordinates", "institution", "collector", "collection_date",
 ]
