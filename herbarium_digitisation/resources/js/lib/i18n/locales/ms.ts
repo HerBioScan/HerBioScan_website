@@ -273,6 +273,8 @@ export const ms: Dictionary = {
             avg_aspect_ratio: 'Nisbah Aspek',
         },
         summaryAr: 'NA',
+        noMeasurementsShort: 'Tiada ukuran direkodkan',
+        importedOn: 'Diimport {{date}}',
         table: {
             species: 'Spesies',
             digitisedRecords: 'Rekod Didigitalkan',

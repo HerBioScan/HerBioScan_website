@@ -273,6 +273,8 @@ export const zh: Dictionary = {
             avg_aspect_ratio: '长宽比',
         },
         summaryAr: '长宽比',
+        noMeasurementsShort: '暂无测量数据',
+        importedOn: '导入于 {{date}}',
         table: {
             species: '物种',
             digitisedRecords: '已数字化记录',

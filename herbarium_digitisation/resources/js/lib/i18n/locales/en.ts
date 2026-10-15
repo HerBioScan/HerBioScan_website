@@ -271,6 +271,8 @@ export const en = {
             avg_aspect_ratio: 'Aspect Ratio',
         },
         summaryAr: 'AR',
+        noMeasurementsShort: 'No measurements recorded',
+        importedOn: 'Imported {{date}}',
         table: {
             species: 'Species',
             digitisedRecords: 'Digitised Records',

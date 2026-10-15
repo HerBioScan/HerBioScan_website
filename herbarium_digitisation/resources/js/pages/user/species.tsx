@@ -263,6 +263,26 @@ const SpeciesCardTitleArea = styled(CardTitleArea)`
     }
 `;
 
+// Reserved footer row so every card has the same height whether or not it has
+// measurements / metadata to show.
+const CardMetaSlot = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.6rem;
+    margin-top: 0.35rem;
+    font-size: ${typography.sizes.small};
+    line-height: 1.35;
+    opacity: 0.75;
+`;
+
+const MutedPlaceholder = styled.span`
+    opacity: 0.6;
+    font-size: 0.75rem;
+    font-weight: 400;
+    font-style: italic;
+`;
+
 const CardImagePreview = styled.img`
     width: 100%;
     height: 100%;
@@ -695,7 +715,7 @@ function parseRangesParam(raw: string | null): Partial<Record<string, Partial<Re
 
 function MeasurementSummary({ avg }: { avg?: MeasurementAverage }) {
     const { t } = useTranslation();
-    if (!avg) return <span style={{ opacity: 0.5 }}>—</span>;
+    if (!avg) return <MutedPlaceholder>{t('species.noMeasurementsShort')}</MutedPlaceholder>;
     return (
         <span>
             {t('species.fields.avg_area')}: {formatMeasurementValue(avg.avg_area, 'cm²')} · {t('species.fields.avg_perimeter')}: {formatMeasurementValue(avg.avg_perimeter, 'cm')} · {t('species.summaryAr')}: {avg.avg_aspect_ratio}
@@ -1302,7 +1322,7 @@ export default function SpeciesGalleryPage() {
                                         href={`/species/${s.plant_id}`}
                                         style={{ textDecoration: 'none', display: 'block', height: '100%' }}
                                     >
-                                        <HistoryCard style={{ cursor: 'pointer' }}>
+                                        <HistoryCard style={{ cursor: 'pointer', height: '100%' }}>
                                             <CardImageStage $height="220px">
                                                 <CardImagePreview
                                                     src={
@@ -1322,9 +1342,9 @@ export default function SpeciesGalleryPage() {
                                             <SpeciesCardTitleArea>
                                                 <div className="species-label">{t('species.speciesLabel')}</div>
                                                 <h3>{formatScientificName(s.scientific_name)}</h3>
-                                                <div style={{ fontSize: typography.sizes.small, opacity: 0.75 }}>
+                                                <CardMetaSlot>
                                                     <MeasurementSummary avg={s.measurements[componentType]} />
-                                                </div>
+                                                </CardMetaSlot>
                                             </SpeciesCardTitleArea>
                                         </HistoryCard>
                                     </Link>
@@ -1408,6 +1428,7 @@ export default function SpeciesGalleryPage() {
                                             <HistoryCard
                                                 style={{
                                                     cursor: 'pointer',
+                                                    height: '100%',
                                                     ...(s.sheet_id === highlightSheetId
                                                         ? { boxShadow: '0 0 0 3px #16a34a', borderColor: '#16a34a' }
                                                         : {}),
@@ -1432,19 +1453,9 @@ export default function SpeciesGalleryPage() {
                                                 <SpeciesCardTitleArea>
                                                     <div className="species-label">Specimen</div>
                                                     <h3>{formatScientificName(s.scientific_name)}</h3>
-                                                    <div style={{ fontSize: typography.sizes.small, opacity: 0.75 }}>
-                                                        {s.collector_name ?? 'Unknown collector'}
-                                                        {s.locality ? ` · ${s.locality}` : ''}
-                                                    </div>
-                                                    <div style={{ fontSize: typography.sizes.small, opacity: 0.6, marginTop: '0.35rem' }}>
-                                                        {s.uploaded_by_user_id === currentUserId
-                                                            ? 'Uploaded by you'
-                                                            : s.uploaded_by_name
-                                                              ? `Uploaded by ${s.uploaded_by_name}`
-                                                              : 'Imported record'}
-                                                        {' · '}
-                                                        {new Date(s.created_at).toLocaleDateString()}
-                                                    </div>
+                                                    <CardMetaSlot>
+                                                        {t('species.importedOn', { date: new Date(s.created_at).toLocaleDateString() })}
+                                                    </CardMetaSlot>
                                                 </SpeciesCardTitleArea>
                                             </HistoryCard>
                                         </Link>
