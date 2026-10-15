@@ -148,14 +148,12 @@ php artisan queue:work --queue=iqc,default
 
 # OCR Pipeline Microservice
 
-The OCR service runs OCR -> NER -> LLM verification and sends async callbacks to Laravel.
-It now supports plug-and-play OCR engines via request fields:
+The OCR service is a single GPU-backed FastAPI service (GLM-OCR) that runs
+YOLO text-region detection -> GLM-OCR -> multistage classifier (regex/taxonomy + guided LLM)
+and sends async callbacks to Laravel. There is one engine; no `ocr_engine` / `fallback_policy` request fields.
 
-- `ocr_engine`: `tesseract` (default) or `qwen`
-- `fallback_policy`: `per_image` (default) or `none`
-
-Remember to download requirements.txt, and run cuda_check.py to ensure GPU is connected. If not, really unoptimized stuff happens and computer freezes.
-The Qwen model can be downloaded and used locally by running hf_setup.py.
+Remember to install requirements.txt, and run cuda_check.py to ensure GPU is connected. A GPU is required.
+The GLM-OCR weights must be placed locally in `digitisation_pipeline/models/glm-ocr` (no downloader is provided).
 
 ### 1. Go to the OCR pipeline directory
 
@@ -177,11 +175,10 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Go to the app directory and install models, sanity checks
+### 4. Go to the app directory and run the GPU sanity check
 
 ```
 cd app
-python hf_setup.py
 python cuda_check.py
 ```
 
@@ -191,16 +188,10 @@ python cuda_check.py
 python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 ```
 
-### 6. Run the Qwen OCR service for `ocr_engine=qwen`
+### 6. Pull the LLM model and start Ollama for LLM Cross Checking
 
 ```
-python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003
-```
-
-### 7. Pull the LLM model and start Ollama for LLM Cross Checking
-
-```
-ollama pull llama3:8b
+ollama pull qwen2.5:7b-instruct
 ```
 
 Then ensure Ollama is running before starting the OCR service.
@@ -220,7 +211,7 @@ netsh advfirewall firewall add rule name="Allow 8002" dir=in action=allow protoc
 
 This command allows firewall rules to specific ports to allow communication explicitly.
 
-DO NOT RUN QWEN_OCR WITHOUT GPU
+DO NOT RUN THE OCR SERVICE WITHOUT GPU
 
 ## Local Herbarium Sheet Images
 
@@ -435,6 +426,25 @@ Lets a logged-in user scan a QR code with their phone to upload specimen photos 
 - **QR/link stopped working after a while** — links expire 60 minutes after being minted; re-open the "Upload from phone" dialog on desktop to get a fresh one.
 - **Page loads but Upload silently does nothing / reloads blank** — a validation error occurred (e.g. unsupported file type) and got flashed to session; the page now displays it as a red banner, so check that first.
 - **Nothing happens on the phone at all, no error page** — almost always the firewall rule (step 3) or `APP_URL` (step 2) above.
+
+---
+
+## PDF Label Generation
+
+`/labels` (sidebar: Sheet Digitisation) generates a print-ready herbarium specimen label PDF, filled entirely client-side with `pdf-lib` — no server-side PDF library involved.
+
+Two modes: **Existing Specimen** (pick a sheet via a search dialog; fields load from `GET /api/labels/sheets/{sheet}`) or **Manual Entry** (fill the same fields for a specimen that isn't digitised yet). Both share one form — the manual-annotation field set minus `genus`/`region`/`country` (the template has no place for them), plus `habitat` and `notes` mapped from `herbarium_sheets.habitat`/`.plant_description`. `locality`+`coordinates` and `habitat`+`elevation` stay as separate editable fields but print combined on one line each, since the template only has one printed line for each pair.
+
+A live preview re-renders (debounced ~400ms after the last edit) next to the form before you download. Pick a size — A6, 4×6in postcard, or custom mm/in — and when printing, select **Actual Size / 100%, no scaling** in the print dialog, since most viewers default to "fit to page" and will silently override the exact physical size otherwise.
+
+The template file lives at `herbarium_digitisation/public/templates/herbarium_label_template.pdf` (small, committed normally — unlike the SDM outputs/herbarium images above, it isn't excluded from the repo). Field coordinates are hand-measured against this file in `resources/js/lib/pdf/labelTemplateCoordinates.ts`; replacing the template means re-measuring them. If the template file is missing, the page shows an alert and disables the download button instead of failing silently.
+
+Every download is logged (best-effort, doesn't block the download if logging fails) to a `label_generations` table — who generated it, when, for which specimen, and at what size — viewable team-wide under the **History** tab on the same page. Needs the migration:
+
+```bash
+cd herbarium_digitisation
+php artisan migrate   # creates label_generations
+```
 
 ---
 

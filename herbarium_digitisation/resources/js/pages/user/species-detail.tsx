@@ -100,6 +100,7 @@ interface SpeciesDetailPageProps {
         sample_field_photo_path: string | null;
         thumbnail_url: string | null;
     } | null;
+    referenceImages?: string[];
     herbariumSheets: HerbariumSheetSummary[];
     identificationRequests: IdentificationRequestSummary[];
     synonyms: WfoLookupResult | null;
@@ -160,6 +161,21 @@ const SampleImage = styled.img`
     max-height: 380px;
     object-fit: contain;
     border-radius: 4px;
+`;
+
+const ReferenceGrid = styled.div`
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 1rem;
+`;
+
+const ReferenceImage = styled.img`
+    width: 100%;
+    height: 240px;
+    object-fit: contain;
+    background: #fff;
+    border-radius: 8px;
+    border: 1px solid ${(p) => p.theme.mutedText}20;
 `;
 
 const DetailsContainer = styled.div`
@@ -343,7 +359,7 @@ function formatMeasurement(value: number | null | undefined, unit: string, t: Tr
 
 export default function SpeciesDetailPage() {
     const { t } = useTranslation();
-    const { species, herbariumSheets, identificationRequests, synonyms, measurementAverages } =
+    const { species, referenceImages = [], herbariumSheets, identificationRequests, synonyms, measurementAverages } =
         usePage().props as unknown as SpeciesDetailPageProps;
 
     if (!species) {
@@ -471,6 +487,21 @@ export default function SpeciesDetailPage() {
                         </InfoGrid>
                     </DetailsContainer>
                 </GeneralInfoLayout>
+
+                {referenceImages.length > 0 && (
+                    <SectionBlock>
+                        <SectionHeading>
+                            <span>{t('speciesDetail.referenceImages')}</span>
+                        </SectionHeading>
+                        <ReferenceGrid>
+                            {referenceImages.map((src) => (
+                                <a key={src} href={src} target="_blank" rel="noreferrer">
+                                    <ReferenceImage src={src} alt={species.scientific_name} loading="lazy" />
+                                </a>
+                            ))}
+                        </ReferenceGrid>
+                    </SectionBlock>
+                )}
 
                 <SectionBlock>
                     <SectionHeading>

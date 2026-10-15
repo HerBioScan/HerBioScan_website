@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\PcdImage;
 use App\Models\PcdRetrainRun;
 use App\Models\PipelineSetting;
-use App\Services\PcdBaseDatasetService;
+use App\Services\PcdDatasetImportService;
 use App\Services\PcdRetrainRunStateService;
 use App\Services\PcdRetrainService;
 use Illuminate\Http\Client\ConnectionException;
@@ -20,15 +20,18 @@ use RuntimeException;
 
 class AdminPcdRetrainController extends Controller
 {
-    public function index(PcdRetrainService $retrainService, PcdBaseDatasetService $baseDataset): Response
+    public function index(PcdRetrainService $retrainService): Response
     {
         return Inertia::render('admin/pcd_retrain', [
             'dataset' => [
                 'verified' => $retrainService->verifiedSplitCounts(),
-                'base' => $baseDataset->meta(),
                 'unverified' => PcdImage::whereNull('verified_at')->count(),
                 'threshold' => PipelineSetting::pcdRetrainThreshold(),
+                'maxImportImages' => PcdDatasetImportService::MAX_IMAGES,
             ],
+            // pull() in a closure: Inertia only evaluates it on full visits, and
+            // it survives any other request (e.g. bell polling) that would age a flash.
+            'importReport' => fn () => session()->pull('pcd_import_report'),
             'runs' => PcdRetrainRun::with(['triggeredBy:user_id,name', 'promotedBy:user_id,name'])
                 ->latest()
                 ->limit(20)
@@ -55,27 +58,23 @@ class AdminPcdRetrainController extends Controller
     }
 
     /**
-     * Upload (or replace) the labelled YOLO dataset merged into every run.
+     * Import a labelled YOLO zip as verified train/val images. Images without
+     * a valid label are skipped; the report is flashed back to the page.
      */
-    public function storeBaseDataset(Request $request, PcdBaseDatasetService $baseDataset): RedirectResponse
+    public function importDataset(Request $request, PcdDatasetImportService $importer): RedirectResponse
     {
-        // PHP upload_max_filesize/post_max_size must allow this; `composer serve` sets 200M.
-        $request->validate(['dataset' => ['required', 'file', 'mimes:zip', 'max:204800']]);
+        // PHP upload_max_filesize/post_max_size must allow this; `composer serve` sets 500M.
+        $request->validate(['dataset' => ['required', 'file', 'mimes:zip', 'max:512000']]);
 
         try {
-            $baseDataset->store($request->file('dataset'));
+            $report = $importer->import($request->file('dataset'), $request->user());
         } catch (RuntimeException $e) {
             return back()->withErrors(['dataset' => $e->getMessage()]);
         }
 
-        return back()->with('message', __('Base dataset uploaded.'));
-    }
+        session()->put('pcd_import_report', $report);
 
-    public function destroyBaseDataset(PcdBaseDatasetService $baseDataset): RedirectResponse
-    {
-        $baseDataset->delete();
-
-        return back()->with('message', __('Base dataset removed.'));
+        return back();
     }
 
     public function store(Request $request, PcdRetrainService $retrainService): RedirectResponse
@@ -202,7 +201,7 @@ class AdminPcdRetrainController extends Controller
 
         $stateService->promote($run, Auth::user());
 
-        return back()->with('message', __('PCD weights promoted.'));
+        return back()->with('message', __('Plant Component Detector weights promoted.'));
     }
 
     public function discard(PcdRetrainRun $run, PcdRetrainService $retrainService, PcdRetrainRunStateService $stateService): RedirectResponse

@@ -1,9 +1,10 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { LayoutGrid, List as ListIcon, RotateCcw, Search } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronUp, Info, LayoutGrid, List as ListIcon, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { Pagination } from '@/components/pagination';
 import { RangeSlider, RangeSliderValue } from '@/components/RangeSlider';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -13,7 +14,6 @@ import {
     PageContainer,
     MainContent,
     PageHeader as Header,
-    Card,
     PillCount,
     HistoryCard,
     CardTitleArea,
@@ -25,7 +25,10 @@ import {
     typography,
 } from '@/styles/shared';
 
+// Must match SpeciesController::PAGE_SIZE - grid view asks the server for one
+// page at a time; list view asks for everything (up to MAX_PER_PAGE) instead.
 const PAGE_SIZE = 10;
+const LIST_VIEW_PER_PAGE = 1000;
 
 type ComponentType = 'whole_leaf' | 'blade' | 'petiole';
 
@@ -50,6 +53,14 @@ interface SpeciesGalleryItem {
     thumbnail_url: string | null;
     sheets_count: number;
     measurements: Partial<Record<ComponentType, MeasurementAverage>>;
+    attribute_ids: number[];
+}
+
+interface SpeciesAttribute {
+    attribute_id: number;
+    name: string;
+    category: string | null;
+    species_count: number;
 }
 
 interface SpecimenItem {
@@ -68,15 +79,28 @@ interface SpecimenItem {
     last_annotated_by_name: string | null;
 }
 
+interface PageMeta {
+    page: number;
+    perPage: number;
+    total: number;
+    totalPages: number;
+}
+
+type MeasurementField = 'avg_perimeter' | 'avg_area' | 'avg_aspect_ratio';
+
+type MeasurementBounds = Partial<Record<string, Partial<Record<MeasurementField, { min: number; max: number }>>>>;
+
 interface SpeciesPageProps {
     species: SpeciesGalleryItem[];
+    speciesMeta: PageMeta;
     specimens: SpecimenItem[];
+    specimensMeta: PageMeta;
+    attributes: SpeciesAttribute[];
+    measurementBounds: MeasurementBounds;
     auth?: { user?: { user_id: number } | null };
 }
 
 type CatalogMode = 'species' | 'specimens';
-
-type MeasurementField = 'avg_perimeter' | 'avg_area' | 'avg_aspect_ratio';
 
 const MEASUREMENT_FIELDS: { field: MeasurementField; unit: string; step: number }[] = [
     { field: 'avg_perimeter', unit: 'cm', step: 0.1 },
@@ -85,6 +109,139 @@ const MEASUREMENT_FIELDS: { field: MeasurementField; unit: string; step: number 
 ];
 
 const FALLBACK_BOUNDS: RangeSliderValue = { min: 0, max: 1 };
+
+// Short, plain-language glosses for the measurement target and each
+// morphological-attribute category, shown in a click-to-reveal panel next to
+// the filter heading so non-botanists can tell what the terms below it mean.
+// Each entry is an intro line plus one term/meaning pair per line.
+interface TraitInfoData {
+    intro: string;
+    items: { term: string; meaning: string }[];
+}
+
+const TARGET_INFO: TraitInfoData = {
+    intro: 'Which part of the leaf the measurements below are based on:',
+    items: [
+        { term: 'Whole Leaf', meaning: 'blade + petiole together' },
+        { term: 'Blade', meaning: 'the flat leafy part only' },
+        { term: 'Petiole', meaning: 'the stalk only' },
+        { term: 'Aspect Ratio', meaning: 'length ÷ width — higher means a longer, narrower leaf' },
+    ],
+};
+
+const TRAIT_INFO: Record<string, TraitInfoData> = {
+    habit: {
+        intro: 'How tall the tree grows relative to the forest canopy:',
+        items: [
+            { term: 'Canopy', meaning: 'the upper leafy layer formed by the crowns of forest trees' },
+            { term: 'Emergent Tree', meaning: 'rises above the canopy' },
+            { term: 'Main Canopy Tree', meaning: 'part of the main canopy layer' },
+        ],
+    },
+    'leaf texture': {
+        intro: 'How thick and stiff the leaf feels:',
+        items: [
+            { term: 'Chartaceous', meaning: 'thin, paper-like' },
+            { term: 'Coriaceous', meaning: 'leathery' },
+            { term: 'Thickly Coriaceous', meaning: 'very thick and leathery' },
+            { term: 'Thinly Coriaceous', meaning: 'thin but leathery' },
+        ],
+    },
+    'leaf surface': {
+        intro: "What the leaf's surface looks like:",
+        items: [
+            { term: 'Bullate', meaning: 'puckered or blistered' },
+            { term: 'Concave', meaning: 'curves inward' },
+            { term: 'Corrugated', meaning: 'ridged or wrinkled' },
+            { term: 'Flat', meaning: 'smooth and flat' },
+            { term: 'Folded Between Veins', meaning: 'pleated between the veins' },
+            { term: 'Shiny', meaning: 'glossy' },
+            { term: 'Undulate', meaning: 'wavy' },
+        ],
+    },
+    'leaf blade': {
+        intro: 'The overall outline shape of the leaf:',
+        items: [
+            { term: 'Elliptic', meaning: 'oval, widest in the middle' },
+            { term: 'Lanceolate', meaning: 'narrow and pointed, like a lance' },
+            { term: 'Oblong', meaning: 'longer than wide, with parallel sides' },
+            { term: 'Obovate', meaning: 'egg-shaped, wider toward the tip' },
+            { term: 'Ovate', meaning: 'egg-shaped, wider toward the base' },
+            { term: 'Suborbicular', meaning: 'nearly circular' },
+        ],
+    },
+    'leaf base': {
+        intro: "The shape of the leaf's base, where it meets the stalk:",
+        items: [
+            { term: 'Cordate', meaning: 'heart-shaped' },
+            { term: 'Cuneate', meaning: 'tapering to a point' },
+            { term: 'Obtuse', meaning: 'blunt or rounded' },
+            { term: 'Subcordate', meaning: 'slightly heart-shaped' },
+            { term: 'Subpeltate', meaning: 'stalk attaches near, not at, the edge' },
+        ],
+    },
+    'leaf apex': {
+        intro: 'The shape of the leaf tip:',
+        items: [
+            { term: 'Acuminate', meaning: 'tapering to a long point' },
+            { term: 'Acute', meaning: 'sharply pointed' },
+            { term: 'Cuspidate', meaning: 'ending in a short, sharp spine' },
+            { term: 'Obtuse', meaning: 'blunt or rounded' },
+            { term: 'Retuse', meaning: 'slightly notched' },
+            { term: 'Subacute', meaning: 'somewhat pointed' },
+        ],
+    },
+    'leaf margin': {
+        intro: "The shape of the leaf's edge:",
+        items: [
+            { term: 'Revolute', meaning: 'curled under' },
+            { term: 'Sinuate', meaning: 'wavy' },
+            { term: 'Straight', meaning: 'flat, even edge' },
+            { term: 'Undulate', meaning: 'gently wavy' },
+        ],
+    },
+    midrib: {
+        intro: 'How the central vein (midrib) sits on the leaf surface:',
+        items: [
+            { term: 'Elevated Above', meaning: 'raised on the top surface' },
+            { term: 'Flat Above', meaning: 'level with the top surface' },
+            { term: 'Prominent Below', meaning: 'raised on the underside' },
+            { term: 'Sunken Above', meaning: 'set in a groove on top' },
+        ],
+    },
+    'lateral veins': {
+        intro: 'The side veins branching off the midrib:',
+        items: [
+            { term: 'Ascending', meaning: 'angled upward toward the tip' },
+            { term: 'Dense', meaning: 'closely spaced' },
+            { term: 'Forming Intramarginal Vein', meaning: 'joining into a vein running near the edge' },
+            { term: 'Prominent Below', meaning: 'raised on the underside' },
+            { term: 'Spreading', meaning: 'angled outward' },
+            { term: 'Sunken Above', meaning: 'set in a groove on top' },
+            { term: 'Well-Spaced', meaning: 'evenly spaced apart' },
+        ],
+    },
+    'intercostal venation': {
+        intro: 'The fine network of veins between the side veins:',
+        items: [
+            { term: 'Dense', meaning: 'tightly packed' },
+            { term: 'Elevated', meaning: 'raised above the surface' },
+            { term: 'Obscure', meaning: 'faint, hard to see' },
+            { term: 'Scalariform', meaning: 'ladder-like, with parallel crossbars' },
+            { term: 'Subreticulate', meaning: 'forming a loose net pattern' },
+        ],
+    },
+    petiole: {
+        intro: 'The leaf stalk connecting it to the stem:',
+        items: [
+            { term: 'Articulated', meaning: 'has a joint or swelling where it meets the leaf' },
+            { term: 'Geniculate', meaning: 'bent like a knee' },
+            { term: 'Rugose', meaning: 'wrinkled' },
+            { term: 'Slender', meaning: 'thin' },
+            { term: 'Stout', meaning: 'thick and sturdy' },
+        ],
+    },
+};
 
 type FieldRanges = Record<MeasurementField, RangeSliderValue>;
 type OrganRanges = Record<ComponentType, FieldRanges>;
@@ -112,18 +269,12 @@ const CardImagePreview = styled.img`
     object-fit: contain;
 `;
 
-const FilterCardHeader = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-`;
-
 const OrganTrack = styled.div`
-    display: inline-flex;
+    display: flex;
+    width: 100%;
+    box-sizing: border-box;
     align-items: center;
-    gap: 0.25rem;
+    gap: 0.2rem;
     padding: 0.25rem;
     background: ${(p) => p.theme.background};
     border: 1px solid ${(p) => p.theme.mutedText}25;
@@ -132,13 +283,15 @@ const OrganTrack = styled.div`
 
 const OrganButton = styled.button<{ $active: boolean }>`
     display: inline-flex;
+    flex: 1;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.5rem 1.1rem;
-    font-size: ${typography.sizes.small};
+    justify-content: center;
+    gap: 0.3rem;
+    padding: 0.45rem 0.4rem;
+    font-size: 0.8rem;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.03em;
     border-radius: 0.65rem;
     border: none;
     background: ${(p) => (p.$active ? p.theme.accent : 'transparent')};
@@ -178,6 +331,243 @@ const MeasurementSlidersGrid = styled.div`
     gap: 1rem 2.5rem;
 `;
 
+const AttributeCategory = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+`;
+
+const AttributeCategoryLabel = styled.span`
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: ${(p) => p.theme.mutedText};
+`;
+
+const HeadingRow = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+`;
+
+const InfoIconButton = styled.button`
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    width: 1.15rem;
+    height: 1.15rem;
+    border: 1px solid ${(p) => p.theme.accent}60;
+    border-radius: 50%;
+    background: ${(p) => p.theme.accent}18;
+    color: ${(p) => p.theme.accent};
+    cursor: pointer;
+    flex-shrink: 0;
+
+    &:hover,
+    &[data-state='open'] {
+        background: ${(p) => p.theme.accent};
+        color: ${(p) => p.theme.cardBg};
+    }
+`;
+
+const TraitInfoPanel = styled.div`
+    margin: -0.15rem 0 0;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.5rem;
+    background: ${(p) => p.theme.accent}12;
+    border: 1px solid ${(p) => p.theme.accent}30;
+    color: ${(p) => p.theme.text};
+    font-size: ${typography.sizes.small};
+    line-height: 1.45;
+`;
+
+const TraitInfoIntro = styled.p`
+    margin: 0 0 0.4rem;
+`;
+
+const TraitInfoList = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+`;
+
+const TraitInfoItem = styled.p`
+    margin: 0;
+
+    strong {
+        font-weight: 700;
+    }
+`;
+
+function TraitInfoButton({ open, onClick, label }: { open: boolean; onClick: () => void; label: string }) {
+    return (
+        <InfoIconButton
+            type="button"
+            aria-label={label}
+            aria-expanded={open}
+            data-state={open ? 'open' : 'closed'}
+            onClick={onClick}
+        >
+            <Info size={14} />
+        </InfoIconButton>
+    );
+}
+
+function TraitInfoContent({ data }: { data: TraitInfoData }) {
+    return (
+        <TraitInfoPanel>
+            <TraitInfoIntro>{data.intro}</TraitInfoIntro>
+            <TraitInfoList>
+                {data.items.map((item) => (
+                    <TraitInfoItem key={item.term}>
+                        <strong>{item.term}:</strong> {item.meaning}
+                    </TraitInfoItem>
+                ))}
+            </TraitInfoList>
+        </TraitInfoPanel>
+    );
+}
+
+const DrawerOverlay = styled.div<{ $open: boolean }>`
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: rgba(0, 0, 0, 0.5);
+    opacity: ${(p) => (p.$open ? 1 : 0)};
+    visibility: ${(p) => (p.$open ? 'visible' : 'hidden')};
+    transition: opacity 0.25s ease, visibility 0.25s;
+`;
+
+const DrawerPanel = styled.aside<{ $open: boolean }>`
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    width: min(24rem, 100vw);
+    height: 100vh;
+    background: ${(p) => p.theme.cardBg};
+    border-left: 1px solid ${(p) => p.theme.mutedText}30;
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.12);
+    transform: translateX(${(p) => (p.$open ? '0' : '100%')});
+    visibility: ${(p) => (p.$open ? 'visible' : 'hidden')};
+    transition: transform 0.25s ease, visibility 0.25s;
+`;
+
+const DrawerHeader = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.1rem 1.25rem;
+    border-bottom: 1px solid ${(p) => p.theme.mutedText}20;
+
+    h2 {
+        margin: 0;
+        font-size: ${typography.sizes.medium};
+        font-weight: 800;
+        color: ${(p) => p.theme.text};
+    }
+`;
+
+const DrawerIconButton = styled.button`
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.35rem;
+    border: none;
+    border-radius: 0.5rem;
+    background: none;
+    color: ${(p) => p.theme.mutedText};
+    cursor: pointer;
+
+    &:hover {
+        color: ${(p) => p.theme.accent};
+        background: ${(p) => p.theme.navHover};
+    }
+`;
+
+const DrawerBody = styled.div`
+    flex: 1;
+    overflow-y: auto;
+    padding: 0.5rem 1.25rem 1.25rem;
+`;
+
+const DrawerSection = styled.section`
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1rem 0;
+    border-bottom: 1px solid ${(p) => p.theme.mutedText}20;
+
+    &:last-child {
+        border-bottom: none;
+    }
+`;
+
+const DrawerFooter = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.9rem 1.25rem;
+    border-top: 1px solid ${(p) => p.theme.mutedText}20;
+    background: ${(p) => p.theme.cardBg};
+`;
+
+const ApplyButton = styled.button`
+    padding: 0.55rem 1.1rem;
+    border: none;
+    border-radius: 0.65rem;
+    background: ${(p) => p.theme.accent};
+    color: #ffffff;
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+
+    &:hover {
+        filter: brightness(0.92);
+    }
+`;
+
+const SectionToggle = styled.button`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 0.5rem;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: ${(p) => p.theme.text};
+
+    &:hover {
+        color: ${(p) => p.theme.accent};
+    }
+`;
+
+// Category title (habit, leaf blade, ...) - heavier and darker than the pills
+// beneath it, with an accent bar so each group reads as its own block.
+const AttributeGroupHeading = styled.h3`
+    margin: 0;
+    padding-left: 0.6rem;
+    border-left: 3px solid ${(p) => p.theme.accent};
+    font-size: ${typography.sizes.medium};
+    font-weight: 800;
+    text-transform: capitalize;
+    letter-spacing: 0.01em;
+    color: ${(p) => p.theme.text};
+`;
+
 const Toolbar = styled.div`
     display: flex;
     align-items: flex-start;
@@ -214,38 +604,6 @@ const SearchInput = styled.input`
     &:focus {
         outline: none;
         border-color: ${(p) => p.theme.accent};
-    }
-`;
-
-const PaginationBar = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    margin: 2rem 0 3rem;
-`;
-
-const PageNumberBtn = styled.button<{ $active?: boolean }>`
-    min-width: 2.25rem;
-    height: 2.25rem;
-    padding: 0 0.6rem;
-    background: ${(p) => (p.$active ? p.theme.accent : p.theme.cardBg)};
-    color: ${(p) => (p.$active ? '#fff' : p.theme.text)};
-    border: 1.5px solid ${(p) => (p.$active ? p.theme.accent : p.theme.mutedText + '40')};
-    border-radius: 8px;
-    font-size: ${typography.sizes.small};
-    font-weight: 700;
-    cursor: pointer;
-    transition: background 0.15s, color 0.15s;
-
-    &:hover:not(:disabled) {
-        border-color: ${(p) => p.theme.accent};
-        color: ${(p) => (p.$active ? '#fff' : p.theme.accent)};
-    }
-    &:disabled {
-        opacity: 0.35;
-        cursor: default;
     }
 `;
 
@@ -303,80 +661,36 @@ const ThumbTooltipImg = styled.img`
     border-radius: 0.5rem;
 `;
 
-function getPaginationItems(page: number, totalPages: number): (number | "...")[] {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, i) => i + 1);
-  }
-
-  // Always show page 1
-  if (page <= 3) {
-    return [1, 2, 3, 4, 5, "...", totalPages];
-  }
-
-  // Near the end
-  if (page >= totalPages - 2) {
-    return [
-      1,
-      "...",
-      totalPages - 4,
-      totalPages - 3,
-      totalPages - 2,
-      totalPages - 1,
-      totalPages,
-    ];
-  }
-
-  // In the middle
-  return [1, "...", page - 1, page, page + 1, "...", totalPages];
-}
-
-function NumberedPagination({
-  page,
-  totalPages,
-  onChange,
-}: {
-  page: number;
-  totalPages: number;
-  onChange: (p: number) => void;
-}) {
-  if (totalPages <= 1) return null;
-
-  const pages = getPaginationItems(page, totalPages);
-
-  return (
-    <PaginationBar>
-      <PageNumberBtn onClick={() => onChange(page - 1)} disabled={page === 1}>
-        ‹
-      </PageNumberBtn>
-
-      {pages.map((item, index) =>
-        item === "..." ? (
-          <span key={`ellipsis-${index}`} style={{ padding: "0 4px" }}>
-            ...
-          </span>
-        ) : (
-          <PageNumberBtn
-            key={item}
-            $active={item === page}
-            onClick={() => onChange(item)}
-          >
-            {item}
-          </PageNumberBtn>
-        )
-      )}
-
-      <PageNumberBtn
-        onClick={() => onChange(page + 1)}
-        disabled={page === totalPages}
-      >
-        ›
-      </PageNumberBtn>
-    </PaginationBar>
-  );
-}
-
 function formatMeasurementValue(value: number, unit: string) {
     return `${value}${unit ? ` ${unit}` : ''}`;
+}
+
+// Only send ranges that actually narrow a field below its full bounds, so the
+// backend (and the URL) only carries filters the user actually set.
+function activeRangesParam(ranges: OrganRanges, bounds: OrganRanges) {
+    const out: Record<string, Record<string, { min: number; max: number }>> = {};
+
+    COMPONENT_TYPES.forEach(({ value: organ }) => {
+        MEASUREMENT_FIELDS.forEach(({ field }) => {
+            const r = ranges[organ][field];
+            const b = bounds[organ][field];
+            if (r.min > b.min || r.max < b.max) {
+                out[organ] = out[organ] ?? {};
+                out[organ][field] = { min: r.min, max: r.max };
+            }
+        });
+    });
+
+    return out;
+}
+
+function parseRangesParam(raw: string | null): Partial<Record<string, Partial<Record<MeasurementField, { min: number; max: number }>>>> | null {
+    if (!raw) return null;
+    try {
+        return JSON.parse(raw);
+    } catch {
+        return null;
+    }
 }
 
 function MeasurementSummary({ avg }: { avg?: MeasurementAverage }) {
@@ -390,7 +704,15 @@ function MeasurementSummary({ avg }: { avg?: MeasurementAverage }) {
 }
 
 export default function SpeciesGalleryPage() {
-    const { species, specimens, auth } = usePage().props as unknown as SpeciesPageProps;
+    const {
+        species,
+        speciesMeta,
+        specimens,
+        specimensMeta,
+        attributes = [],
+        measurementBounds,
+        auth,
+    } = usePage().props as unknown as SpeciesPageProps;
     const { t } = useTranslation();
     const currentUserId = auth?.user?.user_id ?? null;
     const initialParams = useMemo(
@@ -401,11 +723,27 @@ export default function SpeciesGalleryPage() {
         initialParams?.get('tab') === 'specimens' ? 'specimens' : 'species',
     );
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-    const [query, setQuery] = useState('');
-    const [page, setPage] = useState(1);
-    const [specimenPage, setSpecimenPage] = useState(1);
-    const [mineOnly, setMineOnly] = useState(false);
+    const [query, setQuery] = useState(() => initialParams?.get('q') ?? '');
+    const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [mineOnly, setMineOnly] = useState(() => initialParams?.get('mine') === '1');
     const [componentType, setComponentType] = useState<ComponentType>('whole_leaf');
+    const [selectedAttributes, setSelectedAttributes] = useState<Set<number>>(() => {
+        const raw = initialParams?.get('attrs');
+        if (!raw) return new Set();
+        return new Set(raw.split(',').map(Number).filter((n) => !Number.isNaN(n)));
+    });
+    const [attributesOpen, setAttributesOpen] = useState(true);
+    const [measurementsOpen, setMeasurementsOpen] = useState(true);
+    const [openTraitInfo, setOpenTraitInfo] = useState<Set<string>>(new Set());
+    const toggleTraitInfo = (key: string) =>
+        setOpenTraitInfo((prev) => {
+            const next = new Set(prev);
+            next.has(key) ? next.delete(key) : next.add(key);
+            return next;
+        });
+    const [drawerOpen, setDrawerOpen] = useState(false);
+    const [draftAttributes, setDraftAttributes] = useState<Set<number>>(() => new Set());
+    const closeButtonRef = useRef<HTMLButtonElement>(null);
     // Set when we were sent here from the annotation editor's "Save & Update
     // Sheet" / "Save Draft" actions, so the just-saved specimen is easy to
     // find again instead of landing on an unremarkable list.
@@ -424,6 +762,8 @@ export default function SpeciesGalleryPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // Global min/max across every species (not just the current filtered page),
+    // computed server-side so the sliders' full range stays stable while filtering.
     const boundsByOrgan = useMemo(() => {
         const result = {} as OrganRanges;
 
@@ -431,27 +771,33 @@ export default function SpeciesGalleryPage() {
             const bounds = {} as FieldRanges;
 
             MEASUREMENT_FIELDS.forEach(({ field }) => {
-                const values = species
-                    .map((s) => s.measurements[organ]?.[field])
-                    .filter((v): v is number => typeof v === 'number');
-
-                bounds[field] = values.length > 0
-                    ? { min: Math.min(...values), max: Math.max(...values) }
-                    : { ...FALLBACK_BOUNDS };
+                bounds[field] = measurementBounds[organ]?.[field] ?? { ...FALLBACK_BOUNDS };
             });
 
             result[organ] = bounds;
         });
 
         return result;
-    }, [species]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [measurementBounds]);
 
-    const [rangesByOrgan, setRangesByOrgan] = useState(boundsByOrgan);
+    // Reconstruct an active range filter from the URL (e.g. after a refresh)
+    // so the drawer reflects what the server actually filtered by.
+    const initialRanges = useMemo(() => {
+        const parsed = parseRangesParam(initialParams?.get('ranges') ?? null);
+        if (!parsed) return boundsByOrgan;
 
-    useEffect(() => {
-        setRangesByOrgan(boundsByOrgan);
-        setPage(1);
-    }, [boundsByOrgan]);
+        const merged = { ...boundsByOrgan };
+        (Object.keys(parsed) as ComponentType[]).forEach((organ) => {
+            if (!merged[organ]) return;
+            merged[organ] = { ...merged[organ], ...parsed[organ] };
+        });
+        return merged;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const [rangesByOrgan, setRangesByOrgan] = useState(initialRanges);
+    const [draftRanges, setDraftRanges] = useState(initialRanges);
 
     const activeFieldsByOrgan = useMemo(() => {
         const result = {} as Record<ComponentType, MeasurementField[]>;
@@ -467,75 +813,156 @@ export default function SpeciesGalleryPage() {
         return result;
     }, [rangesByOrgan, boundsByOrgan]);
 
-    const anyFilterActive = COMPONENT_TYPES.some(({ value }) => activeFieldsByOrgan[value].length > 0);
+    // Fires a server round-trip carrying the full current filter set (GET
+    // requests aren't incremental) plus whatever this call wants to change.
+    // Each caller passes the NEW value of whatever it just changed, rather
+    // than relying on state that may not have re-rendered yet.
+    const navigate = (overrides: {
+        tab?: CatalogMode;
+        q?: string;
+        mine?: boolean;
+        attrs?: number[];
+        ranges?: OrganRanges;
+        page?: number;
+        viewMode?: 'grid' | 'list';
+    }) => {
+        const tab = overrides.tab ?? catalogMode;
+        const vm = overrides.viewMode ?? viewMode;
+        const attrs = overrides.attrs ?? Array.from(selectedAttributes);
+        const ranges = overrides.ranges ?? rangesByOrgan;
+        const mine = overrides.mine ?? mineOnly;
+        const q = overrides.q ?? query;
+        const page = overrides.page ?? 1;
 
-    const visibleSpecies = useMemo(() => {
-        const normalized = query.trim().toLowerCase();
+        const params: Record<string, string | number> = {
+            tab,
+            page,
+            per_page: vm === 'list' ? LIST_VIEW_PER_PAGE : PAGE_SIZE,
+        };
+        if (q) params.q = q;
 
-        return species.filter((s) => {
-            if (normalized && !s.scientific_name.toLowerCase().includes(normalized)) {
-                return false;
-            }
+        if (tab === 'species') {
+            if (attrs.length) params.attrs = attrs.join(',');
+            const rangesParam = activeRangesParam(ranges, boundsByOrgan);
+            if (Object.keys(rangesParam).length) params.ranges = JSON.stringify(rangesParam);
+        } else if (mine) {
+            params.mine = 1;
+        }
 
-            // Filters from every organ apply together.
-            return COMPONENT_TYPES.every(({ value: organ }) => {
-                const activeFields = activeFieldsByOrgan[organ];
-                if (activeFields.length === 0) return true;
+        router.get('/species', params, { preserveState: true, preserveScroll: true, replace: true });
+    };
 
-                const avg = s.measurements[organ];
-                if (!avg) return false;
+    const handleQueryChange = (value: string) => {
+        setQuery(value);
+        if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+        searchDebounceRef.current = setTimeout(() => navigate({ q: value, page: 1 }), 350);
+    };
 
-                return activeFields.every(
-                    (field) =>
-                        avg[field] >= rangesByOrgan[organ][field].min &&
-                        avg[field] <= rangesByOrgan[organ][field].max,
-                );
-            });
-        });
-    }, [species, query, activeFieldsByOrgan, rangesByOrgan]);
+    const formatBound = (n: number) => Number(n.toFixed(2));
 
-    const totalPages = Math.max(1, Math.ceil(visibleSpecies.length / PAGE_SIZE));
-    const safePage = Math.min(page, totalPages);
-
-    const paginatedSpecies = useMemo(
-        () => visibleSpecies.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
-        [visibleSpecies, safePage],
+    const activeMeasurementChips = useMemo(
+        () =>
+            COMPONENT_TYPES.flatMap(({ value: organ }) =>
+                activeFieldsByOrgan[organ].map((field) => {
+                    const unit = MEASUREMENT_FIELDS.find((f) => f.field === field)?.unit ?? '';
+                    const range = rangesByOrgan[organ][field];
+                    return {
+                        organ,
+                        field,
+                        label: `${t(`species.organs.${organ}`)} · ${t(`species.fields.${field}`)}: ${formatBound(range.min)}–${formatBound(range.max)}${unit ? ` ${unit}` : ''}`,
+                    };
+                }),
+            ),
+        [activeFieldsByOrgan, rangesByOrgan, t],
     );
 
-    // Already sorted newest-first by the backend (orderByDesc('created_at')) -
-    // filtering here preserves that order, so no extra client-side sort needed.
-    const visibleSpecimens = useMemo(() => {
-        const normalized = query.trim().toLowerCase();
+    const resetMeasurement = (organ: ComponentType, field: MeasurementField) => {
+        const next = { ...rangesByOrgan, [organ]: { ...rangesByOrgan[organ], [field]: boundsByOrgan[organ][field] } };
+        setRangesByOrgan(next);
+        navigate({ ranges: next, page: 1 });
+    };
 
-        return specimens.filter((s) => {
-            if (mineOnly && s.uploaded_by_user_id !== currentUserId) {
-                return false;
-            }
-
-            if (!normalized) return true;
-
-            return (
-                s.scientific_name.toLowerCase().includes(normalized) ||
-                (s.collector_name ?? '').toLowerCase().includes(normalized)
-            );
+    const attributesByCategory = useMemo(() => {
+        const groups = new Map<string, SpeciesAttribute[]>();
+        attributes.forEach((a) => {
+            const key = a.category ?? 'other';
+            groups.set(key, [...(groups.get(key) ?? []), a]);
         });
-    }, [specimens, query, mineOnly, currentUserId]);
+        return Array.from(groups.entries());
+    }, [attributes]);
+
+    const selectedAttributeList = useMemo(
+        () => attributes.filter((a) => selectedAttributes.has(a.attribute_id)),
+        [attributes, selectedAttributes],
+    );
+
+    const activeFilterCount =
+        selectedAttributes.size + COMPONENT_TYPES.reduce((n, { value }) => n + activeFieldsByOrgan[value].length, 0);
+
+    const drawerVisible = drawerOpen && catalogMode === 'species';
+
+    // The drawer edits draft copies; they only reach the live filters on Apply.
+    const openDrawer = () => {
+        setDraftRanges(rangesByOrgan);
+        setDraftAttributes(new Set(selectedAttributes));
+        setDrawerOpen(true);
+    };
+
+    const applyDrawer = () => {
+        setRangesByOrgan(draftRanges);
+        setSelectedAttributes(new Set(draftAttributes));
+        setDrawerOpen(false);
+        navigate({ ranges: draftRanges, attrs: Array.from(draftAttributes), page: 1 });
+    };
+
+    const resetAll = () => {
+        setRangesByOrgan(boundsByOrgan);
+        setDraftRanges(boundsByOrgan);
+        setSelectedAttributes(new Set());
+        setDraftAttributes(new Set());
+        navigate({ ranges: boundsByOrgan, attrs: [], page: 1 });
+    };
+
+    const toggleDraftAttribute = (id: number) => {
+        setDraftAttributes((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    };
 
     useEffect(() => {
-        if (highlightSheetId === null) return;
-        const idx = visibleSpecimens.findIndex((s) => s.sheet_id === highlightSheetId);
-        if (idx === -1) return;
-        setSpecimenPage(Math.floor(idx / PAGE_SIZE) + 1);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [highlightSheetId, visibleSpecimens]);
+        if (!drawerVisible) return;
+        closeButtonRef.current?.focus();
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setDrawerOpen(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [drawerVisible]);
 
-    const specimenTotalPages = Math.max(1, Math.ceil(visibleSpecimens.length / PAGE_SIZE));
-    const safeSpecimenPage = Math.min(specimenPage, specimenTotalPages);
+    // Lock page scroll behind the drawer, same as the annotation page's panel.
+    useEffect(() => {
+        if (!drawerVisible) return;
+        const original = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = original;
+        };
+    }, [drawerVisible]);
 
-    const paginatedSpecimens = useMemo(
-        () => visibleSpecimens.slice((safeSpecimenPage - 1) * PAGE_SIZE, safeSpecimenPage * PAGE_SIZE),
-        [visibleSpecimens, safeSpecimenPage],
-    );
+    const toggleAttribute = (id: number) => {
+        const next = new Set(selectedAttributes);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        setSelectedAttributes(next);
+        navigate({ attrs: Array.from(next), page: 1 });
+    };
+
+    // species/specimens are now exactly the current filtered+paginated page
+    // from the server (see SpeciesController::paginatedSpecies/paginatedSpecimens);
+    // speciesMeta/specimensMeta carry the page/total info the UI needs.
 
     return (
         <PageContainer>
@@ -547,23 +974,23 @@ export default function SpeciesGalleryPage() {
                         {catalogMode === 'species'
                             ? viewMode === 'grid'
                                 ? t('species.showingRange', {
-                                      from: paginatedSpecies.length ? (safePage - 1) * PAGE_SIZE + 1 : 0,
-                                      to: (safePage - 1) * PAGE_SIZE + paginatedSpecies.length,
-                                      total: visibleSpecies.length,
+                                      from: species.length ? (speciesMeta.page - 1) * speciesMeta.perPage + 1 : 0,
+                                      to: (speciesMeta.page - 1) * speciesMeta.perPage + species.length,
+                                      total: speciesMeta.total,
                                   })
                                 : t('species.showingAll', {
-                                      shown: visibleSpecies.length,
-                                      total: species.length,
+                                      shown: species.length,
+                                      total: speciesMeta.total,
                                   })
                             : viewMode === 'grid'
                               ? t('species.showingRangeSpecimens', {
-                                    from: paginatedSpecimens.length ? (safeSpecimenPage - 1) * PAGE_SIZE + 1 : 0,
-                                    to: (safeSpecimenPage - 1) * PAGE_SIZE + paginatedSpecimens.length,
-                                    total: visibleSpecimens.length,
+                                    from: specimens.length ? (specimensMeta.page - 1) * specimensMeta.perPage + 1 : 0,
+                                    to: (specimensMeta.page - 1) * specimensMeta.perPage + specimens.length,
+                                    total: specimensMeta.total,
                                 })
                               : t('species.showingAllSpecimens', {
-                                    shown: visibleSpecimens.length,
-                                    total: specimens.length,
+                                    shown: specimens.length,
+                                    total: specimensMeta.total,
                                 })}
                     </p>
                 </Header>
@@ -585,10 +1012,22 @@ export default function SpeciesGalleryPage() {
                 )}
 
                 <FilterBar style={{ marginBottom: '1.5rem' }}>
-                    <FilterPill $active={catalogMode === 'species'} onClick={() => setCatalogMode('species')}>
+                    <FilterPill
+                        $active={catalogMode === 'species'}
+                        onClick={() => {
+                            setCatalogMode('species');
+                            navigate({ tab: 'species', page: 1 });
+                        }}
+                    >
                         By Species
                     </FilterPill>
-                    <FilterPill $active={catalogMode === 'specimens'} onClick={() => setCatalogMode('specimens')}>
+                    <FilterPill
+                        $active={catalogMode === 'specimens'}
+                        onClick={() => {
+                            setCatalogMode('specimens');
+                            navigate({ tab: 'specimens', page: 1 });
+                        }}
+                    >
                         By Specimen
                     </FilterPill>
                 </FilterBar>
@@ -604,11 +1043,7 @@ export default function SpeciesGalleryPage() {
                                     : t('species.searchPlaceholderSpecimens')
                             }
                             value={query}
-                            onChange={(e) => {
-                                setQuery(e.target.value);
-                                setPage(1);
-                                setSpecimenPage(1);
-                            }}
+                            onChange={(e) => handleQueryChange(e.target.value)}
                         />
                     </SearchBar>
 
@@ -617,93 +1052,251 @@ export default function SpeciesGalleryPage() {
                             <FilterPill
                                 $active={mineOnly}
                                 onClick={() => {
-                                    setMineOnly((v) => !v);
-                                    setSpecimenPage(1);
+                                    const next = !mineOnly;
+                                    setMineOnly(next);
+                                    navigate({ mine: next, page: 1 });
                                 }}
                             >
                                 My uploads only
                             </FilterPill>
                         )}
-                        <FilterPill $active={viewMode === 'grid'} onClick={() => setViewMode('grid')}>
+                        {catalogMode === 'species' && (
+                            <FilterPill $active={activeFilterCount > 0} onClick={openDrawer} aria-haspopup="dialog">
+                                <SlidersHorizontal size={14} />
+                                {t('species.filter')}
+                                {activeFilterCount > 0 && <PillCount $active>{activeFilterCount}</PillCount>}
+                            </FilterPill>
+                        )}
+                        <FilterPill
+                            $active={viewMode === 'grid'}
+                            onClick={() => {
+                                setViewMode('grid');
+                                navigate({ viewMode: 'grid', page: 1 });
+                            }}
+                        >
                             <LayoutGrid size={14} />
                             {t('species.grid')}
                         </FilterPill>
-                        <FilterPill $active={viewMode === 'list'} onClick={() => setViewMode('list')}>
+                        <FilterPill
+                            $active={viewMode === 'list'}
+                            onClick={() => {
+                                setViewMode('list');
+                                navigate({ viewMode: 'list', page: 1 });
+                            }}
+                        >
                             <ListIcon size={14} />
                             {t('species.list')}
                         </FilterPill>
                     </FilterBar>
                 </Toolbar>
 
-                {catalogMode === 'species' && (
-                <Card $isColumn $gap="1.25rem" $padding="1.25rem 1.5rem" style={{ marginBottom: '2rem' }}>
-                    <FilterCardHeader>
-                        <OrganTrack>
-                            {COMPONENT_TYPES.map((ct) => {
-                                const isActive = componentType === ct.value;
-                                const activeCount = activeFieldsByOrgan[ct.value].length;
+                {catalogMode === 'species' && activeFilterCount > 0 && (
+                    <FilterBar style={{ marginTop: '-0.75rem', marginBottom: '1.5rem', alignItems: 'center' }}>
+                        <AttributeCategoryLabel>{t('species.selectedFilters')}</AttributeCategoryLabel>
+                        {activeMeasurementChips.map((c) => (
+                            <FilterPill
+                                key={`${c.organ}-${c.field}`}
+                                $active
+                                onClick={() => resetMeasurement(c.organ, c.field)}
+                                aria-label={`${t('species.removeFilter')}: ${c.label}`}
+                            >
+                                {c.label}
+                                <X size={12} aria-hidden="true" />
+                            </FilterPill>
+                        ))}
+                        {selectedAttributeList.map((a) => (
+                            <FilterPill
+                                key={a.attribute_id}
+                                $active
+                                onClick={() => toggleAttribute(a.attribute_id)}
+                                aria-label={`${t('species.removeFilter')}: ${a.name}`}
+                            >
+                                {a.name}
+                                <X size={12} aria-hidden="true" />
+                            </FilterPill>
+                        ))}
+                        <ResetButton onClick={resetAll}>{t('species.clearAll')}</ResetButton>
+                    </FilterBar>
+                )}
 
-                                return (
-                                    <OrganButton
-                                        key={ct.value}
-                                        $active={isActive}
-                                        onClick={() => setComponentType(ct.value)}
-                                    >
-                                        {t(`species.organs.${ct.value}`)}
-                                        {activeCount > 0 && (
+                <DrawerOverlay $open={drawerVisible} aria-hidden="true" onClick={() => setDrawerOpen(false)} />
+
+                <DrawerPanel
+                    role="dialog"
+                    aria-modal="false"
+                    aria-labelledby="species-filter-title"
+                    aria-hidden={!drawerVisible}
+                    $open={drawerVisible}
+                >
+                    <DrawerHeader>
+                        <h2 id="species-filter-title">{t('species.filterPanelTitle')}</h2>
+                        <DrawerIconButton
+                            ref={closeButtonRef}
+                            type="button"
+                            onClick={() => setDrawerOpen(false)}
+                            aria-label={t('species.closePanel')}
+                        >
+                            <X size={18} />
+                        </DrawerIconButton>
+                    </DrawerHeader>
+
+                    <DrawerBody>
+                        <DrawerSection>
+                            <SectionToggle
+                                type="button"
+                                onClick={() => setMeasurementsOpen((v) => !v)}
+                                aria-expanded={measurementsOpen}
+                                aria-controls="species-measurements-panel"
+                            >
+                                <span>{t('species.measurementsTitle')}</span>
+                                {measurementsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                            </SectionToggle>
+                            {measurementsOpen && (
+                                <div id="species-measurements-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                                    <HeadingRow>
+                                        <AttributeCategoryLabel>{t('species.target')}</AttributeCategoryLabel>
+                                        <TraitInfoButton
+                                            open={openTraitInfo.has('target')}
+                                            onClick={() => toggleTraitInfo('target')}
+                                            label={t('species.target')}
+                                        />
+                                    </HeadingRow>
+                                    {openTraitInfo.has('target') && <TraitInfoContent data={TARGET_INFO} />}
+                                    <OrganTrack>
+                                        {COMPONENT_TYPES.map((ct) => {
+                                            const isActive = componentType === ct.value;
+                                            const activeCount = MEASUREMENT_FIELDS.filter(
+                                                ({ field }) =>
+                                                    draftRanges[ct.value][field].min > boundsByOrgan[ct.value][field].min ||
+                                                    draftRanges[ct.value][field].max < boundsByOrgan[ct.value][field].max,
+                                            ).length;
+
+                                            return (
+                                                <OrganButton
+                                                    key={ct.value}
+                                                    type="button"
+                                                    $active={isActive}
+                                                    onClick={() => setComponentType(ct.value)}
+                                                >
+                                                    {t(`species.organs.${ct.value}`)}
+                                                    {activeCount > 0 && (
+                                                        <PillCount
+                                                            $active={isActive}
+                                                            title={t('species.activeFilters', { n: activeCount })}
+                                                        >
+                                                            {activeCount}
+                                                        </PillCount>
+                                                    )}
+                                                </OrganButton>
+                                            );
+                                        })}
+                                    </OrganTrack>
+                                    <MeasurementSlidersGrid>
+                                        {MEASUREMENT_FIELDS.map(({ field, unit, step }) => (
+                                            <RangeSlider
+                                                key={field}
+                                                label={t(`species.fields.${field}`)}
+                                                unit={unit}
+                                                step={step}
+                                                bounds={boundsByOrgan[componentType][field]}
+                                                value={draftRanges[componentType][field]}
+                                                onChange={(v) =>
+                                                    setDraftRanges((prev) => ({
+                                                        ...prev,
+                                                        [componentType]: { ...prev[componentType], [field]: v },
+                                                    }))
+                                                }
+                                            />
+                                        ))}
+                                    </MeasurementSlidersGrid>
+                                </div>
+                            )}
+                        </DrawerSection>
+
+                        {attributesByCategory.length > 0 && (
+                            <DrawerSection>
+                                <SectionToggle
+                                    type="button"
+                                    onClick={() => setAttributesOpen((v) => !v)}
+                                    aria-expanded={attributesOpen}
+                                    aria-controls="species-attribute-panel"
+                                >
+                                    <span>
+                                        {t('species.attributesTitle')}
+                                        {draftAttributes.size > 0 && (
                                             <PillCount
-                                                $active={isActive}
-                                                title={t('species.activeFilters', { n: activeCount })}
+                                                $active
+                                                style={{ marginLeft: '0.5rem' }}
+                                                title={t('species.activeFilters', { n: draftAttributes.size })}
                                             >
-                                                {activeCount}
+                                                {draftAttributes.size}
                                             </PillCount>
                                         )}
-                                    </OrganButton>
-                                );
-                            })}
-                        </OrganTrack>
-                        {anyFilterActive && (
-                            <ResetButton
-                                onClick={() => {
-                                    setRangesByOrgan(boundsByOrgan);
-                                    setPage(1);
-                                }}
-                            >
-                                <RotateCcw size={14} />
-                                {t('species.resetFilters')}
-                            </ResetButton>
+                                    </span>
+                                    {attributesOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                </SectionToggle>
+                                {attributesOpen && (
+                                    <div id="species-attribute-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+                                        {attributesByCategory.map(([category, items]) => (
+                                            <AttributeCategory key={category}>
+                                                <HeadingRow>
+                                                    <AttributeGroupHeading>{category}</AttributeGroupHeading>
+                                                    {TRAIT_INFO[category] && (
+                                                        <TraitInfoButton
+                                                            open={openTraitInfo.has(category)}
+                                                            onClick={() => toggleTraitInfo(category)}
+                                                            label={category}
+                                                        />
+                                                    )}
+                                                </HeadingRow>
+                                                {TRAIT_INFO[category] && openTraitInfo.has(category) && (
+                                                    <TraitInfoContent data={TRAIT_INFO[category]} />
+                                                )}
+                                                <FilterBar style={{ marginBottom: 0 }}>
+                                                    {items.map((a) => {
+                                                        const label = a.category && a.name.startsWith(`${a.category} `)
+                                                            ? a.name.slice(a.category.length + 1)
+                                                            : a.name;
+                                                        return (
+                                                            <FilterPill
+                                                                key={a.attribute_id}
+                                                                type="button"
+                                                                $active={draftAttributes.has(a.attribute_id)}
+                                                                onClick={() => toggleDraftAttribute(a.attribute_id)}
+                                                                title={`${a.name} (${a.species_count})`}
+                                                            >
+                                                                {label}
+                                                            </FilterPill>
+                                                        );
+                                                    })}
+                                                </FilterBar>
+                                            </AttributeCategory>
+                                        ))}
+                                    </div>
+                                )}
+                            </DrawerSection>
                         )}
-                    </FilterCardHeader>
-                    <MeasurementSlidersGrid>
-                        {MEASUREMENT_FIELDS.map(({ field, unit, step }) => (
-                            <RangeSlider
-                                key={field}
-                                label={t(`species.fields.${field}`)}
-                                unit={unit}
-                                step={step}
-                                bounds={boundsByOrgan[componentType][field]}
-                                value={rangesByOrgan[componentType][field]}
-                                onChange={(v) => {
-                                    setRangesByOrgan((prev) => ({
-                                        ...prev,
-                                        [componentType]: { ...prev[componentType], [field]: v },
-                                    }));
-                                    setPage(1);
-                                }}
-                            />
-                        ))}
-                    </MeasurementSlidersGrid>
-                </Card>
-                )}
+                    </DrawerBody>
+
+                    <DrawerFooter>
+                        <ResetButton type="button" onClick={resetAll}>
+                            <RotateCcw size={14} />
+                            {t('species.resetAll')}
+                        </ResetButton>
+                        <ApplyButton type="button" onClick={applyDrawer}>
+                            {t('species.applyFilters')}
+                        </ApplyButton>
+                    </DrawerFooter>
+                </DrawerPanel>
 
                 {catalogMode === 'species' && (
                 viewMode === 'grid' ? (
-                    paginatedSpecies.length === 0 ? (
+                    species.length === 0 ? (
                         <EmptyStateText>{t('species.noMatch')}</EmptyStateText>
                     ) : (
                         <>
                             <SpeciesGrid>
-                                {paginatedSpecies.map((s) => (
+                                {species.map((s) => (
                                     <Link
                                         key={s.plant_id}
                                         href={`/species/${s.plant_id}`}
@@ -738,10 +1331,14 @@ export default function SpeciesGalleryPage() {
                                 ))}
                             </SpeciesGrid>
 
-                            <NumberedPagination page={safePage} totalPages={totalPages} onChange={setPage} />
+                            <Pagination
+                                page={speciesMeta.page}
+                                totalPages={speciesMeta.totalPages}
+                                onChange={(n) => navigate({ page: n })}
+                            />
                         </>
                     )
-                ) : visibleSpecies.length === 0 ? (
+                ) : species.length === 0 ? (
                     <EmptyStateText>{t('species.noMatch')}</EmptyStateText>
                 ) : (
                     <ListScrollArea>
@@ -756,7 +1353,7 @@ export default function SpeciesGalleryPage() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {visibleSpecies.map((s) => {
+                                {species.map((s) => {
                                     const avg = s.measurements[componentType];
                                     return (
                                         <ListRow key={s.plant_id} onClick={() => router.get(`/species/${s.plant_id}`)}>
@@ -797,12 +1394,12 @@ export default function SpeciesGalleryPage() {
 
                 {catalogMode === 'specimens' && (
                     viewMode === 'grid' ? (
-                        paginatedSpecimens.length === 0 ? (
+                        specimens.length === 0 ? (
                             <EmptyStateText>No specimens match your search.</EmptyStateText>
                         ) : (
                             <>
                                 <SpeciesGrid>
-                                    {paginatedSpecimens.map((s) => (
+                                    {specimens.map((s) => (
                                         <Link
                                             key={s.sheet_id}
                                             href={`/plant-details?sheet_id=${s.sheet_id}`}
@@ -854,14 +1451,14 @@ export default function SpeciesGalleryPage() {
                                     ))}
                                 </SpeciesGrid>
 
-                                <NumberedPagination
-                                    page={safeSpecimenPage}
-                                    totalPages={specimenTotalPages}
-                                    onChange={setSpecimenPage}
+                                <Pagination
+                                    page={specimensMeta.page}
+                                    totalPages={specimensMeta.totalPages}
+                                    onChange={(n) => navigate({ page: n })}
                                 />
                             </>
                         )
-                    ) : visibleSpecimens.length === 0 ? (
+                    ) : specimens.length === 0 ? (
                         <EmptyStateText>No specimens match your search.</EmptyStateText>
                     ) : (
                         <ListScrollArea>
@@ -876,7 +1473,7 @@ export default function SpeciesGalleryPage() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {visibleSpecimens.map((s) => (
+                                    {specimens.map((s) => (
                                         <ListRow
                                             key={s.sheet_id}
                                             onClick={() => router.get(`/plant-details?sheet_id=${s.sheet_id}`)}

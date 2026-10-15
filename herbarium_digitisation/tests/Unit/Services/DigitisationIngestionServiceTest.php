@@ -27,19 +27,19 @@ function makeIngestionService(): DigitisationIngestionService
 it('creates a job with a null user_id for the desktop (guest) path', function () {
     $svc = makeIngestionService();
 
-    $job = $svc->createJob('Desktop Run', [], 'tesseract', null);
+    $job = $svc->createJob('Desktop Run', [], null);
 
     expect($job->user_id)->toBeNull();
     expect($job->job_name)->toBe('Desktop Run');
     expect($job->status)->toBe('pending');
-    expect($job->ocr_engine)->toBe('tesseract');
+    expect($job->refresh()->ocr_engine)->toBe('glm');
 });
 
 it('creates a job stamped with the owning user for the phone path', function () {
     $svc = makeIngestionService();
     $user = User::factory()->create();
 
-    $job = $svc->createJob('Phone Run', [], 'tesseract', $user->getAuthIdentifier());
+    $job = $svc->createJob('Phone Run', [], $user->getAuthIdentifier());
 
     expect($job->user_id)->toBe($user->getAuthIdentifier());
 });
@@ -48,7 +48,7 @@ it('stores files, creates image rows, and dispatches the IQC job', function () {
     Queue::fake();
 
     $svc = makeIngestionService();
-    $job = $svc->createJob('Batch', [], 'tesseract', null);
+    $job = $svc->createJob('Batch', [], null);
 
     $svc->ingestFilesIntoJob($job, [
         UploadedFile::fake()->image('a.jpg'),
@@ -68,7 +68,7 @@ it('auto-accepts images and hands off to colour correction when IQC is disabled'
     PipelineSetting::updateToggle('iqc', false);
 
     $svc = makeIngestionService();
-    $job = $svc->createJob('Batch', [], 'tesseract', null);
+    $job = $svc->createJob('Batch', [], null);
 
     $svc->ingestFilesIntoJob($job, [
         UploadedFile::fake()->image('a.jpg'),
@@ -97,7 +97,7 @@ it('skips colour correction dispatch without touching IQC when CC is disabled', 
     PipelineSetting::updateToggle('cc', false);
 
     $svc = makeIngestionService();
-    $job = $svc->createJob('Batch', [], 'tesseract', null);
+    $job = $svc->createJob('Batch', [], null);
 
     $svc->ingestFilesIntoJob($job, [
         UploadedFile::fake()->image('a.jpg'),
@@ -118,7 +118,7 @@ it('keeps the flow working end-to-end when both IQC and CC are disabled', functi
     PipelineSetting::updateToggle('cc', false);
 
     $svc = makeIngestionService();
-    $job = $svc->createJob('Batch', [], 'tesseract', null);
+    $job = $svc->createJob('Batch', [], null);
 
     $svc->ingestFilesIntoJob($job, [
         UploadedFile::fake()->image('a.jpg'),

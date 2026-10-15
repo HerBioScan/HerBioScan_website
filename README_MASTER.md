@@ -6,7 +6,7 @@ Herbarium specimen digitisation monorepo. One Laravel/React main app plus four i
 | ----------------------------------------------- | --------------------------------------------------------------- | ----------- |
 | `herbarium_digitisation/`                     | Laravel 12 + React 19 (Inertia) — main app                     | 8000        |
 | `ai_service_identification/`                  | Python 3.11 / FastAPI — plant ID                               | 8001        |
-| `digitisation_pipeline/`                      | Python 3.11 / FastAPI — OCR + NER + LLM                        | 8002 / 8003 |
+| `digitisation_pipeline/`                      | Python 3.11 / FastAPI — GLM-OCR + LLM (GPU required)           | 8002        |
 | `image_quality_check/`                        | Python 3.11 / FastAPI — image quality check (IQC)              | 9001        |
 | `colour_correction/`                          | Python 3.11 / FastAPI — colour correction (CC), runs after IQC | 9002        |
 | `sdm_pipeline/`                               | R — species distribution model pipeline (offline, standalone)  | —          |
@@ -25,8 +25,8 @@ SeaweedFS (S3-compatible object storage) serves ports **8333** (S3 API) / **8888
 - [ ] Python 3.11 + `venv` (for each microservice)
 - [ ] Docker Desktop — only if using the Docker Postgres option
 - [ ] R + RTools — only if regenerating SDM pipeline outputs from scratch (see [§10](#10-sdm-pipeline-regenerating-outputs-from-scratch))
-- [ ] Tesseract OCR binary — see [§7.3](#73-ocr-pipeline-port-8002--8003)
-- [ ] Ollama — see [§7.3](#73-ocr-pipeline-port-8002--8003)
+- [ ] NVIDIA GPU + local GLM-OCR weights in `digitisation_pipeline/models/glm-ocr` — see [§7.3](#73-ocr-pipeline-port-8002)
+- [ ] Ollama — see [§7.3](#73-ocr-pipeline-port-8002)
 
 ---
 
@@ -225,7 +225,7 @@ Visit `http://localhost:8000`.
 
 > **Large uploads:** bare `php artisan serve` uses the default `php.ini` limits (2 MB uploads), so high-res
 > scans fail. Use `composer serve` (or `composer dev`) instead — it starts the server with
-> `upload_max_filesize`/`post_max_size` = 200M, no `php.ini` edits needed.
+> `upload_max_filesize`/`post_max_size` = 500M, no `php.ini` edits needed.
 
 For active frontend development, run these in separate terminals instead of `npm run build`:
 
@@ -243,7 +243,7 @@ php artisan schedule:work                         # only for PCD auto-retrain (�
 powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 ```
 
-Ollama and the OCR pipeline (Tesseract engine) start automatically (pass `-SkipOllama`/`-SkipOcr` to skip). Qwen-OCR, GLM-OCR, and Herbascan are opt-in — the script prompts `Start <service>? (y/N)` for each if their prerequisites (GPU/Ollama for Qwen/GLM, `-HerbascanPath` existing) are met; answer `n` or pass `-SkipQwen`/`-SkipGlm`/`-SkipHerbascan` to skip without the prompt.
+Ollama and the OCR pipeline (GLM-OCR, GPU required) start automatically (pass `-SkipOllama`/`-SkipOcr` to skip). Herbascan is opt-in — the script prompts `Start <service>? (y/N)` if its prerequisite (`-HerbascanPath` existing) is met; answer `n` or pass `-SkipHerbascan` to skip without the prompt.
 
 ### Debug
 
@@ -344,20 +344,9 @@ Only the `colorchecker_classic` profile (X-Rite ColorChecker Classic 24) is impl
 `qpcard` is a stub. A photo shot against any other card type is not auto-detected and comes
 back `skipped` (no error).
 
-### 7.3 OCR Pipeline (port 8002 / 8003)
+### 7.3 OCR Pipeline (port 8002)
 
-Runs OCR → RAG-guided LLM extraction/verification, async callbacks to Laravel. Request fields: `ocr_engine` (`tesseract` default, or `qwen`), `fallback_policy` (`per_image` default, or `none`).
-
-**Tesseract binary required** — `pytesseract` (installed via `requirements.txt`) is only a
-wrapper; it calls the actual `tesseract.exe`, which is a separate system install and is the
-**default** OCR engine. Without it every default-engine request fails with
-`TesseractNotFoundError`.
-
-1. Download the Windows installer from
-   [UB-Mannheim/tesseract releases](https://github.com/UB-Mannheim/tesseract/releases)
-   (e.g. `tesseract-ocr-w64-setup-5.4.0.20240606.exe`) and run it (silent: `<installer>.exe /S`).
-2. Add `C:\Program Files\Tesseract-OCR` to your PATH (user or machine) and open a new terminal.
-3. Verify: `tesseract --version`.
+Single GLM-OCR service: YOLO text-region detection → concat crops → GLM-OCR → multistage classifier (Pass 1 regex/taxonomy + Pass 2 RAG-guided LLM via Ollama), async callbacks to Laravel. GLM is the only engine — there are no `ocr_engine` / `fallback_policy` request fields. **Requires an NVIDIA GPU** and the GLM-OCR weights placed locally in `digitisation_pipeline/models/glm-ocr` (no downloader is provided; optional LoRA adapter via `GLM_ADAPTER_PATH`).
 
 **Ollama required** for the LLM cross-checking step — install it from
 [ollama.com/download](https://ollama.com/download) first (the app also runs a background
@@ -370,8 +359,7 @@ python -m venv .ocr-venv
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 cd app
-python hf_setup.py       # downloads Qwen model locally
-python cuda_check.py     # verify GPU — do not run Qwen without one
+python cuda_check.py     # verify GPU — do not run the OCR service without one
 python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 ```
 
@@ -379,17 +367,15 @@ python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 > HuggingFace (used by the RAG feature) — not part of `requirements.txt`, just a runtime
 > download the first time the app boots. Expect extra time/bandwidth on first launch.
 
-* [ ] Qwen engine (GPU required): `python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003`
-
 Pull the LLM verification model (Ollama must already be installed and running — see above) with the model set in `.env`'s `LLM_MODEL` (currently `qwen2.5:7b-instruct` — not `llama3:8b`, changed after `llama3:8b` under-performed on schema compliance):
 
 ```bash
 ollama pull qwen2.5:7b-instruct
 ```
 
-**DO NOT run `qwen_app` without a GPU** — unoptimized and will freeze the machine.
+**DO NOT run the OCR service without a GPU** — unoptimized and will freeze the machine.
 
-NER was dropped in favour of a single RAG-guided LLM extraction pass (`app/categorization_guide.py`, `LLMVerifier.categorize()`). The guide's Chroma index lives at `app/categorization_guide_db` — rebuild it after editing/adding YAML rule/example files under `resources/categorization_guide/`:
+NER was dropped in favour of a RAG-guided LLM extraction pass (`app/stages/guide.py`, `app/stages/pass2_llm.py`). The guide's Chroma index lives at `app/categorization_guide_db` — rebuild it after editing/adding YAML rule/example files under `resources/categorization_guide/`:
 
 ```bash
 python app/build_guide_index.py
@@ -397,7 +383,7 @@ python app/build_guide_index.py
 
 The pre-existing taxonomy-crosscheck RAG (`gbif_vector_db`) is separate and untouched.
 
-**Optional standalone third OCR engine — GLM (not wired into `app.py`'s engine selector or Laravel):** `app/glm_app.py` / `glm_pipeline.py`, port 8004, needs `GLM_DEVICE_MODE`/`GLM_GPU_INDEX` in `.env` and `bitsandbytes` (in `requirements.txt`) for 4-bit quantized load. Run manually: `python -m uvicorn glm_app:app --reload --host 0.0.0.0 --port 8004`.
+GLM load settings: `GLM_MODEL_PATH`, `GLM_ADAPTER_PATH`, `GLM_DEVICE_MODE`/`GLM_GPU_INDEX` in `.env`; `bitsandbytes` (in `requirements.txt`) is used for the 4-bit quantized load. Note `qwen2.5:7b-instruct` above is the Ollama text LLM for Pass 2, unrelated to the removed Qwen VLM engine.
 
 ### 7.4 Leaf Measurement / Herbascan (port 9000, separate repo)
 
@@ -520,7 +506,7 @@ uvicorn herbascan.api.main:app --reload --port 9000
 > disappears" symptom as the TDR issue above, different cause). Lower `batch_size` to 8-12
 > in `configs/HerbaScan.yaml`. Don't run this alongside another heavy local model (e.g.
 > Ollama for §7.3's LLM step) unless you're confident there's RAM/VRAM headroom for both
-> at once — see [`digitisation_pipeline`&#39;s Ollama note](#73-ocr-pipeline-port-8002--8003).
+> at once — see [`digitisation_pipeline`&#39;s Ollama note](#73-ocr-pipeline-port-8002).
 
 ### 7.5 PCD Annotation, Detection Review & Retraining
 
@@ -787,6 +773,29 @@ Related code: `IdentificationRequest::user()` relationship, `ProcessIdentificati
   php artisan queue:work --connection=identification_database --queue=identification
   ```
 
+---
+
+## 17. PDF Label Generation
+
+`/labels` (sidebar: Sheet Digitisation) generates a print-ready herbarium specimen label PDF, filled client-side with `pdf-lib` — no server-side PDF dependency.
+
+**Two modes:**
+- **Existing Specimen** — pick a sheet via a search dialog; its fields load from `GET /api/labels/sheets/{sheet}` (read-only, does not touch `ocr_annotations`).
+- **Manual Entry** — fill the same field set for a specimen that isn't digitised yet.
+
+Both modes share one field form (reuses the manual-annotation field list, minus `genus`/`region`/`country`, which this label template has no place for) plus two label-only fields, `habitat` and `notes`, mapped from `herbarium_sheets.habitat`/`.plant_description`. `locality`+`coordinates` and `habitat`+`elevation` are kept as separate editable fields but print combined (`"{locality}, {coordinates}"`, `"{habitat}, {elevation}"`) since the template has one printed line each.
+
+A live preview (debounced ~400ms after the last edit) re-renders in an embedded viewer next to the form, so edits are visible before downloading. Size is selectable (A6, 4×6in postcard, or custom mm/in) — remember to print at **Actual Size / 100%, no scaling**, since most PDF viewers default to "fit to page," which overrides the exact physical size.
+
+**Template asset:** `public/templates/herbarium_label_template.pdf` (small, committed to the repo — not excluded like the SDM outputs/herbarium images). Field coordinates are hand-measured against this file's native page size in `resources/js/lib/pdf/labelTemplateCoordinates.ts`; if the file is ever replaced, re-measure coordinates against the new layout. If the template is missing, the page shows an alert and disables the download button rather than failing silently.
+
+**History:** every download is logged (best-effort, non-blocking) to a `label_generations` table via `POST /api/labels/history` — who generated it, when, which specimen (or "Manual entry"), and the output size. Viewable team-wide (not per-user) under the **History** tab on the same page, via `GET /api/labels/history`. Requires the migration:
+
+```bash
+php artisan migrate   # creates label_generations
+```
+
+---
 
 ## Docker Website Setup
 
@@ -837,5 +846,5 @@ docker compose -f docker-compose.app.yml down
 - [`sdm_pipeline/README.md`](sdm_pipeline/README.md) — SDM pipeline methodology, verification checklist, known limitations (long-form science reference, not setup steps).
 - [`herbarium_digitisation/database/README.md`](herbarium_digitisation/database/README.md) — full migration history detail.
 - [`colour_correction/INTEGRATION_PLAN.md`](colour_correction/INTEGRATION_PLAN.md) — CC service design/integration notes, what's still open.
-- [`digitisation_pipeline/rag-implemented.md`](digitisation_pipeline/rag-implemented.md) — why NER was dropped for RAG-guided LLM extraction, standalone GLM engine notes, LLM model selection history.
+- [`digitisation_pipeline/rag-implemented.md`](digitisation_pipeline/rag-implemented.md) — why NER was dropped for RAG-guided LLM extraction, GLM-OCR pipeline notes (now the sole engine), LLM model selection history.
 - [`ai_service_identification/README.md`](ai_service_identification/README.md) — Docker image tags, `docker-compose` GPU override, environment variable reference.

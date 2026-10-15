@@ -23,7 +23,7 @@ class PredictController extends Controller
 
     public function identify(Request $request)
     {
-        $request->validate(['file' => 'required|file']);
+        $request->validate(['file' => 'required|file|mimes:jpg,jpeg,png,tiff,tif|max:51200']);
 
         $path = $request->file('file')->store('identification_pipeline/uploads', 's3');
 

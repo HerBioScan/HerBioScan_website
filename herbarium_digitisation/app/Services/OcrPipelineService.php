@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 class OcrPipelineService
@@ -17,19 +16,15 @@ class OcrPipelineService
     }
 
     /**
-     * Submit accepted, already-stored images for OCR processing. When an
-     * image carries a corrected_storage_path (colour correction succeeded
-     * and was archived to SeaweedFS), that corrected copy is sent instead of
-     * the original upload -- the manifest's stored_path stays the original,
-     * since that's the identity OCR's callback matches results back against.
+     * Submit accepted, already-stored images for OCR processing. Always
+     * reads the original upload - colour correction's output is for
+     * display/the herbarium record only and is never sent to OCR.
      *
-     * @param  array<int, array{stored_path:string, original_filename:string, corrected_storage_path?:string}>  $images
+     * @param  array<int, array{stored_path:string, original_filename:string}>  $images
      */
     public function submitStoredImages(
         string $jobId,
         array $images,
-        ?string $engine = null,
-        ?string $fallbackPolicy = null,
         ?string $callbackBaseUrl = null,
     ): array
     {
@@ -40,19 +35,13 @@ class OcrPipelineService
         $attachedCount = 0;
 
         foreach ($images as $image) {
-            $correctedStoragePath = $image['corrected_storage_path'] ?? null;
+            $absolutePath = $this->uploadStorage->absolutePath($image['stored_path']);
 
-            if ($correctedStoragePath && Storage::disk('s3')->exists($correctedStoragePath)) {
-                $content = Storage::disk('s3')->get($correctedStoragePath);
-            } else {
-                $absolutePath = $this->uploadStorage->absolutePath($image['stored_path']);
-
-                if (!file_exists($absolutePath)) {
-                    throw new RuntimeException("OCR submission file not found: {$absolutePath}");
-                }
-
-                $content = fopen($absolutePath, 'rb');
+            if (!file_exists($absolutePath)) {
+                throw new RuntimeException("OCR submission file not found: {$absolutePath}");
             }
+
+            $content = fopen($absolutePath, 'rb');
 
             $request = $request->attach(
                 'images',
@@ -81,8 +70,6 @@ class OcrPipelineService
         $payload = [
             'job_id' => $jobId,
             'image_manifest' => json_encode($manifest, JSON_THROW_ON_ERROR),
-            'ocr_engine' => $engine ?: (string) config('services.ocr_pipeline.default_engine', 'tesseract'),
-            'fallback_policy' => $fallbackPolicy ?: (string) config('services.ocr_pipeline.fallback_policy', 'per_image'),
         ];
 
         if (is_string($callbackBaseUrl) && trim($callbackBaseUrl) !== '') {

@@ -19,7 +19,6 @@ class DigitisationIngestionService
     public function createJob(
         ?string $runName,
         array $configOverrides,
-        string $defaultOcrEngine,
         ?int $userId = null,
     ): ExtractJob {
         $job = ExtractJob::create([
@@ -28,7 +27,6 @@ class DigitisationIngestionService
             'job_name'         => $runName,
             'status'           => 'pending',
             'iqc_status'       => 'pending',
-            'ocr_engine'       => $defaultOcrEngine,
             'progress_step'    => 'upload_received',
             'config_overrides' => $configOverrides ?: null,
         ]);
@@ -42,6 +40,18 @@ class DigitisationIngestionService
      * @param iterable<\Illuminate\Http\UploadedFile> $files
      */
     public function ingestFilesIntoJob(ExtractJob $job, iterable $files): void
+    {
+        $this->startPipeline($job, $this->storeFiles($job, $files));
+    }
+
+    /**
+     * Store files and create their image rows without starting IQC, so a
+     * large batch can arrive over several requests before the pipeline runs.
+     *
+     * @param  iterable<\Illuminate\Http\UploadedFile>  $files
+     * @return array<int, \App\Models\ExtractJobImage>
+     */
+    public function storeFiles(ExtractJob $job, iterable $files): array
     {
         $images = [];
 
@@ -67,6 +77,14 @@ class DigitisationIngestionService
             ]);
         }
 
+        return $images;
+    }
+
+    /**
+     * @param  array<int, \App\Models\ExtractJobImage>  $images
+     */
+    public function startPipeline(ExtractJob $job, array $images): void
+    {
         if (PipelineSetting::iqcEnabled()) {
             DispatchImageQualityCheckJob::dispatch($job->getKey())
                 ->onQueue('iqc');

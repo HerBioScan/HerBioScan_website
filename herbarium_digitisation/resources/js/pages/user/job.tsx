@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { Pagination } from '@/components/pagination';
 import {
     buildMainWorkflowProgress,
     normalizeWorkflowStatus,
@@ -25,7 +26,6 @@ import {
     BarFill,
     ProgressFooter,
     GlassCard,
-    PaginationRow,
     PrimaryButton,
     typography,
 } from '@/styles/shared';
@@ -39,7 +39,6 @@ type JobSummaryItem = {
     run_name: string | null;
     iqc_status: string;
     ocr_status: string;
-    ocr_engine: string | null;
     ocr_progress_step: string | null;
     ocr_error_message: string | null;
     herbascan_status: string;
@@ -103,17 +102,10 @@ function ccBadgeLabel(
     }
 }
 
-type OcrConfig = {
-    default_engine: string;
-    engines: string[];
-    fallback_policy: string;
-};
-
 type JobsSummaryResponse = {
     data: JobSummaryItem[];
     meta?: { current_page?: number; last_page?: number; per_page?: number; total?: number };
     counts?: Record<FilterKey, number>;
-    ocr_config?: OcrConfig;
 };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -257,6 +249,12 @@ const Banner = styled.div<{ $tone: 'error' | 'info' }>`
     margin-bottom: 1rem;
     font-size: ${typography.sizes.small};
     font-weight: 700;
+`;
+
+// The status badge is absolutely positioned top-right; start the title below it
+// so the centred "Run name" label no longer runs underneath.
+const JobTitleArea = styled(CardTitleArea)`
+    padding-top: 3.25rem;
 `;
 
 const ReviewCardButton = styled.button`
@@ -446,55 +444,17 @@ const RunNameInput = styled.input`
     &:focus { border-color: ${(p) => p.theme.accent}; }
 `;
 
-const OcrEngineSelect = styled.select`
-    width: 100%;
-    padding: 0.65rem 2.25rem 0.65rem 0.9rem;
-    border-radius: 0.6rem;
-    border: 1.5px solid ${(p) => p.theme.mutedText}40;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: ${(p) => p.theme.text};
-    outline: none;
-    box-sizing: border-box;
-    background-color: ${(p) => p.theme.cardBg};
-    appearance: none;
-    cursor: pointer;
-    transition: border-color 0.18s ease, box-shadow 0.18s ease;
-    background-image: ${(p) =>
-        `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='${encodeURIComponent(
-            p.theme.mutedText,
-        )}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 6 8 10 12 6'/%3E%3C/svg%3E")`};
-    background-repeat: no-repeat;
-    background-position: right 0.85rem center;
-    background-size: 0.75rem;
-
-    &:hover {
-        border-color: ${(p) => p.theme.accent}99;
-    }
-
-    &:focus {
-        border-color: ${(p) => p.theme.accent};
-        box-shadow: 0 0 0 3px ${(p) => p.theme.accent}22;
-    }
-
-    option {
-        background: ${(p) => p.theme.cardBg};
-        color: ${(p) => p.theme.text};
-    }
-`;
-
 const ModalFields = styled.div`
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
     gap: 1rem;
 `;
 
 // ─── Review Modal Component ───────────────────────────────────────────────────
 
-function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
+function ReviewModal({ jobId, runName, onClose, onStarted }: {
     jobId: string;
     runName: string | null;
-    ocrConfig: OcrConfig | null;
     onClose: () => void;
     onStarted: () => void;
 }) {
@@ -505,11 +465,7 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
     // ponytail: rotation state is per-image so we track in a map
     const [rotations, setRotations] = useState<Record<number, number>>({});
     const [runNameInput, setRunNameInput] = useState(runName ?? '');
-    const [selectedEngine, setSelectedEngine] = useState(
-        ocrConfig?.default_engine ?? 'glm',
-    );
     const timerRef = useRef<number | null>(null);
-    const engineOptions = ocrConfig?.engines?.length ? ocrConfig.engines : ['glm'];
 
     const fetchDetail = useCallback(async () => {
         const res = await fetch(
@@ -589,7 +545,6 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                     credentials: 'same-origin',
                     body: JSON.stringify({
                         run_name: runNameInput.trim(),
-                        ocr_engine: selectedEngine,
                     }),
                 },
             );
@@ -640,26 +595,6 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
                             value={runNameInput}
                             onChange={(e) => setRunNameInput(e.target.value)}
                         />
-                    </div>
-                    <div>
-                        <FieldLabel htmlFor="review-ocr-engine">{t('job.review.ocrEngine')}</FieldLabel>
-                        <OcrEngineSelect
-                            id="review-ocr-engine"
-                            value={selectedEngine}
-                            onChange={(e) => setSelectedEngine(e.target.value)}
-                        >
-                            {engineOptions.map((engine) => (
-                                <option key={engine} value={engine}>
-                                    {engine === 'glm'
-                                        ? 'GLM OCR'
-                                        : engine === 'qwen'
-                                          ? 'Qwen OCR'
-                                          : engine === 'tesseract'
-                                            ? 'Tesseract OCR'
-                                            : engine}
-                                </option>
-                            ))}
-                        </OcrEngineSelect>
                     </div>
                 </ModalFields>
 
@@ -765,7 +700,17 @@ function ReviewModal({ jobId, runName, ocrConfig, onClose, onStarted }: {
 
 // ─── Pending Review Card ───────────────────────────────────────────────────────
 
-function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () => void }) {
+function PendingReviewCard({
+    item,
+    onOpen,
+    onRemove,
+    removing,
+}: {
+    item: JobSummaryItem;
+    onOpen: () => void;
+    onRemove: (item: JobSummaryItem) => void;
+    removing: boolean;
+}) {
     const { t } = useTranslation();
     const rotation = normalizeRotationDegrees(item.preview_rotation);
     return (
@@ -773,12 +718,12 @@ function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () 
             {/* ponytail: badge tone 'warning' not in StatusTone — use processing as orange proxy */}
             <StatusBadge $tone="processing">{t('job.status.pendingReview')}</StatusBadge>
 
-            <CardTitleArea>
+            <JobTitleArea>
                 <div className="species-label">{t('job.runName')}</div>
                 <h3>{item.run_name || t('job.jobFallback', { id: item.job_id.slice(0, 8) })}</h3>
-            </CardTitleArea>
+            </JobTitleArea>
 
-            <CardImageStage $height="280px">
+            <CardImageStage $height="400px">
                 {item.preview_url ? (
                     <CardImagePreview
                         src={item.preview_url}
@@ -790,7 +735,7 @@ function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () 
                 )}
             </CardImageStage>
 
-            <ProgressFooter $gap="8px">
+            <ProgressFooter $gap="8px" $pushDown>
                 <InlineMeta>
                     {item.uploaded_images_count === 1
                         ? t('job.imageUploaded')
@@ -804,6 +749,16 @@ function PendingReviewCard({ item, onOpen }: { item: JobSummaryItem; onOpen: () 
                         {t('job.reviewAndStart')}
                     </PrimaryButton>
                 </ReviewCardButton>
+
+                <SmallBtn
+                    type="button"
+                    $variant="danger"
+                    disabled={removing}
+                    onClick={() => onRemove(item)}
+                    style={{ width: '100%', textAlign: 'center', padding: '0.5rem 0.6rem' }}
+                >
+                    {removing ? t('job.removing') : t('job.removeJob')}
+                </SmallBtn>
             </ProgressFooter>
         </HistoryCard>
     );
@@ -827,14 +782,6 @@ function JobCard({
     const { t } = useTranslation();
     const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
     const herbascanProgress = serviceProgressPercent(item.herbascan_status, item.herbascan_progress_step);
-    const engineLabel =
-        item.ocr_engine === 'glm'
-            ? 'GLM OCR'
-            : item.ocr_engine === 'qwen'
-              ? 'Qwen OCR'
-              : item.ocr_engine === 'tesseract'
-                ? 'Tesseract OCR'
-                : (item.ocr_engine ?? t('job.defaultEngine'));
 
     const workflow = buildMainWorkflowProgress({
         hasUploadedImages: item.uploaded_images_count > 0,
@@ -871,10 +818,10 @@ function JobCard({
         <HistoryCard key={item.job_id}>
             <StatusBadge $tone={badgeTone}>{statusText}</StatusBadge>
 
-            <CardTitleArea>
+            <JobTitleArea>
                 <div className="species-label">{t('job.runName')}</div>
                 <h3>{item.run_name || t('job.jobFallback', { id: item.job_id.slice(0, 8) })}</h3>
-            </CardTitleArea>
+            </JobTitleArea>
 
             <CardImageStage $height="400px">
                 {item.preview_url ? (
@@ -902,7 +849,6 @@ function JobCard({
                         {item.failed_images_count > 0 && t('job.failedCount', { n: item.failed_images_count })}
                     </InlineMeta>
                 )}
-                <InlineMeta>{t('job.ocrEngine', { engine: engineLabel })}</InlineMeta>
 
                 <ClickableModule href={buildDetailsHref('ocr')} $enabled={canOpenDetails}>
                     <label>
@@ -1014,9 +960,9 @@ export default function HistoryPage() {
     const jobsUrl = jobsUrlFor(activeFilter, page);
     const prefetchingRef = useRef<Set<string>>(new Set());
     const [reviewJobId, setReviewJobId] = useState<string | null>(null);
-    const [ocrConfig, setOcrConfig] = useState<OcrConfig | null>(null);
     const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
     const [resumingReviewJobId, setResumingReviewJobId] = useState<string | null>(null);
+    const [removingJobId, setRemovingJobId] = useState<string | null>(null);
     const userId = (usePage().props as any).auth?.user?.user_id as number | undefined;
 
     // WebSocket live-updates
@@ -1031,8 +977,6 @@ export default function HistoryPage() {
                     if (Array.isArray(data)) setJobsByKey((prev) => ({ ...prev, [cacheKey]: data }));
                     const counts = (payload as JobsSummaryResponse).counts;
                     if (counts) setServerCounts(counts);
-                    const config = (payload as JobsSummaryResponse).ocr_config;
-                    if (config) setOcrConfig(config);
                 })
                 .catch(() => {});
         });
@@ -1059,8 +1003,6 @@ export default function HistoryPage() {
                 setError(null);
                 const counts = (payload as JobsSummaryResponse).counts;
                 if (counts) setServerCounts(counts);
-                const config = (payload as JobsSummaryResponse).ocr_config;
-                if (config) setOcrConfig(config);
                 // Keep polling while anything anywhere is still moving, not just in this filtered view.
                 const anythingActive = counts ? counts.processing > 0 || counts.pending_review > 0 : false;
                 if (nextJobs.length === 0 || anythingActive || nextJobs.some((j) => j.is_active || j.pending_review)) {
@@ -1164,6 +1106,36 @@ export default function HistoryPage() {
         }
     }, []);
 
+    const handleRemove = useCallback(async (item: JobSummaryItem) => {
+        const name = item.run_name || t('job.jobFallback', { id: item.job_id.slice(0, 8) });
+        if (!window.confirm(t('job.removeConfirm', { name }))) return;
+        setRemovingJobId(item.job_id);
+        setError(null);
+        try {
+            const res = await fetch(`/api/digitisation/jobs/${encodeURIComponent(item.job_id)}`, {
+                method: 'DELETE',
+                headers: { Accept: 'application/json', 'X-XSRF-TOKEN': resolveXsrfCookie() },
+                credentials: 'same-origin',
+            });
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(payload.message || t('job.removeFailed'));
+            setJobsByKey((prev) =>
+                Object.fromEntries(
+                    Object.entries(prev).map(([key, list]) => [key, list.filter((j) => j.job_id !== item.job_id)]),
+                ),
+            );
+            setServerCounts((prev) =>
+                prev
+                    ? { ...prev, all: Math.max(0, prev.all - 1), pending_review: Math.max(0, prev.pending_review - 1) }
+                    : prev,
+            );
+        } catch (err) {
+            setError(err instanceof Error ? err.message : t('job.removeFailed'));
+        } finally {
+            setRemovingJobId(null);
+        }
+    }, [t]);
+
     // Totals come from the server so pills stay correct beyond the loaded page.
     const counts: Record<FilterKey, number> = serverCounts ?? {
         all: jobs.length,
@@ -1226,6 +1198,8 @@ export default function HistoryPage() {
                                         key={item.job_id}
                                         item={item}
                                         onOpen={() => setReviewJobId(item.job_id)}
+                                        onRemove={handleRemove}
+                                        removing={removingJobId === item.job_id}
                                     />
                                 ) : (
                                     <JobCard
@@ -1240,34 +1214,13 @@ export default function HistoryPage() {
                             )}
                         </HistoryGrid>
 
-                        {counts[activeFilter] > PAGE_SIZE ? (
-                            <PaginationRow>
-                                <span>
-                                    {t('job.showing', {
-                                        from: (page - 1) * PAGE_SIZE + 1,
-                                        to: Math.min(page * PAGE_SIZE, counts[activeFilter]),
-                                        total: counts[activeFilter],
-                                    })}
-                                </span>
-                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                                    <button
-                                        type="button"
-                                        onClick={() => setPages((prev) => ({ ...prev, [activeFilter]: page - 1 }))}
-                                        disabled={page <= 1}
-                                    >
-                                        {t('job.previous')}
-                                    </button>
-                                    <span>{t('job.pageOf', { page, total: totalPages })}</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setPages((prev) => ({ ...prev, [activeFilter]: page + 1 }))}
-                                        disabled={page >= totalPages}
-                                    >
-                                        {t('job.next')}
-                                    </button>
-                                </div>
-                            </PaginationRow>
-                        ) : null}
+                        <Pagination
+                            page={page}
+                            totalPages={totalPages}
+                            onChange={(p) =>
+                                setPages((prev) => ({ ...prev, [activeFilter]: p }))
+                            }
+                        />
 
                         {jobsByKey[cacheKey] === undefined ? (
                             <Banner $tone="info">{t('job.loading')}</Banner>
@@ -1288,7 +1241,6 @@ export default function HistoryPage() {
                 <ReviewModal
                     jobId={reviewJob.job_id}
                     runName={reviewJob.run_name}
-                    ocrConfig={ocrConfig}
                     onClose={() => setReviewJobId(null)}
                     onStarted={() => setReviewJobId(null)}
                 />
