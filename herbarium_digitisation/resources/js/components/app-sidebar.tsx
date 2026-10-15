@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import styled from 'styled-components';
 import {
     Home,
@@ -27,11 +27,14 @@ import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
 import { NotificationPanel } from '@/components/notification-panel';
 import { useTranslation } from '@/lib/i18n';
-import type {
-    AppNotification,
-    NotificationsResponse,
-} from '@/types/notification';
-import { resolveXsrfCookie } from '@/lib/csrf';
+import {
+    connectNotifications,
+    disconnectNotifications,
+    getNotificationSnapshot,
+    markAllNotificationsRead,
+    markNotificationRead,
+    subscribeNotifications,
+} from '@/lib/notificationStore';
 import { useServiceStatus } from '@/hooks/use-service-status';
 import {
     rankServices,
@@ -777,85 +780,23 @@ export function AppSidebar() {
     const rankedServices = rankServices(serviceStatuses, statusChecked);
 
     // Notifications
-    const [notifications, setNotifications] = useState<AppNotification[]>([]);
-    const [unreadCount, setUnreadCount] = useState(0);
+    // State lives in a module-level store (see lib/notificationStore.ts) because
+    // this component remounts on every Inertia navigation; the store keeps one
+    // Reverb subscription for the session instead of refetching per page.
+    const { notifications, unreadCount } = useSyncExternalStore(
+        subscribeNotifications,
+        getNotificationSnapshot,
+    );
     const [isPanelOpen, setIsPanelOpen] = useState(false);
 
-    // Observer pattern: subscribe to the user's private Reverb channel once per
-    // login session. Depends on user?.user_id (a stable numeric primitive) so it
-    // does NOT re-run on every Inertia page navigation (which creates a new user
-    // object reference each time, unlike the primitive ID which stays the same).
     useEffect(() => {
         const userId = user?.user_id;
-        if (!userId) return;
-
-        // One-time REST fetch to populate the panel on first load.
-        // All subsequent updates arrive via WebSocket push below.
-        fetch('/api/user/notifications')
-            .then((res) => (res.ok ? res.json() : null))
-            .then((data: NotificationsResponse | null) => {
-                if (!data) return;
-                setNotifications(data.notifications || []);
-                setUnreadCount(data.unread_count || 0);
-            })
-            .catch(console.error);
-
-        if (!window.Echo) return;
-
-        window.Echo.private(`notifications.user.${userId}`).listen(
-            '.NotificationUpdated',
-            (data: NotificationsResponse) => {
-                setNotifications(data.notifications || []);
-                setUnreadCount(data.unread_count || 0);
-            },
-        );
-
-        return () => {
-            window.Echo?.leave(`notifications.user.${userId}`);
-        };
+        if (userId) connectNotifications(userId);
+        else disconnectNotifications();
     }, [user?.user_id]);
 
-    const handleMarkOneRead = async (id: string) => {
-        const notification = notifications.find((n) => n.id === id);
-        if (!notification || notification.read_at !== null) return; // already read
-
-        // Optimistic update
-        setUnreadCount((c) => Math.max(0, c - 1));
-        setNotifications((prev) =>
-            prev.map((n) =>
-                n.id === id ? { ...n, read_at: new Date().toISOString() } : n,
-            ),
-        );
-
-        try {
-            await fetch(`/api/user/notifications/${id}/mark-read`, {
-                method: 'POST',
-                headers: { 'X-XSRF-TOKEN': resolveXsrfCookie() },
-                credentials: 'include',
-            });
-        } catch (err) {
-            console.error('Failed to mark notification as read:', err);
-        }
-    };
-
-    const handleMarkAllRead = async () => {
-        setUnreadCount(0);
-        setNotifications((prev) =>
-            prev.map((n) => ({
-                ...n,
-                read_at: n.read_at ?? new Date().toISOString(),
-            })),
-        );
-        try {
-            await fetch('/api/user/notifications/mark-read', {
-                method: 'POST',
-                headers: { 'X-XSRF-TOKEN': resolveXsrfCookie() },
-                credentials: 'include',
-            });
-        } catch (err) {
-            console.error('Failed to mark notifications as read:', err);
-        }
-    };
+    const handleMarkOneRead = markNotificationRead;
+    const handleMarkAllRead = markAllNotificationsRead;
 
     // Previous click-to-pin collapse implementation, replaced by hover-only
     // expand/collapse behaviour above:

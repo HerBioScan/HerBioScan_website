@@ -10,6 +10,7 @@ use App\Services\PlantMeasurementAggregationService;
 use App\Services\WfoSpeciesLookupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
@@ -52,6 +53,7 @@ class SpeciesController extends Controller
             'specimens' => $specimensResult['data'],
             'specimensMeta' => $specimensResult['meta'],
             'attributes' => $attributes,
+            'speciesAttributeMap' => $tab === 'species' ? (object) $this->speciesAttributeMap() : (object) [],
             'measurementBounds' => $this->measurements->globalBoundsByComponentType(),
         ]);
     }
@@ -88,8 +90,10 @@ class SpeciesController extends Controller
             $query->whereRaw('LOWER(scientific_name) LIKE ?', [$this->likePattern($search)]);
         }
 
-        foreach ($attributeIds as $attributeId) {
-            $query->whereHas('traits', fn ($t) => $t->where('species_attributes.attribute_id', $attributeId));
+        // Faceted semantics: OR within a category, AND across categories.
+        // Uncategorised attributes each form their own group (plain AND).
+        foreach ($this->groupAttributeIdsByCategory($attributeIds) as $groupIds) {
+            $query->whereHas('traits', fn ($t) => $t->whereIn('species_attributes.attribute_id', $groupIds));
         }
 
         $candidates = $query->orderBy('scientific_name')
@@ -370,6 +374,44 @@ class SpeciesController extends Controller
         }
 
         return array_values(array_unique(array_map('intval', $raw)));
+    }
+
+    /**
+     * @param  int[]  $attributeIds
+     * @return array<int, int[]>  attribute ids grouped by category
+     */
+    private function groupAttributeIdsByCategory(array $attributeIds): array
+    {
+        if (empty($attributeIds)) {
+            return [];
+        }
+
+        $groups = [];
+
+        SpeciesAttribute::query()
+            ->whereIn('attribute_id', $attributeIds)
+            ->get(['attribute_id', 'category'])
+            ->each(function ($attribute) use (&$groups) {
+                $key = $attribute->category ?? 'uncategorised:' . $attribute->attribute_id;
+                $groups[$key][] = (int) $attribute->attribute_id;
+            });
+
+        return array_values($groups);
+    }
+
+    /**
+     * plant_id => attribute_id[] for every species, so the filter drawer can
+     * work out which attribute combinations exist without a server round trip.
+     */
+    private function speciesAttributeMap(): array
+    {
+        return Cache::remember('species-gallery:attribute-map', now()->addMinutes(5), function () {
+            return DB::table('plant_species_attribute')
+                ->get(['plant_id', 'attribute_id'])
+                ->groupBy('plant_id')
+                ->map(fn ($rows) => $rows->pluck('attribute_id')->map(fn ($id) => (int) $id)->values()->all())
+                ->all();
+        });
     }
 
     /**

@@ -96,6 +96,8 @@ interface SpeciesPageProps {
     specimens: SpecimenItem[];
     specimensMeta: PageMeta;
     attributes: SpeciesAttribute[];
+    // plant_id -> attribute ids, used to work out which filter combinations exist.
+    speciesAttributeMap?: Record<string, number[]>;
     measurementBounds: MeasurementBounds;
     auth?: { user?: { user_id: number } | null };
 }
@@ -773,6 +775,7 @@ export default function SpeciesGalleryPage() {
         specimens,
         specimensMeta,
         attributes = [],
+        speciesAttributeMap,
         measurementBounds,
         auth,
     } = usePage().props as unknown as SpeciesPageProps;
@@ -960,6 +963,44 @@ export default function SpeciesGalleryPage() {
         });
         return Array.from(groups.entries());
     }, [attributes]);
+
+    // Faceted availability for the drawer. Mirrors the server filter: OR within
+    // a category, AND across categories (uncategorised attributes are their own
+    // group). An unselected attribute is available only if some species that
+    // satisfies every OTHER category's selection also has it; its own category
+    // is left out so siblings stay clickable for switching/widening.
+    const { availableAttributeIds, matchCount } = useMemo(() => {
+        const groupOf = new Map<number, string>();
+        attributes.forEach((a) => groupOf.set(a.attribute_id, a.category ?? `__uncategorised:${a.attribute_id}`));
+
+        const speciesSets = Object.values(speciesAttributeMap ?? {}).map((ids) => new Set(ids));
+
+        const selectedByGroup = new Map<string, number[]>();
+        draftAttributes.forEach((id) => {
+            const g = groupOf.get(id);
+            if (g !== undefined) selectedByGroup.set(g, [...(selectedByGroup.get(g) ?? []), id]);
+        });
+
+        const matches = (set: Set<number>, ignoreGroup?: string) => {
+            for (const [g, ids] of selectedByGroup) {
+                if (g !== ignoreGroup && !ids.some((id) => set.has(id))) return false;
+            }
+            return true;
+        };
+
+        const available = new Set<number>();
+        attributes.forEach((a) => {
+            const g = groupOf.get(a.attribute_id)!;
+            if (draftAttributes.has(a.attribute_id) || speciesSets.some((s) => s.has(a.attribute_id) && matches(s, g))) {
+                available.add(a.attribute_id);
+            }
+        });
+
+        return {
+            availableAttributeIds: available,
+            matchCount: speciesSets.filter((s) => matches(s)).length,
+        };
+    }, [attributes, speciesAttributeMap, draftAttributes]);
 
     const selectedAttributeList = useMemo(
         () => attributes.filter((a) => selectedAttributes.has(a.attribute_id)),
@@ -1341,13 +1382,16 @@ export default function SpeciesGalleryPage() {
                                                         const label = a.category && a.name.startsWith(`${a.category} `)
                                                             ? a.name.slice(a.category.length + 1)
                                                             : a.name;
+                                                        const unavailable = !availableAttributeIds.has(a.attribute_id);
                                                         return (
                                                             <FilterPill
                                                                 key={a.attribute_id}
                                                                 type="button"
                                                                 $active={draftAttributes.has(a.attribute_id)}
+                                                                $unavailable={unavailable}
+                                                                disabled={unavailable}
                                                                 onClick={() => toggleDraftAttribute(a.attribute_id)}
-                                                                title={`${a.name} (${a.species_count})`}
+                                                                title={unavailable ? t('species.noCombination') : `${a.name} (${a.species_count})`}
                                                             >
                                                                 {label}
                                                             </FilterPill>
@@ -1363,10 +1407,17 @@ export default function SpeciesGalleryPage() {
                     </DrawerBody>
 
                     <DrawerFooter>
-                        <ResetButton type="button" onClick={resetAll}>
-                            <RotateCcw size={14} />
-                            {t('species.resetAll')}
-                        </ResetButton>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                            <ResetButton type="button" onClick={resetAll}>
+                                <RotateCcw size={14} />
+                                {t('species.resetAll')}
+                            </ResetButton>
+                            {draftAttributes.size > 0 && (
+                                <AttributeCategoryLabel aria-live="polite" style={{ margin: 0 }}>
+                                    {t('species.matchCount', { n: matchCount })}
+                                </AttributeCategoryLabel>
+                            )}
+                        </div>
                         <ApplyButton type="button" onClick={applyDrawer}>
                             {t('species.applyFilters')}
                         </ApplyButton>

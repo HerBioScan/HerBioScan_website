@@ -254,6 +254,8 @@ export const zh: Dictionary = {
         measurementsTitle: '测量',
         target: '目标',
         applyFilters: '应用筛选',
+        noCombination: '没有物种具有此组合',
+        matchCount: '{{n}} 个物种匹配',
         resetAll: '全部重置',
         closePanel: '关闭筛选',
         selectedFilters: '已选筛选',

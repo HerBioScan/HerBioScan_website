@@ -252,6 +252,8 @@ export const en = {
         measurementsTitle: 'Measurements',
         target: 'Target',
         applyFilters: 'Apply filters',
+        noCombination: 'No species has this combination',
+        matchCount: '{{n}} species match',
         resetAll: 'Reset all',
         closePanel: 'Close filters',
         selectedFilters: 'Selected filters',

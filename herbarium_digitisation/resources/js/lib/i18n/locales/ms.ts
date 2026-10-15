@@ -254,6 +254,8 @@ export const ms: Dictionary = {
         measurementsTitle: 'Ukuran',
         target: 'Sasaran',
         applyFilters: 'Guna penapis',
+        noCombination: 'Tiada spesies dengan gabungan ini',
+        matchCount: '{{n}} spesies sepadan',
         resetAll: 'Set semula semua',
         closePanel: 'Tutup penapis',
         selectedFilters: 'Penapis dipilih',

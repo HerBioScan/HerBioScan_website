@@ -442,7 +442,7 @@ export const FilterLabel = styled.span`
     white-space: nowrap;
 `;
 
-export const FilterPill = styled.button<{ $active: boolean }>`
+export const FilterPill = styled.button<{ $active: boolean; $unavailable?: boolean }>`
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
@@ -463,6 +463,19 @@ export const FilterPill = styled.button<{ $active: boolean }>`
         border-color: ${(p) => p.theme.accent};
         color: ${(p) => (p.$active ? '#fff' : p.theme.accent)};
     }
+
+    ${(p) =>
+        p.$unavailable &&
+        `
+        opacity: 0.4;
+        cursor: not-allowed;
+        border-style: dashed;
+
+        &:hover {
+            border-color: ${p.theme.background};
+            color: ${p.theme.mutedText};
+        }
+    `}
 `;
 
 export const PillCount = styled.span<{ $active: boolean }>`
