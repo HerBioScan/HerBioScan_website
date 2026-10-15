@@ -69,6 +69,16 @@ class PcdClassSamplesTest extends TestCase
         Storage::disk('s3')->assertMissing('pcd-images/class-samples/2.jpg');
     }
 
+    public function test_unreachable_storage_yields_no_samples_instead_of_an_error(): void
+    {
+        Storage::shouldReceive('disk')->with('s3')->andThrow(new \RuntimeException('s3 unreachable'));
+
+        $urls = $this->sampleUrls();
+
+        $this->assertCount(11, $urls);
+        $this->assertSame([null], array_values(array_unique($urls)));
+    }
+
     public function test_curated_image_overrides_the_derived_crop(): void
     {
         Storage::fake('s3');

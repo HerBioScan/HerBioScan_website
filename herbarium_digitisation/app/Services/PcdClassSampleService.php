@@ -31,12 +31,25 @@ class PcdClassSampleService
     public function samples(): array
     {
         $samples = [];
+        $storageUp = true;
 
         foreach (DigitisationController::PLANT_CLASSES as $classId => $name) {
-            $samples[] = [
-                'classId' => $classId,
-                'url' => $this->curatedUrl($name) ?? $this->derivedUrl($classId),
-            ];
+            $url = $this->curatedUrl($name);
+
+            // Samples are optional: if s3 is unreachable, stop trying it (one timeout, not
+            // eleven) and return what we have instead of failing the whole guide.
+            if ($url === null && $storageUp) {
+                try {
+                    $url = $this->derivedUrl($classId);
+                } catch (\Throwable $e) {
+                    $storageUp = false;
+                    Log::warning('PcdClassSampleService: storage unavailable, skipping derived samples', [
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+
+            $samples[] = ['classId' => $classId, 'url' => $url];
         }
 
         return $samples;
