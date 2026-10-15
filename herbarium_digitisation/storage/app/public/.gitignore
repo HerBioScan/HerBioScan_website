@@ -2,5 +2,6 @@
 !.gitignore
 !identification_pipeline/
 identification_pipeline/*
+!identification_pipeline/class_statistics_without_test.csv
 !identification_pipeline/seedars/
 !identification_pipeline/seedars/**
