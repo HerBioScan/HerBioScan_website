@@ -2,7 +2,9 @@
 # Usage: powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 # Optional flags:
 #   -SkipOllama        Skip Ollama serve
-#   -SkipOcr           Skip GLM-OCR pipeline (port 8002) - requires GPU
+#   -SkipOcr           Skip OCR pipeline (port 8002)
+#   -SkipQwen          Skip Qwen OCR variant (port 8003) - requires GPU
+#   -SkipGlm           Skip GLM-OCR variant (port 8004) - requires GPU
 #   -SkipHerbascan     Skip Herbascan (port 9000)
 #   -SkipSeaweed       Skip SeaweedFS object storage (ports 8333/8888/9333)
 #   -UsePostgresDocker Start PostgreSQL via docker/postgres (skip if using a local install - it auto-starts as a Windows service)
@@ -13,6 +15,8 @@
 param(
     [switch]$SkipOllama,
     [switch]$SkipOcr,
+    [switch]$SkipQwen,
+    [switch]$SkipGlm,
     [switch]$SkipHerbascan,
     [switch]$SkipSeaweed,
     [switch]$UsePostgresDocker,
@@ -83,12 +87,6 @@ Write-Host "[5/10] Reverb WebSocket (port 8080)" -ForegroundColor Yellow
 Start-Service -Name "Reverb" `
     -WorkDir "$Root\herbarium_digitisation" `
     -Command "php artisan reverb:start"
-
-# 5b. Scheduler (hourly PCD auto-retrain threshold check)
-Write-Host "[5b] Scheduler (schedule:work)" -ForegroundColor Yellow
-Start-Service -Name "Scheduler" `
-    -WorkDir "$Root\herbarium_digitisation" `
-    -Command "php artisan schedule:work"
 
 # 6. SeaweedFS object storage
 if (-not $SkipSeaweed) {
@@ -193,7 +191,7 @@ if (-not $SkipOllama) {
 
 # 10. OCR pipeline
 if (-not $SkipOcr) {
-    Write-Host "[10/10] OCR pipeline - GLM-OCR (port 8002) - GPU required" -ForegroundColor Yellow
+    Write-Host "[10/10] OCR pipeline - Tesseract (port 8002)" -ForegroundColor Yellow
     Start-Service -Name "OCR" `
         -WorkDir "$Root\digitisation_pipeline\app" `
         -Command "..\ocr-env\Scripts\Activate.ps1; python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
@@ -201,13 +199,38 @@ if (-not $SkipOcr) {
     Write-Host "[10/10] OCR pipeline skipped (-SkipOcr)" -ForegroundColor DarkGray
 }
 
+# 7b. Qwen OCR variant (optional, GPU)
+if (-not $SkipQwen) {
+    Write-Host "[opt]  Qwen OCR variant (port 8003) - GPU required" -ForegroundColor DarkYellow
+    $choice = Read-Host "  Start Qwen? (y/N)"
+    if ($choice -eq 'y') {
+        Start-Service -Name "OCR-Qwen" `
+            -WorkDir "$Root\digitisation_pipeline\app" `
+            -Command "..\ocr-env\Scripts\Activate.ps1; python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003"
+    }
+}
+
+# 7c. GLM-OCR variant (optional, GPU)
+if (-not $SkipGlm) {
+    Write-Host "[opt]  GLM-OCR variant (port 8004) - GPU required" -ForegroundColor DarkYellow
+    $choice = Read-Host "  Start GLM-OCR? (y/N)"
+    if ($choice -eq 'y') {
+        Start-Service -Name "OCR-GLM" `
+            -WorkDir "$Root\digitisation_pipeline\app" `
+            -Command "..\ocr-env\Scripts\Activate.ps1; python -m uvicorn glm_app:app --reload --host 0.0.0.0 --port 8004"
+    }
+}
+
 # Herbascan (separate repo)
 if (-not $SkipHerbascan) {
-    Write-Host "[opt]  HerbaScan backend (port 9000)" -ForegroundColor Yellow
+    Write-Host "[opt]  HerbaScan backend (port 9000)" -ForegroundColor DarkYellow
     if (Test-Path $HerbascanPath) {
-        Start-Service -Name "HerbaScan" `
-            -WorkDir $HerbascanPath `
-            -Command ".\.venv\Scripts\Activate.ps1; uvicorn herbascan.api.main:app --host 0.0.0.0 --reload --port 9000"
+        $choice = Read-Host "  Start HerbaScan? (y/N)"
+        if ($choice -eq 'y') {
+            Start-Service -Name "HerbaScan" `
+                -WorkDir $HerbascanPath `
+                -Command ".\.venv\Scripts\Activate.ps1; uvicorn herbascan.api.main:app --host 0.0.0.0 --reload --port 9000"
+        }
     } else {
         Write-Host "  HerbascanPath not found: $HerbascanPath (pass -HerbascanPath to override)" -ForegroundColor Red
     }

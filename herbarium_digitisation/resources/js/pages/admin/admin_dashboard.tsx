@@ -89,7 +89,7 @@ const UserTable = styled.table`
 
   th {
     padding: 1rem 1.5rem;
-    background: ${props => props.theme.cardBg};
+    background: ${props => props.theme.background};
     font-size: ${typography.sizes.small};
     text-transform: uppercase;
     color: ${props => props.theme.mutedText};

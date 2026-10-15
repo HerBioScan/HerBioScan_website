@@ -1,5 +1,6 @@
 {
-    "The email or password you entered is incorrect.": "E-mel atau kata laluan yang anda masukkan tidak betul.",
+    "This email is not registered in our system.": "E-mel ini tidak berdaftar dalam sistem kami.",
+    "The password you entered is incorrect.": "Kata laluan yang anda masukkan tidak betul.",
     "Your account has been deactivated. Please contact an administrator.": "Akaun anda telah dinyahaktifkan. Sila hubungi pentadbir.",
     "Account created successfully. Please sign in.": "Akaun berjaya dicipta. Sila log masuk.",
     "Password reset successfully. Please sign in.": "Kata laluan berjaya ditetapkan semula. Sila log masuk.",
@@ -11,7 +12,7 @@
     "Sync failed: :error": "Penyegerakan gagal: :error",
     "Run status synced.": "Status latihan telah disegerakkan.",
     "Promote failed: :error": "Promosi gagal: :error",
-    "Plant Component Detector weights promoted.": "Pemberat Pengesan Komponen Tumbuhan telah dipromosikan.",
+    "PCD weights promoted.": "Pemberat PCD telah dipromosikan.",
     "Run discarded.": "Latihan telah dibuang.",
     "That directory does not exist on the server.": "Direktori tersebut tidak wujud pada pelayan.",
     "Missing required file(s) in that directory: :files": "Fail yang diperlukan tiada dalam direktori tersebut: :files"

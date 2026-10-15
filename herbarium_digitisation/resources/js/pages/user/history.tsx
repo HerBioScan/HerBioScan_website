@@ -2,7 +2,6 @@ import React from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { Pagination } from '@/components/pagination';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { resolveXsrfCookie } from '@/lib/csrf';
@@ -14,6 +13,7 @@ import {
     PageContainer,
     MainContent,
     PageHeader as Header,
+    SectionHeading,
     StatusBadge,
     HistoryCard,
     FilterBar,
@@ -33,7 +33,11 @@ type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
 
 const FILTERS: FilterKey[] = ['all', 'successful', 'processing', 'failed'];
 
-const PAGE_SIZE = 9;
+const SECTIONS: Exclude<FilterKey, 'all'>[] = [
+    'successful',
+    'processing',
+    'failed',
+];
 
 const HistoryGrid = styled.div`
     display: grid;
@@ -198,6 +202,10 @@ const Banner = styled.div<{ $tone: 'error' | 'info' }>`
     margin-bottom: 1rem;
     font-size: ${typography.sizes.small};
     font-weight: 700;
+`;
+
+const SectionBlock = styled.div`
+    margin-bottom: 2.5rem;
 `;
 
 const ClickableLabel = styled.label`
@@ -426,14 +434,6 @@ export default function HistoryPage() {
     const [jobs, setJobs] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
-    const [pageRaw, setPageRaw] = useState(1);
-    const [meta, setMeta] = useState<{ last_page: number } | null>(null);
-    const [counts, setCounts] = useState<Record<FilterKey, number>>({
-        all: 0,
-        successful: 0,
-        processing: 0,
-        failed: 0,
-    });
     const [retryingJobId, setRetryingJobId] = useState<number | null>(null);
 
     const jobsRef = useRef<any[]>([]);
@@ -443,26 +443,22 @@ export default function HistoryPage() {
 
     const fetchDashboard = useCallback(async () => {
         try {
-            const response = await fetch(
-                `/api/identification-dashboard?per_page=${PAGE_SIZE}&page=${pageRaw}&filter=${activeFilter}`,
-            );
+            const response = await fetch('/api/identification-dashboard');
             const data = await response.json();
-            setJobs(data.data || []);
-            setMeta(data.meta ?? null);
-            if (data.counts) setCounts(data.counts);
+            setJobs(data.jobs || []);
         } catch (error) {
             console.error('Failed to fetch dashboard:', error);
         } finally {
             setLoading(false);
         }
-    }, [pageRaw, activeFilter]);
+    }, []);
 
     useEffect(() => {
         fetchDashboard();
 
-        // The page fetches on mount/page change and otherwise has no way to
-        // learn a job finished (or got stuck) — poll while anything on the
-        // current page is still in progress so status/is_stuck stay fresh.
+        // The page fetches once on mount and otherwise has no way to learn
+        // a job finished (or got stuck) short of a manual reload — poll
+        // while anything is still in progress so status/is_stuck stay fresh.
         const interval = setInterval(() => {
             const hasActiveJobs = jobsRef.current.some(
                 (j) => getJobCategory(j.status) === 'processing',
@@ -510,14 +506,21 @@ export default function HistoryPage() {
     const formatConfidence = (confidence: number) =>
         Number(confidence).toFixed(2);
 
-    const totalPages = Math.max(
-        1,
-        meta?.last_page ?? Math.ceil(counts[activeFilter] / PAGE_SIZE),
-    );
-    // Clamp at render time; never written back so a shrinking list can't strand the user.
-    const page = Math.min(pageRaw, totalPages);
+    const counts: Record<Exclude<FilterKey, 'all'>, number> = {
+        successful: 0,
+        processing: 0,
+        failed: 0,
+    };
+    jobs.forEach((j) => {
+        counts[getJobCategory(j.status)]++;
+    });
 
-    const hasJobs = counts.all > 0;
+    const visibleJobs =
+        activeFilter === 'all'
+            ? jobs
+            : jobs.filter((j) => getJobCategory(j.status) === activeFilter);
+
+    const hasJobs = jobs.length > 0;
 
     return (
         <PageContainer>
@@ -540,15 +543,13 @@ export default function HistoryPage() {
                     <>
                         <FilterBar>
                             {FILTERS.map((key) => {
-                                const count = counts[key];
+                                const count =
+                                    key === 'all' ? jobs.length : counts[key];
                                 return (
                                     <FilterPill
                                         key={key}
                                         $active={activeFilter === key}
-                                        onClick={() => {
-                                            setActiveFilter(key);
-                                            setPageRaw(1);
-                                        }}
+                                        onClick={() => setActiveFilter(key)}
                                     >
                                         {t(`history.filters.${key}`)}
                                         <PillCount
@@ -561,31 +562,74 @@ export default function HistoryPage() {
                             })}
                         </FilterBar>
 
-                        <HistoryGrid>
-                            {jobs.map((job) => (
-                                <JobCard
-                                    key={job.id}
-                                    job={job}
-                                    getBadgeTone={getBadgeTone}
-                                    formatConfidence={formatConfidence}
-                                    onRetry={handleRetry}
-                                    retrying={retryingJobId === job.id}
-                                />
-                            ))}
-                        </HistoryGrid>
-                        {jobs.length === 0 && !loading && (
-                            <Banner $tone="info">
-                                {t('history.noJobsOfType', {
-                                    type: t(`history.filters.${activeFilter}`),
+                        {activeFilter === 'all' ? (
+                            <>
+                                {SECTIONS.map((key) => {
+                                    const sectionJobs = jobs.filter(
+                                        (j) => getJobCategory(j.status) === key,
+                                    );
+                                    if (sectionJobs.length === 0) return null;
+                                    return (
+                                        <SectionBlock key={key}>
+                                            <SectionHeading>
+                                                <span>
+                                                    {t(
+                                                        `history.filters.${key}`,
+                                                    )}{' '}
+                                                    (
+                                                    {sectionJobs.length})
+                                                </span>
+                                            </SectionHeading>
+                                            <HistoryGrid>
+                                                {sectionJobs.map((job) => (
+                                                    <JobCard
+                                                        key={job.id}
+                                                        job={job}
+                                                        getBadgeTone={
+                                                            getBadgeTone
+                                                        }
+                                                        formatConfidence={
+                                                            formatConfidence
+                                                        }
+                                                        onRetry={handleRetry}
+                                                        retrying={
+                                                            retryingJobId ===
+                                                            job.id
+                                                        }
+                                                    />
+                                                ))}
+                                            </HistoryGrid>
+                                        </SectionBlock>
+                                    );
                                 })}
-                            </Banner>
+                            </>
+                        ) : (
+                            <>
+                                <HistoryGrid>
+                                    {visibleJobs.map((job) => (
+                                        <JobCard
+                                            key={job.id}
+                                            job={job}
+                                            getBadgeTone={getBadgeTone}
+                                            formatConfidence={formatConfidence}
+                                            onRetry={handleRetry}
+                                            retrying={
+                                                retryingJobId === job.id
+                                            }
+                                        />
+                                    ))}
+                                </HistoryGrid>
+                                {visibleJobs.length === 0 && (
+                                    <Banner $tone="info">
+                                        {t('history.noJobsOfType', {
+                                            type: t(
+                                                `history.filters.${activeFilter}`,
+                                            ),
+                                        })}
+                                    </Banner>
+                                )}
+                            </>
                         )}
-
-                        <Pagination
-                            page={page}
-                            totalPages={totalPages}
-                            onChange={setPageRaw}
-                        />
                     </>
                 )}
                 <AppFooter />

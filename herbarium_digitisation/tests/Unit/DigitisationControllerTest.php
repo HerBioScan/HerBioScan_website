@@ -237,3 +237,67 @@ describe('resolveMeasurementSourceFilename', function () {
         expect(callDigitisation('resolveMeasurementSourceFilename', []))->toBeNull();
     });
 });
+
+// ─── allowedOcrEngines ────────────────────────────────────────────────────────
+
+describe('allowedOcrEngines', function () {
+    it('lowercases and trims engines from array config', function () {
+        Config::set('services.ocr_pipeline.engines', ['Tesseract', ' QWEN ']);
+        expect(callDigitisation('allowedOcrEngines'))->toBe(['tesseract', 'qwen']);
+    });
+
+    it('splits comma-separated string config', function () {
+        Config::set('services.ocr_pipeline.engines', 'tesseract,qwen');
+        expect(callDigitisation('allowedOcrEngines'))->toBe(['tesseract', 'qwen']);
+    });
+
+    it('deduplicates engines', function () {
+        Config::set('services.ocr_pipeline.engines', ['tesseract', 'tesseract', 'qwen']);
+        expect(callDigitisation('allowedOcrEngines'))->toBe(['tesseract', 'qwen']);
+    });
+
+    it('falls back to tesseract when config produces empty list', function () {
+        Config::set('services.ocr_pipeline.engines', []);
+        expect(callDigitisation('allowedOcrEngines'))->toBe(['tesseract']);
+    });
+
+    it('filters blank entries from array', function () {
+        Config::set('services.ocr_pipeline.engines', ['tesseract', '', '  ']);
+        expect(callDigitisation('allowedOcrEngines'))->toBe(['tesseract']);
+    });
+});
+
+// ─── defaultOcrEngine ────────────────────────────────────────────────────────
+
+describe('defaultOcrEngine', function () {
+    it('returns configured default when it is in allowed list', function () {
+        Config::set('services.ocr_pipeline.engines', ['tesseract', 'qwen']);
+        Config::set('services.ocr_pipeline.default_engine', 'qwen');
+        expect(callDigitisation('defaultOcrEngine'))->toBe('qwen');
+    });
+
+    it('falls back to first allowed engine when default not in list', function () {
+        Config::set('services.ocr_pipeline.engines', ['tesseract', 'qwen']);
+        Config::set('services.ocr_pipeline.default_engine', 'invalid');
+        expect(callDigitisation('defaultOcrEngine'))->toBe('tesseract');
+    });
+});
+
+// ─── ocrFallbackPolicy ────────────────────────────────────────────────────────
+
+describe('ocrFallbackPolicy', function () {
+    it('accepts per_image policy', function () {
+        Config::set('services.ocr_pipeline.fallback_policy', 'per_image');
+        expect(callDigitisation('ocrFallbackPolicy'))->toBe('per_image');
+    });
+
+    it('accepts none policy', function () {
+        Config::set('services.ocr_pipeline.fallback_policy', 'none');
+        expect(callDigitisation('ocrFallbackPolicy'))->toBe('none');
+    });
+
+    it('defaults to per_image for invalid policy', function () {
+        Config::set('services.ocr_pipeline.fallback_policy', 'something_else');
+        expect(callDigitisation('ocrFallbackPolicy'))->toBe('per_image');
+    });
+});

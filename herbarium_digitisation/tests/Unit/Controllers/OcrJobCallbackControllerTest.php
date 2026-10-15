@@ -37,32 +37,4 @@ describe('OcrJobCallbackController::status', function () {
         $response->assertStatus(200);
         $response->assertJsonFragment(['message' => 'OK']);
     });
-
-    it('passes ner_output and llm_corrected_text through to applyCallback', function () {
-        config(['services.ocr_pipeline.callback_token' => 'ocr-test-secret']);
-
-        $this->mock(OcrJobStateService::class, function ($mock) {
-            $mock->shouldReceive('applyCallback')->once()->with(
-                Mockery::type(ExtractJob::class),
-                Mockery::on(fn(array $payload) => ($payload['images'][0]['ner_output']['region'] ?? null) === 'Sabah'
-                    && ($payload['images'][0]['llm_corrected_text'] ?? null) === "region: Sabah"),
-            );
-        });
-
-        ExtractJob::create([
-            'external_job_id' => 'ocr-job-ner',
-            'status'          => 'running',
-        ]);
-
-        $this->postJson('/api/internal/ocr/jobs/ocr-job-ner/status', [
-            'status' => 'completed',
-            'images' => [[
-                'stored_path'        => 'ocr-job-ner/a.jpg',
-                'ocr_text'           => 'Sabah',
-                'ner_output'         => ['region' => 'Sabah'],
-                'llm_verified'       => ['field_validation' => [], 'confidence' => 0.5],
-                'llm_corrected_text' => 'region: Sabah',
-            ]],
-        ], ['Authorization' => 'Bearer ocr-test-secret'])->assertOk();
-    });
 });

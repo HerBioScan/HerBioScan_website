@@ -266,6 +266,39 @@ export const EmptyStateText = styled.p`
     margin: 0;
 `;
 
+// "Showing x–y of z · Previous · Page n of N · Next" footer, shared by the
+// Annotate PCD list and the Jobs page.
+export const PaginationRow = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    font-size: ${typography.sizes.small};
+    color: ${(p) => p.theme.mutedText};
+
+    button {
+        padding: 0.4rem 0.8rem;
+        border-radius: 0.5rem;
+        border: 1.5px solid ${(p) => p.theme.mutedText}40;
+        background: ${(p) => p.theme.cardBg};
+        color: ${(p) => p.theme.text};
+        font-size: ${typography.sizes.small};
+        font-weight: 700;
+        cursor: pointer;
+
+        &:hover:not(:disabled) {
+            border-color: ${(p) => p.theme.accent};
+            color: ${(p) => p.theme.accent};
+        }
+
+        &:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+    }
+`;
+
 // Cards and surfaces
 export const GlassCard = styled.div`
     background: ${(p) => p.theme.cardBg};

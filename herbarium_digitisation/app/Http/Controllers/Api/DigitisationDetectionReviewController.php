@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Receives Herbascan's raw YOLO detections for one digitisation image,
@@ -64,11 +65,9 @@ class DigitisationDetectionReviewController extends Controller
         }
 
         try {
-            // HerbaScan now always detects against the original upload (see
-            // HerbascanService::submitStoredImages()), so the PCD review copy
-            // must match it - using the colour-corrected image here would let
-            // these boxes drift from what HerbaScan actually saw.
-            $contents = File::get($uploadStorage->absolutePath($jobImage->stored_path));
+            $contents = $jobImage->corrected_path && Storage::disk('s3')->exists($jobImage->corrected_path)
+                ? Storage::disk('s3')->get($jobImage->corrected_path)
+                : File::get($uploadStorage->absolutePath($jobImage->stored_path));
 
             $stored = $storage->storeFromBytes($contents, $jobImage->original_filename);
 

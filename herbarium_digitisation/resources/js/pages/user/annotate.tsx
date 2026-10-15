@@ -24,7 +24,6 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { Pagination } from '@/components/pagination';
 import {
     Select,
     SelectContent,
@@ -49,10 +48,7 @@ import {
     subscribeBatchUpload,
 } from '@/lib/annotationBatchUploadManager';
 import { resolveXsrfCookie } from '@/lib/csrf';
-import { emptyFields, FIELD_ORDER } from '@/lib/herbariumFields';
-import type { CanonicalFieldKey } from '@/lib/herbariumFields';
 import { useTranslation } from '@/lib/i18n';
-import { filesFromDrop } from '@/lib/imageFiles';
 import {
     getPcdUploadSnapshot,
     setPcdImageUploadedListener,
@@ -65,16 +61,53 @@ import {
     MainContent,
     PageContainer,
     PageHeader as Header,
+    PaginationRow,
     PrimaryButton,
     ResetZoomButton,
     ZoomButton,
     typography,
 } from '@/styles/shared';
 
+type CanonicalFieldKey =
+    | 'species'
+    | 'genus'
+    | 'family'
+    | 'country'
+    | 'region'
+    | 'locality'
+    | 'elevation'
+    | 'coordinates'
+    | 'institution'
+    | 'collector'
+    | 'collection_date';
+
+const FIELD_ORDER: CanonicalFieldKey[] = [
+    'species',
+    'genus',
+    'family',
+    'country',
+    'region',
+    'locality',
+    'elevation',
+    'coordinates',
+    'institution',
+    'collector',
+    'collection_date',
+];
+
+const emptyFields = (): Record<CanonicalFieldKey, string> =>
+    FIELD_ORDER.reduce(
+        (acc, key) => {
+            acc[key] = '';
+            return acc;
+        },
+        {} as Record<CanonicalFieldKey, string>,
+    );
+
 // Matches the digitisation_pipeline OCR output layout: one folder per
 // specimen containing raw_ocr.txt (the text fed to the VLM), concat.jpg
 // (the concatenated region crops the VLM actually saw), and optionally
-// other pipeline artifacts (metrics.json, ...) we ignore.
+// other pipeline artifacts (qwen_output.txt, metrics.json, ...) we ignore.
 const RAW_OCR_FILENAME = 'raw_ocr.txt';
 const CONCAT_FILENAME_PATTERN = /^concat\.(png|jpe?g)$/i;
 const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png'];
@@ -272,8 +305,6 @@ function pcdBoxCorners(box: PcdBox) {
     };
 }
 
-type PcdCorners = { left: number; top: number; right: number; bottom: number };
-
 type PcdMode = 'pan' | 'draw' | 'edit';
 
 type PcdImageListItem = {
@@ -307,7 +338,7 @@ type PcdImageDetail = {
 type PcdDragState =
     | { type: 'draw'; startX: number; startY: number; curX: number; curY: number }
     | { type: 'move'; boxId: string; startMouseX: number; startMouseY: number; startBox: PcdBox }
-    | { type: 'resize'; boxId: string; start: PcdCorners; edgeX: 'left' | 'right' | null; edgeY: 'top' | 'bottom' | null };
+    | { type: 'resize-tl' | 'resize-br'; boxId: string; fixedX: number; fixedY: number };
 
 async function apiFetch(url: string, options: RequestInit = {}) {
     const response = await fetch(url, {
@@ -831,7 +862,7 @@ const ListHeaderRow = styled.div`
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 1.25rem 1.25rem 1rem;
+    padding: 1.25rem 1.25rem 0;
 `;
 
 const DownloadAllLink = styled.a`
@@ -949,53 +980,6 @@ const ExportCancelButton = styled.button`
 
 // ─── PCD-specific styled components ─────────────────────────────────────────
 
-const PcdModeToggle = styled(ToggleGroup)`
-    [data-state='on'] {
-        background: ${(p) => p.theme.accent};
-        color: #fff;
-    }
-`;
-
-const PcdLeftColumn = styled(LeftColumn)`
-    flex: 1 1 520px;
-    min-width: 0;
-`;
-
-const PcdRightColumn = styled(RightColumn)`
-    flex: 0 0 380px;
-    min-width: 0;
-    position: sticky;
-    top: 1rem;
-`;
-
-const PcdTitleRow = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-    margin-bottom: 1rem;
-`;
-
-const PcdFileTitle = styled.h2`
-    margin: 0;
-    min-width: 0;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: ${typography.sizes.medium};
-    font-weight: 800;
-    color: ${(p) => p.theme.text};
-`;
-
-const PcdStatusGroup = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    font-size: 0.8rem;
-`;
-
 const PcdNavRow = styled.div`
     display: flex;
     align-items: center;
@@ -1021,11 +1005,9 @@ const PcdEditorToolbar = styled.div`
     flex-wrap: wrap;
 `;
 
-const PCD_STAGE_HEIGHT = 'clamp(460px, calc(100vh - 17rem), 900px)';
-
 const PcdStage = styled.div`
     position: relative;
-    height: ${PCD_STAGE_HEIGHT};
+    height: 620px;
     background: ${(p) => p.theme.background};
     border-radius: 1rem;
     border: 1px solid ${(p) => p.theme.mutedText}20;
@@ -1054,7 +1036,7 @@ const PcdStageInner = styled.div<{ $scale: number; $x: number; $y: number; $isDr
 const PcdStageImg = styled.img`
     display: block;
     max-width: 100%;
-    max-height: calc(${PCD_STAGE_HEIGHT} - 2rem);
+    max-height: 580px;
     user-select: none;
 `;
 
@@ -1075,193 +1057,12 @@ const PcdHandleCircle = styled.circle`
 const PcdBoxRow = styled.div<{ $active: boolean }>`
     display: flex;
     align-items: center;
-    gap: 0.55rem;
-    padding: 0.2rem 0.6rem;
-    border-radius: 0.5rem;
+    gap: 0.6rem;
+    padding: 0.5rem 0.6rem;
+    border-radius: 0.6rem;
     background: ${(p) => (p.$active ? p.theme.accent + '15' : 'transparent')};
-    box-shadow: inset 3px 0 0 ${(p) => (p.$active ? p.theme.accent : 'transparent')};
+    border: 1px solid ${(p) => (p.$active ? p.theme.accent + '50' : 'transparent')};
     cursor: pointer;
-
-    &:hover {
-        background: ${(p) => (p.$active ? p.theme.accent + '15' : p.theme.background)};
-    }
-`;
-
-const PcdBoxIndex = styled.span`
-    width: 1.4rem;
-    flex-shrink: 0;
-    text-align: right;
-    font-size: 0.75rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    color: ${(p) => p.theme.mutedText};
-`;
-
-const PcdBoxDelete = styled.button`
-    margin-left: auto;
-    display: inline-flex;
-    padding: 0.35rem;
-    border: none;
-    border-radius: 0.4rem;
-    background: transparent;
-    color: ${(p) => p.theme.mutedText};
-    cursor: pointer;
-    opacity: 0.5;
-
-    ${PcdBoxRow}:hover &,
-    &:focus-visible {
-        opacity: 1;
-    }
-
-    &:hover {
-        background: #fee2e2;
-        color: #991b1b;
-    }
-`;
-
-const PcdRowActions = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-`;
-
-const PcdAnnotateButton = styled.button`
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.4rem 0.85rem;
-    border: none;
-    border-radius: 0.6rem;
-    background: ${(p) => p.theme.secondaryGreen};
-    color: #fff;
-    font-size: ${typography.sizes.small};
-    font-weight: 700;
-    cursor: pointer;
-    transition: background 0.2s;
-
-    &:hover {
-        background: ${(p) => p.theme.accent};
-    }
-`;
-
-const PcdDeleteButton = styled.button`
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0.4rem;
-    border: 1.5px solid #fecaca;
-    border-radius: 0.6rem;
-    background: transparent;
-    color: #dc2626;
-    cursor: pointer;
-    transition: all 0.2s;
-
-    &:hover {
-        background: #fee2e2;
-        border-color: #f87171;
-        color: #991b1b;
-    }
-`;
-
-const PcdBulkBar = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-    margin: 0.25rem 1.25rem 0.75rem;
-    padding: 0.6rem 0.75rem 0.6rem 1rem;
-    border-radius: 0.85rem;
-    border: 1px solid ${(p) => p.theme.accent}40;
-    background: ${(p) => p.theme.accent}12;
-
-    .count {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        font-size: ${typography.sizes.small};
-        font-weight: 800;
-        color: ${(p) => p.theme.text};
-
-        svg {
-            color: ${(p) => p.theme.accent};
-        }
-    }
-
-    .actions {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-    }
-`;
-
-const PcdBulkClear = styled.button`
-    padding: 0.45rem 0.9rem;
-    border: 1.5px solid ${(p) => p.theme.mutedText}40;
-    border-radius: 0.6rem;
-    background: ${(p) => p.theme.cardBg};
-    color: ${(p) => p.theme.text};
-    font-size: ${typography.sizes.small};
-    font-weight: 700;
-    cursor: pointer;
-
-    &:hover {
-        border-color: ${(p) => p.theme.accent};
-        color: ${(p) => p.theme.accent};
-    }
-`;
-
-const PcdBulkDelete = styled.button`
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.45rem 0.9rem;
-    border: none;
-    border-radius: 0.6rem;
-    background: #dc2626;
-    color: #fff;
-    font-size: ${typography.sizes.small};
-    font-weight: 700;
-    cursor: pointer;
-
-    &:hover:not(:disabled) {
-        background: #b91c1c;
-    }
-
-    &:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-    }
-`;
-
-const PcdChipRow = styled.div`
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin-bottom: 0.9rem;
-`;
-
-const PcdChip = styled.button<{ $active: boolean; $color?: string }>`
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.25rem 0.65rem;
-    border-radius: 999px;
-    border: 1.5px solid ${(p) => (p.$active ? (p.$color ?? p.theme.accent) : p.theme.mutedText + '30')};
-    background: ${(p) => (p.$active ? (p.$color ?? p.theme.accent) + '20' : 'transparent')};
-    color: ${(p) => p.theme.text};
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
-
-    b {
-        font-weight: 800;
-        color: ${(p) => p.theme.mutedText};
-    }
-
-    &:hover {
-        border-color: ${(p) => p.$color ?? p.theme.accent};
-    }
 `;
 
 const PcdBoxSwatch = styled.span<{ $color: string }>`
@@ -1275,64 +1076,16 @@ const PcdBoxSwatch = styled.span<{ $color: string }>`
 const PcdBoxList = styled.div`
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
-    max-height: 420px;
+    gap: 0.35rem;
+    max-height: 260px;
     overflow-y: auto;
-    margin-bottom: 1rem;
-`;
-
-const PcdActions = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    margin-top: auto;
-    padding-top: 1rem;
-    border-top: 1px solid ${(p) => p.theme.mutedText}20;
-`;
-
-const PcdSecondaryButton = styled.button`
-    padding: 0.65rem 0.5rem;
-    border-radius: 10px;
-    border: 1.5px solid ${(p) => p.theme.mutedText}40;
-    background: transparent;
-    color: ${(p) => p.theme.text};
-    font-weight: 700;
-    font-size: ${typography.sizes.small};
-    cursor: pointer;
-
-    &:hover:not(:disabled) {
-        border-color: ${(p) => p.theme.accent};
-        color: ${(p) => p.theme.accent};
-    }
-
-    &:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-    }
+    margin-bottom: 1.25rem;
 `;
 
 const PcdEmptyBoxHint = styled.p`
     font-size: ${typography.sizes.small};
     color: ${(p) => p.theme.mutedText};
     margin: 0 0 1.25rem;
-`;
-
-const PcdDropzone = styled.div<{ $active: boolean }>`
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.6rem;
-    padding: 1.5rem;
-    margin-bottom: 1.5rem;
-    border: 2px dashed ${(p) => (p.$active ? p.theme.accent : p.theme.mutedText + '60')};
-    border-radius: 1rem;
-    background: ${(p) => (p.$active ? p.theme.accent + '15' : 'transparent')};
-    color: ${(p) => (p.$active ? p.theme.accent : p.theme.mutedText)};
-    font-size: ${typography.sizes.small};
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    transition: all 0.2s ease;
 `;
 
 const PcdThumb = styled.img`
@@ -1950,21 +1703,6 @@ export default function AdminAnnotate() {
     // ─── PCD annotation state/handlers ──────────────────────────────────────
 
     const [pcdImages, setPcdImages] = useState<PcdImageListItem[]>([]);
-    // classId -> sample image URL for the class guide; classes without one are absent.
-    const [pcdClassSamples, setPcdClassSamples] = useState<Record<number, string>>({});
-    // Refetched on every open: the signed URLs expire after 15 minutes.
-    const loadPcdClassSamples = async (open: boolean) => {
-        if (!open) return;
-        try {
-            const payload = await apiFetch('/api/pcd-class-samples');
-            const samples = payload.samples as { classId: number; url: string | null }[];
-            setPcdClassSamples(
-                Object.fromEntries(samples.filter((s) => s.url).map((s) => [s.classId, s.url as string])),
-            );
-        } catch {
-            // Samples are a nicety; the guide still works without them.
-        }
-    };
     // Only 'list' is worth restoring — 'editor' needs pcdDetail for a
     // specific image, which isn't (and shouldn't be) persisted.
     const [pcdScreen, setPcdScreen] = useState<'landing' | 'editor' | 'list'>(
@@ -1983,14 +1721,11 @@ export default function AdminAnnotate() {
     const [pcdZoomScale, setPcdZoomScale] = useState(1);
     const [pcdPosition, setPcdPosition] = useState({ x: 0, y: 0 });
     const [pcdIsPanning, setPcdIsPanning] = useState(false);
-    const pcdStageRef = useRef<HTMLDivElement>(null);
     const [pcdDrag, setPcdDrag] = useState<PcdDragState | null>(null);
 
     const [pcdIsLoadingDetail, setPcdIsLoadingDetail] = useState(false);
     const [pcdIsSaving, setPcdIsSaving] = useState(false);
     const [pcdIsInferring, setPcdIsInferring] = useState(false);
-    const [pcdDragOver, setPcdDragOver] = useState(false);
-    const [pcdShowDrop, setPcdShowDrop] = useState(false);
     const [pcdIsUploading, setPcdIsUploading] = useState(false);
     const [pcdUploadProgress, setPcdUploadProgress] = useState<{ completed: number; total: number } | null>(null);
     const [pcdStatusMsg, setPcdStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -2009,6 +1744,7 @@ export default function AdminAnnotate() {
 
     const pcdImgRef = useRef<HTMLImageElement>(null);
     const pcdUploadInputRef = useRef<HTMLInputElement>(null);
+    const pcdFolderInputRef = useRef<HTMLInputElement>(null);
 
     // Undo/redo for pcdBoxes. Kept as refs (not state) since history entries
     // don't need to trigger re-renders on their own — only the pcdBoxes
@@ -2183,26 +1919,13 @@ export default function AdminAnnotate() {
         const fileList = event.target.files;
         if (!fileList || fileList.length === 0) return;
 
-        const picked = Array.from(fileList);
-        if (pcdUploadInputRef.current) pcdUploadInputRef.current.value = '';
-        queuePcdFiles(picked);
-    };
-
-    const handlePcdDrop = async (event: React.DragEvent<HTMLElement>) => {
-        event.preventDefault();
-        setPcdDragOver(false);
-        queuePcdFiles(await filesFromDrop(event.dataTransfer));
-    };
-
-    const queuePcdFiles = (picked: File[]) => {
-        if (picked.length === 0) return;
-        setPcdShowDrop(false);
-
-        // Folder selection / drop returns every file in the tree, not just
-        // images, and ignores the input's accept="image/*" hint.
-        const pickedImageFiles = picked.filter(isPcdImageFile);
+        // Folder selection (webkitdirectory) returns every file in the tree,
+        // not just images, and ignores the input's accept="image/*" hint.
+        const pickedImageFiles = Array.from(fileList).filter(isPcdImageFile);
         const allImageFiles = pickedImageFiles.filter((file) => file.size <= PCD_MAX_UPLOAD_MB * 1024 * 1024);
         const tooLarge = pickedImageFiles.length - allImageFiles.length;
+        if (pcdUploadInputRef.current) pcdUploadInputRef.current.value = '';
+        if (pcdFolderInputRef.current) pcdFolderInputRef.current.value = '';
 
         if (getPcdUploadSnapshot().isUploading) {
             setPcdStatusMsg({ type: 'error', text: t('annotate.pcd.msg.alreadyUploading') });
@@ -2459,12 +2182,6 @@ export default function AdminAnnotate() {
     };
 
     const handlePcdStageMouseDown = (e: React.MouseEvent) => {
-        // Middle-mouse drag pans in any mode (CVAT-style).
-        if (e.button === 1) {
-            e.preventDefault();
-            setPcdIsPanning(true);
-            return;
-        }
         if (pcdMode === 'pan') {
             if (pcdZoomScale > 1) setPcdIsPanning(true);
             return;
@@ -2475,13 +2192,12 @@ export default function AdminAnnotate() {
             setPcdSelectedBoxId(null);
             return;
         }
-        // edit mode: clicking empty stage deselects; dragging it pans
+        // edit mode: clicking empty stage deselects
         setPcdSelectedBoxId(null);
-        if (pcdZoomScale > 1) setPcdIsPanning(true);
     };
 
     const handlePcdStageMouseMove = (e: React.MouseEvent) => {
-        if (pcdIsPanning) {
+        if (pcdIsPanning && pcdZoomScale > 1) {
             setPcdPosition((prev) => ({ x: prev.x + e.movementX, y: prev.y + e.movementY }));
             return;
         }
@@ -2508,16 +2224,21 @@ export default function AdminAnnotate() {
                         : b,
                 ),
             );
-        } else if (pcdDrag.type === 'resize') {
-            // The grabbed edge(s) follow the mouse; everything else stays put.
+        } else if (pcdDrag.type === 'resize-tl' || pcdDrag.type === 'resize-br') {
             const { x, y } = pcdRelativePos(e);
-            const c = { ...pcdDrag.start };
-            if (pcdDrag.edgeX) c[pcdDrag.edgeX] = x;
-            if (pcdDrag.edgeY) c[pcdDrag.edgeY] = y;
             setPcdBoxes((prev) =>
-                prev.map((b) =>
-                    b.id === pcdDrag.boxId ? { ...b, ...pcdBoxFromCorners(c.left, c.top, c.right, c.bottom) } : b,
-                ),
+                prev.map((b) => {
+                    if (b.id !== pcdDrag.boxId) return b;
+                    return {
+                        ...b,
+                        ...pcdBoxFromCorners(
+                            pcdDrag.type === 'resize-tl' ? x : pcdDrag.fixedX,
+                            pcdDrag.type === 'resize-tl' ? y : pcdDrag.fixedY,
+                            pcdDrag.type === 'resize-br' ? x : pcdDrag.fixedX,
+                            pcdDrag.type === 'resize-br' ? y : pcdDrag.fixedY,
+                        ),
+                    };
+                }),
             );
         }
     };
@@ -2533,7 +2254,7 @@ export default function AdminAnnotate() {
                 setPcdSelectedBoxId(id);
                 if (!pcdStickyDraw) setPcdMode('edit');
             }
-        } else if (pcdDrag?.type === 'move' || pcdDrag?.type === 'resize') {
+        } else if (pcdDrag?.type === 'move' || pcdDrag?.type === 'resize-tl' || pcdDrag?.type === 'resize-br') {
             if (pcdDragStartBoxesRef.current) {
                 pushPcdHistory(pcdDragStartBoxesRef.current);
                 pcdDragStartBoxesRef.current = null;
@@ -2550,15 +2271,16 @@ export default function AdminAnnotate() {
         setPcdDrag({ type: 'move', boxId: box.id, startMouseX: e.clientX, startMouseY: e.clientY, startBox: box });
     };
 
-    const startResizePcdBox = (
-        e: React.MouseEvent,
-        box: PcdBox,
-        edgeX: 'left' | 'right' | null,
-        edgeY: 'top' | 'bottom' | null,
-    ) => {
+    const startResizePcdBox = (e: React.MouseEvent, box: PcdBox, corner: 'resize-tl' | 'resize-br') => {
         e.stopPropagation();
+        const c = pcdBoxCorners(box);
         pcdDragStartBoxesRef.current = pcdBoxes;
-        setPcdDrag({ type: 'resize', boxId: box.id, start: pcdBoxCorners(box), edgeX, edgeY });
+        setPcdDrag({
+            type: corner,
+            boxId: box.id,
+            fixedX: corner === 'resize-tl' ? c.right : c.left,
+            fixedY: corner === 'resize-tl' ? c.bottom : c.top,
+        });
     };
 
     const updatePcdBoxClass = (boxId: string, classId: number) => {
@@ -2629,8 +2351,7 @@ export default function AdminAnnotate() {
                 setPcdMode('edit');
             } else if ((e.ctrlKey || e.metaKey) && key === 'z') {
                 e.preventDefault();
-                if (e.shiftKey) redoPcdBoxes();
-                else undoPcdBoxes();
+                undoPcdBoxes();
             } else if ((e.ctrlKey || e.metaKey) && key === 'y') {
                 e.preventDefault();
                 redoPcdBoxes();
@@ -2639,21 +2360,6 @@ export default function AdminAnnotate() {
 
         document.addEventListener('keydown', handleKeyDown);
         return () => document.removeEventListener('keydown', handleKeyDown);
-    });
-
-    // Mouse wheel zooms the stage. Native listener: React's onWheel is
-    // passive, so it can't stop the page from scrolling underneath.
-    useEffect(() => {
-        const stage = pcdStageRef.current;
-        if (!stage) return;
-
-        const handleWheel = (e: WheelEvent) => {
-            e.preventDefault();
-            setPcdZoomScale((p) => Math.min(3, Math.max(0.25, p + (e.deltaY < 0 ? 0.25 : -0.25))));
-        };
-
-        stage.addEventListener('wheel', handleWheel, { passive: false });
-        return () => stage.removeEventListener('wheel', handleWheel);
     });
 
     const jobDone = activeJob?.entries.filter((entry) => entry.status === 'done').length ?? 0;
@@ -2680,12 +2386,10 @@ export default function AdminAnnotate() {
         <PageContainer>
             <AppSidebar />
             <MainContent $gap="2rem" $overflowY="auto">
-                {!(annotationType === 'pcd' && pcdScreen === 'editor') && (
-                    <Header>
-                        <h1>{t('annotate.title')}</h1>
-                        <p>{t('annotate.subtitle')}</p>
-                    </Header>
-                )}
+                <Header>
+                    <h1>{t('annotate.title')}</h1>
+                    <p>{t('annotate.subtitle')}</p>
+                </Header>
 
                 {((annotationType === 'ocr' && screen === 'landing') ||
                     (annotationType === 'pcd' && pcdScreen === 'landing')) && (
@@ -3525,6 +3229,14 @@ export default function AdminAnnotate() {
                     ref={pcdUploadInputRef}
                     onChange={handlePcdUpload}
                 />
+                <input
+                    type="file"
+                    hidden
+                    multiple
+                    ref={pcdFolderInputRef}
+                    onChange={handlePcdUpload}
+                    {...{ webkitdirectory: 'true', directory: 'true' }}
+                />
 
                 {pcdScreen === 'editor' && (
                     <BackButton type="button" onClick={() => setPcdScreen('list')}>
@@ -3540,47 +3252,25 @@ export default function AdminAnnotate() {
                     </BackButton>
                 )}
 
-                {pcdScreen !== 'editor' && pcdShowDrop && (
-                    <ExportModalOverlay onClick={() => setPcdShowDrop(false)}>
-                        <ExportModalContent onClick={(event) => event.stopPropagation()}>
-                            <div className="modal-header">
-                                <h3>{t('annotate.pcd.upload')}</h3>
-                                <button
-                                    type="button"
-                                    aria-label="Close"
-                                    onClick={() => setPcdShowDrop(false)}
-                                    style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer' }}
-                                >
-                                    <X size={18} />
-                                </button>
-                            </div>
-                            <PcdDropzone
-                                $active={pcdDragOver}
-                                style={{ cursor: 'pointer', marginBottom: 0, minHeight: '12rem' }}
-                                onClick={() => pcdUploadInputRef.current?.click()}
-                                onDragOver={(event) => {
-                                    event.preventDefault();
-                                    setPcdDragOver(true);
-                                }}
-                                onDragLeave={() => setPcdDragOver(false)}
-                                onDrop={(event) => void handlePcdDrop(event)}
-                            >
-                                <Upload size={20} />
-                                {t('annotate.pcd.dropzone')}
-                            </PcdDropzone>
-                        </ExportModalContent>
-                    </ExportModalOverlay>
-                )}
-
                 {pcdScreen === 'landing' && (
                     <MenuGrid>
-                        <MenuCard type="button" onClick={() => setPcdShowDrop(true)}>
+                        <MenuCard type="button" onClick={() => pcdUploadInputRef.current?.click()}>
                             <MenuIcon>
                                 <FilePlus2 size={22} />
                             </MenuIcon>
                             <MenuTitle>{t('annotate.pcd.uploadImagesTitle')}</MenuTitle>
                             <MenuDescription>
                                 {t('annotate.pcd.uploadImagesDesc')}
+                            </MenuDescription>
+                        </MenuCard>
+
+                        <MenuCard type="button" onClick={() => pcdFolderInputRef.current?.click()}>
+                            <MenuIcon>
+                                <FolderOpen size={22} />
+                            </MenuIcon>
+                            <MenuTitle>{t('annotate.pcd.uploadFolderTitle')}</MenuTitle>
+                            <MenuDescription>
+                                {t('annotate.pcd.uploadFolderDesc')}
                             </MenuDescription>
                         </MenuCard>
 
@@ -3611,29 +3301,10 @@ export default function AdminAnnotate() {
 
                 {pcdScreen === 'editor' && pcdDetail && (
                     <LayoutGrid>
-                        <PcdLeftColumn>
-                            <PcdTitleRow>
-                                <PcdFileTitle title={pcdDetail.originalFilename}>{pcdDetail.originalFilename}</PcdFileTitle>
-                                <PcdStatusGroup>
-                                    <PcdStatusBadge $done={pcdBoxes.length > 0}>
-                                        {pcdBoxes.length > 0 ? <CheckCircle2 size={14} /> : <Circle size={14} />}
-                                        {pcdBoxes.length > 0 ? `Annotated (${pcdBoxes.length})` : 'Not annotated'}
-                                        {pcdIsDirty && ' · unsaved'}
-                                    </PcdStatusBadge>
-                                    <PcdStatusBadge $done={!!pcdDetail.verifiedAt}>
-                                        {pcdDetail.verifiedAt ? <CheckCircle2 size={14} /> : <Circle size={14} />}
-                                        {pcdDetail.verifiedAt
-                                            ? 'Verified'
-                                            : pcdDetail.source === 'digitisation'
-                                              ? 'Awaiting digitisation resume'
-                                              : 'Not verified'}
-                                    </PcdStatusBadge>
-                                </PcdStatusGroup>
-                            </PcdTitleRow>
+                        <LeftColumn>
+                            <SectionTitle>{pcdDetail.originalFilename}</SectionTitle>
 
-
-                            <PcdEditorToolbar>
-                            <PcdNavRow style={{ margin: 0 }}>
+                            <PcdNavRow>
                                 <ToolbarButton
                                     type="button"
                                     title="Previous image (D)"
@@ -3653,25 +3324,40 @@ export default function AdminAnnotate() {
                                 >
                                     <ChevronRight size={16} />
                                 </ToolbarButton>
+                                <PcdStatusBadge $done={pcdBoxes.length > 0}>
+                                    {pcdBoxes.length > 0 ? <CheckCircle2 size={14} /> : <Circle size={14} />}
+                                    {pcdBoxes.length > 0 ? `Annotated (${pcdBoxes.length})` : 'Not annotated'}
+                                    {pcdIsDirty && ' · unsaved'}
+                                </PcdStatusBadge>
+                                <PcdStatusBadge $done={!!pcdDetail.verifiedAt}>
+                                    {pcdDetail.verifiedAt ? <CheckCircle2 size={14} /> : <Circle size={14} />}
+                                    {pcdDetail.verifiedAt
+                                        ? 'Verified'
+                                        : pcdDetail.source === 'digitisation'
+                                          ? 'Awaiting digitisation resume'
+                                          : 'Not verified'}
+                                </PcdStatusBadge>
                             </PcdNavRow>
-                                <PcdModeToggle type="single" variant="outline" size="sm" value={pcdMode} onValueChange={(v) => v && setPcdMode(v as PcdMode)}>
+
+                            <PcdEditorToolbar>
+                                <ToggleGroup type="single" value={pcdMode} onValueChange={(v) => v && setPcdMode(v as PcdMode)}>
                                     <ToggleGroupItem value="draw" title="N = one box, Shift+N = keep drawing">
                                         {t('annotate.pcd.draw')} (N){pcdStickyDraw && ' ∞'}
                                     </ToggleGroupItem>
                                     <ToggleGroupItem value="edit" title="V or Esc">{t('annotate.pcd.selectEdit')} (V)</ToggleGroupItem>
                                     <ToggleGroupItem value="pan" title="H">{t('annotate.pcd.pan')} (H)</ToggleGroupItem>
-                                </PcdModeToggle>
+                                </ToggleGroup>
 
                                 <PrimaryButton
-                                    style={{ padding: '0.5rem 1rem', width: 'auto', marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', whiteSpace: 'nowrap', fontSize: '0.85rem' }}
+                                    style={{ padding: '0.5rem 1rem', width: 'auto' }}
                                     onClick={() => void handlePcdInfer()}
                                     disabled={pcdIsInferring}
                                 >
-                                    <Sparkles size={14} />
+                                    <Sparkles size={14} style={{ marginRight: '0.35rem', verticalAlign: 'text-bottom' }} />
                                     {pcdIsInferring ? t('annotate.pcd.running') : t('annotate.pcd.runInference')}
                                 </PrimaryButton>
 
-                                <Sheet onOpenChange={loadPcdClassSamples}>
+                                <Sheet>
                                     <SheetTrigger asChild>
                                         <ToolbarButton type="button" title={t('annotate.pcd.classGuide')}>
                                             <HelpCircle size={16} />
@@ -3685,7 +3371,7 @@ export default function AdminAnnotate() {
                                             </SheetDescription>
                                         </SheetHeader>
 
-                                        <div style={{ padding: '0 1rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                                        <div style={{ padding: '0 1rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                                             <div>
                                                 <h3 style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.6rem' }}>
                                                     {t('annotate.pcd.classes')}
@@ -3694,7 +3380,7 @@ export default function AdminAnnotate() {
                                                     {PCD_CLASSES.map((c) => (
                                                         <div key={c.id} style={{ display: 'flex', gap: '0.6rem', alignItems: 'flex-start' }}>
                                                             <PcdBoxSwatch $color={c.color} style={{ marginTop: '0.3rem' }} />
-                                                            <div style={{ flex: 1, minWidth: 0 }}>
+                                                            <div>
                                                                 <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>
                                                                     {c.id} · {c.name}
                                                                 </div>
@@ -3702,22 +3388,6 @@ export default function AdminAnnotate() {
                                                                     {t(`annotate.pcd.classDesc.${c.name}`)}
                                                                 </div>
                                                             </div>
-                                                            {pcdClassSamples[c.id] ? (
-                                                                <img
-                                                                    src={pcdClassSamples[c.id]}
-                                                                    alt={c.name}
-                                                                    loading="lazy"
-                                                                    style={{
-                                                                        flexShrink: 0,
-                                                                        width: 96,
-                                                                        height: 72,
-                                                                        objectFit: 'contain',
-                                                                        borderRadius: 8,
-                                                                        background: 'rgba(0,0,0,0.05)',
-                                                                        border: `2px solid ${c.color}`,
-                                                                    }}
-                                                                />
-                                                            ) : null}
                                                         </div>
                                                     ))}
                                                 </div>
@@ -3743,10 +3413,12 @@ export default function AdminAnnotate() {
                                                 </h3>
                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                                                     {PCD_EDGE_CASES.map((ec) => (
-                                                        <p key={ec.key} style={{ fontSize: '0.8rem', margin: 0 }}>
-                                                            <b>{ec.cls === 'skip' ? t('annotate.pcd.skip') : ec.cls}:</b>{' '}
+                                                        <div key={ec.key} style={{ fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
                                                             <span style={{ opacity: 0.85 }}>{t(`annotate.pcd.edge.${ec.key}`)}</span>
-                                                        </p>
+                                                            <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                                                {ec.cls === 'skip' ? t('annotate.pcd.skip') : ec.cls}
+                                                            </span>
+                                                        </div>
                                                     ))}
                                                 </div>
                                             </div>
@@ -3756,7 +3428,6 @@ export default function AdminAnnotate() {
                             </PcdEditorToolbar>
 
                             <PcdStage
-                                ref={pcdStageRef}
                                 onMouseDown={handlePcdStageMouseDown}
                                 onMouseMove={handlePcdStageMouseMove}
                                 onMouseUp={finishPcdDrag}
@@ -3799,12 +3470,8 @@ export default function AdminAnnotate() {
                                                     const c = pcdBoxCorners(box);
                                                     const cls = pcdClassById(box.classId);
                                                     const active = box.id === pcdSelectedBoxId;
-                                                    // Edit mode: fade everything but the selected box so
-                                                    // its resize handles aren't lost among neighbours. Dimmed boxes
-                                                    // ignore the mouse too, so they can't be hit by accident.
-                                                    const dimmed = pcdMode === 'edit' && pcdSelectedBoxId !== null && !active;
                                                     return (
-                                                        <g key={box.id} opacity={dimmed ? 0.2 : 1} style={{ transition: 'opacity 0.15s' }}>
+                                                        <g key={box.id}>
                                                             <rect
                                                                 x={`${c.left * 100}%`}
                                                                 y={`${c.top * 100}%`}
@@ -3813,48 +3480,23 @@ export default function AdminAnnotate() {
                                                                 fill={cls.color + '22'}
                                                                 stroke={cls.color}
                                                                 strokeWidth={active ? 1.5 : 0.75}
-                                                                style={{ pointerEvents: pcdMode === 'edit' && !dimmed ? 'all' : 'none', cursor: 'move' }}
+                                                                style={{ pointerEvents: pcdMode === 'edit' ? 'all' : 'none', cursor: 'move' }}
                                                                 onMouseDown={(e) => startMovePcdBox(e, box)}
                                                             />
                                                             {active && pcdMode === 'edit' && (
                                                                 <>
-                                                                    {(
-                                                                        [
-                                                                            ['left', null, 'ew-resize', c.left, c.top, c.left, c.bottom],
-                                                                            ['right', null, 'ew-resize', c.right, c.top, c.right, c.bottom],
-                                                                            [null, 'top', 'ns-resize', c.left, c.top, c.right, c.top],
-                                                                            [null, 'bottom', 'ns-resize', c.left, c.bottom, c.right, c.bottom],
-                                                                        ] as const
-                                                                    ).map(([ex, ey, cursor, x1, y1, x2, y2]) => (
-                                                                        <line
-                                                                            key={`${ex}-${ey}`}
-                                                                            x1={`${x1 * 100}%`}
-                                                                            y1={`${y1 * 100}%`}
-                                                                            x2={`${x2 * 100}%`}
-                                                                            y2={`${y2 * 100}%`}
-                                                                            stroke="transparent"
-                                                                            strokeWidth={8}
-                                                                            style={{ cursor, pointerEvents: 'stroke' }}
-                                                                            onMouseDown={(e) => startResizePcdBox(e, box, ex, ey)}
-                                                                        />
-                                                                    ))}
-                                                                    {(
-                                                                        [
-                                                                            ['left', 'top', 'nwse-resize'],
-                                                                            ['right', 'top', 'nesw-resize'],
-                                                                            ['left', 'bottom', 'nesw-resize'],
-                                                                            ['right', 'bottom', 'nwse-resize'],
-                                                                        ] as const
-                                                                    ).map(([gx, gy, cursor]) => (
-                                                                        <PcdHandleCircle
-                                                                            key={`${gx}-${gy}`}
-                                                                            cx={`${c[gx] * 100}%`}
-                                                                            cy={`${c[gy] * 100}%`}
-                                                                            r={3.5}
-                                                                            style={{ cursor }}
-                                                                            onMouseDown={(e) => startResizePcdBox(e, box, gx, gy)}
-                                                                        />
-                                                                    ))}
+                                                                    <PcdHandleCircle
+                                                                        cx={`${c.left * 100}%`}
+                                                                        cy={`${c.top * 100}%`}
+                                                                        r={3.5}
+                                                                        onMouseDown={(e) => startResizePcdBox(e, box, 'resize-tl')}
+                                                                    />
+                                                                    <PcdHandleCircle
+                                                                        cx={`${c.right * 100}%`}
+                                                                        cy={`${c.bottom * 100}%`}
+                                                                        r={3.5}
+                                                                        onMouseDown={(e) => startResizePcdBox(e, box, 'resize-br')}
+                                                                    />
                                                                 </>
                                                             )}
                                                         </g>
@@ -3876,9 +3518,9 @@ export default function AdminAnnotate() {
                                     </>
                                 )}
                             </PcdStage>
-                        </PcdLeftColumn>
+                        </LeftColumn>
 
-                        <PcdRightColumn>
+                        <RightColumn>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', marginBottom: '0.9rem' }}>
                                 <SectionTitle style={{ margin: 0 }}>{t('annotate.pcd.boxes', { n: pcdBoxes.length })}</SectionTitle>
                                 {pcdBoxes.length > 0 && (
@@ -3889,23 +3531,19 @@ export default function AdminAnnotate() {
                             </div>
 
                             {pcdBoxes.length > 0 && (
-                                <PcdChipRow>
-                                    <PcdChip type="button" $active={pcdClassFilter === 'all'} onClick={() => handlePcdClassFilterChange('all')}>
-                                        {t('annotate.pcd.showAll')} <b>{pcdBoxes.length}</b>
-                                    </PcdChip>
-                                    {PCD_CLASSES.filter((c) => pcdBoxes.some((b) => b.classId === c.id)).map((c) => (
-                                        <PcdChip
-                                            key={c.id}
-                                            type="button"
-                                            $active={pcdClassFilter === c.id}
-                                            $color={c.color}
-                                            onClick={() => handlePcdClassFilterChange(String(c.id))}
-                                        >
-                                            <PcdBoxSwatch $color={c.color} />
-                                            {c.name} <b>{pcdBoxes.filter((b) => b.classId === c.id).length}</b>
-                                        </PcdChip>
-                                    ))}
-                                </PcdChipRow>
+                                <Select value={String(pcdClassFilter)} onValueChange={handlePcdClassFilterChange}>
+                                    <SelectTrigger size="sm" style={{ width: '100%', marginBottom: '0.9rem' }}>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">{t('annotate.pcd.showAll')}</SelectItem>
+                                        {PCD_CLASSES.map((c) => (
+                                            <SelectItem key={c.id} value={String(c.id)}>
+                                                {c.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                             )}
 
                             {pcdBoxes.length === 0 ? (
@@ -3918,19 +3556,15 @@ export default function AdminAnnotate() {
                                 </PcdEmptyBoxHint>
                             ) : (
                                 <PcdBoxList>
-                                    {/* With a box selected, the list shows only that box. */}
-                                    {pcdVisibleBoxes
-                                        .filter((b) => pcdSelectedBoxId === null || b.id === pcdSelectedBoxId)
-                                        .map((box) => (
+                                    {pcdVisibleBoxes.map((box) => (
                                         <PcdBoxRow
                                             key={box.id}
                                             $active={box.id === pcdSelectedBoxId}
                                             onClick={() => setPcdSelectedBoxId(box.id)}
                                         >
-                                            <PcdBoxIndex>{pcdBoxes.findIndex((b) => b.id === box.id) + 1}</PcdBoxIndex>
                                             <PcdBoxSwatch $color={pcdClassById(box.classId).color} />
                                             <Select value={String(box.classId)} onValueChange={(v) => updatePcdBoxClass(box.id, Number(v))}>
-                                                <SelectTrigger size="sm" style={{ border: 'none', boxShadow: 'none', background: 'transparent', paddingLeft: 0 }}>
+                                                <SelectTrigger size="sm" style={{ flex: 1 }}>
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -3941,50 +3575,33 @@ export default function AdminAnnotate() {
                                                     ))}
                                                 </SelectContent>
                                             </Select>
-                                            <PcdBoxDelete type="button" onClick={() => deletePcdBox(box.id)} title={t('annotate.pcd.deleteBox')}>
+                                            <button type="button" onClick={() => deletePcdBox(box.id)} title={t('annotate.pcd.deleteBox')}>
                                                 <Trash2 size={14} />
-                                            </PcdBoxDelete>
+                                            </button>
                                         </PcdBoxRow>
                                     ))}
                                 </PcdBoxList>
                             )}
 
-                            {pcdSelectedBoxId !== null && pcdVisibleBoxes.some((b) => b.id === pcdSelectedBoxId) && (
-                                <EditingBanner>
-                                    <span>{t('annotate.pcd.boxes', { n: pcdBoxes.length })}</span>
-                                    <button type="button" onClick={() => setPcdSelectedBoxId(null)}>
-                                        {t('annotate.pcd.showAllBoxes')}
-                                    </button>
-                                </EditingBanner>
-                            )}
-
-                            <PcdActions>
-                                <PrimaryButton
-                                    style={{ padding: '0.75rem' }}
-                                    onClick={() => void handlePcdSave()}
-                                    disabled={pcdIsSaving || pcdIsLoadingDetail}
-                                >
-                                    {pcdIsSaving ? t('annotate.saving') : `${t('annotate.pcd.save')} (Ctrl+S)`}
-                                </PrimaryButton>
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
-                                    <PcdSecondaryButton
-                                        onClick={() => void saveAndGoNextPcd()}
-                                        disabled={pcdIsSaving || pcdIsLoadingDetail || pcdNextId === null}
-                                    >
-                                        Save &amp; Next
-                                    </PcdSecondaryButton>
-                                    <PcdSecondaryButton
-                                        onClick={() => void handlePcdVerify()}
-                                        disabled={pcdIsSaving || pcdIsLoadingDetail || pcdBoxes.length === 0 || !!pcdDetail?.verifiedAt}
-                                    >
-                                        {pcdDetail?.verifiedAt
-                                            ? 'Verified'
-                                            : pcdDetail?.source === 'digitisation'
-                                              ? 'Accept & Resume'
-                                              : 'Verify'}
-                                    </PcdSecondaryButton>
-                                </div>
-                            </PcdActions>
+                            <PrimaryButton onClick={() => void handlePcdSave()} disabled={pcdIsSaving || pcdIsLoadingDetail}>
+                                {pcdIsSaving ? t('annotate.saving') : `${t('annotate.pcd.save')} (Ctrl+S)`}
+                            </PrimaryButton>
+                            <PrimaryButton
+                                onClick={() => void saveAndGoNextPcd()}
+                                disabled={pcdIsSaving || pcdIsLoadingDetail || pcdNextId === null}
+                            >
+                                Save &amp; Next
+                            </PrimaryButton>
+                            <PrimaryButton
+                                onClick={() => void handlePcdVerify()}
+                                disabled={pcdIsSaving || pcdIsLoadingDetail || pcdBoxes.length === 0 || !!pcdDetail?.verifiedAt}
+                            >
+                                {pcdDetail?.verifiedAt
+                                    ? 'Verified'
+                                    : pcdDetail?.source === 'digitisation'
+                                      ? 'Accept & Resume Digitisation'
+                                      : 'Verify'}
+                            </PrimaryButton>
 
                             {pcdStatusMsg && (
                                 <StatusBanner $type={pcdStatusMsg.type}>
@@ -3994,7 +3611,7 @@ export default function AdminAnnotate() {
                                     </StatusBannerCloseBtn>
                                 </StatusBanner>
                             )}
-                        </PcdRightColumn>
+                        </RightColumn>
                     </LayoutGrid>
                 )}
 
@@ -4067,9 +3684,16 @@ export default function AdminAnnotate() {
                                 )}
                                 <PrimaryButton
                                     style={{ padding: '0.5rem 1rem', width: 'auto' }}
-                                    onClick={() => setPcdShowDrop(true)}
+                                    onClick={() => pcdUploadInputRef.current?.click()}
                                 >
                                     {t('annotate.pcd.upload')}
+                                </PrimaryButton>
+                                <PrimaryButton
+                                    style={{ padding: '0.5rem 1rem', width: 'auto' }}
+                                    onClick={() => pcdFolderInputRef.current?.click()}
+                                >
+                                    <FolderOpen size={14} style={{ marginRight: '0.35rem', verticalAlign: 'text-bottom' }} />
+                                    {t('annotate.pcd.uploadFolder')}
                                 </PrimaryButton>
                                 {pcdImages.length > 0 && (
                                     <DownloadAllLink href="/api/pcd-images/export">
@@ -4081,21 +3705,19 @@ export default function AdminAnnotate() {
                         </ListHeaderRow>
 
                         {pcdSelectedIds.size > 0 && (
-                            <PcdBulkBar>
-                                <span className="count">
-                                    <CheckCircle2 size={18} />
-                                    {t('annotate.pcd.selected', { n: pcdSelectedIds.size })}
-                                </span>
-                                <div className="actions">
-                                    <PcdBulkClear type="button" onClick={() => setPcdSelectedIds(new Set())}>
-                                        {t('annotate.pcd.clear')}
-                                    </PcdBulkClear>
-                                    <PcdBulkDelete type="button" onClick={() => void handleBulkDeletePcdImages()} disabled={pcdIsBulkActing}>
-                                        <Trash2 size={14} />
-                                        {t('annotate.pcd.deleteSelected')}
-                                    </PcdBulkDelete>
-                                </div>
-                            </PcdBulkBar>
+                            <div style={{ padding: '0 1.25rem' }}>
+                                <EditingBanner>
+                                    <span>{t('annotate.pcd.selected', { n: pcdSelectedIds.size })}</span>
+                                    <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                                        <button type="button" onClick={() => void handleBulkDeletePcdImages()} disabled={pcdIsBulkActing}>
+                                            {t('annotate.pcd.deleteSelected')}
+                                        </button>
+                                        <button type="button" onClick={() => setPcdSelectedIds(new Set())}>
+                                            {t('annotate.pcd.clear')}
+                                        </button>
+                                    </div>
+                                </EditingBanner>
+                            </div>
                         )}
 
                         {pcdStatusMsg && (
@@ -4155,7 +3777,6 @@ export default function AdminAnnotate() {
                                             </td>
                                             <td>{item.width}×{item.height}</td>
                                             <td>
-                                              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: '1.25rem', rowGap: '0.35rem' }}>
                                                 <PcdStatusBadge $done={item.annotationCount > 0}>
                                                     {item.annotationCount > 0 ? <CheckCircle2 size={14} /> : <Circle size={14} />}
                                                     {item.annotationCount > 0 ? item.annotationCount : 'None'}
@@ -4168,25 +3789,23 @@ export default function AdminAnnotate() {
                                                           ? 'Awaiting resume'
                                                           : 'Unverified'}
                                                 </PcdStatusBadge>
-                                              </div>
                                             </td>
                                             <td style={{ textTransform: 'capitalize' }}>{item.split ?? '—'}</td>
                                             <td>{item.uploadFolder ?? '—'}</td>
                                             <td>{item.createdAt ?? '—'}</td>
                                             <td>
-                                                <PcdRowActions>
-                                                    <PcdAnnotateButton
+                                                <RowActions>
+                                                    <button
                                                         type="button"
                                                         title={t('annotate.pcd.annotate')}
                                                         onClick={() => void openPcdImage(item.id)}
                                                     >
-                                                        <Pencil size={14} />
                                                         {t('annotate.pcd.annotate')}
-                                                    </PcdAnnotateButton>
-                                                    <PcdDeleteButton type="button" title={t('annotate.delete')} aria-label={t('annotate.delete')} onClick={() => void handlePcdDeleteImage(item.id)}>
+                                                    </button>
+                                                    <button type="button" title={t('annotate.delete')} onClick={() => void handlePcdDeleteImage(item.id)}>
                                                         <Trash2 size={16} />
-                                                    </PcdDeleteButton>
-                                                </PcdRowActions>
+                                                    </button>
+                                                </RowActions>
                                             </td>
                                         </tr>
                                     ))
@@ -4194,12 +3813,32 @@ export default function AdminAnnotate() {
                             </tbody>
                         </ListTable>
 
-                        <Pagination
-                            page={pcdPage}
-                            totalPages={pcdTotalPages}
-                            onChange={setPcdPageRaw}
-                            style={{ margin: '1.25rem 0' }}
-                        />
+                        {pcdFilteredImages.length > 0 && (
+                            <PaginationRow>
+                                <span>
+                                    {t('annotate.pcd.showing', {
+                                        from: (pcdPage - 1) * PCD_PAGE_SIZE + 1,
+                                        to: Math.min(pcdPage * PCD_PAGE_SIZE, pcdFilteredImages.length),
+                                        total: pcdFilteredImages.length,
+                                    })}
+                                </span>
+                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                                    <button type="button" onClick={() => setPcdPageRaw(pcdPage - 1)} disabled={pcdPage <= 1}>
+                                        {t('annotate.pcd.previous')}
+                                    </button>
+                                    <span>
+                                        {t('annotate.pcd.pageOf', { page: pcdPage, total: pcdTotalPages })}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPcdPageRaw(pcdPage + 1)}
+                                        disabled={pcdPage >= pcdTotalPages}
+                                    >
+                                        {t('annotate.pcd.next')}
+                                    </button>
+                                </div>
+                            </PaginationRow>
+                        )}
                     </GlassCard>
                 )}
                 </>

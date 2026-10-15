@@ -3,7 +3,6 @@ import styled, { useTheme } from 'styled-components';
 import { router } from '@inertiajs/react';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { Pagination } from '@/components/pagination';
 import axios from 'axios';
 import {
     BarChart,
@@ -194,6 +193,40 @@ const TrHover = styled.tr`
     }
     &:hover td {
         background: ${(p) => p.theme.accent}30 !important;
+    }
+`;
+
+const PaginationBar = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 1.25rem;
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    color: ${(p) => p.theme.text};
+`;
+
+const PageBtn = styled.button<{ $active?: boolean }>`
+    background: ${(p) => (p.$active ? p.theme.accent : p.theme.background)};
+    color: ${(p) => (p.$active ? '#fff' : p.theme.text)};
+    border: 1.5px solid
+        ${(p) => (p.$active ? p.theme.accent : p.theme.mutedText + '60')};
+    border-radius: 8px;
+    padding: 0.5rem 1rem;
+    cursor: pointer;
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    transition:
+        background 0.15s,
+        color 0.15s;
+    &:hover:not(:disabled) {
+        background: ${(p) => p.theme.accent};
+        color: #fff;
+        border-color: ${(p) => p.theme.accent};
+    }
+    &:disabled {
+        opacity: 0.3;
+        cursor: default;
     }
 `;
 
@@ -1156,12 +1189,66 @@ export default function StatsPage() {
                             </tbody>
                         </Table>
                     </TableWrapper>
-                    <Pagination
-                        page={tablePage}
-                        totalPages={tablePages}
-                        onChange={setTablePage}
-                        style={{ margin: '1.25rem 0 0' }}
-                    />
+                    <PaginationBar>
+                        <span>
+                            {t('stats.pagination.page')}{' '}
+                            <span
+                                style={{
+                                    color: theme.accent,
+                                    fontSize: typography.sizes.large,
+                                }}
+                            >
+                                {tablePage}
+                            </span>{' '}
+                            {t('stats.pagination.of')}{' '}
+                            <span
+                                style={{
+                                    color: theme.accent,
+                                    fontSize: typography.sizes.large,
+                                }}
+                            >
+                                {tablePages}
+                            </span>
+                            <span
+                                style={{
+                                    color: theme.mutedText,
+                                    fontWeight: 400,
+                                    marginLeft: '0.5rem',
+                                    fontSize: typography.sizes.small,
+                                }}
+                            >
+                                {t('stats.pagination.records', {
+                                    n: tableTotal.toLocaleString(),
+                                })}
+                            </span>
+                        </span>
+                        <div style={{ display: 'flex', gap: '0.5rem' }}>
+                            <PageBtn
+                                onClick={() => setTablePage(1)}
+                                disabled={tablePage === 1}
+                            >
+                                {t('stats.pagination.first')}
+                            </PageBtn>
+                            <PageBtn
+                                onClick={() => setTablePage((p) => p - 1)}
+                                disabled={tablePage === 1}
+                            >
+                                {t('stats.pagination.prev')}
+                            </PageBtn>
+                            <PageBtn
+                                onClick={() => setTablePage((p) => p + 1)}
+                                disabled={tablePage === tablePages}
+                            >
+                                {t('stats.pagination.next')}
+                            </PageBtn>
+                            <PageBtn
+                                onClick={() => setTablePage(tablePages)}
+                                disabled={tablePage === tablePages}
+                            >
+                                {t('stats.pagination.last')}
+                            </PageBtn>
+                        </div>
+                    </PaginationBar>
                 </FullWidthChartCard>
                 <AppFooter />
             </StatsMainContent>

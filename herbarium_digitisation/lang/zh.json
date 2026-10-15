@@ -1,5 +1,6 @@
 {
-    "The email or password you entered is incorrect.": "您输入的电子邮件或密码不正确。",
+    "This email is not registered in our system.": "此电子邮件尚未在系统中注册。",
+    "The password you entered is incorrect.": "您输入的密码不正确。",
     "Your account has been deactivated. Please contact an administrator.": "您的账户已被停用，请联系管理员。",
     "Account created successfully. Please sign in.": "账户创建成功，请登录。",
     "Password reset successfully. Please sign in.": "密码重置成功，请登录。",
@@ -11,7 +12,7 @@
     "Sync failed: :error": "同步失败：:error",
     "Run status synced.": "任务状态已同步。",
     "Promote failed: :error": "推送失败：:error",
-    "Plant Component Detector weights promoted.": "植物部件检测器权重已推送。",
+    "PCD weights promoted.": "PCD 权重已推送。",
     "Run discarded.": "任务已放弃。",
     "That directory does not exist on the server.": "服务器上不存在该目录。",
     "Missing required file(s) in that directory: :files": "该目录缺少必需的文件：:files"

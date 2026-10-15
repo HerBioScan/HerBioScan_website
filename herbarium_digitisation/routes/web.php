@@ -11,7 +11,6 @@ use App\Http\Controllers\DigitisationController;
 use App\Http\Controllers\PredictionDashboardController;
 use App\Http\Controllers\DigitisationResultController;
 use App\Http\Controllers\EnvironmentalConditionController;
-use App\Http\Controllers\LabelController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\MobileScanController;
 use App\Http\Controllers\NotificationController;
@@ -78,11 +77,6 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/manual-annotation', [AnnotationController::class, 'index'])->name('annotation');
 
-    Route::get('/labels', [LabelController::class, 'index'])->name('labels.index');
-    Route::get('/api/labels/sheets/{sheet}', [LabelController::class, 'sheetFields'])->name('labels.sheets.fields');
-    Route::get('/api/labels/history', [LabelController::class, 'history'])->name('labels.history');
-    Route::post('/api/labels/history', [LabelController::class, 'logGeneration'])->name('labels.history.store');
-
     Route::get('/api/annotations/export', [AnnotationController::class, 'export'])->name('annotations.export');
     Route::get('/api/annotations/{annotation}', [AnnotationController::class, 'show'])->name('annotations.show');
     Route::get('/api/annotations/{annotation}/export', [AnnotationController::class, 'exportOne'])->name('annotations.export.one');
@@ -96,8 +90,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/annotation-batches/{batch}/entries', [AnnotationBatchController::class, 'storeEntry'])->name('annotation-batches.entries.store');
     Route::delete('/api/annotation-batches/{batch}', [AnnotationBatchController::class, 'destroy'])->name('annotation-batches.destroy');
 
-    Route::get('/api/pcd-class-samples', [PcdAnnotationController::class, 'classSamples'])->name('pcd.class-samples');
-    Route::get('/api/pcd-images/export',[PcdAnnotationController::class, 'export'])->name('pcd-images.export');
+    Route::get('/api/pcd-images/export', [PcdAnnotationController::class, 'export'])->name('pcd-images.export');
     Route::get('/api/pcd-images', [PcdAnnotationController::class, 'index'])->name('pcd-images.index');
     Route::get('/api/pcd-images/{image}', [PcdAnnotationController::class, 'show'])->name('pcd-images.show');
     Route::post('/api/pcd-images', [PcdAnnotationController::class, 'store'])->name('pcd-images.store');
@@ -160,9 +153,13 @@ Route::post('/admin/pcd-retrain', [AdminPcdRetrainController::class, 'store'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.pcd_retrain.store');
 
-Route::post('/admin/pcd-retrain/import', [AdminPcdRetrainController::class, 'importDataset'])
+Route::post('/admin/pcd-retrain/base-dataset', [AdminPcdRetrainController::class, 'storeBaseDataset'])
     ->middleware(['auth', 'is_admin'])
-    ->name('admin.pcd_retrain.import');
+    ->name('admin.pcd_retrain.base_dataset.store');
+
+Route::delete('/admin/pcd-retrain/base-dataset', [AdminPcdRetrainController::class, 'destroyBaseDataset'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.pcd_retrain.base_dataset.destroy');
 
 Route::post('/admin/pcd-retrain/{run}/sync', [AdminPcdRetrainController::class, 'sync'])
     ->middleware(['auth', 'is_admin'])
@@ -210,10 +207,7 @@ Route::get('/forgot-password', [AuthController::class, 'forgotPasswordPage'])->m
 Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('guest')->name('password.email');
 Route::get('/reset-password/{token}', [AuthController::class, 'resetPasswordPage'])->middleware('guest')->name('password.reset');
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('guest')->name('password.update');
-// Like Fortify's default: only show the challenge while a password-verified login is pending.
-Route::get('/two-factor-challenge', fn (Request $request) => $request->session()->has('login.id')
-    ? Inertia::render('auth/two-factor-challenge')
-    : redirect()->route('login'))->name('two-factor.login')->middleware('guest');
+Route::get('/two-factor-challenge', fn () => Inertia::render('auth/two-factor-challenge'))->name('two-factor.login')->middleware('guest');
 
 // identification service route
 // Route::post('/api/identify', [PredictController::class, 'identify']);
@@ -232,8 +226,6 @@ Route::get('/identification/{id}', function ($id) {
 Route::get('/herbarium-sheets', [MapController::class, 'getSpecimens']);
 // plant detail
 Route::get('/plant-details', [DetailsController::class, 'show']);
-Route::get('/api/herbarium-sheets/{sheetId}/original-preview', [DetailsController::class, 'originalPreview'])
-    ->name('herbarium-sheets.original-preview');
 
 // ─── Species Distribution ──────────────────────────────────────────────────
 Route::get('/api/species-distribution', [SpeciesDistributionController::class, 'index']);
@@ -258,8 +250,6 @@ Route::post('/api/digitisation/jobs/{externalJobId}/submit', [DigitisationContro
     ->name('digitisation.jobs.submit');
 Route::post('/api/digitisation/jobs/{externalJobId}/retry', [DigitisationController::class, 'retryFailedJob'])
     ->name('digitisation.jobs.retry');
-Route::delete('/api/digitisation/jobs/{externalJobId}', [DigitisationController::class, 'destroyPendingReview'])
-    ->name('digitisation.jobs.destroy');
 Route::post('/api/digitisation/jobs/{externalJobId}/detection-review/resume-remaining', [DigitisationController::class, 'resumeDetectionReview'])
     ->name('digitisation.jobs.detection_review.resume_remaining');
 Route::get('/api/digitisation/jobs/{externalJobId}/ocr-results', [DigitisationController::class, 'ocrResults'])

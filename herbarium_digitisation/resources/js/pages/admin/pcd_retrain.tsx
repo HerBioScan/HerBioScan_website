@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useForm, Link, router, usePage } from '@inertiajs/react';
 import styled from 'styled-components';
-import { ArrowLeft, Cpu, ExternalLink, Upload } from 'lucide-react';
+import { ArrowLeft, Cpu } from 'lucide-react';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppFooter } from '@/components/app-footer';
 import { useTranslation } from '@/lib/i18n';
@@ -57,11 +57,11 @@ const Input = styled.input`
     width: 160px;
     padding: 1rem;
     border-radius: 1rem;
-    border: 2px solid ${(props) => props.theme.mutedText}80;
+    border: 2px solid transparent;
     font-size: ${typography.sizes.small};
     font-weight: ${typography.weights.semibold};
     box-sizing: border-box;
-    background: ${(props) => props.theme.cardBg};
+    background: ${(props) => props.theme.background};
     color: ${(props) => props.theme.text};
 
     &:focus {
@@ -96,8 +96,8 @@ const ConfirmActions = styled.div`
 const SecondaryButton = styled.button`
     padding: 0.85rem 1.75rem;
     border-radius: 10px;
-    border: 2px solid ${(props) => props.theme.mutedText};
-    background: ${(props) => props.theme.cardBg};
+    border: 2px solid ${(props) => props.theme.mutedText}40;
+    background: transparent;
     color: ${(props) => props.theme.text};
     font-weight: ${typography.weights.bold};
     font-size: ${typography.sizes.medium};
@@ -105,13 +105,7 @@ const SecondaryButton = styled.button`
     transition: all 0.2s;
 
     &:hover:not(:disabled) {
-        border-color: ${(props) => props.theme.accent};
-        color: ${(props) => props.theme.accent};
-    }
-
-    &:focus-visible {
-        outline: 3px solid ${(props) => props.theme.accent}60;
-        outline-offset: 2px;
+        border-color: ${(props) => props.theme.mutedText};
     }
 
     &:disabled {
@@ -123,141 +117,6 @@ const SecondaryButton = styled.button`
 const SmallButton = styled(SecondaryButton)`
     padding: 0.5rem 1rem;
     font-size: ${typography.sizes.small};
-`;
-
-const ReportBox = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 1rem 1.25rem;
-    border-radius: 1rem;
-    background: ${(props) => props.theme.background};
-    color: ${(props) => props.theme.text};
-    font-size: ${typography.sizes.small};
-
-    ul {
-        margin: 0;
-        padding-left: 1.25rem;
-        color: ${(props) => props.theme.mutedText};
-    }
-`;
-
-const FilePicker = styled.label`
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    align-self: flex-start;
-    gap: 0.6rem;
-    padding: 0.85rem 1.5rem;
-    border-radius: 10px;
-    border: 2px dashed ${(props) => props.theme.accent};
-    background: ${(props) => props.theme.cardBg};
-    color: ${(props) => props.theme.accent};
-    font-weight: ${typography.weights.bold};
-    font-size: ${typography.sizes.medium};
-    cursor: pointer;
-    transition: all 0.2s;
-
-    &:hover,
-    &:focus-within {
-        border-style: solid;
-        background: ${(props) => props.theme.accent}15;
-    }
-
-    &:focus-within {
-        outline: 3px solid ${(props) => props.theme.accent}60;
-        outline-offset: 2px;
-    }
-
-    /* visually hidden but still keyboard-focusable */
-    input {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        opacity: 0;
-        overflow: hidden;
-    }
-`;
-
-const SectionHeader = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-`;
-
-const StatGrid = styled.div`
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.75rem;
-    max-width: 420px;
-`;
-
-const StatTile = styled.div`
-    padding: 0.85rem 1rem;
-    border-radius: 1rem;
-    background: ${(props) => props.theme.background};
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-`;
-
-const StatValue = styled.span`
-    font-size: 1.75rem;
-    font-weight: ${typography.weights.extrabold};
-    color: ${(props) => props.theme.text};
-    line-height: 1.1;
-`;
-
-const Panel = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-    padding: 1.25rem;
-    border-radius: 1rem;
-    border: 1px solid ${(props) => props.theme.mutedText}40;
-`;
-
-const UploadProgress = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-`;
-
-const UploadTrack = styled.div`
-    width: 100%;
-    height: 0.6rem;
-    border-radius: 999px;
-    background: ${(props) => props.theme.mutedText}30;
-    overflow: hidden;
-`;
-
-const UploadFill = styled.div`
-    height: 100%;
-    background: ${(props) => props.theme.accent};
-    transition: width 0.2s ease-out;
-`;
-
-const LinkButton = styled(Link)`
-    display: inline-flex;
-    align-items: center;
-    align-self: flex-start;
-    gap: 0.5rem;
-    padding: 0.75rem 1.25rem;
-    border-radius: 10px;
-    border: 2px solid ${(props) => props.theme.accent};
-    color: ${(props) => props.theme.accent};
-    font-weight: ${typography.weights.bold};
-    font-size: ${typography.sizes.small};
-    text-decoration: none;
-    transition: all 0.2s;
-
-    &:hover,
-    &:focus-visible {
-        background: ${(props) => props.theme.accent};
-        color: white;
-    }
 `;
 
 const LiveStatusBanner = styled.div<{ $tone: 'info' | 'success' | 'failed' }>`
@@ -411,31 +270,21 @@ type Run = {
 
 type Dataset = {
     verified: { train: number; val: number; test: number };
+    base: {
+        filename: string;
+        uploaded_at: string;
+        // No test entry: the base dataset only has train and val.
+        counts: Record<string, number>;
+    } | null;
     unverified: number;
     threshold: number;
-    maxImportImages: number;
-};
-
-type ImportReport = {
-    imported: { train: number; val: number };
-    ignoredTest: number;
-    skipped: {
-        file: string;
-        split: string;
-        reason: string;
-        detail: string | null;
-    }[];
 };
 
 type Props = {
     runs: Run[];
     hasActiveRun: boolean;
     dataset: Dataset;
-    importReport?: ImportReport | null;
 };
-
-// Skipped files listed in the report before collapsing into "and N more".
-const MAX_SKIPPED_SHOWN = 20;
 
 function toneFor(status: string): 'ready' | 'processing' | 'failed' {
     if (status === 'completed' || status === 'promoted') return 'ready';
@@ -450,23 +299,20 @@ function formatMetrics(m: Metrics, t: TranslateFn): string {
     return `P ${m.precision.toFixed(3)} · R ${m.recall.toFixed(3)} · mAP50 ${m.map50.toFixed(3)} · mAP50-95 ${m.map50_95.toFixed(3)} (${t('pcdRetrain.imageCount', { n: m.image_count })})`;
 }
 
-export default function PcdRetrain({
-    runs,
-    hasActiveRun,
-    dataset,
-    importReport,
-}: Props) {
+export default function PcdRetrain({ runs, hasActiveRun, dataset }: Props) {
     const { t } = useTranslation();
 
-    // A split is trainable once it has at least one verified image.
+    // A split is trainable if it has verified review images or base-dataset images.
     const missingSplits = (
         Object.keys(dataset.verified) as (keyof Dataset['verified'])[]
-    ).filter((split) => dataset.verified[split] === 0);
+    ).filter(
+        (split) =>
+            dataset.verified[split] + (dataset.base?.counts[split] ?? 0) === 0,
+    );
     const datasetReady = missingSplits.length === 0;
 
-    const [importFile, setImportFile] = useState<File | null>(null);
-    const [importing, setImporting] = useState(false);
-    const [uploadPercent, setUploadPercent] = useState(0);
+    const [baseFile, setBaseFile] = useState<File | null>(null);
+    const [uploadingBase, setUploadingBase] = useState(false);
 
     const translateStatus = (status: string): string => {
         const key = `pcdRetrain.status.${status}`;
@@ -614,203 +460,94 @@ export default function PcdRetrain({
 
                     <FormCard as="form" onSubmit={handleSubmit}>
                         <FieldGroup>
-                            <SectionHeader>
-                                <FormLabel>
-                                    {t('pcdRetrain.dataset.title')}
-                                </FormLabel>
-                                <LinkButton href="/manual-annotation">
-                                    {t('pcdRetrain.dataset.openAnnotation')}
-                                    <ExternalLink size={16} />
-                                </LinkButton>
-                            </SectionHeader>
+                            <FormLabel>
+                                {t('pcdRetrain.dataset.title')}
+                            </FormLabel>
                             <MutedText>
-                                {t('pcdRetrain.dataset.verifiedLabel')}
-                            </MutedText>
-                            <StatGrid>
-                                {(['train', 'val', 'test'] as const).map(
-                                    (split) => (
-                                        <StatTile key={split}>
-                                            <StatValue>
-                                                {dataset.verified[split]}
-                                            </StatValue>
-                                            <MutedText>
-                                                {t(
-                                                    `pcdRetrain.dataset.${split}` as TranslationKey,
-                                                )}
-                                            </MutedText>
-                                        </StatTile>
-                                    ),
+                                {t(
+                                    'pcdRetrain.dataset.verified',
+                                    dataset.verified,
                                 )}
-                            </StatGrid>
+                            </MutedText>
                             <MutedText>
                                 {t('pcdRetrain.dataset.unverified', {
                                     n: dataset.unverified,
                                 })}
-                                {' · '}
+                            </MutedText>
+                            <MutedText>
                                 {dataset.threshold > 0
                                     ? t('pcdRetrain.dataset.threshold', {
                                           n: dataset.threshold,
                                       })
                                     : t('pcdRetrain.dataset.thresholdOff')}
                             </MutedText>
-                            <Panel>
-                                <MutedText>
-                                    {t('pcdRetrain.import.help', {
-                                        max: dataset.maxImportImages,
-                                    })}
-                                </MutedText>
-                                <div
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '0.75rem',
-                                        flexWrap: 'wrap',
+                            <MutedText>
+                                {dataset.base
+                                    ? t('pcdRetrain.base.current', {
+                                          name: dataset.base.filename,
+                                          train: dataset.base.counts.train,
+                                          val: dataset.base.counts.val,
+                                      })
+                                    : t('pcdRetrain.base.none')}
+                            </MutedText>
+                            <input
+                                type="file"
+                                accept=".zip,application/zip"
+                                onChange={(e) =>
+                                    setBaseFile(e.target.files?.[0] ?? null)
+                                }
+                            />
+                            {pageErrors?.dataset && (
+                                <MutedText>{pageErrors.dataset}</MutedText>
+                            )}
+                            <div style={{ display: 'flex', gap: '0.75rem' }}>
+                                <PrimaryButton
+                                    type="button"
+                                    style={{ width: 'auto' }}
+                                    disabled={!baseFile || uploadingBase}
+                                    onClick={() => {
+                                        if (!baseFile) return;
+                                        router.post(
+                                            '/admin/pcd-retrain/base-dataset',
+                                            { dataset: baseFile },
+                                            {
+                                                forceFormData: true,
+                                                preserveScroll: true,
+                                                onStart: () =>
+                                                    setUploadingBase(true),
+                                                onFinish: () =>
+                                                    setUploadingBase(false),
+                                                onSuccess: () =>
+                                                    setBaseFile(null),
+                                            },
+                                        );
                                     }}
                                 >
-                                    <FilePicker>
-                                        <Upload size={18} />
-                                        {t('pcdRetrain.import.choose')}
-                                        <input
-                                            type="file"
-                                            accept=".zip,application/zip"
-                                            onChange={(e) =>
-                                                setImportFile(
-                                                    e.target.files?.[0] ?? null,
-                                                )
-                                            }
-                                        />
-                                    </FilePicker>
-                                    <MutedText>
-                                        {importFile
-                                            ? importFile.name
-                                            : t('pcdRetrain.import.noFile')}
-                                    </MutedText>
+                                    {uploadingBase
+                                        ? t('pcdRetrain.base.uploading')
+                                        : t('pcdRetrain.base.upload')}
+                                </PrimaryButton>
+                                {dataset.base && (
                                     <PrimaryButton
                                         type="button"
                                         style={{ width: 'auto' }}
-                                        disabled={!importFile || importing}
                                         onClick={() => {
-                                            if (!importFile) return;
-                                            router.post(
-                                                '/admin/pcd-retrain/import',
-                                                { dataset: importFile },
-                                                {
-                                                    forceFormData: true,
-                                                    preserveScroll: true,
-                                                    // The global top bar trickles ahead of the real
-                                                    // upload and snaps back; show our own instead.
-                                                    showProgress: false,
-                                                    onStart: () => {
-                                                        setUploadPercent(0);
-                                                        setImporting(true);
-                                                    },
-                                                    onProgress: (event) =>
-                                                        setUploadPercent(
-                                                            Math.round(
-                                                                event?.percentage ??
-                                                                    0,
-                                                            ),
-                                                        ),
-                                                    onFinish: () =>
-                                                        setImporting(false),
-                                                    onSuccess: () =>
-                                                        setImportFile(null),
-                                                },
-                                            );
+                                            if (
+                                                window.confirm(
+                                                    t('pcdRetrain.base.removeConfirm'),
+                                                )
+                                            ) {
+                                                router.delete(
+                                                    '/admin/pcd-retrain/base-dataset',
+                                                    { preserveScroll: true },
+                                                );
+                                            }
                                         }}
                                     >
-                                        {importing
-                                            ? t('pcdRetrain.import.uploading')
-                                            : t('pcdRetrain.import.upload')}
+                                        {t('pcdRetrain.base.remove')}
                                     </PrimaryButton>
-                                </div>
-                                {importing && (
-                                    <UploadProgress>
-                                        <UploadTrack>
-                                            <UploadFill
-                                                style={{
-                                                    width: `${uploadPercent}%`,
-                                                }}
-                                            />
-                                        </UploadTrack>
-                                        <MutedText>
-                                            {uploadPercent < 100
-                                                ? `${t('pcdRetrain.import.uploading')} ${uploadPercent}%`
-                                                : t(
-                                                      'pcdRetrain.import.processing',
-                                                  )}
-                                        </MutedText>
-                                    </UploadProgress>
                                 )}
-                                {pageErrors?.dataset && (
-                                    <FieldError>
-                                        {pageErrors.dataset}
-                                    </FieldError>
-                                )}
-                                {importReport && !importing && (
-                                    <ReportBox>
-                                        <strong>
-                                            {t('pcdRetrain.import.result', {
-                                                train: importReport.imported
-                                                    .train,
-                                                val: importReport.imported.val,
-                                            })}
-                                        </strong>
-                                        {importReport.ignoredTest > 0 && (
-                                            <MutedText>
-                                                {t(
-                                                    'pcdRetrain.import.testIgnored',
-                                                    {
-                                                        n: importReport.ignoredTest,
-                                                    },
-                                                )}
-                                            </MutedText>
-                                        )}
-                                        {importReport.skipped.length > 0 && (
-                                            <>
-                                                <MutedText>
-                                                    {t(
-                                                        'pcdRetrain.import.skipped',
-                                                        {
-                                                            n: importReport
-                                                                .skipped.length,
-                                                        },
-                                                    )}
-                                                </MutedText>
-                                                <ul>
-                                                    {importReport.skipped
-                                                        .slice(
-                                                            0,
-                                                            MAX_SKIPPED_SHOWN,
-                                                        )
-                                                        .map((s) => (
-                                                            <li
-                                                                key={`${s.split}/${s.file}`}
-                                                            >
-                                                                {`${s.split}/${s.file} — ${t(`pcdRetrain.import.reason.${s.reason}` as TranslationKey)}${s.detail ? ` (${s.detail})` : ''}`}
-                                                            </li>
-                                                        ))}
-                                                </ul>
-                                                {importReport.skipped.length >
-                                                    MAX_SKIPPED_SHOWN && (
-                                                    <MutedText>
-                                                        {t(
-                                                            'pcdRetrain.import.andMore',
-                                                            {
-                                                                n:
-                                                                    importReport
-                                                                        .skipped
-                                                                        .length -
-                                                                    MAX_SKIPPED_SHOWN,
-                                                            },
-                                                        )}
-                                                    </MutedText>
-                                                )}
-                                            </>
-                                        )}
-                                    </ReportBox>
-                                )}
-                            </Panel>
+                            </div>
                             <LiveStatusBanner
                                 $tone={datasetReady ? 'success' : 'failed'}
                             >
@@ -820,6 +557,9 @@ export default function PcdRetrain({
                                           splits: missingSplits.join(', '),
                                       })}
                             </LiveStatusBanner>
+                            <Link href="/manual-annotation">
+                                {t('pcdRetrain.dataset.openAnnotation')}
+                            </Link>
                         </FieldGroup>
 
                         <FieldGroup>
@@ -1298,7 +1038,6 @@ export default function PcdRetrain({
                                                                                     {
                                                                                         items.length
                                                                                     }
-
                                                                                     )
                                                                                 </strong>
                                                                                 {

@@ -56,10 +56,12 @@ class MobileScanController extends Controller
     public function store(ScanUploadRequest $request): View|JsonResponse
     {
         $userId = $request->query('uid') !== null ? (int) $request->query('uid') : null;
+        $defaultOcrEngine = strtolower(trim((string) config('services.ocr_pipeline.default_engine', 'tesseract')));
 
         $job = $this->ingestion->createJob(
             $request->input('run_name') ?: 'Phone scan ' . now()->format('Y-m-d H:i'),
             [],
+            $defaultOcrEngine,
             $userId,
         );
 

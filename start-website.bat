@@ -2,7 +2,7 @@
 setlocal EnableDelayedExpansion
 REM start-website.bat - Launch the website (Laravel backend + Vite frontend +
 REM SeaweedFS storage), with prompts to optionally also start the Colour
-REM Correction service and/or the GLM-OCR pipeline.
+REM Correction service, the OCR pipeline (Tesseract), and/or its GLM variant.
 REM Everything else (AI identification, IQC, HerbaScan, Ollama) is still
 REM skipped - see start-dev.ps1 for the full stack.
 REM Usage: double-click, or run "start-website.bat" from a terminal.
@@ -82,16 +82,25 @@ set OCR_VENV=%ROOT%digitisation_pipeline\ocr-env\Scripts\activate.bat
 
 if exist "%OCR_VENV%" (
     echo.
-    echo [opt] OCR Pipeline - GLM-OCR (port 8002) - GPU required
+    echo [opt] OCR Pipeline - Tesseract (port 8002)
     set START_OCR=
     set /p START_OCR="  Start it? (y/N): "
     if /i "!START_OCR!"=="y" (
-        start "OCR" cmd /k "cd /d "%OCR_APP_DIR%" && ..\ocr-env\Scripts\activate.bat && python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
-        echo   Started: [OCR]
+        start "OCR-Tesseract" cmd /k "cd /d "%OCR_APP_DIR%" && ..\ocr-env\Scripts\activate.bat && python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002"
+        echo   Started: [OCR-Tesseract]
+    )
+
+    echo.
+    echo [opt] OCR Pipeline - GLM variant (port 8004) - GPU required
+    set START_GLM=
+    set /p START_GLM="  Start it? (y/N): "
+    if /i "!START_GLM!"=="y" (
+        start "OCR-GLM" cmd /k "cd /d "%OCR_APP_DIR%" && ..\ocr-env\Scripts\activate.bat && python -m uvicorn glm_app:app --reload --host 0.0.0.0 --port 8004"
+        echo   Started: [OCR-GLM]
     )
 ) else (
     echo.
-    echo [opt] OCR Pipeline skipped - venv not found at %OCR_VENV%
+    echo [opt] OCR Pipeline / GLM variant skipped - venv not found at %OCR_VENV%
     echo   ^(see README "OCR Pipeline" to set it up^)
 )
 

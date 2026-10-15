@@ -21,7 +21,6 @@ RULES:
 - Do NOT nest one field's data inside another field's entry.
 - Candidates marked CONFIRMED must be kept as given.
 - Coordinates must contain degrees. Elevation must contain "m" or "meters". Species must be a botanical binomial.
-- Vernacular_name is the common/local name (e.g. "sea hibiscus"), never the Latin binomial - do not duplicate the species value into it.
 
 Return JSON ONLY in this format:
 {{

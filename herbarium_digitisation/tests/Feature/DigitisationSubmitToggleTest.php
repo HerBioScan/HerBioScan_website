@@ -38,6 +38,9 @@ function fakeSubmitToggleServices(): void
 {
     config()->set('services.ocr_pipeline.url', 'http://ocr.test');
     config()->set('services.herbascan.url', 'http://herbascan.test');
+    config()->set('services.ocr_pipeline.default_engine', 'tesseract');
+    config()->set('services.ocr_pipeline.fallback_policy', 'none');
+    config()->set('services.ocr_pipeline.engines', ['tesseract', 'qwen']);
 }
 
 it('skips OCR without blocking HerbaScan when OCR is disabled', function () {

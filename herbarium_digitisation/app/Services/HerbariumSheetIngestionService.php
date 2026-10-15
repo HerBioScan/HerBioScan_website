@@ -16,20 +16,29 @@ class HerbariumSheetIngestionService
 
     /**
      * Publish (create or update) the herbarium_sheets row for a single
-     * digitisation image from its OCR-edited details. plant_id is nullable,
-     * so an unresolved species no longer blocks ingestion - the sheet is
-     * still created/updated with every other field, just without plant_id/
-     * scientific_name, and a warning is returned so the UI can flag it for
-     * manual correction later. On an update, a failed resolution leaves the
-     * existing plant_id untouched rather than clearing it.
+     * digitisation image from its OCR-edited details. plant_id is a required
+     * FK, so a sheet is only created once a species resolves; on an update,
+     * a failed resolution leaves the existing plant_id untouched rather than
+     * blocking the rest of the field updates.
      *
      * @param  array<string, string>  $editableDetails
      * @return array{sheet: ?HerbariumSheets, warning: ?string}
      */
     public function publishFromImage(ExtractJobImage $image, array $editableDetails): array
     {
+        $existing = HerbariumSheets::where('source_image_id', $image->image_id)->first();
+
         $speciesQuery = $this->speciesQuery($editableDetails);
         $species = $speciesQuery !== '' ? $this->speciesResolver->resolveOrCreate($speciesQuery) : null;
+
+        if (!$species && !$existing) {
+            return [
+                'sheet' => null,
+                'warning' => $speciesQuery !== ''
+                    ? "Species \"{$speciesQuery}\" was not recognized in the World Flora Online registry, so no herbarium sheet was created."
+                    : 'No species was provided, so no herbarium sheet was created.',
+            ];
+        }
 
         [$latitude, $longitude] = $this->parseCoordinates($editableDetails['coordinates'] ?? '');
         if ($latitude === null || $longitude === null) {
@@ -44,7 +53,6 @@ class HerbariumSheetIngestionService
 
         $attributes = array_filter([
             'family_name' => $this->nullableValue($editableDetails['family'] ?? null),
-            'vernacular_name' => $this->nullableValue($editableDetails['vernacular_name'] ?? null),
             'identified_as' => $this->nullableValue($speciesQuery),
             'collector_name' => $this->nullableValue($editableDetails['collector'] ?? null),
             'locality' => $this->nullableValue($this->combineLocality($editableDetails)),
@@ -52,10 +60,6 @@ class HerbariumSheetIngestionService
             'sheet_thumbnail_path' => $image->thumbnail_path,
             'sheet_image_path' => $image->corrected_path ?? $image->thumbnail_path,
             'sheet_original_path' => $image->corrected_path ?? $image->thumbnail_path,
-            // True pre-colour-correction original, always the raw upload - unlike
-            // sheet_original_path above, which (despite its name) prefers the
-            // corrected version. Lets pages offer an original/corrected toggle.
-            'sheet_uncorrected_path' => $image->stored_path,
             'latitude' => $latitude,
             'longitude' => $longitude,
             'institution_name' => $this->nullableValue($editableDetails['institution'] ?? null),
@@ -75,7 +79,7 @@ class HerbariumSheetIngestionService
 
         return ['sheet' => $sheet, 'warning' => $species ? null : (
             $speciesQuery !== ''
-                ? "Species \"{$speciesQuery}\" was not recognized in the World Flora Online registry. The sheet was still saved, but its species field needs to be set manually."
+                ? "Species \"{$speciesQuery}\" was not recognized -- the herbarium sheet's species was left unchanged."
                 : null
         )];
     }

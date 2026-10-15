@@ -87,7 +87,7 @@ The system is a **monorepo** with one web application and four microservices. Al
                                                 |
   +---------------------+   POST callback       |
   | OCR Pipeline        |---------------------->+
-  | :8002               |                       |
+  | :8002 / :8003       |                       |
   +---------------------+                       |
                                                 |
   +---------------------+   predictions         |
@@ -177,11 +177,9 @@ ai_service_identification/
 ```
 digitisation_pipeline/
 ├── app/
-│   ├── app.py                     # FastAPI app (GLM-OCR, GPU-only)
-│   ├── glm_pipeline.py            # YOLO region detect + crop concat + GLM-OCR
-│   ├── models.py                  # Loads YOLO + GLM model (optional LoRA adapter)
-│   ├── multistage.py              # Classifier: Pass 1 regex/taxonomy + Pass 2 guided LLM
-│   ├── stages/                    # Pass 1 / Pass 2 / guide / LLM client stages
+│   ├── app.py                     # FastAPI app (Tesseract OCR)
+│   ├── qwen_app.py                # FastAPI app (Qwen VLM, GPU-only)
+│   ├── hf_setup.py                # Download HuggingFace models
 │   └── cuda_check.py              # Verify GPU availability
 ├── requirements.txt
 └── .ocr-venv/                     # Python virtual environment
@@ -435,7 +433,7 @@ The **primary record** for a digitisation session.
 | `status` | string | Main job state (pending/accepted/running/completed/failed) |
 | `iqc_status` | string | IQC sub-status |
 | `ocr_status` | string | OCR sub-status |
-| `ocr_engine` | string | Audit field; always `glm` (default) |
+| `ocr_engine` | string | tesseract or qwen |
 | `accepted_images_count` | int | Images IQC approved |
 | `rejected_images_count` | int | Images IQC rejected |
 | `iqc_summary` | JSON | IQC result detail per image |
@@ -556,10 +554,10 @@ running  → completed | failed
 
 HTTP client for the OCR pipeline microservice (port 8002).
 
-**Key method:** `submitStoredImages(jobId, images[], callbackBaseUrl)`  
+**Key method:** `submitStoredImages(jobId, images[], engine, fallbackPolicy, callbackBaseUrl)`  
 Sends images as multipart form data. The OCR service processes them asynchronously and posts results back via callback.
 
-**Config reads:** `services.ocr_pipeline.url`, `callback_base_url`, `callback_token`
+**Config reads:** `services.ocr_pipeline.url`, `OCR_DEFAULT_ENGINE`, `OCR_FALLBACK_POLICY`
 
 ---
 
@@ -704,29 +702,28 @@ All pages live in `herbarium_digitisation/resources/js/pages/`.
 
 ### 4.10 OCR Pipeline (`digitisation_pipeline/`)
 
-**Port:** 8002  
-**Framework:** FastAPI + GLM-OCR (GPU required)
+**Ports:** 8002 (Tesseract), 8003 (Qwen)  
+**Framework:** FastAPI + Tesseract / Qwen VLM
 
-#### Endpoint
+#### Endpoint (both apps)
 
 | Method | Path | Input | Output |
 |--------|------|-------|--------|
-| POST | `/api/v1/jobs/upload` | `job_id`, images (multipart), `image_manifest`, `callback_base_url` | `{"status": "accepted", "queued_images": N}` |
+| POST | `/api/v1/jobs/upload` | `job_id`, images (multipart), `ocr_engine`, `fallback_policy`, `callback_base_url` | `{"status": "queued", "queued_images": N}` |
 
-#### Pipeline
+#### Three-Stage Pipeline
 
 ```
-+-------------+     +----------------------+     +----------------------+     +-------------------------+     +-------------+
-| Input Image |---->| YOLO text regions    |---->| GLM-OCR              |---->| Classifier (multistage) |---->| Result JSON |
-|             |     | (concat crops)       |     | local weights, GPU   |     | Pass 1 + Pass 2 (LLM)   |     |             |
-+-------------+     +----------------------+     +----------------------+     +-------------------------+     +-------------+
++-------------+     +----------------------+     +----------------------+     +------------------+     +-------------+
+| Input Image |---->| OCREngine            |---->| NEREngine            |---->| LLMVerifier      |---->| Result JSON |
+|             |     | Tesseract or Qwen    |     | Herbarium NER Model  |     | Validation &     |     |             |
++-------------+     +----------------------+     +----------------------+     | Correction       |     +-------------+
+                                                                              +------------------+
 ```
 
-1. **Region detection + OCR** (`glm_pipeline.py`) — YOLO finds text regions, crops are stacked flush into one image, GLM-OCR reads it (weights in `models/glm-ocr`, optional LoRA adapter via `GLM_ADAPTER_PATH`)
-2. **Pass 1** (`stages/pass1_*`) — regex candidates and taxonomy cross-check
-3. **Pass 2** (`stages/pass2_llm.py`) — RAG-guided LLM extraction/verification via Ollama (`LLM_MODEL`, e.g. `qwen2.5:7b-instruct` — a text LLM, unrelated to the removed Qwen VLM OCR engine)
-
-NER, Tesseract and the Qwen VLM engine were removed; GLM-OCR is the only engine and Laravel no longer sends `ocr_engine` / `fallback_policy`. GLM inference is serialised with a lock because background tasks share one GPU model.
+1. **OCR** (`OCREngine`) — extracts raw text from the image
+2. **NER** (`NEREngine`) — runs a trained model (`ner-models/herbarium_ner_model-darwincore-gbif2`) to identify species, localities, collectors, dates
+3. **LLM Verification** (`LLMVerifier`) — validates and corrects the NER output using an LLM
 
 **Output format:**
 ```json
@@ -737,7 +734,9 @@ NER, Tesseract and the Qwen VLM engine were removed; GLM-OCR is the only engine 
 }
 ```
 
-**Setup:** Place the GLM-OCR weights in `models/glm-ocr` (no downloader provided). Run `python cuda_check.py` to verify GPU. Start from `digitisation_pipeline/app` (flat imports).
+**Qwen variant** (`qwen_app.py`): Uses Qwen2.5-VL-3B-Instruct vision-language model with YOLOv8 text detection. Requires CUDA GPU. Config via `QWEN_MIN_PIXELS`, `QWEN_MAX_PIXELS`, `QWEN_GPU_INDEX`.
+
+**Setup:** Run `python hf_setup.py` once to download HuggingFace models. Run `python cuda_check.py` to verify GPU.
 
 ---
 
@@ -786,7 +785,7 @@ Images passing all hard checks are marked `accepted`. The callback to Laravel in
 | Git | Any | Version control |
 
 **Optional (for full pipeline):**
-- CUDA-capable GPU — required for GLM-OCR and Herbascan
+- CUDA-capable GPU — required for Qwen OCR and Herbascan
 - `cuda_check.py` verifies GPU availability
 
 ### Environment Variables
@@ -804,6 +803,8 @@ Copy `herbarium_digitisation/.env.example` to `herbarium_digitisation/.env` and 
 | `IQC_SERVICE_URL` | `http://127.0.0.1:9001` | Yes |
 | `OCR_PIPELINE_URL` | `http://127.0.0.1:8002` | Yes |
 | `IDENTIFICATION_API_URL` | `http://127.0.0.1:8001` | Yes |
+| `OCR_DEFAULT_ENGINE` | `tesseract` | Yes |
+| `OCR_FALLBACK_POLICY` | `per_image` | Yes |
 | `BROADCAST_CONNECTION` | `log` (dev) | Set to `reverb` for real-time updates |
 
 ### Installation Steps
@@ -838,7 +839,8 @@ cd digitisation_pipeline
 python -m venv .ocr-venv
 .\.ocr-venv\Scripts\activate
 pip install -r requirements.txt
-python cuda_check.py  # Verify GPU for GLM-OCR (weights go in models/glm-ocr)
+python hf_setup.py    # Downloads NER + LLM models (one-time, may be slow)
+python cuda_check.py  # Optional: verify GPU for Qwen
 ```
 
 #### 4. Image Quality Check
@@ -911,11 +913,18 @@ cd image_quality_check
 uvicorn app.main:app --host 0.0.0.0 --port 9001 --reload
 ```
 
-**OCR Pipeline (GLM-OCR — GPU required):**
+**OCR Pipeline (Tesseract):**
 ```powershell
-cd digitisation_pipeline\app
-..\.ocr-venv\Scripts\Activate.ps1
-python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
+cd digitisation_pipeline
+.\.ocr-venv\Scripts\Activate.ps1
+python -m uvicorn app.app:app --reload --host 0.0.0.0 --port 8002
+```
+
+**OCR Pipeline (Qwen — GPU required):**
+```powershell
+cd digitisation_pipeline
+.\.ocr-venv\Scripts\Activate.ps1
+python -m uvicorn qwen_app:app --reload --host 0.0.0.0 --port 8003
 ```
 
 ### LAN / Hotspot Access
@@ -1068,7 +1077,7 @@ php artisan optimize:clear    # Clears config, route, view caches
 | WebSocket not updating | Reverb not running | `php artisan reverb:start` |
 | Vite HMR broken on LAN | `hmr.host` not set | Update `vite.config.ts` with server IP |
 | OCR callback fails | Bearer token mismatch | Check `INTERNAL_CALLBACK_TOKEN` in `.env` |
-| GLM-OCR fails to start | No GPU / missing weights / wrong index | Run `python cuda_check.py`; check `models/glm-ocr` exists; set `GLM_GPU_INDEX` |
+| Qwen OCR fails to start | No GPU / wrong index | Run `python cuda_check.py`; set `QWEN_GPU_INDEX` |
 | CSS changes not showing | Tailwind v4 purge | Restart `npm run dev` |
 | Route not found | Wayfinder not regenerated | Restart `npm run dev` |
 | 419 CSRF error | Session expired | Refresh page; check `SESSION_DOMAIN` in `.env` |
@@ -1112,7 +1121,7 @@ php artisan optimize:clear    # Clears config, route, view caches
 | Queue worker death | High | If the queue worker process dies, all IQC jobs queue silently forever. Needs process supervision. |
 | Callback token rotation | Medium | Bearer tokens for microservice callbacks are static in `.env`. Rotating them requires updating `.env` on both Laravel and each microservice. |
 | Herbascan tight coupling | Medium | Herbascan is a separate repo with no formal contract. Updates to it can break callbacks without warning. |
-| GPU-only GLM path | Medium | The OCR service (port 8002) needs a GPU and local GLM weights; there is no CPU/Tesseract fallback, so OCR jobs fail on machines without them. |
+| GPU-only Qwen path | Low | Qwen OCR (port 8003) fails silently on CPU machines. `fallback_policy=per_image` falls back to Tesseract. |
 
 ### Technical Debt
 

@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import styled, { keyframes, useTheme } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
 import { imageNotFoundPlaceholder } from '@/lib/utils';
@@ -240,14 +239,6 @@ const ZoomControls = styled.div`
     z-index: 15;
 `;
 
-const ViewToggleControls = styled.div`
-    width: 100%;
-    display: flex;
-    justify-content: flex-end;
-    padding: 0 0.25rem 0.5rem;
-    z-index: 5;
-`;
-
 
 const DistributionCard = styled.div`
     background: ${(props) => props.theme.cardBg};
@@ -392,20 +383,15 @@ export default function PlantDetails() {
     const [position, setPosition] = useState({ x: 0, y: 0 });
     const [isDragging, setIsDragging] = useState(false);
     const [distResetSignal, setDistResetSignal] = useState(0);
-    const [imageView, setImageView] = useState<'display' | 'original'>('display');
 
     useEffect(() => {
         setImageLoading(true);
-    }, [plant?.sheet_image_path, imageView]);
+    }, [plant?.sheet_image_path]);
 
     useEffect(() => {
         setZoomScale(1);
         setPosition({ x: 0, y: 0 });
     }, [plant?.sheet_image_path]);
-
-    useEffect(() => {
-        setImageView('display');
-    }, [plant?.sheet_id]);
 
     useEffect(() => {
         if (!plant) {
@@ -724,34 +710,6 @@ export default function PlantDetails() {
                         {plant.sheet_original_path || plant.sheet_image_path ? (
                             <>
                                 {imageLoading && <ImageSkeleton />}
-                                {plant.has_corrected_version && (
-                                    <ViewToggleControls>
-                                        <ToggleGroup
-                                            type="single"
-                                            variant="outline"
-                                            value={imageView}
-                                            onValueChange={(value) => {
-                                                if (value) setImageView(value as 'display' | 'original');
-                                            }}
-                                            className="border-2 border-green-600 bg-white shadow-md"
-                                        >
-                                            <ToggleGroupItem
-                                                value="display"
-                                                aria-label={t('ocrResults.viewCorrected')}
-                                                className="font-semibold text-green-700 data-[state=on]:bg-green-600 data-[state=on]:text-white"
-                                            >
-                                                {t('ocrResults.viewCorrected')}
-                                            </ToggleGroupItem>
-                                            <ToggleGroupItem
-                                                value="original"
-                                                aria-label={t('ocrResults.viewOriginal')}
-                                                className="font-semibold text-green-700 data-[state=on]:bg-green-600 data-[state=on]:text-white"
-                                            >
-                                                {t('ocrResults.viewOriginal')}
-                                            </ToggleGroupItem>
-                                        </ToggleGroup>
-                                    </ViewToggleControls>
-                                )}
                                 <ZoomControls>
                                     <ZoomButton
                                         onClick={handleZoomIn}
@@ -790,9 +748,8 @@ export default function PlantDetails() {
                                     $y={position.y}
                                     $isDragging={isDragging}
                                     src={
-                                        imageView === 'original' && plant.has_corrected_version
-                                            ? plant.sheet_uncorrected_path
-                                            : plant.sheet_original_path ?? plant.sheet_image_path
+                                        plant.sheet_original_path ??
+                                        plant.sheet_image_path
                                     }
                                     alt={plant.scientific_name}
                                     onMouseDown={handleMouseDown}

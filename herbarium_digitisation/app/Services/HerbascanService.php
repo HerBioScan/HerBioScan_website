@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
 class HerbascanService
@@ -63,13 +64,11 @@ class HerbascanService
     }
 
     /**
-     * Submit images that are already stored on disk. Always reads the
-     * original upload - colour correction's output is for display/the
-     * herbarium record only and is never sent to HerbaScan, since its
-     * detection boxes need to be computed against the same image orientation
-     * the rotation metadata (passed alongside stored_path) assumes.
+     * Submit images that are already stored on disk. When an image carries a
+     * corrected_storage_path (colour correction succeeded and was archived to
+     * SeaweedFS), that corrected copy is sent instead of the original upload.
      *
-     * @param  array<int, array{stored_path:string, original_filename:string}> $images
+     * @param  array<int, array{stored_path:string, original_filename:string, corrected_storage_path?:string}> $images
      */
     public function submitStoredImages(
         string $jobId,
@@ -83,13 +82,19 @@ class HerbascanService
         $attachedCount = 0;
 
         foreach ($images as $image) {
-            $absolutePath = $this->uploadStorage->absolutePath($image['stored_path']);
+            $correctedStoragePath = $image['corrected_storage_path'] ?? null;
 
-            if (!file_exists($absolutePath)) {
-                throw new RuntimeException("HerbaScan submission file not found: {$absolutePath}");
+            if ($correctedStoragePath && Storage::disk('s3')->exists($correctedStoragePath)) {
+                $content = Storage::disk('s3')->get($correctedStoragePath);
+            } else {
+                $absolutePath = $this->uploadStorage->absolutePath($image['stored_path']);
+
+                if (!file_exists($absolutePath)) {
+                    throw new RuntimeException("HerbaScan submission file not found: {$absolutePath}");
+                }
+
+                $content = fopen($absolutePath, 'rb');
             }
-
-            $content = fopen($absolutePath, 'rb');
 
             $request = $request->attach(
                 'files',

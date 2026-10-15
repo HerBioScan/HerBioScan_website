@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { ServiceStatusBadge } from '@/components/service-status-badge';
 import {
     Dialog,
     DialogContent,
@@ -17,11 +18,6 @@ import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { buildMainWorkflowProgress } from '@/lib/workflow-progress';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
-import {
-    ACCEPT,
-    filesFromDrop,
-    filterImages,
-} from '@/lib/imageFiles';
 import {
     PageContainer,
     MainContent,
@@ -179,8 +175,6 @@ const ThumbnailRow = styled.div`
     gap: 1rem;
     margin: 1rem 0 1.5rem 0;
     flex-wrap: wrap;
-    max-height: 16rem; /* big folder batches scroll instead of pushing the page down */
-    overflow-y: auto;
 `;
 
 const ThumbBox = styled.div<{ $isActive: boolean }>`
@@ -215,6 +209,12 @@ const ThumbImage = styled.img<{ $rotation: number }>`
     object-fit: cover;
     transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
     transform-origin: center;
+`;
+
+const ThumbNumber = styled.span`
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    color: ${(props) => props.theme.mutedText};
 `;
 
 const PreviewContainer = styled.div`
@@ -393,6 +393,59 @@ const RunNameInput = styled.input`
     }
 `;
 
+const SelectLabel = styled.label`
+    display: block;
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    color: ${(props) => props.theme.mutedText};
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.35rem;
+`;
+
+const OcrEngineSelect = styled.select`
+    width: 100%;
+    padding: 0.65rem 2.25rem 0.65rem 0.9rem;
+    border-radius: 0.6rem;
+    border: 1.5px solid ${(props) => props.theme.mutedText}40;
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+    color: ${(props) => props.theme.text};
+    outline: none;
+    margin-bottom: 0.75rem;
+    box-sizing: border-box;
+    background-color: ${(props) => props.theme.cardBg};
+    appearance: none;
+    cursor: pointer;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    background-image: ${(props) =>
+        `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='${encodeURIComponent(
+            props.theme.mutedText,
+        )}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='4 6 8 10 12 6'/%3E%3C/svg%3E")`};
+    background-repeat: no-repeat;
+    background-position: right 0.85rem center;
+    background-size: 0.75rem;
+
+    &:hover {
+        border-color: ${(props) => props.theme.accent}99;
+    }
+
+    &:focus {
+        border-color: ${(props) => props.theme.accent};
+        box-shadow: 0 0 0 3px ${(props) => props.theme.accent}22;
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+
+    option {
+        background: ${(props) => props.theme.cardBg};
+        color: ${(props) => props.theme.text};
+    }
+`;
+
 const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
     margin-top: 0.75rem;
     padding: 0.65rem 0.9rem;
@@ -405,8 +458,17 @@ const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
     box-sizing: border-box;
     overflow-wrap: break-word;
     word-break: break-word;
-    max-height: 6rem;
-    overflow-y: auto;
+`;
+
+const AddThumbButton = styled(ThumbBox)`
+    border: 2px dashed ${(props) => props.theme.mutedText};
+    color: ${(props) => props.theme.mutedText};
+    font-size: ${typography.sizes.large};
+    font-weight: 400;
+    &:hover {
+        border-color: ${(props) => props.theme.accent};
+        color: ${(props) => props.theme.accent};
+    }
 `;
 
 const DeleteButton = styled.button`
@@ -485,6 +547,12 @@ const OverrideBadge = styled.div`
 export default function Digitisation() {
     const { t } = useTranslation();
 
+    type OcrConfigProps = {
+        default_engine?: string | null;
+        engines?: string[] | null;
+        fallback_policy?: string | null;
+    };
+
     type PipelineSettingsProps = {
         iqc_enabled?: boolean;
         cc_enabled?: boolean;
@@ -493,6 +561,7 @@ export default function Digitisation() {
     };
 
     type PageProps = {
+        ocrConfig?: OcrConfigProps;
         pipelineSettings?: PipelineSettingsProps;
         auth?: { user?: { id: number; name?: string } | null };
     };
@@ -529,6 +598,25 @@ export default function Digitisation() {
 
     const page = usePage<PageProps>();
     const iqcEnabled = page.props.pipelineSettings?.iqc_enabled ?? true;
+    const configuredEngines = Array.isArray(page.props.ocrConfig?.engines)
+        ? page.props.ocrConfig?.engines
+              .filter(
+                  (engine): engine is string =>
+                      typeof engine === 'string' && engine.trim() !== '',
+              )
+              .map((engine) => engine.trim().toLowerCase())
+        : [];
+    const allowedOcrEngines =
+        configuredEngines.length > 0
+            ? Array.from(new Set(configuredEngines))
+            : ['glm', 'tesseract', 'qwen'];
+    const configuredDefaultEngine =
+        typeof page.props.ocrConfig?.default_engine === 'string'
+            ? page.props.ocrConfig.default_engine.trim().toLowerCase()
+            : '';
+    const defaultOcrEngine = allowedOcrEngines.includes(configuredDefaultEngine)
+        ? configuredDefaultEngine
+        : allowedOcrEngines[0];
     const pipelineStages: Array<{
         key: keyof PipelineSettingsProps;
         label: string;
@@ -543,6 +631,8 @@ export default function Digitisation() {
     const [files, setFiles] = useState<(File | null)[]>([null]);
     const [activeIndex, setActiveIndex] = useState(0);
     const [runName, setRunName] = useState('');
+    const [selectedOcrEngine, setSelectedOcrEngine] =
+        useState(defaultOcrEngine);
     const [statusMsg, setStatusMsg] = useState<{
         type: 'success' | 'error';
         text: string;
@@ -697,6 +787,16 @@ export default function Digitisation() {
     useEffect(() => {
         return () => stopPolling();
     }, []);
+
+    useEffect(() => {
+        setSelectedOcrEngine((current) => {
+            if (allowedOcrEngines.includes(current)) {
+                return current;
+            }
+
+            return defaultOcrEngine;
+        });
+    }, [defaultOcrEngine, allowedOcrEngines.join('|')]);
 
     const resetIqcState = () => {
         stopPolling();
@@ -1096,20 +1196,10 @@ export default function Digitisation() {
                 date: formatDisplayDateTime(new Date()),
             });
         const csrfToken = resolveXsrfCookie();
+        const data = new FormData();
 
-        // XAMPP caps a request at 20 files / 40 MB, so send the batch in
-        // chunks that append to one job; only the last one starts IQC.
-        const chunks: File[][] = [];
-        let chunkBytes = 0;
-        uploadEntries.forEach(({ file }) => {
-            const last = chunks[chunks.length - 1];
-            if (!last || last.length >= 10 || chunkBytes + file.size > 30e6) {
-                chunks.push([]);
-                chunkBytes = 0;
-            }
-            chunks[chunks.length - 1].push(file);
-            chunkBytes += file.size;
-        });
+        data.append('run_name', name);
+        uploadEntries.forEach(({ file }) => data.append('files[]', file));
 
         stopPolling();
         setCurrentJobId(null);
@@ -1141,56 +1231,30 @@ export default function Digitisation() {
         });
 
         try {
-            let newJobId: string | undefined;
-            let sent = 0;
+            const response = await fetch('/digitisation', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(csrfToken !== ''
+                        ? {
+                              'X-XSRF-TOKEN': csrfToken,
+                          }
+                        : {}),
+                },
+                credentials: 'include',
+                body: data,
+            });
 
-            for (const [i, chunk] of chunks.entries()) {
-                const data = new FormData();
-                data.append('run_name', name);
-                data.append('finalize', i === chunks.length - 1 ? '1' : '0');
-                if (newJobId) data.append('job_id', newJobId);
-                chunk.forEach((file) => data.append('files[]', file));
+            const payload = await response.json().catch(() => ({}));
 
-                const response = await fetch('/digitisation', {
-                    method: 'POST',
-                    headers: {
-                        Accept: 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest',
-                        ...(csrfToken !== ''
-                            ? {
-                                  'X-XSRF-TOKEN': csrfToken,
-                              }
-                            : {}),
-                    },
-                    credentials: 'include',
-                    body: data,
-                });
-
-                const payload = await response.json().catch(() => ({}));
-
-                if (!response.ok) {
-                    throw new Error(
-                        payload.message || t('digitisation.msg.uploadFailed'),
-                    );
-                }
-
-                newJobId = payload.job_id as string | undefined;
-
-                if (!newJobId) {
-                    throw new Error(t('digitisation.msg.noJobId'));
-                }
-
-                sent += chunk.length;
-                if (i < chunks.length - 1) {
-                    setStatusMsg({
-                        type: 'success',
-                        text: t('digitisation.msg.uploadingProgress', {
-                            done: sent,
-                            n: uploadEntries.length,
-                        }),
-                    });
-                }
+            if (!response.ok) {
+                throw new Error(
+                    payload.message || t('digitisation.msg.uploadFailed'),
+                );
             }
+
+            const newJobId = payload.job_id as string | undefined;
 
             if (!newJobId) {
                 throw new Error(t('digitisation.msg.noJobId'));
@@ -1210,71 +1274,37 @@ export default function Digitisation() {
         }
     };
 
-    // Place picked/dropped files into the slots and upload them straight away.
-    const stageFiles = (incoming: File[]) => {
-        const { accepted, skipped } = filterImages(incoming);
+    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const selectedFiles = event.target.files
+            ? Array.from(event.target.files)
+            : [];
+        if (selectedFiles.length === 0) return;
 
-        if (accepted.length === 0) {
-            if (skipped > 0) {
-                setStatusMsg({
-                    type: 'error',
-                    text: t('digitisation.msg.noImagesInSelection', {
-                        n: skipped,
-                    }),
-                });
-            }
-            return;
+        const startIndex = activeIndex;
+        const requiredLength = startIndex + selectedFiles.length;
+
+        const nextImages = [...images];
+        const nextFiles = [...files];
+
+        while (nextImages.length < requiredLength) {
+            nextImages.push(null);
+            nextFiles.push(null);
         }
 
-        // A pick after an upload has started begins a fresh batch (the old
-        // files already belong to their own job and must not be re-uploaded).
-        const startFresh = currentJobId !== null;
-        if (startFresh) resetIqcState();
-
-        const nextImages = startFresh ? [] : [...images];
-        const nextFiles = startFresh ? [] : [...files];
-        let cursor = 0;
-        let firstNew = -1;
-
-        accepted.forEach((file) => {
-            // Fill empty slots first, then extend.
-            while (cursor < nextFiles.length && nextFiles[cursor] !== null) {
-                cursor++;
-            }
-            if (cursor === nextFiles.length) {
-                nextImages.push(null);
-                nextFiles.push(null);
-            }
-            nextImages[cursor] = URL.createObjectURL(file);
-            nextFiles[cursor] = file;
-            if (firstNew < 0) firstNew = cursor;
+        selectedFiles.forEach((file, offset) => {
+            const slotIndex = startIndex + offset;
+            nextImages[slotIndex] = URL.createObjectURL(file);
+            nextFiles[slotIndex] = file;
         });
 
         setImages(nextImages);
         setFiles(nextFiles);
-        setActiveIndex(firstNew);
-        setStatusMsg(
-            skipped > 0
-                ? {
-                      type: 'success',
-                      text: t('digitisation.msg.nonImagesSkipped', {
-                          n: skipped,
-                      }),
-                  }
-                : null,
-        );
+        setStatusMsg(null);
         void submitForIqc(nextFiles);
-    };
 
-    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        stageFiles(event.target.files ? Array.from(event.target.files) : []);
-        // Reset so picking the same files/folder again re-fires onChange.
-        event.target.value = '';
-    };
-
-    const handleDrop = async (event: React.DragEvent<HTMLElement>) => {
-        event.preventDefault();
-        stageFiles(await filesFromDrop(event.dataTransfer));
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
     };
 
     const handleNextStep = () => {
@@ -1325,7 +1355,10 @@ export default function Digitisation() {
                         : {}),
                 },
                 credentials: 'include',
-                body: JSON.stringify({}),
+                body: JSON.stringify({
+                    ocr_engine: selectedOcrEngine,
+                    fallback_policy: 'none',
+                }),
             },
         )
             .then(async (response) => {
@@ -1382,6 +1415,12 @@ export default function Digitisation() {
             .finally(() => {
                 setIsSubmittingBatch(false);
             });
+    };
+
+    const addImageSlot = () => {
+        setImages((prev) => [...prev, null]);
+        setFiles((prev) => [...prev, null]);
+        setActiveIndex(images.length);
     };
 
     const removeImageSlot = (index: number) => {
@@ -1584,6 +1623,16 @@ export default function Digitisation() {
                             }))}
                         />
                     </Header>
+                    <ServiceStatusBadge
+                        services={[
+                            'laravel',
+                            'database',
+                            'reverb',
+                            'iqc',
+                            'cc',
+                            'ocr',
+                        ]}
+                    />
                 </HeaderRow>
 
                 <LayoutGrid>
@@ -1780,41 +1829,42 @@ export default function Digitisation() {
                             {t('digitisation.singleOrMultiple')}
                         </SectionTitle>
 
-                        {images.some(Boolean) && (
-                            <ThumbnailRow>
-                                {images.map((img, i) =>
-                                    img ? (
-                                        <ThumbBox
-                                            key={i}
-                                            $isActive={activeIndex === i}
-                                            onClick={() => setActiveIndex(i)}
-                                        >
-                                            <ThumbImage
-                                                src={img}
-                                                alt={t(
-                                                    'digitisation.specimenAlt',
-                                                    { n: i + 1 },
-                                                )}
-                                                $rotation={
-                                                    slotRotationCorrections[
-                                                        i
-                                                    ] ?? 0
-                                                }
-                                            />
-                                        </ThumbBox>
-                                    ) : null,
-                                )}
-                            </ThumbnailRow>
-                        )}
+                        <ThumbnailRow>
+                            {images.map((img, i) => (
+                                <ThumbBox
+                                    key={i}
+                                    $isActive={activeIndex === i}
+                                    onClick={() => setActiveIndex(i)}
+                                >
+                                    {img ? (
+                                        <ThumbImage
+                                            src={img}
+                                            alt={t('digitisation.specimenAlt', {
+                                                n: i + 1,
+                                            })}
+                                            $rotation={
+                                                slotRotationCorrections[i] ?? 0
+                                            }
+                                        />
+                                    ) : (
+                                        <ThumbNumber>{i + 1}</ThumbNumber>
+                                    )}
+                                </ThumbBox>
+                            ))}
 
-                        <DropzoneLabel
-                            onDragOver={(event) => event.preventDefault()}
-                            onDrop={(event) => void handleDrop(event)}
-                        >
+                            <AddThumbButton
+                                $isActive={false}
+                                onClick={addImageSlot}
+                            >
+                                +
+                            </AddThumbButton>
+                        </ThumbnailRow>
+
+                        <DropzoneLabel>
                             <input
                                 type="file"
                                 hidden
-                                accept={ACCEPT}
+                                accept="image/*"
                                 multiple
                                 onChange={handleFileChange}
                                 ref={fileInputRef}
@@ -1917,6 +1967,30 @@ export default function Digitisation() {
                             value={runName}
                             onChange={(e) => setRunName(e.target.value)}
                         />
+
+                        <SelectLabel htmlFor="ocr-engine-select">
+                            {t('digitisation.ocrEngine')}
+                        </SelectLabel>
+                        <OcrEngineSelect
+                            id="ocr-engine-select"
+                            value={selectedOcrEngine}
+                            onChange={(event) =>
+                                setSelectedOcrEngine(event.target.value)
+                            }
+                            disabled={isSubmittingBatch}
+                        >
+                            {allowedOcrEngines.map((engine) => (
+                                <option key={engine} value={engine}>
+                                    {engine === 'qwen'
+                                        ? 'Qwen OCR'
+                                        : engine === 'tesseract'
+                                          ? 'Tesseract OCR'
+                                          : engine === 'glm'
+                                            ? 'GLM OCR'
+                                            : engine}
+                                </option>
+                            ))}
+                        </OcrEngineSelect>
 
                         <NextButton
                             onClick={handleNextStep}

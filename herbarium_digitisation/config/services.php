@@ -104,6 +104,12 @@ return [
         'url' => env('OCR_PIPELINE_URL', 'http://127.0.0.1:8002'),
         'callback_base_url' => env('OCR_CALLBACK_BASE_URL'),
         'callback_token' => env('OCR_CALLBACK_TOKEN'),
+        'default_engine' => env('OCR_DEFAULT_ENGINE', 'tesseract'),
+        'fallback_policy' => env('OCR_FALLBACK_POLICY', 'none'),
+        'engines' => array_values(array_filter(array_map(
+            static fn($engine) => strtolower(trim((string) $engine)),
+            explode(',', (string) env('OCR_ALLOWED_ENGINES', 'tesseract,qwen'))
+        ), static fn($engine) => $engine !== '')),
     ],
 
     /*
