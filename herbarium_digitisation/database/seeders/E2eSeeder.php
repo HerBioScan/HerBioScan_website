@@ -22,6 +22,7 @@ class E2eSeeder extends Seeder
             'pending-approve@example.com' => 'pending',
             'pending-decline@example.com' => 'pending',
             'twofa@example.com' => 'active', // enables 2FA during the auth spec
+            'settings@example.com' => 'active', // profile/password/locale changes (browse/profile-settings spec)
         ];
 
         foreach ($accounts as $email => $status) {
