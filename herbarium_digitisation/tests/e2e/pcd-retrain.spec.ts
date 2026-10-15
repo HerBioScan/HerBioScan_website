@@ -49,7 +49,7 @@ test.describe('admin', () => {
         page,
     }) => {
         const start = page.getByRole('button', { name: 'Start Retrain' });
-        test.skip(!(await start.isEnabled().catch(() => false)), 'dataset not ready or a run is active');
+        test.skip(!(await start.isEnabled({ timeout: 2000 }).catch(() => false)), 'dataset not ready or a run is active');
 
         const posts: string[] = [];
         page.on('request', (r) => {

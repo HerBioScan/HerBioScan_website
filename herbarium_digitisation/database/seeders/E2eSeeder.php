@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\PcdRetrainRun;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -34,5 +35,16 @@ class E2eSeeder extends Seeder
                 ],
             );
         }
+
+        // Finished PCD retrain runs, so the admin page has rows to render and wrong-state
+        // guards to hit without Herbascan. Never seed pending/running: that would block Start.
+        PcdRetrainRun::firstOrCreate(
+            ['external_run_id' => 'e2e-run-failed'],
+            ['status' => 'failed', 'epochs' => 5, 'error_message' => 'e2e seeded failure', 'failed_at' => now()],
+        );
+        PcdRetrainRun::firstOrCreate(
+            ['external_run_id' => 'e2e-run-completed'],
+            ['status' => 'completed', 'epochs' => 5, 'baseline_weights_sha256' => str_repeat('a', 64), 'completed_at' => now()],
+        );
     }
 }
