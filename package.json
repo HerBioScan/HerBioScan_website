@@ -1,0 +1,28 @@
+{
+  "name": "cos40005_computing_technology_project_a",
+  "version": "1.0.0",
+  "description": "1. run `composer install` to download all available dependencies for the backend\r 2. run `npm install` for all frontend dependencies such as React and other libraries\r 3. run `cp .env.example .env` to get a copy of the Laravel environment file\r    3.1. check and edit configuration for database connection as well as ensure that XAMPP is running the local MySQL server\r 4. generate an encryption key by running 'php artisan key:generate'",
+  "main": "index.js",
+  "scripts": {
+    "e2e:build": "npm --prefix herbarium_digitisation run build",
+    "e2e": "playwright test --grep-invert @real",
+    "e2e:real": "playwright test --grep @real",
+    "e2e:ui": "playwright test --ui --grep-invert @real"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PhyllisYong/COS40005_Computing_Technology_Project_A.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/PhyllisYong/COS40005_Computing_Technology_Project_A/issues"
+  },
+  "homepage": "https://github.com/PhyllisYong/COS40005_Computing_Technology_Project_A#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.64.0",
+    "@types/node": "^26.6.5"
+  }
+}

@@ -54,3 +54,14 @@ vendor
 ./update-ip.ps1
 /update-ip.ps1
 docker-compose.yml
+
+# Playwright
+node_modules/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+/.claude
