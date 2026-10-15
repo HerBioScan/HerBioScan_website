@@ -1272,6 +1272,143 @@ const PcdBoxSwatch = styled.span<{ $color: string }>`
     flex-shrink: 0;
 `;
 
+// ─── Class guide (body of the guide sheet) ──────────────────────────────────
+
+const guideLabel: React.CSSProperties = {
+    fontSize: '0.7rem',
+    fontWeight: 700,
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    opacity: 0.55,
+    margin: '0 0 0.4rem',
+};
+
+// One row per class (sample or tinted swatch tile + name + description), then the
+// leaf rule as a callout, then the edge cases tucked away until asked for.
+function PcdClassGuide({ samples }: { samples: Record<number, string> }) {
+    const { t } = useTranslation();
+
+    return (
+        <div style={{ padding: '0 1rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+            <section>
+                <h3 style={guideLabel}>{t('annotate.pcd.classes')}</h3>
+                {PCD_CLASSES.map((c, i) => (
+                    <div
+                        key={c.id}
+                        style={{
+                            display: 'flex',
+                            gap: '0.75rem',
+                            alignItems: 'center',
+                            padding: '0.6rem 0',
+                            borderTop: i ? '1px solid var(--border)' : undefined,
+                        }}
+                    >
+                        {samples[c.id] ? (
+                            <img
+                                src={samples[c.id]}
+                                alt={c.name}
+                                loading="lazy"
+                                style={{
+                                    width: 48,
+                                    height: 48,
+                                    flexShrink: 0,
+                                    objectFit: 'cover',
+                                    borderRadius: 8,
+                                    boxShadow: `0 0 0 2px ${c.color}`,
+                                }}
+                            />
+                        ) : (
+                            <div
+                                aria-hidden
+                                style={{
+                                    width: 48,
+                                    height: 48,
+                                    flexShrink: 0,
+                                    borderRadius: 8,
+                                    display: 'grid',
+                                    placeItems: 'center',
+                                    background: `color-mix(in srgb, ${c.color} 16%, transparent)`,
+                                }}
+                            >
+                                <PcdBoxSwatch $color={c.color} style={{ width: '1rem', height: '1rem' }} />
+                            </div>
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>
+                                {c.name} <span style={{ fontWeight: 500, opacity: 0.45 }}>· {c.id}</span>
+                            </div>
+                            <div style={{ fontSize: '0.78rem', opacity: 0.7, lineHeight: 1.35 }}>
+                                {t(`annotate.pcd.classDesc.${c.name}`)}
+                            </div>
+                        </div>
+                    </div>
+                ))}
+            </section>
+
+            <section
+                style={{
+                    borderRadius: 10,
+                    padding: '0.75rem 0.9rem',
+                    background: 'var(--muted)',
+                    fontSize: '0.8rem',
+                    lineHeight: 1.45,
+                }}
+            >
+                <div style={{ fontWeight: 600, marginBottom: '0.35rem' }}>{t('annotate.pcd.traceQuestion')}</div>
+                <p style={{ margin: '0 0 0.25rem' }}>
+                    <b>{t('annotate.pcd.yes')}</b>
+                    {t('annotate.pcd.yesBody')}
+                </p>
+                <p style={{ margin: 0 }}>
+                    <b>{t('annotate.pcd.no')}</b>
+                    {t('annotate.pcd.noBody')}
+                </p>
+            </section>
+
+            <details>
+                <summary style={{ ...guideLabel, margin: 0, cursor: 'pointer' }}>
+                    {t('annotate.pcd.edgeCases')} ({PCD_EDGE_CASES.length})
+                </summary>
+                <div style={{ marginTop: '0.4rem' }}>
+                    {PCD_EDGE_CASES.map((ec, i) => {
+                        const cls = PCD_CLASSES.find((c) => c.name === ec.cls);
+                        return (
+                            <div
+                                key={ec.key}
+                                style={{
+                                    display: 'flex',
+                                    gap: '0.6rem',
+                                    alignItems: 'baseline',
+                                    padding: '0.45rem 0',
+                                    borderTop: i ? '1px solid var(--border)' : undefined,
+                                    fontSize: '0.78rem',
+                                    lineHeight: 1.4,
+                                }}
+                            >
+                                <span
+                                    style={{
+                                        flex: '0 0 6.5rem',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '0.4rem',
+                                        fontWeight: 600,
+                                        opacity: cls ? 1 : 0.55,
+                                    }}
+                                >
+                                    {/* skip has no class colour; keep the swatch column so labels line up */}
+                                    {cls ? <PcdBoxSwatch $color={cls.color} /> : <span style={{ width: '0.8rem', flexShrink: 0 }} />}
+                                    {cls ? cls.name : t('annotate.pcd.skip')}
+                                </span>
+                                <span style={{ opacity: 0.8 }}>{t(`annotate.pcd.edge.${ec.key}`)}</span>
+                            </div>
+                        );
+                    })}
+                </div>
+            </details>
+        </div>
+    );
+}
+
 const PcdBoxList = styled.div`
     display: flex;
     flex-direction: column;
@@ -3685,72 +3822,7 @@ export default function AdminAnnotate() {
                                             </SheetDescription>
                                         </SheetHeader>
 
-                                        <div style={{ padding: '0 1rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                                            <div>
-                                                <h3 style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.6rem' }}>
-                                                    {t('annotate.pcd.classes')}
-                                                </h3>
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-                                                    {PCD_CLASSES.map((c) => (
-                                                        <div key={c.id} style={{ display: 'flex', gap: '0.6rem', alignItems: 'flex-start' }}>
-                                                            <PcdBoxSwatch $color={c.color} style={{ marginTop: '0.3rem' }} />
-                                                            <div style={{ flex: 1, minWidth: 0 }}>
-                                                                <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>
-                                                                    {c.id} · {c.name}
-                                                                </div>
-                                                                <div style={{ fontSize: '0.8rem', opacity: 0.75 }}>
-                                                                    {t(`annotate.pcd.classDesc.${c.name}`)}
-                                                                </div>
-                                                            </div>
-                                                            {pcdClassSamples[c.id] ? (
-                                                                <img
-                                                                    src={pcdClassSamples[c.id]}
-                                                                    alt={c.name}
-                                                                    loading="lazy"
-                                                                    style={{
-                                                                        flexShrink: 0,
-                                                                        width: 96,
-                                                                        height: 72,
-                                                                        objectFit: 'contain',
-                                                                        borderRadius: 8,
-                                                                        background: 'rgba(0,0,0,0.05)',
-                                                                        border: `2px solid ${c.color}`,
-                                                                    }}
-                                                                />
-                                                            ) : null}
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
-
-                                            <div>
-                                                <h3 style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.6rem' }}>
-                                                    {t('annotate.pcd.traceQuestion')}
-                                                </h3>
-                                                <p style={{ fontSize: '0.85rem', margin: '0 0 0.3rem' }}>
-                                                    <b>{t('annotate.pcd.yes')}</b>
-                                                    {t('annotate.pcd.yesBody')}
-                                                </p>
-                                                <p style={{ fontSize: '0.85rem', margin: 0 }}>
-                                                    <b>{t('annotate.pcd.no')}</b>
-                                                    {t('annotate.pcd.noBody')}
-                                                </p>
-                                            </div>
-
-                                            <div>
-                                                <h3 style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.6rem' }}>
-                                                    {t('annotate.pcd.edgeCases')}
-                                                </h3>
-                                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                                                    {PCD_EDGE_CASES.map((ec) => (
-                                                        <p key={ec.key} style={{ fontSize: '0.8rem', margin: 0 }}>
-                                                            <b>{ec.cls === 'skip' ? t('annotate.pcd.skip') : ec.cls}:</b>{' '}
-                                                            <span style={{ opacity: 0.85 }}>{t(`annotate.pcd.edge.${ec.key}`)}</span>
-                                                        </p>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        </div>
+                                        <PcdClassGuide samples={pcdClassSamples} />
                                     </SheetContent>
                                 </Sheet>
                             </PcdEditorToolbar>
