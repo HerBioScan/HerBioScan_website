@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -75,6 +75,14 @@ test.describe('digitisation page', () => {
     });
 
     test('drag-and-drop stages files', async ({ page }) => {
+        // The page uploads on pick for quality check. Never let that reach the real endpoint:
+        // it writes to object storage (unreachable here) and the single-threaded server then
+        // stalls the *next* test's navigation until the write times out.
+        await page.route('**/digitisation', (route) =>
+            route.request().method() === 'POST'
+                ? route.fulfill({ status: 500, json: { message: 'e2e: upload stubbed' } })
+                : route.continue(),
+        );
         const dataTransfer = await page.evaluateHandle((b64) => {
             const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
             const dt = new DataTransfer();

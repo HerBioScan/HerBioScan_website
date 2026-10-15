@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../fixtures';
 import { ADMIN_STATE, USER_STATE } from '../env';
 import { postAsSession } from '../helpers/api';
 

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { ADMIN_STATE, GUEST_STATE } from './env';
 
 // Read-only checks of the admin PCD retrain page against the e2e app.

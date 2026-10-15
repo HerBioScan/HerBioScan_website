@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../fixtures';
 import { GUEST_STATE } from '../env';
 
 const PROTECTED = ['/', '/history', '/digitisation', '/identification', '/profile', '/manual-annotation'];

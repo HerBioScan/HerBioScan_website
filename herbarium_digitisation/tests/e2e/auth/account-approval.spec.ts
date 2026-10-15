@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '../fixtures';
+import type { Page } from '@playwright/test';
 import { ADMIN_STATE, GUEST_STATE } from '../env';
 
 // Registration is an access request (email only) that an admin approves or declines.

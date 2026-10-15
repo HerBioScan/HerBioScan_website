@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '../fixtures';
+import type { Page } from '@playwright/test';
 import { ADMIN, GUEST_STATE, USER } from '../env';
 
 // All specs here start logged out. Messages come from AuthController@login.

@@ -31,6 +31,8 @@ export default defineConfig({
     // `php artisan serve` is single-threaded on Windows; parallel workers just time out.
     workers: Number(process.env.E2E_WORKERS ?? 1),
     reporter: 'html',
+    // slow single-threaded server: 5 s is too tight for redirects after mail/notification work
+    expect: { timeout: 10_000 },
     use: {
         baseURL: BASE_URL,
         trace: 'on-first-retry',
