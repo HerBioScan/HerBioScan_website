@@ -17,6 +17,7 @@ use App\Http\Controllers\MobileScanController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PcdAnnotationController;
 use App\Http\Controllers\PredictController;
+use App\Http\Controllers\SegmentationReviewController;
 use App\Http\Controllers\ServiceStatusController;
 use App\Http\Controllers\SpeciesController;
 use App\Http\Controllers\SpeciesDistributionController;
@@ -48,6 +49,17 @@ Route::middleware('auth')->group(function () {
     Route::get('/species', [SpeciesController::class, 'index'])->name('species.index');
     Route::get('/species/{plantId}', [SpeciesController::class, 'show'])->name('species.show');
     Route::inertia('/job', 'user/job')->name('job');
+
+    // Segmentation review (what HerbaScan segmented, per sheet). Distinct from /digitisation/review,
+    // which is the image-quality (IQC) review. Owner-or-admin is enforced in the controller.
+    Route::get('/digitisation/jobs/{externalJobId}/segmentation', [SegmentationReviewController::class, 'page'])
+        ->name('segmentation.review');
+    Route::get('/api/segmentation-review/{externalJobId}', [SegmentationReviewController::class, 'sheets'])
+        ->name('segmentation.review.sheets');
+    Route::get('/api/segmentation-review/{externalJobId}/images/{imageId}', [SegmentationReviewController::class, 'sheet'])
+        ->name('segmentation.review.sheet');
+    Route::get('/api/segmentation-review/{externalJobId}/images/{imageId}/image', [SegmentationReviewController::class, 'image'])
+        ->name('segmentation.review.image');
     Route::inertia('/history', 'user/history')->name('history');
     // Route::inertia('/profile', 'user/profile')->name('profile');
     Route::get('/profile', function () {

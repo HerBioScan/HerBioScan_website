@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\SubmitDigitisationJobRequest;
 use App\Models\ExtractJob;
 use App\Models\ExtractJobArtifact;
+use App\Models\ExtractJobComponent;
 use App\Models\PipelineSetting;
 use App\Services\DigitisationIngestionService;
 use App\Services\DigitisationJobStateService;
@@ -27,10 +28,10 @@ use Throwable;
 
 class DigitisationController extends Controller
 {
-    // No callback received while actively submitted for this long â†’ treat as stuck.
+    // No callback received while actively submitted for this long → treat as stuck.
     private const STUCK_AFTER_MINUTES = 15;
 
-    // SQL twin of getJobCategory() in resources/js/pages/user/job.tsx â€” keep in sync.
+    // SQL twin of getJobCategory() in resources/js/pages/user/job.tsx — keep in sync.
     // Order matters: pending review, then completed, then failed, else in progress.
     private const JOB_CATEGORY_SQL = "CASE
         WHEN iqc_status = 'completed' AND (ocr_status IS NULL OR ocr_status = 'pending')
@@ -135,6 +136,8 @@ class DigitisationController extends Controller
                 ->whereNull('pcd_resumed_at')])
             ->withCount(['images as detection_review_total_count' => fn($query) => $query
                 ->whereNotNull('detections_payload')])
+            ->withCount(['images as segmentation_unreviewed_count' => fn($query) => $query
+                ->where('review_status', 'pending')])
             ->tap($visible)
             ->when(
                 in_array($filter, ['pending_review', 'successful', 'processing', 'failed'], true),
@@ -146,7 +149,7 @@ class DigitisationController extends Controller
             ->orderByDesc('job_id')
             ->paginate($perPage);
 
-        $items = $jobs->getCollection()->map(function (ExtractJob $job) {
+        $items = $jobs->getCollection()->map(function (ExtractJob $job) use ($request) {
             $previewImage = $job->images->firstWhere('accepted_for_submission', true)
                 ?? $job->images->first();
 
@@ -188,6 +191,10 @@ class DigitisationController extends Controller
                 'is_stuck' => $this->isJobStuck($job),
                 'awaiting_detection_review_count' => $job->awaitingDetectionReviewCount(),
                 'detection_review_total_count' => (int) ($job->detection_review_total_count ?? 0),
+                // Sheets whose segmentation nobody has looked at yet. Not the same thing as
+                // pending_review below, which is the pre-submission quality-check state.
+                'segmentation_unreviewed_count' => (int) ($job->segmentation_unreviewed_count ?? 0),
+                'segmentation_review_url' => $this->segmentationReviewUrl($job, $request),
                 'pending_review' => $isPendingReview,
                 'preview_url' => $previewImage
                     ? ($previewImage->thumbnail_path
@@ -344,7 +351,7 @@ class DigitisationController extends Controller
     /**
      * A job is "stuck" when it was submitted to OCR or HerbaScan but neither
      * service has reported a terminal status, and nothing has updated the row
-     * in a while â€” e.g. the microservice process died without ever posting a
+     * in a while — e.g. the microservice process died without ever posting a
      * failure callback (see HerbaScan OOM-kill: dies silently, mid-batch).
      */
     private function isJobStuck(ExtractJob $job): bool
@@ -368,7 +375,7 @@ class DigitisationController extends Controller
             return false;
         }
 
-        // Waiting on a human to review detections is not "stuck" â€” a retry
+        // Waiting on a human to review detections is not "stuck" — a retry
         // would resubmit the batch and discard the pending review.
         if ($job->awaitingDetectionReviewCount() > 0) {
             return false;
@@ -455,7 +462,7 @@ class DigitisationController extends Controller
 
     /**
      * Reset a failed job's OCR/HerbaScan state and resubmit its already-accepted
-     * images. Reuses submitAcceptedBatch â€” the images and IQC decisions are
+     * images. Reuses submitAcceptedBatch — the images and IQC decisions are
      * untouched, only the downstream processing state is cleared.
      */
     public function retryFailedJob(string $externalJobId, Request $request): JsonResponse
@@ -478,7 +485,7 @@ class DigitisationController extends Controller
         }
 
         // progress_step is the shared "batch submitted" marker checked by
-        // submitAcceptedBatch's already-submitted guard â€” always clear it so a
+        // submitAcceptedBatch's already-submitted guard — always clear it so a
         // partial retry (only one side failed) isn't blocked by the side that
         // already succeeded. It's rewritten before this request returns.
         $updates = ['progress_step' => null];
@@ -645,7 +652,7 @@ class DigitisationController extends Controller
                 );
 
                 // HerbaScan's 202 response is synchronous and is never echoed back as a
-                // callback â€” its first callback is always "running". Transition to
+                // callback — its first callback is always "running". Transition to
                 // "accepted" here so that callback lands on a legal accepted->running move.
                 $this->stateService->transition($job, 'accepted');
 
@@ -762,10 +769,18 @@ class DigitisationController extends Controller
         ]);
     }
 
+    /** Link to the segmentation review page, only for someone allowed to open it (owner or admin). */
+    private function segmentationReviewUrl(ExtractJob $job, Request $request): ?string
+    {
+        return $job->isViewableBy($request->user())
+            ? route('segmentation.review', ['externalJobId' => $job->external_job_id])
+            : null;
+    }
+
     /**
      * Return persisted outputs (measurements + segmented artifacts) for display.
      */
-    public function outputs(string $externalJobId): JsonResponse
+    public function outputs(string $externalJobId, Request $request): JsonResponse
     {
         $job = ExtractJob::with(['measurements', 'artifacts' => fn($query) => $query->orderBy('artifact_id')])
             ->where('external_job_id', $externalJobId)
@@ -784,10 +799,23 @@ class DigitisationController extends Controller
             );
         }
 
+        $reviewSheets = $job->images()
+            ->whereNotNull('review_status')
+            ->selectRaw('review_status, count(*) as total')
+            ->groupBy('review_status')
+            ->pluck('total', 'review_status');
+
+        // Segmentation review state, derived rather than stored twice: a measurement row is
+        // joined to its component by leaf_name (== component_name within one job).
+        $componentStatusByLeaf = ExtractJobComponent::query()
+            ->whereIn('image_id', $job->images()->select('image_id'))
+            ->whereNotNull('leaf_name')
+            ->pluck('status', 'leaf_name');
+
         $measurements = $job->measurements
             ->sortBy('measurement_id')
             ->values()
-            ->map(function ($m, int $index) use ($resultsData) {
+            ->map(function ($m, int $index) use ($resultsData, $componentStatusByLeaf) {
                 $sourceFilename = null;
                 $sourceRow = $resultsData[$index] ?? null;
                 if (is_array($sourceRow)) {
@@ -806,6 +834,8 @@ class DigitisationController extends Controller
                     'conversion_factor' => $m->conversion_factor,
                     'aspect_ratio' => $m->aspect_ratio,
                     'source_filename' => $sourceFilename,
+                    // pending | confirmed | edited | deleted; null when this row has no component.
+                    'review_status' => $componentStatusByLeaf[$m->component_name] ?? null,
                 ];
             });
 
@@ -853,6 +883,11 @@ class DigitisationController extends Controller
             'job_id' => $job->external_job_id,
             'herbascan_status' => $job->status,
             'results_imported_at' => $job->results_imported_at?->toIso8601String(),
+            'segmentation_review' => [
+                'sheets_total' => (int) $reviewSheets->sum(),
+                'sheets_unreviewed' => (int) ($reviewSheets['pending'] ?? 0),
+                'url' => $this->segmentationReviewUrl($job, $request),
+            ],
             'measurements' => $measurements,
             'segmentation_artifacts' => $segmentationArtifacts,
             'plant_component_artifacts' => $plantComponentArtifacts,
@@ -1174,10 +1209,10 @@ class DigitisationController extends Controller
     {
         // $folder is 'segmentation/leaves' (leaf classes only) or
         // 'segmentation/plantcomponents' (non-leaf organs: flowers, fruit, bud,
-        // specimen, roots, wood) â€” HerbaScan keeps the two in separate folders.
+        // specimen, roots, wood) — HerbaScan keeps the two in separate folders.
         // "Leaf Components" is meant to show only actual segmented leaf crops
         // (HerbaScan writes those to Segmentation/Leaves/<stem>__leaf_<bbox>.jpg,
-        // one per record.segmentation_leaves entry) â€” not every image artifact
+        // one per record.segmentation_leaves entry) — not every image artifact
         // the job produced (archival crops of rulers/labels/barcodes, full-page
         // overlays/censored images, or non-leaf plant parts like flowers/seeds/
         // wood/roots under Crops/Plant). Those never have a matching measurement

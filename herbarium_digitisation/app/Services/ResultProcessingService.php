@@ -219,7 +219,9 @@ class ResultProcessingService
         $num = fn($key) => isset($n[$key]) && is_numeric($n[$key]) ? (float) $n[$key] : null;
 
         return [
-            'component_name'      => $n['component_name']      ?? $n['component']  ?? null,
+            // The merged MEASUREMENTS.csv names this column leaf_name (HerbaScan's JSON callback
+            // renames it to component_name); without it a CSV-fallback import stores null names.
+            'component_name'      => $n['component_name']      ?? $n['component']  ?? $n['leaf_name'] ?? null,
             'component_type'      => $n['component_type']      ?? $n['type']       ?? null,
             'perimeter'           => $num('perimeter'),
             'area'                => $num('area'),

@@ -57,6 +57,10 @@ type JobSummaryItem = {
     is_stuck: boolean;
     awaiting_detection_review_count: number;
     detection_review_total_count: number;
+    // Sheets whose segmentation nobody has looked at yet (not the same as pending_review below,
+    // which is the pre-submission quality-check state). The url is null unless the user may open it.
+    segmentation_unreviewed_count: number;
+    segmentation_review_url: string | null;
     pending_review: boolean;
     preview_url: string | null;
     preview_rotation: number | null;
@@ -916,6 +920,24 @@ function JobCard({
                             style={{ width: '100%', textAlign: 'center', marginTop: '0.4rem' }}
                         >
                             {resumingReview ? 'Resuming…' : 'Skip review — use detected boxes'}
+                        </SmallBtn>
+                    </ErrorBlock>
+                ) : null}
+
+                {!workflow.isFailed &&
+                item.segmentation_unreviewed_count > 0 &&
+                item.segmentation_review_url ? (
+                    <ErrorBlock>
+                        <ErrorLabel>{t('segmentationReview.statusUnreviewed')}</ErrorLabel>
+                        <ErrorText>
+                            {t('segmentationReview.banner', { n: item.segmentation_unreviewed_count })}
+                        </ErrorText>
+                        <SmallBtn
+                            $variant="success"
+                            onClick={() => router.visit(item.segmentation_review_url!)}
+                            style={{ width: '100%', textAlign: 'center', marginTop: '0.4rem' }}
+                        >
+                            {t('segmentationReview.openReview')}
                         </SmallBtn>
                     </ErrorBlock>
                 ) : null}

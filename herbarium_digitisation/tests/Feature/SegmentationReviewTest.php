@@ -1,0 +1,229 @@
+<?php
+
+use App\Models\ExtractJob;
+use App\Models\ExtractJobComponent;
+use App\Models\ExtractJobImage;
+use App\Models\PlantMeasurement;
+use App\Models\User;
+use Illuminate\Support\Facades\File;
+
+function reviewJob(?User $owner, string $externalId = 'job-review-001'): ExtractJob
+{
+    return ExtractJob::create([
+        'external_job_id' => $externalId,
+        'job_name' => 'Review Run',
+        'status' => 'completed',
+        'iqc_status' => 'completed',
+        'progress_step' => 'submitted',
+        'user_id' => $owner?->user_id,
+    ]);
+}
+
+/** A sheet that has been through component ingest. */
+function reviewSheet(ExtractJob $job, string $filename, array $scores, array $attrs = []): ExtractJobImage
+{
+    $image = ExtractJobImage::create(array_merge([
+        'job_id' => $job->job_id,
+        'original_filename' => $filename,
+        'stored_path' => "review/{$job->external_job_id}/{$filename}",
+        'accepted_for_submission' => true,
+        'review_status' => 'pending',
+        'px_per_cm' => 20.0,
+        'px_per_cm_source' => 'ruler',
+        'analysis_width' => 1000,
+        'analysis_height' => 800,
+        'dropped_detections' => [],
+        'components_imported_at' => now(),
+    ], $attrs));
+
+    foreach ($scores as $i => $score) {
+        $image->components()->create([
+            'class_id' => 0,
+            'class_name' => 'leaf_whole',
+            'bbox_xyxy' => [10 + $i, 10, 50, 40],
+            'polygon' => [[10 + $i, 10], [50, 10], [50, 40], [10, 40]],
+            'segmentation_score' => $score,
+            'detector_score' => 0.8,
+            'area_px' => 1200.0,
+            'area_cm2' => 3.0,
+            'leaf_name' => "{$filename}__leaf_{$i}",
+        ]);
+    }
+
+    return $image;
+}
+
+it('turns guests away from every review route', function () {
+    $job = reviewJob(User::factory()->create());
+    $image = reviewSheet($job, 'a.jpg', [0.99]);
+
+    $this->get("/digitisation/jobs/{$job->external_job_id}/segmentation")->assertRedirect('/login');
+    $this->getJson("/api/segmentation-review/{$job->external_job_id}")->assertUnauthorized();
+    $this->getJson("/api/segmentation-review/{$job->external_job_id}/images/{$image->image_id}")->assertUnauthorized();
+    $this->getJson("/api/segmentation-review/{$job->external_job_id}/images/{$image->image_id}/image")->assertUnauthorized();
+});
+
+it('shows a job to its owner and to an admin, and 404s everyone else', function (string $viewer) {
+    $owner = User::factory()->create();
+    $job = reviewJob($viewer === 'ownerless' ? null : $owner);
+    $image = reviewSheet($job, 'a.jpg', [0.99]);
+
+    $user = match ($viewer) {
+        'owner' => $owner,
+        'admin', 'ownerless' => User::factory()->create(['role' => 'admin']),
+        'other' => User::factory()->create(),
+    };
+    $allowed = in_array($viewer, ['owner', 'admin', 'ownerless'], true);
+    $this->actingAs($user);
+
+    foreach ([
+        "/api/segmentation-review/{$job->external_job_id}",
+        "/api/segmentation-review/{$job->external_job_id}/images/{$image->image_id}",
+    ] as $url) {
+        $response = $this->getJson($url);
+        $allowed ? $response->assertOk() : $response->assertNotFound();
+    }
+
+    $page = $this->withoutVite()->get("/digitisation/jobs/{$job->external_job_id}/segmentation");
+    $allowed
+        ? $page->assertOk()->assertInertia(fn ($inertia) => $inertia
+            ->component('user/segmentation-review')
+            ->where('jobId', $job->external_job_id))
+        : $page->assertNotFound();
+})->with(['owner', 'admin', 'ownerless', 'other']);
+
+it('keeps a normal user out of an ownerless job', function () {
+    $job = reviewJob(null);
+    reviewSheet($job, 'a.jpg', [0.99]);
+
+    $this->actingAs(User::factory()->create())
+        ->getJson("/api/segmentation-review/{$job->external_job_id}")
+        ->assertNotFound();
+});
+
+it('lists the sheets that need a look first, with the reason', function () {
+    $owner = User::factory()->create();
+    $job = reviewJob($owner);
+    reviewSheet($job, 'clean.jpg', [0.99, 0.97]);
+    reviewSheet($job, 'lowscore.jpg', [0.99, 0.80]);
+    reviewSheet($job, 'dropped.jpg', [0.99], ['dropped_detections' => [['class_id' => 1, 'reason' => 'filtered_size']]]);
+    reviewSheet($job, 'empty.jpg', []);
+    reviewSheet($job, 'both.jpg', [0.70], ['dropped_detections' => [['class_id' => 1, 'reason' => 'no_mask']]]);
+    ExtractJobImage::create(['job_id' => $job->job_id, 'original_filename' => 'not-ingested.jpg', 'stored_path' => 'x/y.jpg']);
+
+    $payload = $this->actingAs($owner)->getJson("/api/segmentation-review/{$job->external_job_id}")
+        ->assertOk()
+        ->assertJsonPath('low_score_threshold', 0.93)
+        ->assertJsonPath('sheets_without_review_data', 1)
+        ->json();
+
+    $order = array_column($payload['sheets'], 'filename');
+    expect($order[0])->toBe('both.jpg')                       // two reasons first
+        ->and(array_slice($order, -1))->toBe(['clean.jpg'])    // nothing to look at last
+        ->and($order)->not->toContain('not-ingested.jpg');
+
+    $byName = array_column($payload['sheets'], null, 'filename');
+    expect($byName['both.jpg']['attention'])->toBe(['dropped', 'low_score'])
+        ->and($byName['empty.jpg']['attention'])->toBe(['no_components'])
+        ->and($byName['lowscore.jpg']['attention'])->toBe(['low_score'])
+        ->and($byName['lowscore.jpg']['min_segmentation_score'])->toBe(0.8)
+        ->and($byName['clean.jpg']['attention'])->toBe([])
+        ->and($byName['clean.jpg']['component_count'])->toBe(2)
+        ->and($byName['clean.jpg']['px_per_cm'])->toEqual(20.0)
+        ->and($byName['clean.jpg']['review_status'])->toBe('pending');
+});
+
+it('returns every component with its polygon, the dropped detections and the sheet frame', function () {
+    $owner = User::factory()->create();
+    $job = reviewJob($owner);
+    $image = reviewSheet($job, 'a.jpg', [0.9], [
+        'dropped_detections' => [['class_id' => 1, 'class_name' => 'leaf_partial', 'bbox_xyxy' => [1, 2, 3, 4], 'reason' => 'filtered_size']],
+        'manual_rotation' => 90,
+    ]);
+
+    $json = $this->actingAs($owner)
+        ->getJson("/api/segmentation-review/{$job->external_job_id}/images/{$image->image_id}")
+        ->assertOk()->json();
+
+    expect($json['analysis_width'])->toBe(1000)
+        ->and($json['analysis_height'])->toBe(800)
+        ->and($json['rotation'])->toBe(90)
+        ->and($json['image_url'])->toContain("/api/segmentation-review/{$job->external_job_id}/images/{$image->image_id}/image")
+        ->and($json['dropped'][0]['reason'])->toBe('filtered_size')
+        ->and($json['components'])->toHaveCount(1);
+
+    $component = $json['components'][0];
+    expect($component['polygon'])->toBe([[10, 10], [50, 10], [50, 40], [10, 40]])
+        ->and($component['segmentation_score'])->toBe(0.9)    // a number, not a pgsql string
+        ->and($component['area_cm2'])->toEqual(3.0)
+        ->and($component['status'])->toBe('pending');
+});
+
+it('404s a sheet that has no review data', function () {
+    $owner = User::factory()->create();
+    $job = reviewJob($owner);
+    $image = ExtractJobImage::create(['job_id' => $job->job_id, 'original_filename' => 'n.jpg', 'stored_path' => 'x/n.jpg']);
+
+    $this->actingAs($owner)
+        ->getJson("/api/segmentation-review/{$job->external_job_id}/images/{$image->image_id}")
+        ->assertNotFound();
+});
+
+it('streams the original image to the owner only', function () {
+    $uploads = sys_get_temp_dir().'/seg-review-'.uniqid();
+    File::ensureDirectoryExists("{$uploads}/review/job-review-001");
+    File::put("{$uploads}/review/job-review-001/a.jpg", 'JPEG-BYTES');
+    config()->set('services.image_quality_check.uploads_dir', $uploads);
+
+    $owner = User::factory()->create();
+    $job = reviewJob($owner);
+    $image = reviewSheet($job, 'a.jpg', [0.9]);
+    $missing = reviewSheet($job, 'missing.jpg', [0.9]);
+    $url = "/api/segmentation-review/{$job->external_job_id}/images/{$image->image_id}/image";
+
+    $response = $this->actingAs($owner)->get($url);
+    $response->assertOk();
+    expect(file_get_contents($response->baseResponse->getFile()->getPathname()))->toBe('JPEG-BYTES');
+
+    $this->actingAs($owner)->getJson("/api/segmentation-review/{$job->external_job_id}/images/{$missing->image_id}/image")->assertNotFound();
+    $this->actingAs(User::factory()->create())->getJson($url)->assertNotFound();
+
+    File::deleteDirectory($uploads);
+});
+
+it('derives each measurement row\'s review status from its component and exposes the review link only to those who may open it', function () {
+    $owner = User::factory()->create();
+    $job = reviewJob($owner);
+    $image = reviewSheet($job, 'a.jpg', [0.99, 0.99]);
+    $image->components()->where('leaf_name', 'a.jpg__leaf_1')->update(['status' => 'confirmed']);
+    reviewSheet($job, 'b.jpg', []);
+
+    foreach (['a.jpg__leaf_0', 'a.jpg__leaf_1', 'no-such-component'] as $name) {
+        PlantMeasurement::create(['job_id' => $job->job_id, 'component_name' => $name, 'area' => 3.0]);
+    }
+
+    $json = $this->actingAs($owner)->getJson("/api/digitisation/jobs/{$job->external_job_id}/outputs")->assertOk()->json();
+    $status = array_column($json['measurements'], 'review_status', 'component_name');
+
+    expect($status)->toBe(['a.jpg__leaf_0' => 'pending', 'a.jpg__leaf_1' => 'confirmed', 'no-such-component' => null])
+        ->and($json['segmentation_review']['sheets_total'])->toBe(2)
+        ->and($json['segmentation_review']['sheets_unreviewed'])->toBe(2)
+        ->and($json['segmentation_review']['url'])->toEndWith("/digitisation/jobs/{$job->external_job_id}/segmentation");
+
+    // Someone who cannot open the page is not handed a link to it.
+    $this->actingAs(User::factory()->create())->getJson("/api/digitisation/jobs/{$job->external_job_id}/outputs")
+        ->assertOk()->assertJsonPath('segmentation_review.url', null);
+});
+
+it('counts sheets whose segmentation is unreviewed on the jobs list', function () {
+    $owner = User::factory()->create();
+    $job = reviewJob($owner);
+    reviewSheet($job, 'a.jpg', [0.99]);
+    reviewSheet($job, 'b.jpg', [0.99], ['review_status' => 'confirmed']);
+
+    $item = collect($this->actingAs($owner)->getJson('/api/digitisation/jobs')->assertOk()->json('data'))
+        ->firstWhere('job_id', $job->external_job_id);
+
+    expect($item['segmentation_unreviewed_count'])->toBe(1)
+        ->and($item['segmentation_review_url'])->toEndWith("/digitisation/jobs/{$job->external_job_id}/segmentation");
+});

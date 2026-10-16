@@ -79,7 +79,7 @@ class ExtractJob extends Model
         'results_imported_at'=> 'datetime',
     ];
 
-    // â”€â”€â”€ Relationships â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ─── Relationships ────────────────────────────────────────────────────────
 
     public function user(): BelongsTo
     {
@@ -101,7 +101,7 @@ class ExtractJob extends Model
         return $this->hasMany(ExtractJobArtifact::class, 'job_id', 'job_id');
     }
 
-    // â”€â”€â”€ Status helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ─── Status helpers ───────────────────────────────────────────────────────
 
     /**
      * Images whose YOLO detections HerbaScan has sent for human review but
@@ -134,6 +134,20 @@ class ExtractJob extends Model
             'reviewed_by' => null,
             'reviewed_at' => null,
         ]);
+    }
+
+    /**
+     * Owner or admin. A job with no owner is admin-only; there is no guest access.
+     */
+    public function isViewableBy(?User $user): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+
+        $isOwner = $this->user_id !== null && (int) $this->user_id === (int) $user->user_id;
+
+        return $isOwner || $user->role === 'admin';
     }
 
     public function isTerminal(): bool

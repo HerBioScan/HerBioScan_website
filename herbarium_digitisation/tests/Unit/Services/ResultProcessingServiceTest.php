@@ -14,6 +14,18 @@ describe('ResultProcessingService', function () {
         expect($svc)->toBeInstanceOf(ResultProcessingService::class);
     });
 
+    it('keeps the leaf name when importing from the CSV fallback', function () {
+        $svc = new ResultProcessingService(Mockery::mock(HerbascanService::class));
+        $map = new ReflectionMethod($svc, 'mapRowToMeasurement');
+
+        // HerbaScan's merged MEASUREMENTS.csv header is leaf_name, not component_name.
+        $row = $map->invoke($svc, ['leaf_name' => 'sheet__leaf_10-10-50-40', 'area' => '3.0', 'perimeter' => '7.0']);
+        expect($row['component_name'])->toBe('sheet__leaf_10-10-50-40')->and($row['area'])->toBe(3.0);
+
+        // An explicit component_name still wins.
+        expect($map->invoke($svc, ['component_name' => 'a', 'leaf_name' => 'b'])['component_name'])->toBe('a');
+    });
+
     it('preview calls downloadCsvContents via herbascan', function () {
         $herbascan = Mockery::mock(HerbascanService::class);
 

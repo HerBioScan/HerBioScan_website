@@ -87,6 +87,8 @@ type PersistedMeasurement = {
     conversion_factor: number | null;
     aspect_ratio: string | null;
     source_filename?: string | null;
+    // Review state of this row's segmentation: pending | confirmed | edited | deleted; null = no component.
+    review_status?: string | null;
 };
 
 type SegmentationArtifact = {
@@ -110,6 +112,12 @@ type PersistedOutputsResponse = {
     segmentation_artifacts: SegmentationArtifact[];
     // Non-leaf organs (flowers, fruit, buds, ...) from Segmentation/PlantComponents/
     plant_component_artifacts?: SegmentationArtifact[];
+    // url is null unless the signed-in user may open the segmentation review for this job.
+    segmentation_review?: {
+        sheets_total: number;
+        sheets_unreviewed: number;
+        url: string | null;
+    };
 };
 
 type EditableDetails = Record<string, string>;
@@ -736,6 +744,44 @@ const OutputCard = styled.div`
     border-radius: 1rem;
     padding: 1rem;
     min-height: 0;
+`;
+
+const ReviewBanner = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin: 0 0 0.75rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: 0.75rem;
+    font-size: 0.85rem;
+    color: #1d4ed8;
+    background: #dbeafe;
+    border: 1px solid #bfdbfe;
+`;
+
+const ReviewBannerButton = styled.button`
+    padding: 0.3rem 0.8rem;
+    border-radius: 0.5rem;
+    border: 1px solid #1d4ed8;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+`;
+
+const ReviewTag = styled.span`
+    margin-left: 0.5rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    white-space: nowrap;
+    color: #1d4ed8;
+    background: #dbeafe;
+    border: 1px solid #bfdbfe;
 `;
 
 const OutputCardTitle = styled.h4`
@@ -3403,6 +3449,28 @@ export default function Digitisation1() {
                                     {t('ocrResults.measurements')}
                                 </OutputCardTitle>
 
+                                {outputs?.segmentation_review &&
+                                    outputs.segmentation_review.sheets_unreviewed > 0 &&
+                                    outputs.segmentation_review.url && (
+                                        <ReviewBanner>
+                                            <span>
+                                                {t('segmentationReview.banner', {
+                                                    n: outputs.segmentation_review.sheets_unreviewed,
+                                                })}
+                                            </span>
+                                            <ReviewBannerButton
+                                                type="button"
+                                                onClick={() =>
+                                                    router.visit(
+                                                        outputs.segmentation_review!.url!,
+                                                    )
+                                                }
+                                            >
+                                                {t('segmentationReview.openReview')}
+                                            </ReviewBannerButton>
+                                        </ReviewBanner>
+                                    )}
+
                                 {filteredMeasurements.length === 0 ? (
                                     <EmptyOutputText>
                                         {!selectedCard
@@ -3434,6 +3502,14 @@ export default function Digitisation1() {
                                                                 {translateMeasurementType(
                                                                     measurement.component_type ??
                                                                         measurement.component_name,
+                                                                )}
+                                                                {measurement.review_status ===
+                                                                    'pending' && (
+                                                                    <ReviewTag>
+                                                                        {t(
+                                                                            'segmentationReview.statusUnreviewed',
+                                                                        )}
+                                                                    </ReviewTag>
                                                                 )}
                                                             </td>
                                                             <td>
