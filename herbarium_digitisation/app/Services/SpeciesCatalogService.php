@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
+
 class SpeciesCatalogService
 {
     /**
@@ -16,6 +18,16 @@ class SpeciesCatalogService
             return [];
         }
 
+        // Parse once per CSV version; the mtime in the key invalidates on change.
+        return Cache::remember(
+            'species_catalog_entries:' . md5($path) . ':' . filemtime($path),
+            now()->addDay(),
+            fn () => $this->parseEntries($path),
+        );
+    }
+
+    private function parseEntries(string $path): array
+    {
         $rows = array_map(fn ($line) => str_getcsv($line, ',', '"', '\\'), file($path));
         array_shift($rows); // header
 

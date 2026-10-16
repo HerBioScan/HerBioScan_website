@@ -11,7 +11,7 @@ class IdentificationSpeciesController extends Controller
     {
     }
 
-    public function index()
+    public function index(Request $request)
     {
         if (!$this->catalog->exists()) {
             return response()->json([
@@ -19,6 +19,16 @@ class IdentificationSpeciesController extends Controller
             ], 404);
         }
 
-        return response()->json($this->catalog->entries());
+        // The page only needs the names; trimming keeps the payload small.
+        $response = response()->json(array_map(
+            fn (array $entry) => ['species_name' => $entry['species_name']],
+            $this->catalog->entries(),
+        ));
+
+        $response->headers->set('Cache-Control', 'private, max-age=3600');
+        $response->setEtag(md5($response->getContent()));
+        $response->isNotModified($request);
+
+        return $response;
     }
 }
