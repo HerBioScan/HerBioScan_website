@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ExtractJobImage extends Model
@@ -50,6 +51,15 @@ class ExtractJobImage extends Model
         'resolved_latitude',
         'resolved_longitude',
         'resolved_location_source',
+        'review_status',
+        'px_per_cm',
+        'px_per_cm_source',
+        'analysis_width',
+        'analysis_height',
+        'dropped_detections',
+        'components_imported_at',
+        'reviewed_by',
+        'reviewed_at',
     ];
 
     protected $casts = [
@@ -69,6 +79,10 @@ class ExtractJobImage extends Model
         'ner_output' => 'array',
         'ocr_llm_verified' => 'array',
         'ocr_processed_at' => 'datetime',
+        'px_per_cm' => 'float',
+        'dropped_detections' => 'array',
+        'components_imported_at' => 'datetime',
+        'reviewed_at' => 'datetime',
     ];
 
     public function effectiveRotation(): int
@@ -86,6 +100,11 @@ class ExtractJobImage extends Model
     public function job(): BelongsTo
     {
         return $this->belongsTo(ExtractJob::class, 'job_id', 'job_id');
+    }
+
+    public function components(): HasMany
+    {
+        return $this->hasMany(ExtractJobComponent::class, 'image_id', 'image_id');
     }
 
     public function pcdImage(): HasOne

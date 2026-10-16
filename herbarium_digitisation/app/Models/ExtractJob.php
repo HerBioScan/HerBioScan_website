@@ -79,7 +79,7 @@ class ExtractJob extends Model
         'results_imported_at'=> 'datetime',
     ];
 
-    // ─── Relationships ────────────────────────────────────────────────────────
+    // â”€â”€â”€ Relationships â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     public function user(): BelongsTo
     {
@@ -101,7 +101,7 @@ class ExtractJob extends Model
         return $this->hasMany(ExtractJobArtifact::class, 'job_id', 'job_id');
     }
 
-    // ─── Status helpers ───────────────────────────────────────────────────────
+    // â”€â”€â”€ Status helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     /**
      * Images whose YOLO detections HerbaScan has sent for human review but
@@ -112,6 +112,28 @@ class ExtractJob extends Model
     {
         return (int) ($this->awaiting_detection_review_count
             ?? $this->images()->whereNotNull('detections_payload')->whereNull('pcd_resumed_at')->count());
+    }
+
+    /**
+     * Drop every ingested segmentation component and reopen ingest for this job's
+     * sheets. A retry restarts the HerbaScan stage, so its new run supersedes
+     * whatever an earlier run produced.
+     */
+    public function resetSegmentationComponents(): void
+    {
+        ExtractJobComponent::whereIn('image_id', $this->images()->select('image_id'))->delete();
+
+        $this->images()->update([
+            'review_status' => null,
+            'px_per_cm' => null,
+            'px_per_cm_source' => null,
+            'analysis_width' => null,
+            'analysis_height' => null,
+            'dropped_detections' => null,
+            'components_imported_at' => null,
+            'reviewed_by' => null,
+            'reviewed_at' => null,
+        ]);
     }
 
     public function isTerminal(): bool

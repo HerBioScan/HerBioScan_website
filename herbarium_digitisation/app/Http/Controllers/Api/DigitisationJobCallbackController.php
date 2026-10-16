@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\IngestSegmentationComponentsJob;
 use App\Models\ExtractJob;
+use App\Services\ComponentIngestService;
 use App\Services\DigitisationOutputArtifactService;
 use App\Services\DigitisationJobStateService;
 use App\Services\ResultProcessingService;
@@ -151,6 +153,20 @@ class DigitisationJobCallbackController extends Controller
                     ]);
                 } catch (\Throwable $e) {
                     Log::error('DigitisationJobCallbackController: failed to persist segmented artifacts', [
+                        'job_id' => $job->external_job_id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+
+            // Segmentation components for the review page. Queued, and idempotent per
+            // sheet, so a replayed callback is harmless.
+            $componentFiles = ComponentIngestService::componentFiles($validated['result_files'] ?? []);
+            if ($componentFiles !== []) {
+                try {
+                    IngestSegmentationComponentsJob::dispatch($job->getKey(), $componentFiles);
+                } catch (\Throwable $e) {
+                    Log::error('DigitisationJobCallbackController: failed to queue component ingest', [
                         'job_id' => $job->external_job_id,
                         'error' => $e->getMessage(),
                     ]);

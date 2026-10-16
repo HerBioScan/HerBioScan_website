@@ -27,10 +27,10 @@ use Throwable;
 
 class DigitisationController extends Controller
 {
-    // No callback received while actively submitted for this long → treat as stuck.
+    // No callback received while actively submitted for this long â†’ treat as stuck.
     private const STUCK_AFTER_MINUTES = 15;
 
-    // SQL twin of getJobCategory() in resources/js/pages/user/job.tsx — keep in sync.
+    // SQL twin of getJobCategory() in resources/js/pages/user/job.tsx â€” keep in sync.
     // Order matters: pending review, then completed, then failed, else in progress.
     private const JOB_CATEGORY_SQL = "CASE
         WHEN iqc_status = 'completed' AND (ocr_status IS NULL OR ocr_status = 'pending')
@@ -344,7 +344,7 @@ class DigitisationController extends Controller
     /**
      * A job is "stuck" when it was submitted to OCR or HerbaScan but neither
      * service has reported a terminal status, and nothing has updated the row
-     * in a while — e.g. the microservice process died without ever posting a
+     * in a while â€” e.g. the microservice process died without ever posting a
      * failure callback (see HerbaScan OOM-kill: dies silently, mid-batch).
      */
     private function isJobStuck(ExtractJob $job): bool
@@ -368,7 +368,7 @@ class DigitisationController extends Controller
             return false;
         }
 
-        // Waiting on a human to review detections is not "stuck" — a retry
+        // Waiting on a human to review detections is not "stuck" â€” a retry
         // would resubmit the batch and discard the pending review.
         if ($job->awaitingDetectionReviewCount() > 0) {
             return false;
@@ -455,7 +455,7 @@ class DigitisationController extends Controller
 
     /**
      * Reset a failed job's OCR/HerbaScan state and resubmit its already-accepted
-     * images. Reuses submitAcceptedBatch — the images and IQC decisions are
+     * images. Reuses submitAcceptedBatch â€” the images and IQC decisions are
      * untouched, only the downstream processing state is cleared.
      */
     public function retryFailedJob(string $externalJobId, Request $request): JsonResponse
@@ -478,7 +478,7 @@ class DigitisationController extends Controller
         }
 
         // progress_step is the shared "batch submitted" marker checked by
-        // submitAcceptedBatch's already-submitted guard — always clear it so a
+        // submitAcceptedBatch's already-submitted guard â€” always clear it so a
         // partial retry (only one side failed) isn't blocked by the side that
         // already succeeded. It's rewritten before this request returns.
         $updates = ['progress_step' => null];
@@ -504,6 +504,11 @@ class DigitisationController extends Controller
                 'completed_at' => null,
                 'failed_at' => null,
             ];
+        }
+
+        if ($retryHerbascan) {
+            // The HerbaScan stage restarts, so its new run supersedes any earlier components.
+            $job->resetSegmentationComponents();
         }
 
         $job->update($updates);
@@ -640,7 +645,7 @@ class DigitisationController extends Controller
                 );
 
                 // HerbaScan's 202 response is synchronous and is never echoed back as a
-                // callback — its first callback is always "running". Transition to
+                // callback â€” its first callback is always "running". Transition to
                 // "accepted" here so that callback lands on a legal accepted->running move.
                 $this->stateService->transition($job, 'accepted');
 
@@ -1169,10 +1174,10 @@ class DigitisationController extends Controller
     {
         // $folder is 'segmentation/leaves' (leaf classes only) or
         // 'segmentation/plantcomponents' (non-leaf organs: flowers, fruit, bud,
-        // specimen, roots, wood) — HerbaScan keeps the two in separate folders.
+        // specimen, roots, wood) â€” HerbaScan keeps the two in separate folders.
         // "Leaf Components" is meant to show only actual segmented leaf crops
         // (HerbaScan writes those to Segmentation/Leaves/<stem>__leaf_<bbox>.jpg,
-        // one per record.segmentation_leaves entry) — not every image artifact
+        // one per record.segmentation_leaves entry) â€” not every image artifact
         // the job produced (archival crops of rulers/labels/barcodes, full-page
         // overlays/censored images, or non-leaf plant parts like flowers/seeds/
         // wood/roots under Crops/Plant). Those never have a matching measurement
