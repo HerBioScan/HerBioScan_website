@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\PersistSegmentedArtifactsJob;
 use App\Models\ExtractJob;
-use App\Services\DigitisationOutputArtifactService;
 use App\Services\DigitisationJobStateService;
 use App\Services\ResultProcessingService;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +16,6 @@ class DigitisationJobCallbackController extends Controller
     public function __construct(
         private readonly DigitisationJobStateService $stateService,
         private readonly ResultProcessingService $resultService,
-        private readonly DigitisationOutputArtifactService $artifactService,
     ) {
     }
 
@@ -137,24 +136,11 @@ class DigitisationJobCallbackController extends Controller
             }
 
             if (!empty($artifactsToProcess)) {
-                try {
-                    $summary = $this->artifactService->persistSegmentedImagesFromCallback(
-                        $job,
-                        $artifactsToProcess
-                    );
-
-                    Log::info('DigitisationJobCallbackController: segmented artifacts persisted', [
-                        'job_id' => $job->external_job_id,
-                        'stored' => $summary['stored'],
-                        'failed' => $summary['failed'],
-                        'skipped' => $summary['skipped'],
-                    ]);
-                } catch (\Throwable $e) {
-                    Log::error('DigitisationJobCallbackController: failed to persist segmented artifacts', [
-                        'job_id' => $job->external_job_id,
-                        'error' => $e->getMessage(),
-                    ]);
-                }
+                // Downloading/storing each artifact is slow I/O (one HTTP call per
+                // image). Queued so this request can return immediately instead of
+                // risking PHP's max_execution_time on jobs with many output images.
+                PersistSegmentedArtifactsJob::dispatch($job->getKey(), $artifactsToProcess)
+                    ->onQueue('default');
             }
         }
 

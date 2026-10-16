@@ -19,6 +19,8 @@ digitisation_pipeline/ocr-env
 digitisation_pipeline/ner-models
 digitisation_pipeline/__pycache__
 
+metadata_extraction
+
 # Staging folder for uploading the digitisation_pipeline model weights to Hugging Face
 # (metadata_extraction/ repo) - see digitisation_pipeline/README.md "File structure & model locations".
 /metadata_extraction
