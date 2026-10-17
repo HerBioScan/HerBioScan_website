@@ -72,9 +72,9 @@ export const en = {
             subtitle: 'Sarawak Herbarium Digitisation Platform',
         },
         pipeline: {
-            eyebrow: 'Our Modules',
-            title: 'How It Works',
-            subtitle: 'Three powerful features that drive our digitisation platform.',
+            eyebrow: 'Get Started',
+            title: 'Explore the Platform',
+            subtitle: 'A quick tour of what you can do here — from digitising a specimen to exploring where species grow.',
             tryItOut: 'Try it out',
             workflow: {
                 title: 'System Workflow',
@@ -103,21 +103,26 @@ export const en = {
                     },
                 },
             },
-            ocr: {
-                title: 'Sheet Digitisation',
-                desc: 'Extracts text from plant images or labels with leaf measurement and masking analysis.',
-                caption: 'Upload a herbarium sheet and the label text, species, genus, family and locality are extracted automatically.',
+            digitise: {
+                title: 'Digitise a Specimen',
+                pageDesc: 'Reads a sheet photo and extracts species, labels and locality automatically.',
             },
-            crossDomain: {
-                title: 'Cross-Domain Identification',
-                desc: 'Species identification across domains leverages herbarium sheets to identify field samples.',
-                caption: 'Upload a field photo and get the top 5 matching species with similarity scores, then verify and confirm the result.',
+            identify: {
+                title: 'Identify a Plant in the Field',
+                pageDesc: 'Matches a field photo against known species and shows similarity scores.',
             },
-            analytics: {
-                title: 'Data Analytics',
-                desc: 'Explores specimen statistics, species distribution, coordinate coverage, and collection trends.',
-                caption1: 'Habitat suitability maps under current and future climate scenarios.',
-                caption2: 'Specimen collection locations on an interactive map, filterable by species and year.',
+            catalog: {
+                title: 'Browse the Species Catalog',
+                pageDesc: 'Lists every digitised species, with specimen counts and detail pages.',
+            },
+            explore: {
+                title: 'See Where Species Occur',
+                page1Desc: 'Specimen collection points on a map, filterable by species and year.',
+                page2Desc: 'Habitat suitability under current and future climate scenarios.',
+            },
+            stats: {
+                title: 'Check Collection Statistics',
+                pageDesc: 'Summarises digitisation progress, coordinate coverage and collection trends.',
             },
         },
         gallery: {
