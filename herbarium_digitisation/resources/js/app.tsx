@@ -5,7 +5,6 @@ import { createRoot } from 'react-dom/client';
 import { ThemeProvider } from 'styled-components';
 import '../css/app.css';
 import '@/bootstrap';
-import { PcdUploadStatusWidget } from '@/components/pcd-upload-status-widget';
 import { initializeTheme } from '@/hooks/use-appearance';
 import { initializeLocale, syncServerLocale } from '@/hooks/use-locale';
 import { I18nProvider } from '@/lib/i18n';
@@ -56,7 +55,6 @@ createInertiaApp({
                 <ThemeProvider theme={isDark ? darkTheme : lightTheme}>
                     <I18nProvider>
                         <App {...props} />
-                        <PcdUploadStatusWidget />
                     </I18nProvider>
                 </ThemeProvider>
             );

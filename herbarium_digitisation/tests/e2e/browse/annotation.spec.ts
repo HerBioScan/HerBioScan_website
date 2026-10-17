@@ -2,8 +2,6 @@ import { expect, test } from '../fixtures';
 import { requestAsSession } from '../helpers/api';
 
 // OCR annotation CRUD over the API the annotate page uses (store/show/update/export/destroy).
-// PCD image annotation needs an upload to object storage and a live detector for /infer, so
-// it is left to the Phase 4 @real run.
 test.describe.configure({ mode: 'serial' });
 
 test('hub shows no saved annotations initially', async ({ page, expectNoPageErrors }) => {

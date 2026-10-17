@@ -21,7 +21,6 @@ import {
     ScanLine,
     ToggleLeft,
     FolderInput,
-    Cpu,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import { typography } from '@/styles/shared';
@@ -758,11 +757,6 @@ export function AppSidebar() {
             href: '/admin/wfo-import',
             label: t('admin.wfoSpeciesData'),
             icon: FolderInput,
-        },
-        {
-            href: '/admin/pcd-retrain',
-            label: t('admin.pcdRetraining'),
-            icon: Cpu,
         },
     ];
 

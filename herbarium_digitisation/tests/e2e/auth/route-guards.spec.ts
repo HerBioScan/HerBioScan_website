@@ -7,7 +7,6 @@ const ADMIN_ONLY = [
     '/admin/users/create',
     '/admin/pipeline-settings',
     '/admin/wfo-import',
-    '/admin/pcd-retrain',
 ];
 
 test.describe('guest', () => {

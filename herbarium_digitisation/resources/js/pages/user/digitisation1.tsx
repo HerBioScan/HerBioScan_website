@@ -70,8 +70,6 @@ type OcrResultsResponse = {
     herbascan_started_at: string | null;
     herbascan_completed_at: string | null;
     herbascan_failed_at: string | null;
-    awaiting_detection_review_count?: number;
-    detection_review_total_count?: number;
     images: OcrImageResult[];
 };
 
@@ -2270,7 +2268,7 @@ export default function Digitisation1() {
                 setData(typedPayload);
                 setError(null);
                 await fetchOutputs();
-                return `${typedPayload.ocr_status}|${typedPayload.herbascan_status}|${typedPayload.herbascan_started_at ?? ''}|${typedPayload.awaiting_detection_review_count ?? 0}`;
+                return `${typedPayload.ocr_status}|${typedPayload.herbascan_status}|${typedPayload.herbascan_started_at ?? ''}`;
             } catch (err) {
                 if (!cancelled) {
                     setError(
@@ -2441,41 +2439,6 @@ export default function Digitisation1() {
         ocrProgressStep: data?.ocr_progress_step ?? null,
         herbascanProgressStep: data?.herbascan_progress_step ?? null,
     });
-
-    // PCD detection review (HITL): HerbaScan pauses each image after YOLO until
-    // its boxes are verified on the Annotate page (or the review is skipped).
-    const awaitingReviewCount = data?.awaiting_detection_review_count ?? 0;
-    const reviewTotalCount = data?.detection_review_total_count ?? 0;
-    const [skippingReview, setSkippingReview] = useState(false);
-    const [reviewError, setReviewError] = useState<string | null>(null);
-
-    const handleSkipReview = async () => {
-        if (!jobId || !window.confirm(t('ocrResults.review.skipConfirm'))) return;
-        setSkippingReview(true);
-        setReviewError(null);
-        try {
-            const res = await fetch(
-                `/api/digitisation/jobs/${encodeURIComponent(jobId)}/detection-review/resume-remaining`,
-                {
-                    method: 'POST',
-                    headers: {
-                        Accept: 'application/json',
-                        'Content-Type': 'application/json',
-                        'X-XSRF-TOKEN': resolveXsrfCookie(),
-                    },
-                    credentials: 'same-origin',
-                },
-            );
-            const payload = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(payload.message || t('ocrResults.review.skipFailed'));
-            // The next poll confirms; clear the banner right away.
-            setData((prev) => (prev ? { ...prev, awaiting_detection_review_count: 0 } : prev));
-        } catch (err) {
-            setReviewError(err instanceof Error ? err.message : t('ocrResults.review.skipFailed'));
-        } finally {
-            setSkippingReview(false);
-        }
-    };
 
     const measurements = outputs?.measurements ?? [];
     const segmentationArtifacts = outputs?.segmentation_artifacts ?? [];
@@ -3027,46 +2990,6 @@ export default function Digitisation1() {
                                                     {t('ocrResults.stallBody')}
                                                 </span>
                                             </StallWarning>
-                                        </span>
-                                    </InfoRow>
-                                ) : null}
-                                {awaitingReviewCount > 0 ? (
-                                    <InfoRow>
-                                        <label>{t('ocrResults.review.label')}</label>
-                                        <span>
-                                            <StallWarning>
-                                                <span>
-                                                    <strong>
-                                                        {t('ocrResults.review.title', {
-                                                            reviewed: reviewTotalCount - awaitingReviewCount,
-                                                            total: reviewTotalCount,
-                                                        })}
-                                                    </strong>{' '}
-                                                    {t('ocrResults.review.body')}
-                                                </span>
-                                            </StallWarning>
-                                            <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.5rem' }}>
-                                                <PrimaryButton
-                                                    type="button"
-                                                    style={{ width: 'auto', padding: '0.5rem 1rem' }}
-                                                    onClick={() =>
-                                                        router.visit(
-                                                            `/manual-annotation?pcd_job=${encodeURIComponent(jobId ?? '')}`,
-                                                        )
-                                                    }
-                                                >
-                                                    {t('ocrResults.review.open')}
-                                                </PrimaryButton>
-                                                <PrimaryButton
-                                                    type="button"
-                                                    style={{ width: 'auto', padding: '0.5rem 1rem' }}
-                                                    disabled={skippingReview}
-                                                    onClick={() => void handleSkipReview()}
-                                                >
-                                                    {t('ocrResults.review.skip')}
-                                                </PrimaryButton>
-                                            </div>
-                                            {reviewError ? <ErrorText>{reviewError}</ErrorText> : null}
                                         </span>
                                     </InfoRow>
                                 ) : null}

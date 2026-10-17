@@ -234,7 +234,6 @@ php artisan serve --host 0.0.0.0 --port 8000    # backend
 npm run dev                                       # Vite + React, hot reload
 php artisan queue:work --queue=iqc,cc,default     # required for IQC + colour correction jobs
 php artisan reverb:start                          # WebSocket server, port 8080 — real-time job status
-php artisan schedule:work                         # only for PCD auto-retrain (§7.5) — runs the hourly threshold check
 ```
 
 ### All-at-once (after first-time setup)
@@ -483,12 +482,10 @@ PORT=9000
 LARAVEL_CALLBACK_URL=http://<your-lan-ip>:8000/api/internal/herbascan/jobs
 LARAVEL_CALLBACK_TOKEN=<same value as HERBASCAN_CALLBACK_TOKEN — see §8>
 HERBASCAN_API_KEY=<same value as Laravel's HERBASCAN_API_KEY — see §7.5>
-LARAVEL_PCD_RETRAIN_CALLBACK_URL=http://<your-lan-ip>:8000/api/internal/herbascan/pcd-retrain
 ```
 
-`HERBASCAN_API_KEY` and `LARAVEL_PCD_RETRAIN_CALLBACK_URL` are only needed for the PCD
-features in §7.5 (assisted labelling, retraining, detection review). The service fails
-closed on those endpoints if the key is unset.
+`HERBASCAN_API_KEY` is only needed for the segmentation-review features in §7.5 (polygon
+measuring and re-segmenting). The service fails closed on those endpoints if the key is unset.
 
 The service refuses to start without `HERBASCAN_UPLOAD_DIR`/`HERBASCAN_OUTPUT_DIR` set.
 Use your machine's actual LAN IP in `LARAVEL_CALLBACK_URL`, not `localhost` — the phone/QR
@@ -508,20 +505,22 @@ uvicorn herbascan.api.main:app --reload --port 9000
 > Ollama for §7.3's LLM step) unless you're confident there's RAM/VRAM headroom for both
 > at once — see [`digitisation_pipeline`&#39;s Ollama note](#73-ocr-pipeline-port-8002).
 
-### 7.5 PCD Annotation, Detection Review & Retraining
+### 7.5 Segmentation review
 
-The Plant Component Detector (PCD, a YOLO model in Herbascan) is improved from human-reviewed
-data. Two sources feed one dataset (`pcd_images` / `pcd_annotations`), and a human verifies
-every image before it can be used for training.
+Herbascan runs once per job without pausing. Afterwards the job's owner (or an admin) can check
+and correct what it segmented at `/digitisation/jobs/<job id>/segmentation`; everyone else who is
+signed in can look but not change anything. Review is optional: sheets nobody reviewed carry an
+`unreviewed` status in the results and the CSV (`/api/digitisation/jobs/<job id>/measurements.csv`).
 
 ```
-digitisation job ──► Herbascan YOLO detect ──► boxes posted to Laravel (paused here)
-                                                       │
-manual upload (Annotate → PCD tab) ─────────────────► review / correct boxes ──► Verify
-                                                       │
-              (digitisation images only) Verify also resumes segmentation + measurement
-                                                       │
-verified images ≥ threshold ──► auto retrain run ──► admin reviews metrics ──► Promote / Discard
+Herbascan run ──► Data/Components/<sheet>.json per sheet ──► Laravel stores every component (queued job)
+                                                                   │
+      review page: accept │ delete │ redraw outline │ set scale │ edit boxes
+                                                                   │
+  outline / scale ──► recomputed at once (POST /api/v1/measure for outlines, no call for scale)
+  box changes ──► staged ──► "Re-segment" ──► Herbascan POST /api/v1/digitisation/<job>/resegment
+                                                   (only the changed boxes, several sheets per call)
+                              ──► own callback /api/internal/herbascan/jobs/<job>/resegment ──► merged
 ```
 
 **Setup — Laravel `.env`:**
@@ -529,42 +528,34 @@ verified images ≥ threshold ──► auto retrain run ──► admin reviews
 ```
 HERBASCAN_SERVICE_URL=http://127.0.0.1:9000
 HERBASCAN_API_KEY=<generate; must match Herbascan's HERBASCAN_API_KEY>
-HERBASCAN_DETECTION_REVIEW=false     # true = pause digitisation jobs for box review (see below)
 ```
 
 **What runs when:**
 
 | Piece | Needs |
 | ----- | ----- |
-| Assisted labelling, manual upload + Verify | Herbascan up, `HERBASCAN_API_KEY` set |
-| Retraining (`/admin/pcd-retrain`) | `php artisan queue:work` (default queue) — the dataset upload runs as a queued job |
-| Auto-retrain on a threshold | `php artisan schedule:work` (or a cron running `php artisan schedule:run` every minute) — this is the app's first scheduled job; it checks hourly |
-| Detection review of digitisation jobs | `HERBASCAN_DETECTION_REVIEW=true` **and** a Herbascan build with the detection-review endpoints (branch `hitl-api-intergration`) |
+| Storing a finished job's components | `php artisan queue:work` (default queue) |
+| Edit an outline | Herbascan up, `HERBASCAN_API_KEY` set |
+| Set the scale, accept, delete | Nothing beyond Laravel |
+| Re-segment boxes | `php artisan queue:work` (default queue), Herbascan up with a GPU; takes about 2 minutes plus about 30 s a sheet |
 
-**Using it:**
+Re-segmenting only re-runs the boxes you changed or added; the other components of that sheet are not touched.
+A sheet is locked while its re-segmentation runs, and a request that never reports back is shown as failed after
+20 minutes plus 2 per sheet so the sheet is not stuck.
 
-1. **Threshold** — set it at `/admin/pipeline-settings` ("PCD Auto-Retrain Threshold"). `0` disables auto-retrain; a
-   run can always be started by hand at `/admin/pcd-retrain`. The count is *newly verified images since the last run*.
-2. **Verify** — on the Annotate page (PCD tab), an image only counts toward the threshold and only enters a training
-   export once it is **Verified**. Editing boxes on a verified image clears its verification. For digitisation images the
-   button reads "Accept & Resume Digitisation".
-3. **Detection review** (when enabled) — Herbascan pauses each image after YOLO detection and posts the boxes to Laravel;
-   they appear in the PCD tab as unverified images with the boxes pre-filled. Verifying resumes that image's pipeline using
-   the corrected boxes. Herbascan runs the rest of the job once every image is resumed.
-4. **Stuck reviews** — a job card on `/job` shows "Awaiting Detection Review" with a **Skip review — use detected boxes**
-   button, which continues with Herbascan's raw boxes. If Herbascan cannot reach Laravel to deliver an image's boxes, it
-   retries, then falls back to the raw boxes for that image automatically.
-5. **Promote / Discard** — a finished run (manual or automatic) always waits for an admin to review baseline-vs-candidate
-   metrics and click Promote or Discard. Nothing changes the live weights automatically.
-
-> Detection review is off by default and Herbascan only pauses jobs submitted with it on — existing jobs behave exactly as
-> before. Boxes a person accepts are not re-filtered by PlantSAM's size/shape heuristics; raw model boxes still are.
+**Removed (Phase 5):** the Annotate page's PCD labelling tab, the PCD retraining pipeline (`/admin/pcd-retrain`, the retrain
+threshold setting and its hourly check, Herbascan's `/api/v1/pcd/*` endpoints) and the pause-for-box-review mode of a digitisation
+job. The migration `2026_10_19_000000_drop_pcd_labelling_and_retraining` writes every PCD image, box and retrain-run row to
+`storage/app/pcd-archive/pcd-archive-<timestamp>.zip` (YOLO `images/` + `labels/` per split, the table rows as JSON, a manifest)
+**before** it drops anything, and stops with nothing dropped if that archive cannot be completed. It then deletes the archived
+image objects from object storage; set `PCD_ARCHIVE_KEEP_S3=true` to keep them, `PCD_ARCHIVE_SKIP_IMAGES=true` to archive the rows
+only, or `PCD_ARCHIVE_DIR` to change where the zip goes. Keep the zip: the migration cannot be rolled back.
 
 ---
 
 ## 8. Security — Microservice Callback Tokens
 
-Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/colour-correction/jobs`, `/api/internal/ocr/jobs`, `/api/internal/herbascan/jobs` — which also carries the PCD detection-review callback — and `/api/internal/herbascan/pcd-retrain`) require a shared-secret bearer token per microservice, or Laravel returns 401 (500 if the env var is missing/empty — treated as misconfigured, never silently accepted).
+Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/colour-correction/jobs`, `/api/internal/ocr/jobs`, and `/api/internal/herbascan/jobs`, which also carries the re-segmentation callback) require a shared-secret bearer token per microservice, or Laravel returns 401 (500 if the env var is missing/empty — treated as misconfigured, never silently accepted).
 
 1. **Generate** (run once, keep the output):
    ```powershell

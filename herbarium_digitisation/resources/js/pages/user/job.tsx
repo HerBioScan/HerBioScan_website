@@ -55,8 +55,6 @@ type JobSummaryItem = {
     updated_at: string | null;
     is_active: boolean;
     is_stuck: boolean;
-    awaiting_detection_review_count: number;
-    detection_review_total_count: number;
     // Sheets whose segmentation nobody has looked at yet (not the same as pending_review below,
     // which is the pre-submission quality-check state). The url is null unless the user may open it.
     segmentation_unreviewed_count: number;
@@ -774,14 +772,10 @@ function JobCard({
     item,
     onRetry,
     retrying,
-    onResumeReview,
-    resumingReview,
 }: {
     item: JobSummaryItem;
     onRetry: (jobId: string) => void;
     retrying: boolean;
-    onResumeReview: (jobId: string) => void;
-    resumingReview: boolean;
 }) {
     const { t } = useTranslation();
     const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
@@ -895,35 +889,6 @@ function JobCard({
                     </ErrorBlock>
                 ) : null}
 
-                {!workflow.isFailed && item.awaiting_detection_review_count > 0 ? (
-                    <ErrorBlock>
-                        <ErrorLabel>Awaiting Detection Review</ErrorLabel>
-                        <ErrorText>
-                            {item.awaiting_detection_review_count} image(s) need their detected boxes
-                            reviewed on the Annotate page (PCD tab) before segmentation continues.{' '}
-                            ({item.detection_review_total_count - item.awaiting_detection_review_count} of{' '}
-                            {item.detection_review_total_count} reviewed)
-                        </ErrorText>
-                        <SmallBtn
-                            $variant="success"
-                            onClick={() =>
-                                router.visit(`/manual-annotation?pcd_job=${encodeURIComponent(item.job_id)}`)
-                            }
-                            style={{ width: '100%', textAlign: 'center', marginTop: '0.4rem' }}
-                        >
-                            Review detected boxes
-                        </SmallBtn>
-                        <SmallBtn
-                            $variant="neutral"
-                            disabled={resumingReview}
-                            onClick={() => onResumeReview(item.job_id)}
-                            style={{ width: '100%', textAlign: 'center', marginTop: '0.4rem' }}
-                        >
-                            {resumingReview ? 'Resuming…' : 'Skip review — use detected boxes'}
-                        </SmallBtn>
-                    </ErrorBlock>
-                ) : null}
-
                 {!workflow.isFailed &&
                 item.segmentation_unreviewed_count > 0 &&
                 item.segmentation_review_url ? (
@@ -983,7 +948,6 @@ export default function HistoryPage() {
     const prefetchingRef = useRef<Set<string>>(new Set());
     const [reviewJobId, setReviewJobId] = useState<string | null>(null);
     const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
-    const [resumingReviewJobId, setResumingReviewJobId] = useState<string | null>(null);
     const [removingJobId, setRemovingJobId] = useState<string | null>(null);
     const userId = (usePage().props as any).auth?.user?.user_id as number | undefined;
 
@@ -1094,40 +1058,6 @@ export default function HistoryPage() {
         }
     }, [t]);
 
-    const handleResumeReview = useCallback(async (jobId: string) => {
-        if (!window.confirm('Skip the box review and let HerbaScan continue with the boxes it detected?')) return;
-        setResumingReviewJobId(jobId);
-        setError(null);
-        try {
-            const res = await fetch(
-                `/api/digitisation/jobs/${encodeURIComponent(jobId)}/detection-review/resume-remaining`,
-                {
-                    method: 'POST',
-                    headers: {
-                        Accept: 'application/json',
-                        'Content-Type': 'application/json',
-                        'X-XSRF-TOKEN': resolveXsrfCookie(),
-                    },
-                    credentials: 'same-origin',
-                },
-            );
-            const payload = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(payload.message || 'Could not resume the job.');
-            setJobsByKey((prev) =>
-                Object.fromEntries(
-                    Object.entries(prev).map(([key, list]) => [
-                        key,
-                        list.map((j) => (j.job_id === jobId ? { ...j, awaiting_detection_review_count: 0 } : j)),
-                    ]),
-                ),
-            );
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Could not resume the job.');
-        } finally {
-            setResumingReviewJobId(null);
-        }
-    }, []);
-
     const handleRemove = useCallback(async (item: JobSummaryItem) => {
         const name = item.run_name || t('job.jobFallback', { id: item.job_id.slice(0, 8) });
         if (!window.confirm(t('job.removeConfirm', { name }))) return;
@@ -1229,8 +1159,6 @@ export default function HistoryPage() {
                                         item={item}
                                         onRetry={handleRetry}
                                         retrying={retryingJobId === item.job_id}
-                                        onResumeReview={handleResumeReview}
-                                        resumingReview={resumingReviewJobId === item.job_id}
                                     />
                                 )
                             )}

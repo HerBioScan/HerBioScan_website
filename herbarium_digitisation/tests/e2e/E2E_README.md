@@ -40,8 +40,6 @@ Everything else (migrate, seed, server) is started by Playwright.
 | `twofa@example.com` | `1234` | active | 2FA spec only (serial, ends with 2FA disabled) |
 | `settings@example.com` | `1234` | active | `browse/profile-settings` only (name, language, password change; serial) |
 
-Also seeded: two finished PCD retrain runs (`e2e-run-failed`, `e2e-run-completed`). A *completed* run counts as "active" in the app, so the Start button on `/admin/pcd-retrain` is disabled in e2e. Never seed pending/running runs.
-
 Env overrides: `E2E_EMAIL`, `E2E_PASSWORD`, `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD`, `E2E_PORT`, `E2E_DB_DATABASE`, `*_CALLBACK_TOKEN`.
 
 ## Layout
@@ -54,10 +52,9 @@ tests/e2e/
   helpers/api.ts         requestAsSession()/postAsSession(): API calls as the logged-in user (XSRF header)
   helpers/totp.ts        RFC 6238 TOTP for the 2FA spec
   auth/                  login, route guards, account approval, 2FA
-  admin/                 user management, pipeline settings, WFO import, PCD retrain runs
+  admin/                 user management, pipeline settings, WFO import
   browse/                page smoke, history, stats, species, labels, annotation, mobile scan, profile/settings
   batch-upload.spec.ts   digitisation + identification UI (pre-existing)
-  pcd-retrain.spec.ts    admin PCD retrain page, read-only (pre-existing)
 database/seeders/E2eSeeder.php   extra accounts above (run only by the e2e server)
 ```
 
@@ -78,7 +75,7 @@ database/seeders/E2eSeeder.php   extra accounts above (run only by the e2e serve
 | 4 | Digitisation job flow (fake callbacks; `@real` pipeline run) | Not started |
 | 5 | CI workflow (`.github/workflows/playwright.yml`) | Not started |
 
-Last full run (retries off): 115 passed, 5 skipped, 0 failed, 0 flaky (5.4 min). The 5 skips are 3 `fixme` digitisation tests, 1 conditional PCD test and the label-PDF download (template not in repo).
+Last full run (retries off): 115 passed, 5 skipped, 0 failed, 0 flaky (5.4 min). The 5 skips are 3 `fixme` digitisation tests, 1 conditional PCD test (since removed with the PCD tab) and the label-PDF download (template not in repo).
 
 ## Known app bugs found by the tests
 1. **2FA success redirects to a 404.** `config/fortify.php` `home` is `/dashboard`, which has no route. Covered by `auth/two-factor.spec.ts` ("lands on a working page", `test.fail`).
@@ -89,8 +86,6 @@ Last full run (retries off): 115 passed, 5 skipped, 0 failed, 0 flaky (5.4 min).
 - `public/templates/herbarium_label_template.pdf` is not in the repo, so label generation is disabled until someone adds it (the page shows an alert). The download test runs automatically once the file exists.
 
 ### Admin code
-- `pcd_retrain.tsx` never renders `errors.run`, so a refused retry/cancel/promote/discard or a failed start gives the admin **no visible message**.
-- `promote()` and `discard()` in `AdminPcdRetrainController` only catch `RuntimeException`; `cancel()` also catches `ConnectionException`. If Herbascan is down they probably 500 instead of showing an error. Unverified.
 - The pipeline-settings routes are registered twice in `routes/web.php`; Laravel uses the later one, so edits to the first copy do nothing.
 
 ## Gotchas
@@ -115,3 +110,4 @@ Last full run (retries off): 115 passed, 5 skipped, 0 failed, 0 flaky (5.4 min).
 - **2026-10-15 (later)**: Phase 2. `admin/` specs: users (list/search, create, validation, edit, staff blocked), pipeline settings (toggle, persistence, threshold, guards), WFO import (confirm, bad dirs, pending run), PCD retrain runs (actions per status, wrong-state guards, epoch validation, zip-only import). `E2eSeeder` now seeds two PCD runs. Existing PCD spec's start-button probe given a 2 s timeout.
 - **2026-10-15 (later still)**: Phase 3. `browse/` specs (8 files, 46 tests): page smoke incl. map and plant-details, history filters, stats filter/pagination, species catalog/search/detail/specimens, labels (picker, field API, history log; PDF download when the template exists), OCR annotation CRUD over the API, mobile-scan signed links, profile/settings (name, language, appearance, password). New `fixtures.ts`, `requestAsSession()`, seeded `settings@example.com`; `expect` timeout 10 s.
 - **2026-10-15 (stability)**: Found why the identification tests failed every first attempt: the drag-and-drop test fired a real upload that hung the single-threaded server. Stubbed it, made `fixtures.ts` off-site blocking automatic, stubbed `/api/service-status`, and moved every spec onto the shared fixture. Full run with retries off: 115 passed, 5 skipped, 0 flaky.
+- **2026-10-19**: the PCD labelling tab, the retraining pipeline and the detection-review gate were removed (Phase 5). Deleted: `admin/pcd-retrain-runs.spec.ts`, `pcd-retrain.spec.ts`, the retrain-threshold test in `admin/pipeline-settings.spec.ts`, the `/admin/pcd-retrain` guard entry, and the seeded retrain runs. None of these were re-run.
