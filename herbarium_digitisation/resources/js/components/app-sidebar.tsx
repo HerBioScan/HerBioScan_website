@@ -423,15 +423,14 @@ const BellButton = styled.button`
     }
 `;
 
-const StatusPopover = styled.div<AdminAwareProps>`
+const StatusPopover = styled.div`
     position: absolute;
     left: calc(100% + 0.75rem);
     bottom: 0;
     width: 18rem;
     max-height: 70vh;
     overflow-y: auto;
-    background: ${(props) =>
-        props.$isAdmin ? props.theme.sidebarAdmin : props.theme.sidebar};
+    background: ${(props) => props.theme.cardBg};
     border: 1px solid ${(props) => props.theme.background};
     border-radius: 12px;
     padding: 0.4rem;
@@ -675,6 +674,7 @@ export function AppSidebar() {
 
     const [isHovered, setIsHovered] = useState(false);
     const isVisuallyCollapsed = !isHovered;
+    const sidebarRef = useRef<HTMLElement>(null);
 
     const [openGroupId, setOpenGroupId] = useState<string | null>(null);
     const closeGroupTimeout = useRef<ReturnType<typeof setTimeout> | null>(
@@ -751,6 +751,65 @@ export function AppSidebar() {
         },
     ];
 
+    // Shared so the Identification/Digitisation groups can render before the
+    // Species Catalog link and the Analytics group after it, matching the
+    // homepage pipeline flowchart order (Identify -> Digitise -> Catalog ->
+    // Explore -> Stats), without duplicating this JSX at both call sites.
+    const renderGroup = (group: (typeof navGroups)[number]) => {
+        const GroupIcon = group.icon;
+        const isGroupActive = group.items.some(
+            (item) => path === item.href || path.startsWith(`${item.href}/`),
+        );
+
+        return (
+            <NavGroupWrapper
+                key={group.id}
+                onMouseEnter={() => openGroup(group.id)}
+                onMouseLeave={scheduleCloseGroup}
+            >
+                <GroupTrigger
+                    type="button"
+                    title={group.label}
+                    $isCollapsed={isVisuallyCollapsed}
+                    $active={isGroupActive}
+                >
+                    <GroupIcon size={18} />
+                    <LinkText $isCollapsed={isVisuallyCollapsed}>
+                        {group.label}
+                    </LinkText>
+                    <ChevronRight size={14} className="chevron" />
+                </GroupTrigger>
+
+                {openGroupId === group.id && (
+                    <SubMenu $isAdmin={isAdmin}>
+                        {group.items.map((item) => {
+                            const ItemIcon = item.icon;
+                            return (
+                                <NavLink
+                                    key={item.href}
+                                    href={item.href}
+                                    title={item.label}
+                                    className={
+                                        path === item.href ||
+                                        path.startsWith(`${item.href}/`)
+                                            ? 'active'
+                                            : ''
+                                    }
+                                    $isCollapsed={false}
+                                >
+                                    <ItemIcon size={18} />
+                                    <LinkText $isCollapsed={false}>
+                                        {item.label}
+                                    </LinkText>
+                                </NavLink>
+                            );
+                        })}
+                    </SubMenu>
+                )}
+            </NavGroupWrapper>
+        );
+    };
+
     const adminLinks = [
         {
             href: '/admin/pipeline-settings',
@@ -781,6 +840,20 @@ export function AppSidebar() {
         (s) => s.status === 'online',
     ).length;
     const rankedServices = rankServices(serviceStatuses, statusChecked);
+
+    // Close (and collapse the sidebar) only on a click outside the sidebar
+    // itself -- a click on another sidebar item (or the popover/trigger,
+    // both DOM descendants of the sidebar) is left alone.
+    useEffect(() => {
+        if (!isStatusOpen) return;
+        const onPointerDown = (e: MouseEvent) => {
+            if (sidebarRef.current?.contains(e.target as Node)) return;
+            setIsStatusOpen(false);
+            setIsHovered(false);
+        };
+        document.addEventListener('mousedown', onPointerDown);
+        return () => document.removeEventListener('mousedown', onPointerDown);
+    }, [isStatusOpen]);
 
     // Notifications
     // State lives in a module-level store (see lib/notificationStore.ts) because
@@ -837,10 +910,16 @@ export function AppSidebar() {
     return (
         <SidebarSlot $isCollapsed={isVisuallyCollapsed}>
             <SidebarContainer
+                ref={sidebarRef}
                 $isCollapsed={isVisuallyCollapsed}
                 $isAdmin={isAdmin}
                 onMouseEnter={() => setIsHovered(true)}
-                onMouseLeave={() => setIsHovered(false)}
+                onMouseLeave={() => {
+                    // While a popover is open, only an outside click should
+                    // collapse the sidebar -- not simply moving the mouse
+                    // off it, which would otherwise strand the popover.
+                    if (!isStatusOpen && !isPanelOpen) setIsHovered(false);
+                }}
                 style={
                     {
                         '--sidebar-width': isVisuallyCollapsed
@@ -927,6 +1006,10 @@ export function AppSidebar() {
 
                     {!isAdmin && (
                         <>
+                            {/* Pipeline order from the homepage flowchart:
+                                Identify -> Digitise -> Catalog -> Explore -> Stats. */}
+                            {navGroups.slice(0, 2).map(renderGroup)}
+
                             <NavLink
                                 href="/species"
                                 title={t('nav.species')}
@@ -944,78 +1027,7 @@ export function AppSidebar() {
                                 </LinkText>
                             </NavLink>
 
-                            {navGroups.map((group) => {
-                                const GroupIcon = group.icon;
-                                const isGroupActive = group.items.some(
-                                    (item) =>
-                                        path === item.href ||
-                                        path.startsWith(`${item.href}/`),
-                                );
-
-                                return (
-                                    <NavGroupWrapper
-                                        key={group.id}
-                                        onMouseEnter={() => openGroup(group.id)}
-                                        onMouseLeave={scheduleCloseGroup}
-                                    >
-                                        <GroupTrigger
-                                            type="button"
-                                            title={group.label}
-                                            $isCollapsed={isVisuallyCollapsed}
-                                            $active={isGroupActive}
-                                        >
-                                            <GroupIcon size={18} />
-                                            <LinkText
-                                                $isCollapsed={
-                                                    isVisuallyCollapsed
-                                                }
-                                            >
-                                                {group.label}
-                                            </LinkText>
-                                            <ChevronRight
-                                                size={14}
-                                                className="chevron"
-                                            />
-                                        </GroupTrigger>
-
-                                        {openGroupId === group.id && (
-                                            <SubMenu $isAdmin={isAdmin}>
-                                                {group.items.map((item) => {
-                                                    const ItemIcon = item.icon;
-                                                    return (
-                                                        <NavLink
-                                                            key={item.href}
-                                                            href={item.href}
-                                                            title={item.label}
-                                                            className={
-                                                                path ===
-                                                                    item.href ||
-                                                                path.startsWith(
-                                                                    `${item.href}/`,
-                                                                )
-                                                                    ? 'active'
-                                                                    : ''
-                                                            }
-                                                            $isCollapsed={false}
-                                                        >
-                                                            <ItemIcon
-                                                                size={18}
-                                                            />
-                                                            <LinkText
-                                                                $isCollapsed={
-                                                                    false
-                                                                }
-                                                            >
-                                                                {item.label}
-                                                            </LinkText>
-                                                        </NavLink>
-                                                    );
-                                                })}
-                                            </SubMenu>
-                                        )}
-                                    </NavGroupWrapper>
-                                );
-                            })}
+                            {navGroups.slice(2).map(renderGroup)}
 
                             <NavLink
                                 href="/stats"
@@ -1074,7 +1086,7 @@ export function AppSidebar() {
                     </BellButton>
 
                     {isStatusOpen && (
-                        <StatusPopover $isAdmin={isAdmin}>
+                        <StatusPopover>
                             <StatusHeader>
                                 <span>
                                     {statusChecked
@@ -1130,6 +1142,10 @@ export function AppSidebar() {
                 <NotificationPanel
                     isOpen={isPanelOpen}
                     onClose={() => setIsPanelOpen(false)}
+                    onBackdropClick={() => {
+                        setIsPanelOpen(false);
+                        setIsHovered(false);
+                    }}
                     notifications={notifications}
                     unreadCount={unreadCount}
                     onMarkAllRead={handleMarkAllRead}
