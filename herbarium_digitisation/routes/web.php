@@ -10,6 +10,8 @@ use App\Http\Controllers\DigitisationController;
 use App\Http\Controllers\PredictionDashboardController;
 use App\Http\Controllers\DigitisationResultController;
 use App\Http\Controllers\EnvironmentalConditionController;
+use App\Http\Controllers\GeonameLookupController;
+use App\Http\Controllers\IdentificationSpeciesController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\MapController;
 use App\Http\Controllers\MobileScanController;
@@ -20,6 +22,7 @@ use App\Http\Controllers\SegmentationReviewController;
 use App\Http\Controllers\ServiceStatusController;
 use App\Http\Controllers\SpeciesController;
 use App\Http\Controllers\SpeciesDistributionController;
+use App\Http\Controllers\SpeciesLookupController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\TwoFactorProfileController;
 use App\Http\Controllers\UserProfileController;
@@ -200,28 +203,38 @@ Route::get('/two-factor-challenge', fn (Request $request) => $request->session()
 // Route::post('/api/inference/save', [PredictController::class, 'store']);
 // // database endpoint to fetch all result
 // Route::get('/api/history', [PredictController::class, 'history']);
-Route::get('/identification/{id}', function ($id) {
-    return Inertia::render('user/identification', [
-        'id' => $id,
-    ]);
+// Pages' data and lookup endpoints. They used to sit outside every auth group, so a guest could read
+// every specimen, its location and the species statistics. Every page that calls them is already behind
+// `auth`; the three /api lookups were in routes/api.php, which has no session, so they live here.
+Route::middleware('auth')->group(function () {
+    Route::get('/identification/{id}', function ($id) {
+        return Inertia::render('user/identification', [
+            'id' => $id,
+        ]);
+    });
+
+    // map
+    Route::get('/herbarium-sheets', [MapController::class, 'getSpecimens']);
+    // plant detail
+    Route::get('/plant-details', [DetailsController::class, 'show']);
+    Route::get('/api/herbarium-sheets/{sheetId}/original-preview', [DetailsController::class, 'originalPreview'])
+        ->name('herbarium-sheets.original-preview');
+
+    // species distribution
+    Route::get('/api/species-distribution', [SpeciesDistributionController::class, 'index']);
+    Route::get('/api/species-distribution/{plant}', [SpeciesDistributionController::class, 'show']);
+    Route::get('/api/environmental-conditions', [EnvironmentalConditionController::class, 'show']);
+    // home
+    Route::get('/home-data', [StatsController::class, 'getDashboardData']);
+    // stats
+    Route::get('/stats-data', [StatsController::class, 'getStats']);
+    Route::get('/stats-records', [StatsController::class, 'getRecords']);
+
+    // lookups used by the identification and annotation pages
+    Route::get('/api/species-labels', [IdentificationSpeciesController::class, 'index']);
+    Route::get('/api/species-check', [SpeciesLookupController::class, 'check']);
+    Route::get('/api/geoname-lookup', [GeonameLookupController::class, 'resolve']);
 });
-
-// map
-Route::get('/herbarium-sheets', [MapController::class, 'getSpecimens']);
-// plant detail
-Route::get('/plant-details', [DetailsController::class, 'show']);
-Route::get('/api/herbarium-sheets/{sheetId}/original-preview', [DetailsController::class, 'originalPreview'])
-    ->name('herbarium-sheets.original-preview');
-
-// ─── Species Distribution ──────────────────────────────────────────────────
-Route::get('/api/species-distribution', [SpeciesDistributionController::class, 'index']);
-Route::get('/api/species-distribution/{plant}', [SpeciesDistributionController::class, 'show']);
-Route::get('/api/environmental-conditions', [EnvironmentalConditionController::class, 'show']);
-// home
-Route::get('/home-data', [StatsController::class, 'getDashboardData']);
-// stats
-Route::get('/stats-data', [StatsController::class, 'getStats']);
-Route::get('/stats-records', [StatsController::class, 'getRecords']);
 
 // ─── Digitisation ────────────────────────────────────────────────────────────
 // Every route in this block needs a logged-in user. It used to sit outside the auth groups, so guests

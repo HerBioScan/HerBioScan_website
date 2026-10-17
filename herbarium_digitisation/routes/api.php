@@ -10,10 +10,7 @@ use App\Http\Middleware\VerifyColourCorrectionCallbackToken;
 use App\Http\Middleware\VerifyIqcCallbackToken;
 use App\Http\Middleware\VerifyOcrCallbackToken;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\IdentificationSpeciesController;
 
-use App\Http\Controllers\SpeciesLookupController;
-use App\Http\Controllers\GeonameLookupController;
 
 
 /*

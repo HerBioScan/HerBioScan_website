@@ -19,7 +19,15 @@ test.describe('guest', () => {
         });
     }
 
-    for (const path of ['/api/digitisation/jobs', '/api/digitisation/jobs/any-job/outputs']) {
+    for (const path of [
+        '/api/digitisation/jobs',
+        '/api/digitisation/jobs/any-job/outputs',
+        '/herbarium-sheets',
+        '/stats-data',
+        '/home-data',
+        '/api/species-distribution',
+        '/api/species-labels',
+    ]) {
         test(`${path} answers 401`, async ({ request }) => {
             const res = await request.get(path, { headers: { Accept: 'application/json' } });
             expect(res.status()).toBe(401);
