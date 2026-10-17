@@ -132,14 +132,18 @@ class ExtractJob extends Model
             'analysis_height' => null,
             'dropped_detections' => null,
             'components_imported_at' => null,
+            'pending_boxes' => null,
+            'resegment_request_id' => null,
+            'resegment_requested_at' => null,
+            'resegment_error' => null,
             'reviewed_by' => null,
             'reviewed_at' => null,
         ]);
     }
 
     /**
-     * True once a person has touched the segmentation (any component beyond `pending`, or a manual
-     * scale). Re-importing measurements from HerbaScan would overwrite those edits, so callers that
+     * True once a person has touched the segmentation (any component beyond `pending`, a manual
+     * scale, or box corrections waiting for or undergoing a re-segment). Re-importing measurements from HerbaScan would overwrite those edits, so callers that
      * delete-and-reinsert plant_measurements must skip when this is true.
      */
     public function hasReviewEdits(): bool
@@ -147,7 +151,8 @@ class ExtractJob extends Model
         return ExtractJobComponent::whereIn('image_id', $this->images()->select('image_id'))
             ->where('status', '!=', 'pending')
             ->exists()
-            || $this->images()->where('px_per_cm_source', 'manual')->exists();
+            || $this->images()->where('px_per_cm_source', 'manual')->exists()
+            || $this->images()->whereIn('review_status', ['needs_resegment', 'resegmenting'])->exists();
     }
 
     /**

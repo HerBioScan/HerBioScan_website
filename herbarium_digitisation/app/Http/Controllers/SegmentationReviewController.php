@@ -76,6 +76,11 @@ class SegmentationReviewController extends Controller
             'status' => $job->status,
             'can_edit' => $job->isEditableBy($request->user()),
             'low_score_threshold' => self::LOW_SCORE_THRESHOLD,
+            // For the box editor's class picker.
+            'plant_classes' => collect(DigitisationController::PLANT_CLASSES)
+                ->map(fn (string $name, int $id) => ['id' => $id, 'name' => $name])
+                ->values()
+                ->all(),
             'sheets_without_review_data' => $images->count() - $withData->count(),
             'sheets' => $sheets,
         ]);
@@ -139,6 +144,22 @@ class SegmentationReviewController extends Controller
             'components' => $components,
             'dropped' => $image->dropped_detections ?? [],
         ];
+    }
+
+    /**
+     * Sheet summaries (no polygons) for the given sheets of a job.
+     *
+     * @param  int[]  $imageIds
+     * @return array<int, array<string, mixed>>
+     */
+    public function summaries(ExtractJob $job, array $imageIds): array
+    {
+        return $this->imagesWithStats($job)
+            ->whereIn('image_id', $imageIds)
+            ->orderBy('image_id')
+            ->get()
+            ->map(fn (ExtractJobImage $image) => $this->summary($image))
+            ->all();
     }
 
     /** The job's sheets with the component count and lowest score of the components still in play. */
@@ -246,10 +267,20 @@ class SegmentationReviewController extends Controller
             'low_score' => $minScore !== null && $minScore < self::LOW_SCORE_THRESHOLD,
         ]));
 
+        // A request that never reported back is shown as failed, so the sheet is not stuck "running".
+        $lost = $image->review_status === 'resegmenting' && ! $image->isResegmenting();
+        $status = $lost ? 'needs_resegment' : $image->review_status;
+
         return [
             'image_id' => $image->image_id,
             'filename' => $image->original_filename,
-            'review_status' => $image->review_status,
+            'review_status' => $status,
+            // Staged box corrections, drawn dashed until they are re-segmented.
+            'pending_boxes' => array_map(
+                static fn (array $box) => ['component_id' => $box['component_id'], 'class_id' => $box['class_id'], 'bbox' => $box['bbox']],
+                $image->pending_boxes ?? [],
+            ),
+            'resegment_error' => $lost ? 'The re-segmentation did not report back. Try again.' : $image->resegment_error,
             'component_count' => $components,
             'min_segmentation_score' => $minScore,
             'dropped_count' => $dropped,

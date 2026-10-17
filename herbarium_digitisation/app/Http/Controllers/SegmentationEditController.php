@@ -6,8 +6,10 @@ use App\Models\ExtractJob;
 use App\Models\ExtractJobComponent;
 use App\Models\ExtractJobImage;
 use App\Services\SegmentationEditService;
+use App\Services\SegmentationResegmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Changes to a sheet's segmentation. Only the job's owner or an admin may call these (403 for any
@@ -19,14 +21,26 @@ class SegmentationEditController extends Controller
     /** Same cap as Herbascan's MAX_POLYGON_POINTS. */
     private const MAX_POLYGON_POINTS = 2000;
 
+    /** Same caps as Herbascan's MAX_RESEGMENT_BOXES_PER_IMAGE / MAX_RESEGMENT_IMAGES. */
+    private const MAX_BOXES_PER_SHEET = 100;
+
+    private const MAX_RESEGMENT_SHEETS = 50;
+
+    /** Smaller than this and SAM has nothing to segment. */
+    private const MIN_BOX_SIDE_PX = 8;
+
     public function __construct(
         private readonly SegmentationEditService $edits,
+        private readonly SegmentationResegmentService $resegment,
         private readonly SegmentationReviewController $review,
     ) {}
 
     public function accept(string $externalJobId, int $imageId, Request $request): JsonResponse
     {
         [$job, $image] = $this->editable($externalJobId, $imageId, $request);
+        if ($this->hasBoxChanges($image)) {
+            return $this->unprocessable('Re-segment or discard the box changes before accepting this sheet.');
+        }
         $this->edits->accept($image, $request->user());
 
         return $this->sheet($job, $image);
@@ -35,6 +49,9 @@ class SegmentationEditController extends Controller
     public function reopen(string $externalJobId, int $imageId, Request $request): JsonResponse
     {
         [$job, $image] = $this->editable($externalJobId, $imageId, $request);
+        if ($this->hasBoxChanges($image)) {
+            return $this->unprocessable('Re-segment or discard the box changes first.');
+        }
         $this->edits->reopen($image);
 
         return $this->sheet($job, $image);
@@ -98,6 +115,68 @@ class SegmentationEditController extends Controller
     }
 
     /**
+     * Replace the sheet's staged box corrections (an empty list discards them). Nothing is segmented
+     * yet: the sheet becomes `needs_resegment` until resegment() sends it to Herbascan.
+     */
+    public function stageBoxes(string $externalJobId, int $imageId, Request $request): JsonResponse
+    {
+        [$job, $image] = $this->editable($externalJobId, $imageId, $request);
+
+        $boxes = $this->validBoxes($request, $image);
+        if (is_string($boxes)) {
+            return $this->unprocessable($boxes);
+        }
+
+        $this->resegment->stage($image, $boxes, $request->user());
+
+        return $this->sheet($job, $image);
+    }
+
+    /**
+     * Send the sheets that have staged boxes (all of the job's, or the given `image_ids`) to Herbascan
+     * in one request. Answers at once; the sheets report `resegmenting` until the callback merges them.
+     */
+    public function resegment(string $externalJobId, Request $request): JsonResponse
+    {
+        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+        abort_if($job === null, 404, 'Digitisation job not found.');
+        abort_unless($job->isEditableBy($request->user()), 403, 'Only the owner of this job or an admin can change its segmentation.');
+
+        $validated = $request->validate([
+            'image_ids' => ['sometimes', 'array', 'max:'.self::MAX_RESEGMENT_SHEETS],
+            'image_ids.*' => ['integer'],
+        ]);
+
+        // A request that never reported back (stale) can be sent again; a live one cannot.
+        $waiting = $job->images()
+            ->whereNotNull('components_imported_at')
+            ->whereIn('review_status', ['needs_resegment', 'resegmenting'])
+            ->whereNotNull('pending_boxes')
+            ->when(isset($validated['image_ids']), fn ($query) => $query->whereIn('image_id', $validated['image_ids']))
+            ->orderBy('image_id')
+            ->get()
+            ->reject(fn (ExtractJobImage $image) => $image->isResegmenting())
+            ->values();
+
+        if ($waiting->isEmpty()) {
+            return $this->unprocessable('No sheet is waiting for re-segmentation.');
+        }
+        if ($waiting->count() > self::MAX_RESEGMENT_SHEETS) {
+            return $this->unprocessable('Re-segment at most '.self::MAX_RESEGMENT_SHEETS.' sheets at once.');
+        }
+        if ($waiting->pluck('original_filename')->duplicates()->isNotEmpty()) {
+            return $this->unprocessable('Two of these sheets share a file name; re-segment them one at a time.');
+        }
+
+        $requestId = $this->resegment->request($job, $waiting);
+
+        return response()->json([
+            'request_id' => $requestId,
+            'sheets' => $this->review->summaries($job, $waiting->pluck('image_id')->all()),
+        ], 202);
+    }
+
+    /**
      * The job, sheet and (optionally) component, all scoped to each other. 404 for an unknown job,
      * a sheet without review data or a component of another sheet; 403 when the user cannot edit.
      *
@@ -111,6 +190,8 @@ class SegmentationEditController extends Controller
 
         $image = $job->images()->where('image_id', $imageId)->whereNotNull('components_imported_at')->first();
         abort_if($image === null, 404, 'No segmentation review data for this image.');
+        // The result of a running re-segmentation replaces components; edits made now would be lost or clash.
+        abort_if($image->isResegmenting(), 409, 'This sheet is being re-segmented. Try again when it finishes.');
 
         if ($componentId === null) {
             return [$job, $image];
@@ -152,6 +233,67 @@ class SegmentationEditController extends Controller
         }
 
         return $points;
+    }
+
+    /**
+     * The staged boxes as clean {component_id, class_id, bbox} entries, or an error message. Boxes are
+     * whole pixels, clamped to the frame Herbascan analysed (which must be known); each must stay a usable size.
+     *
+     * @return array<int, array{component_id: int|null, class_id: int, bbox: array<int, float>}>|string
+     */
+    private function validBoxes(Request $request, ExtractJobImage $image): array|string
+    {
+        $request->validate([
+            'boxes' => ['present', 'array', 'max:'.self::MAX_BOXES_PER_SHEET],
+            'boxes.*.component_id' => ['nullable', 'integer'],
+            'boxes.*.class_id' => ['required', 'integer', Rule::in(array_keys(DigitisationController::PLANT_CLASSES))],
+            'boxes.*.bbox' => ['required', 'array', 'size:4'],
+            'boxes.*.bbox.*' => ['required', 'numeric'],
+        ]);
+
+        $width = $image->analysis_width;
+        $height = $image->analysis_height;
+        $boxes = $request->input('boxes');
+        if ($boxes !== [] && (! $width || ! $height)) {
+            return 'The size of the analysed image is unknown, so the boxes cannot be checked.';
+        }
+
+        $components = $image->components()->where('status', '!=', 'deleted')->pluck('component_id')->all();
+        $clean = [];
+        $seen = [];
+        foreach ($boxes as $box) {
+            $componentId = isset($box['component_id']) ? (int) $box['component_id'] : null;
+            if ($componentId !== null && ! in_array($componentId, $components, true)) {
+                return 'A box refers to a component that is not on this sheet or has been deleted.';
+            }
+            if ($componentId !== null && isset($seen[$componentId])) {
+                return 'A component can only have one box.';
+            }
+            $seen[$componentId] = true;
+
+            // Whole pixels: Herbascan truncates a box to integers, so this is exactly what it segments
+            // and what the result is matched against.
+            [$x1, $y1, $x2, $y2] = array_map(fn ($value) => round((float) $value), array_values($box['bbox']));
+            [$x1, $x2] = [max(0.0, min($x1, $width)), max(0.0, min($x2, $width))];
+            [$y1, $y2] = [max(0.0, min($y1, $height)), max(0.0, min($y2, $height))];
+            if ($x2 - $x1 < self::MIN_BOX_SIDE_PX || $y2 - $y1 < self::MIN_BOX_SIDE_PX) {
+                return 'Every box must be at least '.self::MIN_BOX_SIDE_PX.' pixels on each side and inside the image.';
+            }
+
+            $clean[] = [
+                'component_id' => $componentId,
+                'class_id' => (int) $box['class_id'],
+                'bbox' => [(int) $x1, (int) $y1, (int) $x2, (int) $y2],
+            ];
+        }
+
+        return $clean;
+    }
+
+    /** Boxes are staged or in flight; the sheet cannot be accepted or reopened until they are resolved. */
+    private function hasBoxChanges(ExtractJobImage $image): bool
+    {
+        return in_array($image->review_status, ['needs_resegment', 'resegmenting'], true);
     }
 
     private function sheet(ExtractJob $job, ExtractJobImage $image): JsonResponse

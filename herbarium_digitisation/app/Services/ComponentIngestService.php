@@ -58,12 +58,7 @@ class ComponentIngestService
 
         foreach (self::componentFiles($resultFiles) as $file) {
             try {
-                $document = json_decode(
-                    $this->herbascan->downloadResultFile($job->external_job_id, $file)->body(),
-                    true,
-                    512,
-                    JSON_THROW_ON_ERROR,
-                );
+                $document = $this->fetchDocument($job, $file);
 
                 $image = is_array($document) ? $this->matchImage($images, (string) ($document['filename'] ?? '')) : null;
 
@@ -98,7 +93,19 @@ class ComponentIngestService
         return $summary;
     }
 
-    private function matchImage($images, string $filename): ?ExtractJobImage
+    /** One components document from Herbascan, decoded. Throws on a failed download or invalid JSON. */
+    public function fetchDocument(ExtractJob $job, string $file): mixed
+    {
+        return json_decode(
+            $this->herbascan->downloadResultFile($job->external_job_id, $file)->body(),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+    }
+
+    /** The job image a components document belongs to, by the filename inside the document. */
+    public function matchImage($images, string $filename): ?ExtractJobImage
     {
         if ($filename === '') {
             return null;
@@ -109,32 +116,44 @@ class ComponentIngestService
     }
 
     /**
+     * One components-document entry as an extract_job_components row (source model, status pending),
+     * or null when it has no usable polygon.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function componentRow(mixed $component): ?array
+    {
+        if (! is_array($component) || ! is_array($component['polygon'] ?? null) || count($component['polygon']) < 3) {
+            return null;
+        }
+
+        $row = [
+            'class_id' => isset($component['class_id']) ? (int) $component['class_id'] : null,
+            'class_name' => $component['class_name'] ?? null,
+            'bbox_xyxy' => is_array($component['bbox_xyxy'] ?? null) ? $component['bbox_xyxy'] : null,
+            'polygon' => $component['polygon'],
+            'leaf_name' => $component['leaf_name'] ?? null,
+            'source' => 'model',
+            'status' => 'pending',
+        ];
+        foreach (self::COMPONENT_NUMBERS as $field) {
+            $row[$field] = isset($component[$field]) && is_numeric($component[$field]) ? (float) $component[$field] : null;
+        }
+
+        return $row;
+    }
+
+    /**
      * Insert one sheet's components and mark it imported. Returns the component count.
      *
      * @param  array<string, mixed>  $document
      */
     private function store(ExtractJobImage $image, array $document): int
     {
-        $rows = [];
-        foreach ($document['components'] ?? [] as $component) {
-            if (! is_array($component) || ! is_array($component['polygon'] ?? null) || count($component['polygon']) < 3) {
-                continue;
-            }
-
-            $row = [
-                'class_id' => isset($component['class_id']) ? (int) $component['class_id'] : null,
-                'class_name' => $component['class_name'] ?? null,
-                'bbox_xyxy' => is_array($component['bbox_xyxy'] ?? null) ? $component['bbox_xyxy'] : null,
-                'polygon' => $component['polygon'],
-                'leaf_name' => $component['leaf_name'] ?? null,
-                'source' => 'model',
-                'status' => 'pending',
-            ];
-            foreach (self::COMPONENT_NUMBERS as $field) {
-                $row[$field] = isset($component[$field]) && is_numeric($component[$field]) ? (float) $component[$field] : null;
-            }
-            $rows[] = $row;
-        }
+        $rows = array_values(array_filter(array_map(
+            static fn ($component) => self::componentRow($component),
+            $document['components'] ?? [],
+        )));
 
         $pxPerCm = isset($document['px_per_cm']) && is_numeric($document['px_per_cm']) && $document['px_per_cm'] > 0
             ? (float) $document['px_per_cm']

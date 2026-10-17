@@ -59,6 +59,10 @@ class ExtractJobImage extends Model
         'analysis_height',
         'dropped_detections',
         'components_imported_at',
+        'pending_boxes',
+        'resegment_request_id',
+        'resegment_requested_at',
+        'resegment_error',
         'reviewed_by',
         'reviewed_at',
     ];
@@ -84,8 +88,35 @@ class ExtractJobImage extends Model
         'px_per_cm_detected' => 'float',
         'dropped_detections' => 'array',
         'components_imported_at' => 'datetime',
+        'pending_boxes' => 'array',
+        'resegment_requested_at' => 'datetime',
         'reviewed_at' => 'datetime',
     ];
+
+    /**
+     * A re-segment that has not reported back for this long is treated as lost (Herbascan
+     * restarted, callback never delivered), so the sheet is not stuck. The allowance is the
+     * model load plus time per sheet in the request. A full run measured ~30 s a sheet (894.9 s for
+     * 30 images, start-up included) and a re-segment does less per sheet, so 2 minutes is generous,
+     * which it has to be because requests queue behind each other. A late callback for a lost request
+     * finds no sheet carrying its id and is ignored.
+     */
+    public const RESEGMENT_STALE_BASE_MINUTES = 20;
+
+    public const RESEGMENT_STALE_PER_SHEET_MINUTES = 2;
+
+    /** True while a re-segment is in flight and has not gone stale; edits to the sheet wait for it. */
+    public function isResegmenting(): bool
+    {
+        if ($this->review_status !== 'resegmenting' || $this->resegment_requested_at === null || $this->resegment_request_id === null) {
+            return false;
+        }
+
+        $sheets = max(1, static::where('job_id', $this->job_id)->where('resegment_request_id', $this->resegment_request_id)->count());
+        $minutes = self::RESEGMENT_STALE_BASE_MINUTES + self::RESEGMENT_STALE_PER_SHEET_MINUTES * $sheets;
+
+        return $this->resegment_requested_at->gt(now()->subMinutes($minutes));
+    }
 
     public function effectiveRotation(): int
     {

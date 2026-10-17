@@ -224,6 +224,45 @@ class HerbascanService
     }
 
     /**
+     * Ask Herbascan to segment only the given boxes on one or more sheets of a finished job, in a
+     * single run. It answers 202 at once and reports to the resegment callback when done.
+     *
+     * @param  array<int, array{stored_path:string, original_filename:string}>  $images  the sheets' original files
+     * @param  array<string, array<int, array{class_id:int, x1:float, y1:float, x2:float, y2:float}>>  $boxesByFile  keyed by original_filename
+     *
+     * @throws RuntimeException when a file is missing or Herbascan refuses or cannot be reached
+     */
+    public function resegment(string $jobId, string $requestId, array $images, array $boxesByFile): void
+    {
+        $request = Http::timeout(60)
+            ->withHeaders(['Authorization' => 'Bearer '.config('services.herbascan.api_key')])
+            ->asMultipart();
+
+        foreach ($images as $image) {
+            $absolutePath = $this->uploadStorage->absolutePath($image['stored_path']);
+
+            if (! file_exists($absolutePath)) {
+                throw new RuntimeException("Re-segmentation file not found: {$absolutePath}");
+            }
+
+            $request = $request->attach('files', fopen($absolutePath, 'rb'), $image['original_filename']);
+        }
+
+        try {
+            $response = $request->post("{$this->baseUrl}/api/v1/digitisation/{$jobId}/resegment", [
+                'request_id' => $requestId,
+                'boxes' => json_encode($boxesByFile),
+            ]);
+        } catch (ConnectionException $e) {
+            throw new RuntimeException('HerbaScan could not be reached, try again shortly.', 502, $e);
+        }
+
+        if (! $response->successful()) {
+            throw new RuntimeException("HerbaScan re-segmentation failed [{$response->status()}]: {$response->body()}", $response->status());
+        }
+    }
+
+    /**
      * Download a result file from the microservice and return the raw response
      * so the caller can stream it directly to the browser.
      *

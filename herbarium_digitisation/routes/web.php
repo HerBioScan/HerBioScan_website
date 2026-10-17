@@ -76,6 +76,9 @@ Route::middleware('auth')->group(function () {
         ->name('segmentation.edit.polygon');
     Route::put("{$sheetEdit}/scale", [SegmentationEditController::class, 'setScale'])->name('segmentation.edit.scale');
     Route::delete("{$sheetEdit}/scale", [SegmentationEditController::class, 'resetScale'])->name('segmentation.edit.scale.reset');
+    Route::put("{$sheetEdit}/boxes", [SegmentationEditController::class, 'stageBoxes'])->name('segmentation.edit.boxes');
+    Route::post('/api/segmentation-review/{externalJobId}/resegment', [SegmentationEditController::class, 'resegment'])
+        ->name('segmentation.edit.resegment');
     Route::inertia('/history', 'user/history')->name('history');
     // Route::inertia('/profile', 'user/profile')->name('profile');
     Route::get('/profile', function () {

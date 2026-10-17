@@ -137,7 +137,7 @@ class DigitisationController extends Controller
             ->withCount(['images as detection_review_total_count' => fn($query) => $query
                 ->whereNotNull('detections_payload')])
             ->withCount(['images as segmentation_unreviewed_count' => fn($query) => $query
-                ->where('review_status', 'pending')])
+                ->whereIn('review_status', ['pending', 'needs_resegment', 'resegmenting'])])
             ->tap($visible)
             ->when(
                 in_array($filter, ['pending_review', 'successful', 'processing', 'failed'], true),
@@ -812,15 +812,24 @@ class DigitisationController extends Controller
             ->whereNotNull('leaf_name')
             ->pluck('status', 'leaf_name');
 
+        // Rows appended by a re-segment come after everything callback_payload knows about, so they
+        // take their sheet from the component they belong to.
+        $sheetByLeaf = ExtractJobComponent::query()
+            ->join('extract_job_images as eji', 'eji.image_id', '=', 'extract_job_components.image_id')
+            ->where('eji.job_id', $job->job_id)
+            ->whereNotNull('extract_job_components.leaf_name')
+            ->pluck('eji.original_filename', 'extract_job_components.leaf_name');
+
         $measurements = $job->measurements
             ->sortBy('measurement_id')
             ->values()
-            ->map(function ($m, int $index) use ($resultsData, $componentStatusByLeaf) {
+            ->map(function ($m, int $index) use ($resultsData, $componentStatusByLeaf, $sheetByLeaf) {
                 $sourceFilename = null;
                 $sourceRow = $resultsData[$index] ?? null;
                 if (is_array($sourceRow)) {
                     $sourceFilename = $this->resolveMeasurementSourceFilename($sourceRow);
                 }
+                $sourceFilename ??= $sheetByLeaf[$m->component_name] ?? null;
 
                 return [
                     'measurement_id' => $m->measurement_id,
@@ -889,7 +898,8 @@ class DigitisationController extends Controller
             'results_imported_at' => $job->results_imported_at?->toIso8601String(),
             'segmentation_review' => [
                 'sheets_total' => (int) $reviewSheets->sum(),
-                'sheets_unreviewed' => (int) ($reviewSheets['pending'] ?? 0),
+                // Sheets with box changes waiting or running are not confirmed either.
+                'sheets_unreviewed' => (int) collect(['pending', 'needs_resegment', 'resegmenting'])->sum(fn ($status) => $reviewSheets[$status] ?? 0),
                 'url' => $this->segmentationReviewUrl($job, $request),
             ],
             'measurements' => $measurements,

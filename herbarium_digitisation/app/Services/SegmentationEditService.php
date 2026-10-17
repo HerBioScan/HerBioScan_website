@@ -129,7 +129,7 @@ class SegmentationEditService
         $this->setScale($job, $image, $detected, 'ruler');
     }
 
-    private function scaled(?float $pixels, ?float $pxPerCm, int $power): ?float
+    public function scaled(?float $pixels, ?float $pxPerCm, int $power): ?float
     {
         return $pixels === null || $pxPerCm === null ? null : $pixels / ($pxPerCm ** $power);
     }
@@ -139,7 +139,7 @@ class SegmentationEditService
      * otherwise (the convention of HerbaScan's own CSV). Matched by leaf name within the job; a
      * component without a leaf name has no row. `units` and `conversion_factor` are left alone.
      */
-    private function syncMeasurement(ExtractJob $job, ExtractJobComponent $component, bool $hasScale): void
+    public function syncMeasurement(ExtractJob $job, ExtractJobComponent $component, bool $hasScale): void
     {
         if ($component->leaf_name === null) {
             return;

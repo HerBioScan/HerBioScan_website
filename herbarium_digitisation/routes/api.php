@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\ColourCorrectionCallbackController;
 use App\Http\Controllers\Api\DigitisationDetectionReviewController;
 use App\Http\Controllers\Api\DigitisationJobCallbackController;
+use App\Http\Controllers\Api\DigitisationResegmentCallbackController;
 use App\Http\Controllers\Api\ImageQualityCheckCallbackController;
 use App\Http\Controllers\Api\OcrJobCallbackController;
 use App\Http\Controllers\Api\PcdRetrainCallbackController;
@@ -33,6 +34,11 @@ Route::middleware(VerifyCallbackToken::class)
     ->group(function () {
         Route::post('{jobId}/status', [DigitisationJobCallbackController::class, 'status'])
             ->name('herbascan.callback.status');
+
+        // A re-segmentation of corrected boxes finished. Not the status callback: the job is
+        // already completed and that one would replace every measurement.
+        Route::post('{jobId}/resegment', DigitisationResegmentCallbackController::class)
+            ->name('herbascan.callback.resegment');
 
         // Stage 2 (Herbascan side) doesn't call this yet — Herbascan pauses
         // each image after YOLO detection and before segmentation, ships
