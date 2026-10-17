@@ -639,6 +639,9 @@ const Info = styled.div<CollapsibleProps>`
 
 export function AppSidebar() {
     const { url, props } = usePage();
+    // Active-link checks below compare against the path only, so a page
+    // with query params (e.g. /species?page=2) still highlights correctly.
+    const path = url.split('?')[0];
     const { t } = useTranslation();
     const [isDark, setIsDark] = useState(
         document.documentElement.classList.contains('dark'),
@@ -887,7 +890,7 @@ export function AppSidebar() {
                     <NavLink
                         href={homeHref}
                         title={homeLabel}
-                        className={url === homeHref ? 'active' : ''}
+                        className={path === homeHref ? 'active' : ''}
                         $isCollapsed={isVisuallyCollapsed}
                     >
                         <Home size={18} />
@@ -905,8 +908,8 @@ export function AppSidebar() {
                                     href={item.href}
                                     title={item.label}
                                     className={
-                                        url === item.href ||
-                                        url.startsWith(`${item.href}/`)
+                                        path === item.href ||
+                                        path.startsWith(`${item.href}/`)
                                             ? 'active'
                                             : ''
                                     }
@@ -928,8 +931,8 @@ export function AppSidebar() {
                                 href="/species"
                                 title={t('nav.species')}
                                 className={
-                                    url === '/species' ||
-                                    url.startsWith('/species/')
+                                    path === '/species' ||
+                                    path.startsWith('/species/')
                                         ? 'active'
                                         : ''
                                 }
@@ -945,8 +948,8 @@ export function AppSidebar() {
                                 const GroupIcon = group.icon;
                                 const isGroupActive = group.items.some(
                                     (item) =>
-                                        url === item.href ||
-                                        url.startsWith(`${item.href}/`),
+                                        path === item.href ||
+                                        path.startsWith(`${item.href}/`),
                                 );
 
                                 return (
@@ -985,9 +988,9 @@ export function AppSidebar() {
                                                             href={item.href}
                                                             title={item.label}
                                                             className={
-                                                                url ===
+                                                                path ===
                                                                     item.href ||
-                                                                url.startsWith(
+                                                                path.startsWith(
                                                                     `${item.href}/`,
                                                                 )
                                                                     ? 'active'
@@ -1017,7 +1020,7 @@ export function AppSidebar() {
                             <NavLink
                                 href="/stats"
                                 title={t('nav.statistics')}
-                                className={url === '/stats' ? 'active' : ''}
+                                className={path === '/stats' ? 'active' : ''}
                                 $isCollapsed={isVisuallyCollapsed}
                             >
                                 <PieChart size={18} />
