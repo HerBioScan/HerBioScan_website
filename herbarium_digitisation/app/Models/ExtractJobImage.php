@@ -54,6 +54,7 @@ class ExtractJobImage extends Model
         'review_status',
         'px_per_cm',
         'px_per_cm_source',
+        'px_per_cm_detected',
         'analysis_width',
         'analysis_height',
         'dropped_detections',
@@ -80,6 +81,7 @@ class ExtractJobImage extends Model
         'ocr_llm_verified' => 'array',
         'ocr_processed_at' => 'datetime',
         'px_per_cm' => 'float',
+        'px_per_cm_detected' => 'float',
         'dropped_detections' => 'array',
         'components_imported_at' => 'datetime',
         'reviewed_at' => 'datetime',
@@ -105,6 +107,11 @@ class ExtractJobImage extends Model
     public function components(): HasMany
     {
         return $this->hasMany(ExtractJobComponent::class, 'image_id', 'image_id');
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by', 'user_id');
     }
 
     public function pcdImage(): HasOne

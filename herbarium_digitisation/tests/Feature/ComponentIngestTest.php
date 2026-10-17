@@ -87,6 +87,7 @@ it('ingests components, sheet scale, frame size and dropped detections', functio
     expect($image->review_status)->toBe('pending')
         ->and($image->px_per_cm)->toBe(20.0)
         ->and($image->px_per_cm_source)->toBe('ruler')
+        ->and($image->px_per_cm_detected)->toBe(20.0)
         ->and([$image->analysis_width, $image->analysis_height])->toBe([1000, 800])
         ->and($image->dropped_detections[0]['reason'])->toBe('filtered_size')
         ->and($image->components_imported_at)->not->toBeNull();

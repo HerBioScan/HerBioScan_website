@@ -17,6 +17,7 @@ use App\Http\Controllers\MobileScanController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PcdAnnotationController;
 use App\Http\Controllers\PredictController;
+use App\Http\Controllers\SegmentationEditController;
 use App\Http\Controllers\SegmentationReviewController;
 use App\Http\Controllers\ServiceStatusController;
 use App\Http\Controllers\SpeciesController;
@@ -51,7 +52,8 @@ Route::middleware('auth')->group(function () {
     Route::inertia('/job', 'user/job')->name('job');
 
     // Segmentation review (what HerbaScan segmented, per sheet). Distinct from /digitisation/review,
-    // which is the image-quality (IQC) review. Owner-or-admin is enforced in the controller.
+    // which is the image-quality (IQC) review. Any signed-in user can read; the edit routes below
+    // return 403 unless the user owns the job or is an admin (enforced in the controller).
     Route::get('/digitisation/jobs/{externalJobId}/segmentation', [SegmentationReviewController::class, 'page'])
         ->name('segmentation.review');
     Route::get('/api/segmentation-review/{externalJobId}', [SegmentationReviewController::class, 'sheets'])
@@ -60,6 +62,20 @@ Route::middleware('auth')->group(function () {
         ->name('segmentation.review.sheet');
     Route::get('/api/segmentation-review/{externalJobId}/images/{imageId}/image', [SegmentationReviewController::class, 'image'])
         ->name('segmentation.review.image');
+    Route::get('/api/digitisation/jobs/{externalJobId}/measurements.csv', [SegmentationReviewController::class, 'measurementsCsv'])
+        ->name('segmentation.review.csv');
+
+    $sheetEdit = '/api/segmentation-review/{externalJobId}/images/{imageId}';
+    Route::post("{$sheetEdit}/accept", [SegmentationEditController::class, 'accept'])->name('segmentation.edit.accept');
+    Route::post("{$sheetEdit}/reopen", [SegmentationEditController::class, 'reopen'])->name('segmentation.edit.reopen');
+    Route::delete("{$sheetEdit}/components/{componentId}", [SegmentationEditController::class, 'deleteComponent'])
+        ->name('segmentation.edit.delete');
+    Route::post("{$sheetEdit}/components/{componentId}/restore", [SegmentationEditController::class, 'restoreComponent'])
+        ->name('segmentation.edit.restore');
+    Route::put("{$sheetEdit}/components/{componentId}/polygon", [SegmentationEditController::class, 'savePolygon'])
+        ->name('segmentation.edit.polygon');
+    Route::put("{$sheetEdit}/scale", [SegmentationEditController::class, 'setScale'])->name('segmentation.edit.scale');
+    Route::delete("{$sheetEdit}/scale", [SegmentationEditController::class, 'resetScale'])->name('segmentation.edit.scale.reset');
     Route::inertia('/history', 'user/history')->name('history');
     // Route::inertia('/profile', 'user/profile')->name('profile');
     Route::get('/profile', function () {

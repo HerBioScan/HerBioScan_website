@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ExtractJob;
 use App\Models\ExtractJobComponent;
 use App\Models\ExtractJobImage;
+use App\Models\PlantMeasurement;
 use App\Services\UploadStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * What HerbaScan segmented on each sheet, and (for the owner or an admin) the tools to correct it.
@@ -51,9 +53,7 @@ class SegmentationReviewController extends Controller
             return $this->notFound('Digitisation job not found.');
         }
 
-        $images = $job->images()
-            ->withCount('components')
-            ->withMin('components', 'segmentation_score')
+        $images = $this->imagesWithStats($job)
             ->orderBy('image_id')
             ->get();
 
@@ -85,14 +85,25 @@ class SegmentationReviewController extends Controller
     public function sheet(string $externalJobId, int $imageId, Request $request): JsonResponse
     {
         $job = $this->accessibleJob($externalJobId, $request);
-        $image = $job?->images()
-            ->withCount('components')
-            ->withMin('components', 'segmentation_score')
-            ->where('image_id', $imageId)
-            ->first();
+        $payload = $job === null ? null : $this->sheetPayload($job, $imageId);
+
+        return $payload === null
+            ? $this->notFound('No segmentation review data for this image.')
+            : response()->json($payload);
+    }
+
+    /**
+     * The sheet document the review page renders; the edit endpoints return it too, so the page can
+     * replace its state with one response. Null when the sheet is not in this job or has no review data.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function sheetPayload(ExtractJob $job, int $imageId): ?array
+    {
+        $image = $this->imagesWithStats($job)->where('image_id', $imageId)->first();
 
         if ($image === null || $image->components_imported_at === null) {
-            return $this->notFound('No segmentation review data for this image.');
+            return null;
         }
 
         $components = $image->components()
@@ -120,14 +131,68 @@ class SegmentationReviewController extends Controller
             ])
             ->all();
 
-        return response()->json($this->summary($image) + [
+        return $this->summary($image) + [
             'image_url' => route('segmentation.review.image', [
                 'externalJobId' => $job->external_job_id,
                 'imageId' => $image->image_id,
             ]),
             'components' => $components,
             'dropped' => $image->dropped_detections ?? [],
-        ]);
+        ];
+    }
+
+    /** The job's sheets with the component count and lowest score of the components still in play. */
+    private function imagesWithStats(ExtractJob $job)
+    {
+        $notDeleted = fn ($query) => $query->where('status', '!=', 'deleted');
+
+        return $job->images()
+            ->with('reviewer:user_id,name')
+            ->withCount(['components' => $notDeleted])
+            ->withMin(['components' => $notDeleted], 'segmentation_score');
+    }
+
+    /**
+     * The job's measurements as they stand after review, with a review_status per row
+     * (unreviewed | confirmed | edited). Deleted components are left out. Built from the database,
+     * so edits show; the file HerbaScan wrote (digitisation.results.download) never changes.
+     */
+    public function measurementsCsv(string $externalJobId, Request $request): StreamedResponse|JsonResponse
+    {
+        $job = $this->accessibleJob($externalJobId, $request);
+        if ($job === null) {
+            return $this->notFound('Digitisation job not found.');
+        }
+
+        $status = ExtractJobComponent::whereIn('image_id', $job->images()->select('image_id'))
+            ->whereNotNull('leaf_name')
+            ->pluck('status', 'leaf_name');
+
+        $rows = PlantMeasurement::withoutDeletedComponents(PlantMeasurement::where('job_id', $job->getKey()))
+            ->orderBy('measurement_id')
+            ->get();
+
+        $columns = ['component_name', 'component_type', 'area', 'perimeter', 'bbox_min_long_side',
+            'bbox_min_short_side', 'aspect_ratio', 'units', 'conversion_factor'];
+
+        return response()->streamDownload(function () use ($rows, $columns, $status) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, [...$columns, 'review_status']);
+            foreach ($rows as $row) {
+                $state = $status[$row->component_name] ?? 'pending';
+                fputcsv($out, [
+                    ...array_map(fn (string $column) => $this->csvCell($row->{$column}), $columns),
+                    $state === 'pending' ? 'unreviewed' : $state,
+                ]);
+            }
+            fclose($out);
+        }, $job->external_job_id.'-measurements.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** Names come from uploaded filenames; stop a spreadsheet reading one as a formula. */
+    private function csvCell(mixed $value): mixed
+    {
+        return is_string($value) && $value !== '' && str_contains('=+-@', $value[0]) ? "'".$value : $value;
     }
 
     /**
@@ -191,6 +256,9 @@ class SegmentationReviewController extends Controller
             'attention' => $attention,
             'px_per_cm' => $image->px_per_cm,
             'px_per_cm_source' => $image->px_per_cm_source,
+            'px_per_cm_detected' => $image->px_per_cm_detected,
+            'reviewed_at' => $image->reviewed_at?->toIso8601String(),
+            'reviewed_by' => $image->reviewer?->name,
             'analysis_width' => $image->analysis_width,
             'analysis_height' => $image->analysis_height,
             // Same rotation the other pages apply to this sheet's preview.

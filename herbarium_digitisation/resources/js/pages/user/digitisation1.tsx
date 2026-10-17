@@ -3471,6 +3471,16 @@ export default function Digitisation1() {
                                         </ReviewBanner>
                                     )}
 
+                                {jobId && (outputs?.measurements?.length ?? 0) > 0 && (
+                                    <ReviewBannerButton
+                                        as="a"
+                                        href={`/api/digitisation/jobs/${encodeURIComponent(jobId)}/measurements.csv`}
+                                        download
+                                    >
+                                        {t('segmentationReview.downloadCsv')}
+                                    </ReviewBannerButton>
+                                )}
+
                                 {filteredMeasurements.length === 0 ? (
                                     <EmptyOutputText>
                                         {!selectedCard
@@ -3508,6 +3518,19 @@ export default function Digitisation1() {
                                                                     <ReviewTag>
                                                                         {t(
                                                                             'segmentationReview.statusUnreviewed',
+                                                                        )}
+                                                                    </ReviewTag>
+                                                                )}
+                                                                {(measurement.review_status ===
+                                                                    'confirmed' ||
+                                                                    measurement.review_status ===
+                                                                        'edited') && (
+                                                                    <ReviewTag>
+                                                                        {t(
+                                                                            measurement.review_status ===
+                                                                                'confirmed'
+                                                                                ? 'segmentationReview.componentStatus.confirmed'
+                                                                                : 'segmentationReview.componentStatus.edited',
                                                                         )}
                                                                     </ReviewTag>
                                                                 )}

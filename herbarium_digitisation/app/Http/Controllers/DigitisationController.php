@@ -837,7 +837,11 @@ class DigitisationController extends Controller
                     // pending | confirmed | edited | deleted; null when this row has no component.
                     'review_status' => $componentStatusByLeaf[$m->component_name] ?? null,
                 ];
-            });
+            })
+            // Hide rows of components deleted in review. Done after the map above because
+            // source_filename pairs each row with callback_payload by its position.
+            ->reject(fn (array $row) => $row['review_status'] === 'deleted')
+            ->values();
 
         // Class lookup for crops whose filename predates the class label:
         // Crops/Plant/<stem>__cls<id>_<bbox>.jpg shares stem + bbox with the

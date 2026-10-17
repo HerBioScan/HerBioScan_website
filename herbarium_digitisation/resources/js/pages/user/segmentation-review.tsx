@@ -3,8 +3,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import styled from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
+import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
+import {
+    MIN_POINTS,
+    clampPoint,
+    insertPoint,
+    pxPerCmFromRuler,
+    removePoint,
+} from '@/lib/segmentationGeometry';
+import type { Point } from '@/lib/segmentationGeometry';
 import {
     GlassCard,
     LoadingText,
@@ -15,11 +24,15 @@ import {
     ZoomButton,
 } from '@/styles/shared';
 
-// Read-only view of what HerbaScan segmented on each sheet. Polygons are in the pixel frame of the
-// analysed image (analysis_width x analysis_height); the image and every outline live in one SVG
-// coordinate system, so panning, zooming and any sheet rotation apply to both together.
+// What HerbaScan segmented on each sheet, and (for the job's owner or an admin) the tools to correct
+// it. Polygons are in the pixel frame of the analysed image (analysis_width x analysis_height); the
+// image and every outline live in one SVG coordinate system, so panning, zooming and any sheet
+// rotation apply to both together. Pointer positions are mapped back into that frame through the
+// rotated group's own screen matrix, so edits come out right whatever the sheet's rotation.
 
-type PageProps = { jobId: string; jobName: string | null };
+type PageProps = { jobId: string; jobName: string | null; canEdit: boolean };
+
+type ComponentStatus = 'pending' | 'confirmed' | 'edited' | 'deleted';
 
 type Attention = 'no_components' | 'dropped' | 'low_score';
 
@@ -33,6 +46,9 @@ type SheetSummary = {
     attention: Attention[];
     px_per_cm: number | null;
     px_per_cm_source: string | null;
+    px_per_cm_detected: number | null;
+    reviewed_at: string | null;
+    reviewed_by: string | null;
     analysis_width: number | null;
     analysis_height: number | null;
     rotation: number;
@@ -56,7 +72,8 @@ type Component = {
     segmentation_score: number | null;
     area_px: number | null;
     area_cm2: number | null;
-    status: string;
+    status: ComponentStatus;
+    source: string;
 };
 
 type Dropped = {
@@ -75,6 +92,40 @@ type SheetDetail = SheetSummary & {
 
 type ViewBox = { x: number; y: number; w: number; h: number };
 type Alignment = 'loading' | 'ok' | 'mismatch' | 'unknown' | 'error';
+// view: pan and select. edit: drag the draft's vertices. draw: click out a new outline.
+// scale: click the two ends of a known length on the ruler.
+type Mode = 'view' | 'edit' | 'draw' | 'scale';
+
+const summaryOf = (d: SheetDetail): SheetSummary => ({
+    image_id: d.image_id,
+    filename: d.filename,
+    review_status: d.review_status,
+    component_count: d.component_count,
+    min_segmentation_score: d.min_segmentation_score,
+    dropped_count: d.dropped_count,
+    attention: d.attention,
+    px_per_cm: d.px_per_cm,
+    px_per_cm_source: d.px_per_cm_source,
+    px_per_cm_detected: d.px_per_cm_detected,
+    reviewed_at: d.reviewed_at,
+    reviewed_by: d.reviewed_by,
+    analysis_width: d.analysis_width,
+    analysis_height: d.analysis_height,
+    rotation: d.rotation,
+});
+
+const STATUS_KEYS: Record<ComponentStatus, TranslationKey> = {
+    pending: 'segmentationReview.componentStatus.pending',
+    confirmed: 'segmentationReview.componentStatus.confirmed',
+    edited: 'segmentationReview.componentStatus.edited',
+    deleted: 'segmentationReview.componentStatus.deleted',
+};
+const STATUS_TONES: Record<ComponentStatus, keyof typeof TAG_COLORS> = {
+    pending: 'info',
+    confirmed: 'success',
+    edited: 'warning',
+    deleted: 'neutral',
+};
 
 // Categorical, one per PCD class id. The class name is always shown next to the colour.
 const CLASS_COLORS: Record<number, string> = {
@@ -180,6 +231,8 @@ const TAG_COLORS = {
     info: { background: '#dbeafe', color: '#1d4ed8', border: '#bfdbfe' },
     danger: { background: '#fee2e2', color: '#991b1b', border: '#fecaca' },
     warning: { background: '#fff7ed', color: '#9a3412', border: '#ffedd5' },
+    success: { background: '#dcfce7', color: '#166534', border: '#bbf7d0' },
+    neutral: { background: '#f1f5f9', color: '#475569', border: '#e2e8f0' },
 };
 
 const scoreText = (value: number | null) =>
@@ -193,7 +246,7 @@ const SheetName = styled.span`
     white-space: nowrap;
 `;
 
-const Tag = styled.span<{ $tone: 'info' | 'danger' | 'warning' }>`
+const Tag = styled.span<{ $tone: keyof typeof TAG_COLORS }>`
     display: inline-block;
     padding: 0.1rem 0.5rem;
     border-radius: 999px;
@@ -277,6 +330,31 @@ const TextButton = styled.button`
         background: ${(p) => p.theme.background};
         border-color: ${(p) => p.theme.accent};
     }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+`;
+
+const DeletedRow = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.35rem 0.6rem;
+    font-size: 0.85rem;
+    color: ${(p) => p.theme.mutedText};
+`;
+
+const NumberInput = styled.input`
+    width: 6rem;
+    height: 2.2rem;
+    padding: 0 0.5rem;
+    border-radius: 0.5rem;
+    font: inherit;
+    color: ${(p) => p.theme.text};
+    background: ${(p) => p.theme.cardBg};
+    border: 1px solid ${(p) => p.theme.mutedText}40;
 `;
 
 const Toolbar = styled.div`
@@ -393,7 +471,7 @@ function polygonPoints(polygon: number[][]): string {
 
 export default function SegmentationReview() {
     const { t } = useTranslation();
-    const { jobId, jobName } = usePage<PageProps>().props;
+    const { jobId, jobName, canEdit } = usePage<PageProps>().props;
 
     const [sheets, setSheets] = useState<SheetsPayload | null>(null);
     const [loadError, setLoadError] = useState(false);
@@ -417,8 +495,21 @@ export default function SegmentationReview() {
         box: null,
     });
     const svgRef = useRef<SVGSVGElement | null>(null);
+    const frameRef = useRef<SVGGElement | null>(null);
     const dragRef = useRef<{ x: number; y: number } | null>(null);
     const movedRef = useRef(false);
+    const vertexDragRef = useRef<number | null>(null);
+
+    // Editing state. `draft` is the outline being edited or drawn, in frame pixels.
+    const [mode, setMode] = useState<Mode>('view');
+    const [draft, setDraft] = useState<Point[]>([]);
+    const [scalePoints, setScalePoints] = useState<Point[]>([]);
+    const [rulerCm, setRulerCm] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [stagePx, setStagePx] = useState<{ w: number; h: number } | null>(
+        null,
+    );
 
     // Sheet list. The first (most-in-need-of-a-look) sheet is selected unless the user picked one.
     useEffect(() => {
@@ -577,6 +668,20 @@ export default function SegmentationReview() {
         return () => svg.removeEventListener('wheel', onWheel);
     }, [zoomAround, alignment, current?.image_id]);
 
+    // The stage's size on screen, to keep vertex handles a constant size while zooming.
+    useEffect(() => {
+        const svg = svgRef.current;
+        if (!svg) return;
+        const observer = new ResizeObserver(([entry]) =>
+            setStagePx({
+                w: entry.contentRect.width,
+                h: entry.contentRect.height,
+            }),
+        );
+        observer.observe(svg);
+        return () => observer.disconnect();
+    }, [alignment, current?.image_id]);
+
     const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
         dragRef.current = { x: event.clientX, y: event.clientY };
         movedRef.current = false;
@@ -598,8 +703,33 @@ export default function SegmentationReview() {
         drag.y = event.clientY;
         setView({ ...view, x: view.x - dx / scale, y: view.y - dy / scale });
     };
-    const onPointerUp = () => {
+    const onPointerCancel = () => {
         dragRef.current = null;
+    };
+    const onPointerUp = (event: ReactPointerEvent<SVGSVGElement>) => {
+        const wasClick = dragRef.current !== null && !movedRef.current;
+        dragRef.current = null;
+        if (!wasClick) return;
+        // A plain click on the stage lays down a point while drawing or measuring a ruler.
+        if (mode !== 'draw' && mode !== 'scale') return;
+        const point = toFrame(event.clientX, event.clientY);
+        if (!point) return;
+        if (mode === 'draw') setDraft((points) => [...points, point]);
+        else
+            setScalePoints((points) =>
+                points.length >= 2 ? [point] : [...points, point],
+            );
+    };
+
+    // Pointer position -> pixels of the analysed frame. The group carries the sheet's rotation, so
+    // its own screen matrix undoes zoom, pan and rotation in one step.
+    const toFrame = (clientX: number, clientY: number): Point | null => {
+        const matrix = frameRef.current?.getScreenCTM();
+        if (!matrix || frameW === null || frameH === null) return null;
+        const p = new DOMPoint(clientX, clientY).matrixTransform(
+            matrix.inverse(),
+        );
+        return clampPoint([p.x, p.y], frameW, frameH);
     };
 
     const focusBox = (bbox: number[] | null) => {
@@ -624,6 +754,7 @@ export default function SegmentationReview() {
             { name: string | null; count: number }
         >();
         for (const c of current?.components ?? []) {
+            if (c.status === 'deleted') continue;
             const id = c.class_id ?? -1;
             counts.set(id, {
                 name: c.class_name,
@@ -633,8 +764,17 @@ export default function SegmentationReview() {
         return [...counts.entries()].sort((a, b) => a[0] - b[0]);
     }, [current]);
     const visibleComponents = components.filter(
-        (c) => !hiddenClasses.has(c.class_id ?? -1),
+        (c) => c.status !== 'deleted' && !hiddenClasses.has(c.class_id ?? -1),
     );
+    const deletedComponents = components.filter((c) => c.status === 'deleted');
+    // While an outline is being redrawn the stored one is hidden, so only one shows.
+    const hiddenWhileEditing =
+        mode === 'edit' || mode === 'draw' ? selectedComponent : null;
+    const outlineComponents = visibleComponents.filter(
+        (c) => c.component_id !== hiddenWhileEditing,
+    );
+    const selected =
+        components.find((c) => c.component_id === selectedComponent) ?? null;
 
     const toggleClass = (id: number) =>
         setHiddenClasses((prev) => {
@@ -665,7 +805,131 @@ export default function SegmentationReview() {
                 })
               : '—';
 
+    // --- changes (owner or admin; the server refuses anyone else) ---------------------------------
+
+    const applyDetail = (next: SheetDetail) => {
+        setDetail(next);
+        setSheets(
+            (prev) =>
+                prev && {
+                    ...prev,
+                    sheets: prev.sheets.map((s) =>
+                        s.image_id === next.image_id ? summaryOf(next) : s,
+                    ),
+                },
+        );
+    };
+
+    // One request to an edit endpoint; the answer is the refreshed sheet. True when it went through.
+    const send = async (
+        method: 'POST' | 'PUT' | 'DELETE',
+        path: string,
+        body?: unknown,
+    ): Promise<boolean> => {
+        if (!current) return false;
+        setBusy(true);
+        setActionError(null);
+        try {
+            const res = await fetch(
+                `/api/segmentation-review/${encodeURIComponent(jobId)}/images/${current.image_id}/${path}`,
+                {
+                    method,
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-XSRF-TOKEN': resolveXsrfCookie(),
+                    },
+                    body: body === undefined ? undefined : JSON.stringify(body),
+                },
+            );
+            const data = (await res.json().catch(() => null)) as
+                | (SheetDetail & { message?: string })
+                | null;
+            if (!res.ok || data === null || !('components' in data)) {
+                setActionError(
+                    data?.message ?? t('segmentationReview.edit.failed'),
+                );
+                return false;
+            }
+            applyDetail(data);
+            return true;
+        } catch {
+            setActionError(t('segmentationReview.edit.failed'));
+            return false;
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const resetMode = () => {
+        setMode('view');
+        setDraft([]);
+        setScalePoints([]);
+        setRulerCm('');
+        setActionError(null);
+        vertexDragRef.current = null;
+    };
+
+    const chooseSheet = (id: number) => {
+        resetMode();
+        setChosenId(id);
+    };
+
+    const acceptSheet = async () => {
+        if (!current || !(await send('POST', 'accept'))) return;
+        // On to the next sheet nobody has confirmed yet, after this one in the list and wrapping round.
+        const list = sheets?.sheets ?? [];
+        const at = list.findIndex((s) => s.image_id === current.image_id);
+        const next = [...list.slice(at + 1), ...list.slice(0, at)].find(
+            (s) => s.review_status === 'pending',
+        );
+        if (next) chooseSheet(next.image_id);
+    };
+
+    const startEdit = (c: Component) => {
+        resetMode();
+        setDraft(c.polygon.map(([x, y]) => [x, y] as Point));
+        setMode('edit');
+        focusBox(c.bbox_xyxy);
+    };
+    const startDraw = () => {
+        resetMode();
+        setMode('draw');
+    };
+    const saveDraft = async () => {
+        if (!selected || draft.length < MIN_POINTS) return;
+        if (
+            await send('PUT', `components/${selected.component_id}/polygon`, {
+                polygon: draft,
+            })
+        ) {
+            resetMode();
+        }
+    };
+
+    const rulerScale =
+        scalePoints.length === 2
+            ? pxPerCmFromRuler(
+                  scalePoints[0],
+                  scalePoints[1],
+                  Number.parseFloat(rulerCm),
+              )
+            : null;
+    const applyScale = async () => {
+        if (
+            rulerScale !== null &&
+            (await send('PUT', 'scale', { px_per_cm: rulerScale }))
+        ) {
+            resetMode();
+        }
+    };
+
     const lowThreshold = sheets?.low_score_threshold ?? 0.93;
+    // Pixel size of one screen pixel in stage units, so handles keep their size while zooming.
+    const unit =
+        view && stagePx && stagePx.w > 0 && stagePx.h > 0
+            ? 1 / Math.min(stagePx.w / view.w, stagePx.h / view.h)
+            : 1;
     const showOverlay = alignment === 'ok' && showOutlines;
     const transform =
         frameW !== null && frameH !== null
@@ -695,7 +959,14 @@ export default function SegmentationReview() {
                     </TextButton>
                 </Header>
 
-                <Notice>{t('segmentationReview.readOnlyNote')}</Notice>
+                {!canEdit && (
+                    <Notice>{t('segmentationReview.viewOnlyNote')}</Notice>
+                )}
+                {actionError && (
+                    <Notice role="alert" data-testid="action-error">
+                        {actionError}
+                    </Notice>
+                )}
 
                 {loadError && (
                     <MutedText role="alert">
@@ -817,10 +1088,21 @@ export default function SegmentationReview() {
                                                     }
                                                     onPointerUp={onPointerUp}
                                                     onPointerCancel={
-                                                        onPointerUp
+                                                        onPointerCancel
+                                                    }
+                                                    style={
+                                                        mode === 'draw' ||
+                                                        mode === 'scale'
+                                                            ? {
+                                                                  cursor: 'crosshair',
+                                                              }
+                                                            : undefined
                                                     }
                                                 >
-                                                    <g transform={transform}>
+                                                    <g
+                                                        ref={frameRef}
+                                                        transform={transform}
+                                                    >
                                                         <image
                                                             href={
                                                                 current.image_url
@@ -831,7 +1113,7 @@ export default function SegmentationReview() {
                                                             height={frameH}
                                                         />
                                                         {showOverlay &&
-                                                            visibleComponents.map(
+                                                            outlineComponents.map(
                                                                 (c) => (
                                                                     <polygon
                                                                         key={`halo-${c.component_id}`}
@@ -855,13 +1137,19 @@ export default function SegmentationReview() {
                                                                 ),
                                                             )}
                                                         {showOverlay &&
-                                                            visibleComponents.map(
+                                                            outlineComponents.map(
                                                                 (c) => (
                                                                     <polygon
                                                                         key={
                                                                             c.component_id
                                                                         }
                                                                         data-testid="component-outline"
+                                                                        pointerEvents={
+                                                                            mode ===
+                                                                            'view'
+                                                                                ? undefined
+                                                                                : 'none'
+                                                                        }
                                                                         points={polygonPoints(
                                                                             c.polygon,
                                                                         )}
@@ -935,6 +1223,252 @@ export default function SegmentationReview() {
                                                                     />
                                                                 ),
                                                             )}
+                                                        {(mode === 'edit' ||
+                                                            mode === 'draw') &&
+                                                            draft.length >
+                                                                0 && (
+                                                                <>
+                                                                    {mode ===
+                                                                    'edit' ? (
+                                                                        <>
+                                                                            <polygon
+                                                                                data-testid="draft-outline"
+                                                                                points={polygonPoints(
+                                                                                    draft,
+                                                                                )}
+                                                                                fill="#ffffff"
+                                                                                fillOpacity={
+                                                                                    0.18
+                                                                                }
+                                                                                stroke="#ffffff"
+                                                                                strokeWidth={
+                                                                                    3
+                                                                                }
+                                                                                strokeDasharray="8 5"
+                                                                                vectorEffect="non-scaling-stroke"
+                                                                                pointerEvents="none"
+                                                                            />
+                                                                            {/* a wide invisible stroke to double-click an edge */}
+                                                                            <polygon
+                                                                                data-testid="draft-edges"
+                                                                                points={polygonPoints(
+                                                                                    draft,
+                                                                                )}
+                                                                                fill="none"
+                                                                                stroke="transparent"
+                                                                                strokeWidth={
+                                                                                    14
+                                                                                }
+                                                                                vectorEffect="non-scaling-stroke"
+                                                                                pointerEvents="stroke"
+                                                                                onDoubleClick={(
+                                                                                    event,
+                                                                                ) => {
+                                                                                    const point =
+                                                                                        toFrame(
+                                                                                            event.clientX,
+                                                                                            event.clientY,
+                                                                                        );
+                                                                                    if (
+                                                                                        point
+                                                                                    ) {
+                                                                                        setDraft(
+                                                                                            (
+                                                                                                points,
+                                                                                            ) =>
+                                                                                                insertPoint(
+                                                                                                    points,
+                                                                                                    point,
+                                                                                                ),
+                                                                                        );
+                                                                                    }
+                                                                                }}
+                                                                            />
+                                                                        </>
+                                                                    ) : (
+                                                                        <polyline
+                                                                            points={polygonPoints(
+                                                                                draft,
+                                                                            )}
+                                                                            fill="none"
+                                                                            stroke="#ffffff"
+                                                                            strokeWidth={
+                                                                                3
+                                                                            }
+                                                                            vectorEffect="non-scaling-stroke"
+                                                                            pointerEvents="none"
+                                                                        />
+                                                                    )}
+                                                                    {draft.map(
+                                                                        (
+                                                                            point,
+                                                                            i,
+                                                                        ) => (
+                                                                            <circle
+                                                                                key={`vertex-${i}`}
+                                                                                data-testid="draft-vertex"
+                                                                                cx={
+                                                                                    point[0]
+                                                                                }
+                                                                                cy={
+                                                                                    point[1]
+                                                                                }
+                                                                                r={
+                                                                                    unit *
+                                                                                    (i ===
+                                                                                        0 &&
+                                                                                    mode ===
+                                                                                        'draw'
+                                                                                        ? 8
+                                                                                        : 6)
+                                                                                }
+                                                                                fill="#ffffff"
+                                                                                stroke="#0f172a"
+                                                                                strokeWidth={
+                                                                                    2
+                                                                                }
+                                                                                vectorEffect="non-scaling-stroke"
+                                                                                style={
+                                                                                    mode ===
+                                                                                    'edit'
+                                                                                        ? {
+                                                                                              cursor: 'move',
+                                                                                          }
+                                                                                        : undefined
+                                                                                }
+                                                                                pointerEvents={
+                                                                                    mode ===
+                                                                                    'edit'
+                                                                                        ? undefined
+                                                                                        : 'none'
+                                                                                }
+                                                                                onPointerDown={(
+                                                                                    event,
+                                                                                ) => {
+                                                                                    // Grab this vertex instead of panning the stage.
+                                                                                    event.stopPropagation();
+                                                                                    event.currentTarget.setPointerCapture(
+                                                                                        event.pointerId,
+                                                                                    );
+                                                                                    vertexDragRef.current =
+                                                                                        i;
+                                                                                }}
+                                                                                onPointerMove={(
+                                                                                    event,
+                                                                                ) => {
+                                                                                    if (
+                                                                                        vertexDragRef.current !==
+                                                                                        i
+                                                                                    )
+                                                                                        return;
+                                                                                    const next =
+                                                                                        toFrame(
+                                                                                            event.clientX,
+                                                                                            event.clientY,
+                                                                                        );
+                                                                                    if (
+                                                                                        next
+                                                                                    ) {
+                                                                                        setDraft(
+                                                                                            (
+                                                                                                points,
+                                                                                            ) =>
+                                                                                                points.map(
+                                                                                                    (
+                                                                                                        p,
+                                                                                                        j,
+                                                                                                    ) =>
+                                                                                                        j ===
+                                                                                                        i
+                                                                                                            ? next
+                                                                                                            : p,
+                                                                                                ),
+                                                                                        );
+                                                                                    }
+                                                                                }}
+                                                                                onPointerUp={(
+                                                                                    event,
+                                                                                ) => {
+                                                                                    event.stopPropagation();
+                                                                                    vertexDragRef.current =
+                                                                                        null;
+                                                                                }}
+                                                                                onDoubleClick={(
+                                                                                    event,
+                                                                                ) => {
+                                                                                    event.stopPropagation();
+                                                                                    setDraft(
+                                                                                        (
+                                                                                            points,
+                                                                                        ) =>
+                                                                                            removePoint(
+                                                                                                points,
+                                                                                                i,
+                                                                                            ),
+                                                                                    );
+                                                                                }}
+                                                                            />
+                                                                        ),
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                        {mode === 'scale' &&
+                                                            scalePoints.length >
+                                                                0 && (
+                                                                <>
+                                                                    {scalePoints.length ===
+                                                                        2 && (
+                                                                        <line
+                                                                            data-testid="ruler-line"
+                                                                            x1={
+                                                                                scalePoints[0][0]
+                                                                            }
+                                                                            y1={
+                                                                                scalePoints[0][1]
+                                                                            }
+                                                                            x2={
+                                                                                scalePoints[1][0]
+                                                                            }
+                                                                            y2={
+                                                                                scalePoints[1][1]
+                                                                            }
+                                                                            stroke="#facc15"
+                                                                            strokeWidth={
+                                                                                3
+                                                                            }
+                                                                            vectorEffect="non-scaling-stroke"
+                                                                            pointerEvents="none"
+                                                                        />
+                                                                    )}
+                                                                    {scalePoints.map(
+                                                                        (
+                                                                            point,
+                                                                            i,
+                                                                        ) => (
+                                                                            <circle
+                                                                                key={`ruler-${i}`}
+                                                                                cx={
+                                                                                    point[0]
+                                                                                }
+                                                                                cy={
+                                                                                    point[1]
+                                                                                }
+                                                                                r={
+                                                                                    unit *
+                                                                                    6
+                                                                                }
+                                                                                fill="#facc15"
+                                                                                stroke="#0f172a"
+                                                                                strokeWidth={
+                                                                                    2
+                                                                                }
+                                                                                vectorEffect="non-scaling-stroke"
+                                                                                pointerEvents="none"
+                                                                            />
+                                                                        ),
+                                                                    )}
+                                                                </>
+                                                            )}
                                                     </g>
                                                 </StageSvg>
                                             )}
@@ -970,7 +1504,7 @@ export default function SegmentationReview() {
                                                         selectedId
                                                     }
                                                     onClick={() =>
-                                                        setChosenId(
+                                                        chooseSheet(
                                                             sheet.image_id,
                                                         )
                                                     }
@@ -1011,6 +1545,14 @@ export default function SegmentationReview() {
                                                                     )}
                                                                 </Tag>
                                                             )}
+                                                            {sheet.review_status ===
+                                                                'confirmed' && (
+                                                                <Tag $tone="success">
+                                                                    {t(
+                                                                        'segmentationReview.statusConfirmed',
+                                                                    )}
+                                                                </Tag>
+                                                            )}
                                                             {sheet.attention.map(
                                                                 (reason) => (
                                                                     <Tag
@@ -1043,7 +1585,74 @@ export default function SegmentationReview() {
                                         </RowList>
                                     </div>
 
-                                    <div>
+                                    <div data-testid="sheet-review">
+                                        <SideHeading>
+                                            {t(
+                                                'segmentationReview.review.heading',
+                                            )}
+                                        </SideHeading>
+                                        <MutedText>
+                                            {current.review_status ===
+                                            'confirmed'
+                                                ? t(
+                                                      'segmentationReview.review.confirmedBy',
+                                                      {
+                                                          name:
+                                                              current.reviewed_by ??
+                                                              '—',
+                                                          when: current.reviewed_at
+                                                              ? new Date(
+                                                                    current.reviewed_at,
+                                                                ).toLocaleString()
+                                                              : '—',
+                                                      },
+                                                  )
+                                                : t(
+                                                      'segmentationReview.review.notYet',
+                                                  )}
+                                        </MutedText>
+                                        {canEdit && (
+                                            <ChipRow>
+                                                {current.review_status ===
+                                                'confirmed' ? (
+                                                    <TextButton
+                                                        type="button"
+                                                        disabled={
+                                                            busy ||
+                                                            mode !== 'view'
+                                                        }
+                                                        onClick={() =>
+                                                            void send(
+                                                                'POST',
+                                                                'reopen',
+                                                            )
+                                                        }
+                                                    >
+                                                        {t(
+                                                            'segmentationReview.review.reopen',
+                                                        )}
+                                                    </TextButton>
+                                                ) : (
+                                                    <TextButton
+                                                        type="button"
+                                                        disabled={
+                                                            busy ||
+                                                            mode !== 'view'
+                                                        }
+                                                        onClick={() =>
+                                                            void acceptSheet()
+                                                        }
+                                                    >
+                                                        {t(
+                                                            'segmentationReview.review.accept',
+                                                        )}
+                                                    </TextButton>
+                                                )}
+                                            </ChipRow>
+                                        )}
+                                    </div>
+
+                                    <div data-testid="sheet-scale">
                                         <SideHeading>
                                             {t(
                                                 'segmentationReview.scale.heading',
@@ -1052,7 +1661,272 @@ export default function SegmentationReview() {
                                         <MutedText>
                                             {scaleText(current)}
                                         </MutedText>
+                                        {canEdit && mode === 'view' && (
+                                            <ChipRow>
+                                                <TextButton
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => {
+                                                        resetMode();
+                                                        setMode('scale');
+                                                    }}
+                                                >
+                                                    {t(
+                                                        'segmentationReview.scale.set',
+                                                    )}
+                                                </TextButton>
+                                                {current.px_per_cm_source ===
+                                                    'manual' && (
+                                                    <TextButton
+                                                        type="button"
+                                                        disabled={busy}
+                                                        onClick={() =>
+                                                            void send(
+                                                                'DELETE',
+                                                                'scale',
+                                                            )
+                                                        }
+                                                    >
+                                                        {current.px_per_cm_detected !==
+                                                        null
+                                                            ? t(
+                                                                  'segmentationReview.scale.useRuler',
+                                                              )
+                                                            : t(
+                                                                  'segmentationReview.scale.clear',
+                                                              )}
+                                                    </TextButton>
+                                                )}
+                                            </ChipRow>
+                                        )}
+                                        {canEdit && mode === 'scale' && (
+                                            <div>
+                                                <MutedText>
+                                                    {scalePoints.length < 2
+                                                        ? t(
+                                                              'segmentationReview.scale.pickPoints',
+                                                          )
+                                                        : t(
+                                                              'segmentationReview.scale.enterLength',
+                                                          )}
+                                                </MutedText>
+                                                <ToolbarLabel>
+                                                    {t(
+                                                        'segmentationReview.scale.lengthLabel',
+                                                    )}
+                                                    <NumberInput
+                                                        type="number"
+                                                        min="0"
+                                                        step="any"
+                                                        value={rulerCm}
+                                                        onChange={(e) =>
+                                                            setRulerCm(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                    />
+                                                </ToolbarLabel>
+                                                {rulerScale !== null && (
+                                                    <MutedText>
+                                                        {t(
+                                                            'segmentationReview.scale.result',
+                                                            {
+                                                                value: NUMBER.format(
+                                                                    rulerScale,
+                                                                ),
+                                                            },
+                                                        )}
+                                                    </MutedText>
+                                                )}
+                                                <ChipRow>
+                                                    <TextButton
+                                                        type="button"
+                                                        disabled={
+                                                            busy ||
+                                                            rulerScale === null
+                                                        }
+                                                        onClick={() =>
+                                                            void applyScale()
+                                                        }
+                                                    >
+                                                        {t(
+                                                            'segmentationReview.scale.apply',
+                                                        )}
+                                                    </TextButton>
+                                                    <TextButton
+                                                        type="button"
+                                                        onClick={resetMode}
+                                                    >
+                                                        {t(
+                                                            'segmentationReview.edit.cancel',
+                                                        )}
+                                                    </TextButton>
+                                                </ChipRow>
+                                            </div>
+                                        )}
                                     </div>
+
+                                    {selected && (
+                                        <div data-testid="selected-component">
+                                            <SideHeading>
+                                                {t(
+                                                    'segmentationReview.selected.heading',
+                                                )}
+                                            </SideHeading>
+                                            <ChipRow>
+                                                <span>
+                                                    {prettyClass(
+                                                        selected.class_name,
+                                                    )}{' '}
+                                                    · {areaText(selected)}
+                                                </span>
+                                                <Tag
+                                                    $tone={
+                                                        STATUS_TONES[
+                                                            selected.status
+                                                        ]
+                                                    }
+                                                >
+                                                    {t(
+                                                        STATUS_KEYS[
+                                                            selected.status
+                                                        ],
+                                                    )}
+                                                </Tag>
+                                            </ChipRow>
+                                            {canEdit &&
+                                                mode === 'view' &&
+                                                selected.status !==
+                                                    'deleted' && (
+                                                    <ChipRow>
+                                                        <TextButton
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={() =>
+                                                                startEdit(
+                                                                    selected,
+                                                                )
+                                                            }
+                                                        >
+                                                            {t(
+                                                                'segmentationReview.edit.outline',
+                                                            )}
+                                                        </TextButton>
+                                                        <TextButton
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={startDraw}
+                                                        >
+                                                            {t(
+                                                                'segmentationReview.edit.redraw',
+                                                            )}
+                                                        </TextButton>
+                                                        <TextButton
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={() =>
+                                                                void send(
+                                                                    'DELETE',
+                                                                    `components/${selected.component_id}`,
+                                                                )
+                                                            }
+                                                        >
+                                                            {t(
+                                                                'segmentationReview.edit.delete',
+                                                            )}
+                                                        </TextButton>
+                                                    </ChipRow>
+                                                )}
+                                            {canEdit && mode === 'edit' && (
+                                                <>
+                                                    <MutedText>
+                                                        {t(
+                                                            'segmentationReview.edit.hint',
+                                                        )}
+                                                    </MutedText>
+                                                    <ChipRow>
+                                                        <TextButton
+                                                            type="button"
+                                                            disabled={
+                                                                busy ||
+                                                                draft.length <
+                                                                    MIN_POINTS
+                                                            }
+                                                            onClick={() =>
+                                                                void saveDraft()
+                                                            }
+                                                        >
+                                                            {t(
+                                                                'segmentationReview.edit.save',
+                                                            )}
+                                                        </TextButton>
+                                                        <TextButton
+                                                            type="button"
+                                                            onClick={resetMode}
+                                                        >
+                                                            {t(
+                                                                'segmentationReview.edit.cancel',
+                                                            )}
+                                                        </TextButton>
+                                                    </ChipRow>
+                                                </>
+                                            )}
+                                            {canEdit && mode === 'draw' && (
+                                                <>
+                                                    <MutedText>
+                                                        {t(
+                                                            'segmentationReview.edit.drawHint',
+                                                            { n: draft.length },
+                                                        )}
+                                                    </MutedText>
+                                                    <ChipRow>
+                                                        <TextButton
+                                                            type="button"
+                                                            disabled={
+                                                                draft.length <
+                                                                MIN_POINTS
+                                                            }
+                                                            onClick={() =>
+                                                                setMode('edit')
+                                                            }
+                                                        >
+                                                            {t(
+                                                                'segmentationReview.edit.finish',
+                                                            )}
+                                                        </TextButton>
+                                                        <TextButton
+                                                            type="button"
+                                                            disabled={
+                                                                draft.length ===
+                                                                0
+                                                            }
+                                                            onClick={() =>
+                                                                setDraft(
+                                                                    (points) =>
+                                                                        points.slice(
+                                                                            0,
+                                                                            -1,
+                                                                        ),
+                                                                )
+                                                            }
+                                                        >
+                                                            {t(
+                                                                'segmentationReview.edit.undoPoint',
+                                                            )}
+                                                        </TextButton>
+                                                        <TextButton
+                                                            type="button"
+                                                            onClick={resetMode}
+                                                        >
+                                                            {t(
+                                                                'segmentationReview.edit.cancel',
+                                                            )}
+                                                        </TextButton>
+                                                    </ChipRow>
+                                                </>
+                                            )}
+                                        </div>
+                                    )}
 
                                     {classCounts.length > 0 && (
                                         <div>
@@ -1123,6 +1997,9 @@ export default function SegmentationReview() {
                                                     <Row
                                                         key={c.component_id}
                                                         type="button"
+                                                        disabled={
+                                                            mode !== 'view'
+                                                        }
                                                         $active={
                                                             c.component_id ===
                                                             selectedComponent
@@ -1168,11 +2045,78 @@ export default function SegmentationReview() {
                                                                 c.segmentation_score,
                                                             )}
                                                         </RowSub>
+                                                        <Tag
+                                                            $tone={
+                                                                STATUS_TONES[
+                                                                    c.status
+                                                                ]
+                                                            }
+                                                        >
+                                                            {t(
+                                                                STATUS_KEYS[
+                                                                    c.status
+                                                                ],
+                                                            )}
+                                                        </Tag>
                                                     </Row>
                                                 ))}
                                             </RowList>
                                         )}
                                     </div>
+
+                                    {deletedComponents.length > 0 && (
+                                        <div data-testid="deleted-components">
+                                            <SideHeading>
+                                                {t(
+                                                    'segmentationReview.deleted.heading',
+                                                )}{' '}
+                                                ({deletedComponents.length})
+                                            </SideHeading>
+                                            <RowList $max="11rem">
+                                                {deletedComponents.map((c) => (
+                                                    <DeletedRow
+                                                        key={c.component_id}
+                                                    >
+                                                        <Swatch
+                                                            $color={colorFor(
+                                                                c.class_id,
+                                                            )}
+                                                        />
+                                                        <RowMain>
+                                                            <span>
+                                                                {prettyClass(
+                                                                    c.class_name,
+                                                                )}
+                                                            </span>
+                                                            <RowSub>
+                                                                {areaText(c)}
+                                                            </RowSub>
+                                                        </RowMain>
+                                                        {canEdit && (
+                                                            <TextButton
+                                                                type="button"
+                                                                disabled={
+                                                                    busy ||
+                                                                    mode !==
+                                                                        'view'
+                                                                }
+                                                                onClick={() =>
+                                                                    void send(
+                                                                        'POST',
+                                                                        `components/${c.component_id}/restore`,
+                                                                    )
+                                                                }
+                                                            >
+                                                                {t(
+                                                                    'segmentationReview.deleted.restore',
+                                                                )}
+                                                            </TextButton>
+                                                        )}
+                                                    </DeletedRow>
+                                                ))}
+                                            </RowList>
+                                        </div>
+                                    )}
 
                                     {current.dropped.length > 0 && (
                                         <div>

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -180,6 +181,46 @@ class HerbascanService
                 "Herbascan resume-remaining failed [{$response->status()}]: {$response->body()}"
             );
         }
+    }
+
+    /**
+     * Geometry of one polygon (pixels, and cm when the sheet has a scale), computed by the same
+     * code the pipeline uses so an edited outline is measured exactly like a model one.
+     *
+     * @param  array<int, array{0: float, 1: float}>  $polygon  points in the analysed frame
+     * @return array<string, mixed>  area_px, perimeter_px, long_px, short_px, aspect_ratio, rotate_angle, *_cm
+     *
+     * @throws RuntimeException code 422 when Herbascan rejects the polygon (message is for the user),
+     *                          502 when Herbascan cannot be reached or fails
+     */
+    public function measure(array $polygon, ?float $pxPerCm): array
+    {
+        try {
+            $response = Http::timeout(30)
+                ->withHeaders(['Authorization' => 'Bearer '.config('services.herbascan.api_key')])
+                ->post("{$this->baseUrl}/api/v1/measure", array_filter([
+                    'polygon' => $polygon,
+                    'px_per_cm' => $pxPerCm,
+                ], static fn ($value) => $value !== null));
+        } catch (ConnectionException $e) {
+            throw new RuntimeException('HerbaScan could not be reached, try again shortly.', 502, $e);
+        }
+
+        if ($response->status() === 422) {
+            // `detail` is a string for geometry problems and a list for request-shape problems.
+            $detail = $response->json('detail');
+            $message = is_array($detail)
+                ? collect($detail)->map(fn ($item) => is_array($item) ? ($item['msg'] ?? null) : $item)->filter()->implode('; ')
+                : (string) $detail;
+
+            throw new RuntimeException($message !== '' ? $message : 'HerbaScan rejected the outline.', 422);
+        }
+
+        if (! $response->successful()) {
+            throw new RuntimeException("HerbaScan measure failed [{$response->status()}]", 502);
+        }
+
+        return $response->json();
     }
 
     /**

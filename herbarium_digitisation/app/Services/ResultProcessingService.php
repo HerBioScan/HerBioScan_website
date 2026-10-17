@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ExtractJob;
 use App\Models\PlantMeasurement;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class ResultProcessingService
@@ -32,7 +33,7 @@ class ResultProcessingService
      */
     public function saveToDatabase(ExtractJob $job, array $records): int
     {
-        if (empty($records)) {
+        if (empty($records) || $this->skipBecauseReviewed($job)) {
             return 0;
         }
 
@@ -70,7 +71,7 @@ class ResultProcessingService
      */
     public function saveMeasurementsFromJson(ExtractJob $job, array $resultsData): int
     {
-        if (empty($resultsData)) {
+        if (empty($resultsData) || $this->skipBecauseReviewed($job)) {
             return 0;
         }
 
@@ -95,6 +96,23 @@ class ResultProcessingService
     }
 
     // ─── Private helpers ──────────────────────────────────────────────────────
+
+    /**
+     * Both importers delete and re-insert every measurement row of the job, which would wipe
+     * edits made on the segmentation review page (a replayed callback, or the CSV import button).
+     */
+    private function skipBecauseReviewed(ExtractJob $job): bool
+    {
+        if (! $job->hasReviewEdits()) {
+            return false;
+        }
+
+        Log::warning('ResultProcessingService: measurements not re-imported, the job has review edits', [
+            'job_id' => $job->external_job_id,
+        ]);
+
+        return true;
+    }
 
     private function downloadCsvContents(ExtractJob $job): string
     {

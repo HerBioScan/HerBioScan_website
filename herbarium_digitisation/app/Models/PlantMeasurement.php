@@ -36,6 +36,26 @@ class PlantMeasurement extends Model
         'conversion_factor' => 'float',
     ];
 
+    /**
+     * Hide the rows of components a reviewer deleted on the segmentation review page. The rows
+     * themselves are never deleted (outputs() pairs them with callback_payload by position), so
+     * every reader goes through this one filter. Works on Eloquent and query builders alike.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder|\Illuminate\Database\Query\Builder  $query
+     * @param  string  $table  the name or alias the query uses for plant_measurements
+     */
+    public static function withoutDeletedComponents($query, string $table = 'plant_measurements')
+    {
+        return $query->whereNotExists(function ($sub) use ($table) {
+            $sub->selectRaw('1')
+                ->from('extract_job_components as ejc')
+                ->join('extract_job_images as ejci', 'ejci.image_id', '=', 'ejc.image_id')
+                ->whereColumn('ejci.job_id', "{$table}.job_id")
+                ->whereColumn('ejc.leaf_name', "{$table}.component_name")
+                ->where('ejc.status', 'deleted');
+        });
+    }
+
     public function extractJob(): BelongsTo
     {
         return $this->belongsTo(ExtractJob::class, 'job_id', 'job_id');

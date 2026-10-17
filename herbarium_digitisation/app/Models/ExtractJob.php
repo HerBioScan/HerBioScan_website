@@ -127,6 +127,7 @@ class ExtractJob extends Model
             'review_status' => null,
             'px_per_cm' => null,
             'px_per_cm_source' => null,
+            'px_per_cm_detected' => null,
             'analysis_width' => null,
             'analysis_height' => null,
             'dropped_detections' => null,
@@ -134,6 +135,19 @@ class ExtractJob extends Model
             'reviewed_by' => null,
             'reviewed_at' => null,
         ]);
+    }
+
+    /**
+     * True once a person has touched the segmentation (any component beyond `pending`, or a manual
+     * scale). Re-importing measurements from HerbaScan would overwrite those edits, so callers that
+     * delete-and-reinsert plant_measurements must skip when this is true.
+     */
+    public function hasReviewEdits(): bool
+    {
+        return ExtractJobComponent::whereIn('image_id', $this->images()->select('image_id'))
+            ->where('status', '!=', 'pending')
+            ->exists()
+            || $this->images()->where('px_per_cm_source', 'manual')->exists();
     }
 
     /**

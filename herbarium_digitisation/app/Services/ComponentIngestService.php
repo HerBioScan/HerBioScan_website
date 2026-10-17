@@ -147,6 +147,7 @@ class ComponentIngestService
                 'review_status' => 'pending',
                 'px_per_cm' => $pxPerCm,
                 'px_per_cm_source' => $pxPerCm !== null ? 'ruler' : null,
+                'px_per_cm_detected' => $pxPerCm,
                 'analysis_width' => isset($document['width']) ? (int) $document['width'] : null,
                 'analysis_height' => isset($document['height']) ? (int) $document['height'] : null,
                 'dropped_detections' => is_array($document['dropped'] ?? null) ? $document['dropped'] : [],
