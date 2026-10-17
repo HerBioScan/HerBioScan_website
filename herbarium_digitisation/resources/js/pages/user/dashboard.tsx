@@ -8,7 +8,7 @@ import {
     Sprout,
     MapPinned,
     PieChart,
-    ArrowRight,
+    ArrowUpRight,
     Mail,
     BookOpen,
 } from 'lucide-react';
@@ -573,15 +573,26 @@ const StepCornerLink = styled.span`
     right: 1.25rem;
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: ${(props) => props.theme.cardBg};
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
     color: ${(props) => props.theme.secondaryGreen};
-    font-size: ${typography.sizes.small};
-    font-weight: 700;
-    white-space: nowrap;
+    transition:
+        background 0.15s ease,
+        color 0.15s ease;
 
     svg {
-        width: 14px;
-        height: 14px;
+        width: 18px;
+        height: 18px;
+    }
+
+    ${StepCard}:hover & {
+        background: ${(props) => props.theme.secondaryGreen};
+        color: white;
+        opacity: 1;
     }
 `;
 
@@ -766,8 +777,7 @@ export default function Home() {
                                 aria-label={`${t(step.titleKey)} — ${t('dashboard.pipeline.tryItOut')}`}
                             >
                                 <StepCornerLink aria-hidden="true">
-                                    {t('dashboard.pipeline.tryItOut')}{' '}
-                                    <ArrowRight />
+                                    <ArrowUpRight />
                                 </StepCornerLink>
                                 <StepHeader>
                                     <StepIconCircle>
