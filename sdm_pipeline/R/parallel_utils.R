@@ -92,7 +92,15 @@ run_parallel <- function(tasks, worker_fun, stage_name = "stage",
   for (attempt in seq_len(max_cluster_restarts + 1)) {
     cl <- new_cluster()
     result <- tryCatch(
-      pbapply::pblapply(tasks, wrapped, cl = cl),
+      # clusterApplyLB hands each idle worker the next task one at a time.
+      # pbapply::pblapply(cl=) -> parLapply pre-splits `tasks` into one FIXED
+      # slice per worker (pboptions(use_lb) defaults FALSE, and parLapplyLB
+      # still chunks statically by default), so in stage 09 (405 tasks, species-
+      # major order) two workers owned each species' whole list: workers whose
+      # slice was mostly already-projected went idle for days while the others
+      # ground through ~23 x 4 h tasks (observed 2026-09-20). Trade-off: no
+      # pbapply progress bar in the parallel branch (log_msg lines cover it).
+      parallel::clusterApplyLB(cl, tasks, wrapped),
       error = function(e) {
         log_msg("run_parallel: cluster died mid-batch (", conditionMessage(e),
                  ") -- restarting cluster and retrying (attempt ", attempt, "/",
