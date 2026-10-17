@@ -15,11 +15,15 @@ test.describe('guest', () => {
 
     for (const path of [...PROTECTED, ...ADMIN_ONLY]) {
         test(`${path} redirects to login`, async ({ page }) => {
-            // Known gap: /digitisation and /api/digitisation/* are outside both `auth`
-            // groups in routes/web.php, so guests get 200. Remove this line once fixed.
-            test.fail(path === '/digitisation', 'digitisation routes are unauthenticated');
             await page.goto(path);
             await expect(page).toHaveURL(/\/login/);
+        });
+    }
+
+    for (const path of ['/api/digitisation/jobs', '/api/digitisation/jobs/any-job/outputs']) {
+        test(`${path} answers 401`, async ({ request }) => {
+            const res = await request.get(path, { headers: { Accept: 'application/json' } });
+            expect(res.status()).toBe(401);
         });
     }
 });

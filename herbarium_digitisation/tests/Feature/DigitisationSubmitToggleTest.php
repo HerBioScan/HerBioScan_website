@@ -5,6 +5,10 @@ use App\Models\PipelineSetting;
 use App\Services\UploadStorageService;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use App\Models\User;
+
+// The digitisation routes require a signed-in user. Ownership is not checked on them, so any user will do.
+beforeEach(fn () => $this->actingAs(User::factory()->create()));
 
 function createToggleTestJob(string $externalJobId): ExtractJob
 {

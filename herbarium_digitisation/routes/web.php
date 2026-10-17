@@ -258,49 +258,54 @@ Route::get('/stats-data', [StatsController::class, 'getStats']);
 Route::get('/stats-records', [StatsController::class, 'getRecords']);
 
 // ─── Digitisation ────────────────────────────────────────────────────────────
-Route::get('/digitisation', [DigitisationController::class, 'index'])
-    ->name('digitisation');
-Route::post('/digitisation', [DigitisationController::class, 'store'])
-    ->name('digitisation.store');
-Route::get('/api/digitisation/jobs', [DigitisationController::class, 'jobsSummary'])
-    ->name('digitisation.jobs.index');
-Route::get('/api/digitisation/jobs/{externalJobId}/status', [DigitisationController::class, 'status'])
-    ->name('digitisation.jobs.status');
-Route::post('/api/digitisation/jobs/{externalJobId}/submit', [DigitisationController::class, 'submitAcceptedBatch'])
-    ->name('digitisation.jobs.submit');
-Route::post('/api/digitisation/jobs/{externalJobId}/retry', [DigitisationController::class, 'retryFailedJob'])
-    ->name('digitisation.jobs.retry');
-Route::delete('/api/digitisation/jobs/{externalJobId}', [DigitisationController::class, 'destroyPendingReview'])
-    ->name('digitisation.jobs.destroy');
-Route::post('/api/digitisation/jobs/{externalJobId}/detection-review/resume-remaining', [DigitisationController::class, 'resumeDetectionReview'])
-    ->name('digitisation.jobs.detection_review.resume_remaining');
-Route::get('/api/digitisation/jobs/{externalJobId}/ocr-results', [DigitisationController::class, 'ocrResults'])
-    ->name('digitisation.jobs.ocr-results');
-Route::get('/api/digitisation/jobs/{externalJobId}/outputs', [DigitisationController::class, 'outputs'])
-    ->name('digitisation.jobs.outputs');
-Route::get('/api/digitisation/jobs/{externalJobId}/images/{imageId}/preview', [DigitisationController::class, 'imagePreview'])
-    ->name('digitisation.jobs.images.preview');
-Route::get('/api/digitisation/jobs/{externalJobId}/images/{imageId}/corrected-preview', [DigitisationController::class, 'correctedImagePreview'])
-    ->name('digitisation.jobs.images.corrected-preview');
-Route::get('/api/digitisation/jobs/{externalJobId}/artifacts/{artifactId}/preview', [DigitisationController::class, 'artifactPreview'])
-    ->name('digitisation.jobs.artifacts.preview');
-Route::post('/api/digitisation/jobs/{externalJobId}/images/{imageId}/details', [DigitisationController::class, 'saveImageDetails'])
-    ->name('digitisation.jobs.images.details.save');
-Route::patch('/api/digitisation/jobs/{externalJobId}/images/{imageId}/correction', [DigitisationController::class, 'saveImageCorrection'])
-    ->name('digitisation.jobs.images.correction.save');
-Route::delete('/api/digitisation/jobs/{externalJobId}/images/{imageId}/herbarium-sheet', [DigitisationController::class, 'removeHerbariumSheet'])
-    ->name('digitisation.jobs.images.herbarium_sheet.remove');
+// Every route in this block needs a logged-in user. It used to sit outside the auth groups, so guests
+// could list, view, upload, delete and re-run jobs. Ownership is not checked here: any signed-in user can
+// still reach any job (owner/admin rules apply to the segmentation review endpoints).
+Route::middleware('auth')->group(function () {
+    Route::get('/digitisation', [DigitisationController::class, 'index'])
+        ->name('digitisation');
+    Route::post('/digitisation', [DigitisationController::class, 'store'])
+        ->name('digitisation.store');
+    Route::get('/api/digitisation/jobs', [DigitisationController::class, 'jobsSummary'])
+        ->name('digitisation.jobs.index');
+    Route::get('/api/digitisation/jobs/{externalJobId}/status', [DigitisationController::class, 'status'])
+        ->name('digitisation.jobs.status');
+    Route::post('/api/digitisation/jobs/{externalJobId}/submit', [DigitisationController::class, 'submitAcceptedBatch'])
+        ->name('digitisation.jobs.submit');
+    Route::post('/api/digitisation/jobs/{externalJobId}/retry', [DigitisationController::class, 'retryFailedJob'])
+        ->name('digitisation.jobs.retry');
+    Route::delete('/api/digitisation/jobs/{externalJobId}', [DigitisationController::class, 'destroyPendingReview'])
+        ->name('digitisation.jobs.destroy');
+    Route::post('/api/digitisation/jobs/{externalJobId}/detection-review/resume-remaining', [DigitisationController::class, 'resumeDetectionReview'])
+        ->name('digitisation.jobs.detection_review.resume_remaining');
+    Route::get('/api/digitisation/jobs/{externalJobId}/ocr-results', [DigitisationController::class, 'ocrResults'])
+        ->name('digitisation.jobs.ocr-results');
+    Route::get('/api/digitisation/jobs/{externalJobId}/outputs', [DigitisationController::class, 'outputs'])
+        ->name('digitisation.jobs.outputs');
+    Route::get('/api/digitisation/jobs/{externalJobId}/images/{imageId}/preview', [DigitisationController::class, 'imagePreview'])
+        ->name('digitisation.jobs.images.preview');
+    Route::get('/api/digitisation/jobs/{externalJobId}/images/{imageId}/corrected-preview', [DigitisationController::class, 'correctedImagePreview'])
+        ->name('digitisation.jobs.images.corrected-preview');
+    Route::get('/api/digitisation/jobs/{externalJobId}/artifacts/{artifactId}/preview', [DigitisationController::class, 'artifactPreview'])
+        ->name('digitisation.jobs.artifacts.preview');
+    Route::post('/api/digitisation/jobs/{externalJobId}/images/{imageId}/details', [DigitisationController::class, 'saveImageDetails'])
+        ->name('digitisation.jobs.images.details.save');
+    Route::patch('/api/digitisation/jobs/{externalJobId}/images/{imageId}/correction', [DigitisationController::class, 'saveImageCorrection'])
+        ->name('digitisation.jobs.images.correction.save');
+    Route::delete('/api/digitisation/jobs/{externalJobId}/images/{imageId}/herbarium-sheet', [DigitisationController::class, 'removeHerbariumSheet'])
+        ->name('digitisation.jobs.images.herbarium_sheet.remove');
 
-// Result file proxy-download
-Route::get('/digitisation/{job}/results/{filename}', [DigitisationResultController::class, 'download'])
-    ->where('filename', '.+')
-    ->name('digitisation.results.download');
+    // Result file proxy-download
+    Route::get('/digitisation/{job}/results/{filename}', [DigitisationResultController::class, 'download'])
+        ->where('filename', '.+')
+        ->name('digitisation.results.download');
 
-// JSON preview and import endpoints (consumed by the frontend via fetch)
-Route::get('/api/digitisation/{job}/results/json', [DigitisationResultController::class, 'show'])
-    ->name('digitisation.results.show');
-Route::post('/api/digitisation/{job}/results', [DigitisationResultController::class, 'store'])
-    ->name('digitisation.results.store');
+    // JSON preview and import endpoints (consumed by the frontend via fetch)
+    Route::get('/api/digitisation/{job}/results/json', [DigitisationResultController::class, 'show'])
+        ->name('digitisation.results.show');
+    Route::post('/api/digitisation/{job}/results', [DigitisationResultController::class, 'store'])
+        ->name('digitisation.results.store');
+});
 
 // ─── Mobile phone-scan upload ──────────────────────────────────────────────────
 // The link is minted for a logged-in desktop user (their id travels in the

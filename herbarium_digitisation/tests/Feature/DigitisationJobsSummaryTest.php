@@ -1,6 +1,10 @@
 <?php
 
 use App\Models\ExtractJob;
+use App\Models\User;
+
+// The digitisation routes require a signed-in user. Ownership is not checked on them, so any user will do.
+beforeEach(fn () => $this->actingAs(User::factory()->create()));
 
 it('returns jobs awaiting review as well as submitted jobs', function () {
     $waitingForSubmission = ExtractJob::create([

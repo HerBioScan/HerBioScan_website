@@ -2,6 +2,10 @@
 
 use App\Models\ExtractJob;
 use Illuminate\Support\Facades\Storage;
+use App\Models\User;
+
+// The digitisation routes require a signed-in user. Ownership is not checked on them, so any user will do.
+beforeEach(fn () => $this->actingAs(User::factory()->create()));
 
 it('streams the colour-corrected image when CC archived one', function () {
     Storage::fake('s3');
