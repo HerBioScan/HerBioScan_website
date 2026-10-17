@@ -1,4 +1,10 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, {
+    useState,
+    useRef,
+    useEffect,
+    useMemo,
+    useDeferredValue,
+} from 'react';
 import styled, { keyframes } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
@@ -363,10 +369,10 @@ const ZoomControls = styled.div`
     z-index: 15;
 `;
 
+// The zoom/pan transform is applied via inline style (not interpolated here)
+// so dragging doesn't make styled-components generate a class per position.
 const PreviewImage = styled.img<{
     $scale: number;
-    $x: number;
-    $y: number;
     $isDragging: boolean;
 }>`
     position: absolute;
@@ -379,8 +385,7 @@ const PreviewImage = styled.img<{
         props.$isDragging
             ? 'none'
             : 'filter 0.3s ease, transform 0.2s ease-out'};
-    transform: translate(${(props) => props.$x}px, ${(props) => props.$y}px)
-        scale(${(props) => props.$scale});
+    will-change: transform;
     cursor: ${(props) => (props.$scale > 1 ? 'grab' : 'default')};
 
     &:active {
@@ -929,6 +934,9 @@ const SpeciesInfoPanel = styled.div`
     }
 `;
 
+// Cap rendered dropdown rows; the full catalog can be thousands of species.
+const MAX_DROPDOWN_ITEMS = 100;
+
 export default function Identification() {
     const { t } = useTranslation();
 
@@ -1220,26 +1228,21 @@ export default function Identification() {
         setZoomPosition({ x: 0, y: 0 });
     }, [imageUrl]);
 
-    // Load species options for human-in-the-loop dropdown
-    useEffect(() => {
-        async function loadSpecies() {
-            try {
-                const res = await fetch('/api/species-labels');
-                const data = await res.json();
+    // Species options for the human-in-the-loop dropdown are only needed once
+    // the user opens it, so load them lazily (once).
+    const speciesLoadStartedRef = useRef(false);
+    const ensureSpeciesLoaded = () => {
+        if (speciesLoadStartedRef.current) return;
+        speciesLoadStartedRef.current = true;
 
-                setSpeciesOptions(data);
-
-                // default selected value
-                if (data.length > 0) {
-                    setSelectedSpecies(data[0].species_name);
-                }
-            } catch (err) {
+        fetch('/api/species-labels')
+            .then((res) => res.json())
+            .then((data) => setSpeciesOptions(Array.isArray(data) ? data : []))
+            .catch((err) => {
+                speciesLoadStartedRef.current = false;
                 console.error('Failed loading species labels:', err);
-            }
-        }
-
-        loadSpecies();
-    }, []);
+            });
+    };
 
     // Live synonym / model-coverage lookup for whatever species name is
     // currently typed or selected in the human-verification box.
@@ -1344,14 +1347,23 @@ export default function Identification() {
 
     // Keep the queue strip's status badges fresh. At most 10 unfinished items
     // are polled per tick (the server processes them roughly in order).
+    // The interval depends only on whether anything is unfinished (not on the
+    // batch itself) so status patches don't restart the timer.
+    const batchRef = useRef(batch);
+    batchRef.current = batch;
+    const hasUnfinishedBatch = batch.some(
+        (item) =>
+            item.requestId !== null &&
+            (item.status === 'pending' || item.status === 'processing'),
+    );
     useEffect(() => {
         const unfinished = (item: BatchItem) =>
             item.requestId !== null &&
             (item.status === 'pending' || item.status === 'processing');
-        if (!batch.some(unfinished)) return;
+        if (!hasUnfinishedBatch) return;
 
         const interval = setInterval(async () => {
-            const targets = batch.filter(unfinished).slice(0, 10);
+            const targets = batchRef.current.filter(unfinished).slice(0, 10);
             const results = await Promise.all(
                 targets.map(async (item) => {
                     try {
@@ -1377,7 +1389,7 @@ export default function Identification() {
         }, 4000);
 
         return () => clearInterval(interval);
-    }, [batch]);
+    }, [hasUnfinishedBatch]);
 
     // Handle file upload
     const getCsrfHeader = (): Record<string, string> => {
@@ -1667,9 +1679,25 @@ export default function Identification() {
         }
     };
     const handleMouseUp = () => setIsDragging(false);
-    const filteredSpecies = speciesOptions.filter((species) =>
-        species.species_name.toLowerCase().includes(speciesQuery.toLowerCase()),
+    const deferredQuery = useDeferredValue(speciesQuery);
+    const lowerSpeciesOptions = useMemo(
+        () =>
+            speciesOptions.map((species) => ({
+                species,
+                lower: String(species.species_name).toLowerCase(),
+            })),
+        [speciesOptions],
     );
+    const { filteredSpecies, hasMoreSpecies } = useMemo(() => {
+        const q = deferredQuery.toLowerCase();
+        const matches = lowerSpeciesOptions.filter((o) => o.lower.includes(q));
+        return {
+            filteredSpecies: matches
+                .slice(0, MAX_DROPDOWN_ITEMS)
+                .map((o) => o.species),
+            hasMoreSpecies: matches.length > MAX_DROPDOWN_ITEMS,
+        };
+    }, [lowerSpeciesOptions, deferredQuery]);
     return (
         <PageContainer>
             <AppSidebar />
@@ -1910,10 +1938,9 @@ export default function Identification() {
                                                     display: imageloading
                                                         ? 'none'
                                                         : 'block',
+                                                    transform: `translate(${zoomPosition.x}px, ${zoomPosition.y}px) scale(${zoomScale})`,
                                                 }}
                                                 $scale={zoomScale}
-                                                $x={zoomPosition.x}
-                                                $y={zoomPosition.y}
                                                 $isDragging={isDragging}
                                                 onMouseDown={handleMouseDown}
                                                 onMouseMove={handleMouseMove}
@@ -1964,6 +1991,8 @@ export default function Identification() {
                                             <img
                                                 src={item.previewUrl}
                                                 alt={item.file.name}
+                                                loading="lazy"
+                                                decoding="async"
                                             />
                                             <BatchBadge $status={item.status}>
                                                 {t(
@@ -2335,19 +2364,21 @@ export default function Identification() {
                                                             e.target.value,
                                                         );
                                                     }}
-                                                    onFocus={() =>
-                                                        setDropdownOpen(true)
-                                                    }
+                                                    onFocus={() => {
+                                                        ensureSpeciesLoaded();
+                                                        setDropdownOpen(true);
+                                                    }}
                                                 />
 
                                                 {/* Dropdown Toggle */}
                                                 <CustomSelectButton
                                                     type="button"
-                                                    onClick={() =>
+                                                    onClick={() => {
+                                                        ensureSpeciesLoaded();
                                                         setDropdownOpen(
                                                             (prev) => !prev,
-                                                        )
-                                                    }
+                                                        );
+                                                    }}
                                                     style={{
                                                         marginTop: '0.75rem',
                                                     }}
@@ -2429,6 +2460,19 @@ export default function Identification() {
                                                                     )}
                                                                 </DropdownItem>
                                                             ),
+                                                        )}
+
+                                                        {hasMoreSpecies && (
+                                                            <DropdownItem
+                                                                style={{
+                                                                    cursor: 'default',
+                                                                    opacity: 0.6,
+                                                                }}
+                                                            >
+                                                                {t(
+                                                                    'identification.keepTypingToNarrow',
+                                                                )}
+                                                            </DropdownItem>
                                                         )}
                                                     </DropdownMenu>
                                                 )}

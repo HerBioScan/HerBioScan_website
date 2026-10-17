@@ -528,6 +528,7 @@ export const en = {
         searchPlaceholder: 'Type or search species name...',
         selectSpecies: 'Select species',
         noMatchingSpecies: 'No matching species found',
+        keepTypingToNarrow: 'Keep typing to narrow the list…',
         checkingSpecies: 'Checking species…',
         notRecognized:
             'Not recognized in the World Flora Online registry — confirming this will register it as a new species.',
