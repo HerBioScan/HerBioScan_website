@@ -18,12 +18,6 @@ return Application::configure(basePath: dirname(__DIR__))
         channels: __DIR__.'/../routes/channels.php',
         health: '/up',
     )
-    // First scheduled job in this app — requires `php artisan schedule:work`
-    // (or a cron calling `schedule:run` every minute) actually running in
-    // the deployment for this to fire.
-    ->withSchedule(function ($schedule): void {
-        $schedule->command('pcd:check-retrain-threshold')->hourly();
-    })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state', 'locale']);
 

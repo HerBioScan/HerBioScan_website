@@ -131,11 +131,6 @@ class DigitisationController extends Controller
                 ->select(['image_id', 'job_id', 'accepted_for_submission', 'normalized_rotation', 'thumbnail_path'])
                 ->orderBy('image_id'),
         ])
-            ->withCount(['images as awaiting_detection_review_count' => fn($query) => $query
-                ->whereNotNull('detections_payload')
-                ->whereNull('pcd_resumed_at')])
-            ->withCount(['images as detection_review_total_count' => fn($query) => $query
-                ->whereNotNull('detections_payload')])
             ->withCount(['images as segmentation_unreviewed_count' => fn($query) => $query
                 ->whereIn('review_status', ['pending', 'needs_resegment', 'resegmenting'])])
             ->tap($visible)
@@ -189,8 +184,6 @@ class DigitisationController extends Controller
                 'updated_at' => $job->updated_at?->toIso8601String(),
                 'is_active' => !($herbascanTerminal && $ocrTerminal),
                 'is_stuck' => $this->isJobStuck($job),
-                'awaiting_detection_review_count' => $job->awaitingDetectionReviewCount(),
-                'detection_review_total_count' => (int) ($job->detection_review_total_count ?? 0),
                 // Sheets whose segmentation nobody has looked at yet. Not the same thing as
                 // pending_review below, which is the pre-submission quality-check state.
                 'segmentation_unreviewed_count' => (int) ($job->segmentation_unreviewed_count ?? 0),
@@ -375,44 +368,8 @@ class DigitisationController extends Controller
             return false;
         }
 
-        // Waiting on a human to review detections is not "stuck" — a retry
-        // would resubmit the batch and discard the pending review.
-        if ($job->awaitingDetectionReviewCount() > 0) {
-            return false;
-        }
-
         return $job->updated_at !== null
             && $job->updated_at->lt(now()->subMinutes(self::STUCK_AFTER_MINUTES));
-    }
-
-    /**
-     * Resume every image still awaiting detection review with HerbaScan's raw
-     * YOLO boxes, so the job can carry on without a human reviewing each one.
-     */
-    public function resumeDetectionReview(string $externalJobId): JsonResponse
-    {
-        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
-
-        if (!$job) {
-            return response()->json(['message' => 'Digitisation job not found.'], 404);
-        }
-
-        $awaiting = $job->images()->whereNotNull('detections_payload')->whereNull('pcd_resumed_at');
-        $count = (clone $awaiting)->count();
-
-        if ($count === 0) {
-            return response()->json(['message' => 'No images are awaiting detection review.'], 422);
-        }
-
-        try {
-            $this->herbascan->resumeRemainingDetections($job->external_job_id);
-        } catch (Throwable $e) {
-            return response()->json(['message' => 'HerbaScan could not resume the job: ' . $e->getMessage()], 502);
-        }
-
-        $awaiting->update(['pcd_resumed_at' => now()]);
-
-        return response()->json(['message' => "Resumed {$count} image(s) with their detected boxes.", 'resumed' => $count]);
     }
 
     /**
@@ -759,12 +716,6 @@ class DigitisationController extends Controller
             'herbascan_started_at' => $job->started_at?->toIso8601String(),
             'herbascan_completed_at' => $job->completed_at?->toIso8601String(),
             'herbascan_failed_at' => $job->failed_at?->toIso8601String(),
-            // PCD detection review (HITL): Herbascan pauses each image after YOLO
-            // until its boxes are verified on the Annotate page.
-            'awaiting_detection_review_count' => $job->images
-                ->filter(fn($image) => $image->detections_payload !== null && $image->pcd_resumed_at === null)
-                ->count(),
-            'detection_review_total_count' => $job->images->filter(fn($image) => $image->detections_payload !== null)->count(),
             'images' => $images,
         ]);
     }

@@ -19,7 +19,6 @@ class AdminPipelineSettingsController extends Controller
             'ccEnabled'  => $settings->cc_enabled,
             'ocrEnabled' => $settings->ocr_enabled,
             'herbascanEnabled' => $settings->herbascan_enabled,
-            'pcdRetrainThreshold' => $settings->pcd_retrain_threshold,
         ]);
     }
 
@@ -31,17 +30,6 @@ class AdminPipelineSettingsController extends Controller
         ]);
 
         PipelineSetting::updateToggle($validated['service'], $validated['enabled']);
-
-        return back();
-    }
-
-    public function updatePcdRetrainThreshold(Request $request): RedirectResponse
-    {
-        $validated = $request->validate([
-            'threshold' => ['required', 'integer', 'min:0'],
-        ]);
-
-        PipelineSetting::updatePcdRetrainThreshold($validated['threshold']);
 
         return back();
     }

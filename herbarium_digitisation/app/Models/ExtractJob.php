@@ -104,17 +104,6 @@ class ExtractJob extends Model
     // ─── Status helpers ───────────────────────────────────────────────────────
 
     /**
-     * Images whose YOLO detections HerbaScan has sent for human review but
-     * that haven't been resumed yet. Uses the withCount() alias when the
-     * caller eager-loaded it, else queries.
-     */
-    public function awaitingDetectionReviewCount(): int
-    {
-        return (int) ($this->awaiting_detection_review_count
-            ?? $this->images()->whereNotNull('detections_payload')->whereNull('pcd_resumed_at')->count());
-    }
-
-    /**
      * Drop every ingested segmentation component and reopen ingest for this job's
      * sheets. A retry restarts the HerbaScan stage, so its new run supersedes
      * whatever an earlier run produced.

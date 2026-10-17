@@ -80,31 +80,4 @@ describe('HerbascanService', function () {
 
         unlink($tmpFile);
     });
-
-    it('sends the detection_review flag and filename -> image id map only when review is enabled', function () {
-        $tmpFile = tempnam(sys_get_temp_dir(), 'herbascantest_');
-        file_put_contents($tmpFile, 'bytes');
-
-        $storage = Mockery::mock(UploadStorageService::class);
-        $storage->shouldReceive('absolutePath')->with('some/path.jpg')->andReturn($tmpFile);
-        Config::set('services.herbascan.url', 'http://herbascan-service');
-        Http::fake(['http://herbascan-service/*' => Http::response(['status' => 'accepted'], 200)]);
-
-        $images = [[
-            'image_id' => 42,
-            'stored_path' => 'some/path.jpg',
-            'original_filename' => 'a.jpg',
-        ]];
-
-        Config::set('services.herbascan.detection_review', false);
-        (new HerbascanService($storage))->submitStoredImages('job-uuid', 'Run', $images);
-        Http::assertSent(fn($request) => !str_contains($request->body(), 'detection_review'));
-
-        Config::set('services.herbascan.detection_review', true);
-        (new HerbascanService($storage))->submitStoredImages('job-uuid', 'Run', $images);
-        Http::assertSent(fn($request) => str_contains($request->body(), 'detection_review')
-            && str_contains($request->body(), '{"a.jpg":42}'));
-
-        unlink($tmpFile);
-    });
 });
