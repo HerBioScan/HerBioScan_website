@@ -137,9 +137,18 @@ class ExtractJob extends Model
     }
 
     /**
-     * Owner or admin. A job with no owner is admin-only; there is no guest access.
+     * Any signed-in user can read a job. There is no guest access.
      */
     public function isViewableBy(?User $user): bool
+    {
+        return $user !== null;
+    }
+
+    /**
+     * Only the job's owner or an admin can change what was segmented. A job with no owner is
+     * admin-only. Finer roles are planned separately.
+     */
+    public function isEditableBy(?User $user): bool
     {
         if ($user === null) {
             return false;

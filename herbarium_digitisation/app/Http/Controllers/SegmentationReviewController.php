@@ -14,10 +14,10 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
- * Read-only view of what HerbaScan segmented on each sheet (Phase 2 of the
- * segmentation-review plan). Everything here requires a logged-in user, and a job
- * is only visible to its owner or an admin - anyone else gets a 404, not a 403, so
- * job ids cannot be probed. A job with no owner is admin-only.
+ * What HerbaScan segmented on each sheet, and (for the owner or an admin) the tools to correct it.
+ * Everything here requires a logged-in user. Any signed-in user can read a job; changing it is limited
+ * to the job's owner or an admin (ExtractJob::isEditableBy), and everyone else gets `can_edit: false`
+ * and a 403 on the edit endpoints.
  */
 class SegmentationReviewController extends Controller
 {
@@ -39,6 +39,7 @@ class SegmentationReviewController extends Controller
         return Inertia::render('user/segmentation-review', [
             'jobId' => $job->external_job_id,
             'jobName' => $job->job_name,
+            'canEdit' => $job->isEditableBy($request->user()),
         ]);
     }
 
@@ -73,6 +74,7 @@ class SegmentationReviewController extends Controller
             'job_id' => $job->external_job_id,
             'job_name' => $job->job_name,
             'status' => $job->status,
+            'can_edit' => $job->isEditableBy($request->user()),
             'low_score_threshold' => self::LOW_SCORE_THRESHOLD,
             'sheets_without_review_data' => $images->count() - $withData->count(),
             'sheets' => $sheets,
@@ -155,7 +157,7 @@ class SegmentationReviewController extends Controller
         return $this->notFound('Image file is missing on disk.');
     }
 
-    /** Owner or admin only. Returns null (-> 404) for anyone else, including a job with no owner. */
+    /** The job if it exists and the user may read it (any signed-in user); null (-> 404) otherwise. */
     private function accessibleJob(string $externalJobId, Request $request): ?ExtractJob
     {
         $job = ExtractJob::where('external_job_id', $externalJobId)->first();

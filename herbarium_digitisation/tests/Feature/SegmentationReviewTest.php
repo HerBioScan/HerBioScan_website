@@ -63,41 +63,40 @@ it('turns guests away from every review route', function () {
     $this->getJson("/api/segmentation-review/{$job->external_job_id}/images/{$image->image_id}/image")->assertUnauthorized();
 });
 
-it('shows a job to its owner and to an admin, and 404s everyone else', function (string $viewer) {
+it('lets any signed-in user read a job, and only its owner or an admin edit it', function (string $viewer, bool $canEdit) {
     $owner = User::factory()->create();
-    $job = reviewJob($viewer === 'ownerless' ? null : $owner);
+    $job = reviewJob(str_starts_with($viewer, 'ownerless') ? null : $owner);
     $image = reviewSheet($job, 'a.jpg', [0.99]);
 
     $user = match ($viewer) {
         'owner' => $owner,
-        'admin', 'ownerless' => User::factory()->create(['role' => 'admin']),
-        'other' => User::factory()->create(),
+        'admin', 'ownerless-admin' => User::factory()->create(['role' => 'admin']),
+        'other', 'ownerless' => User::factory()->create(),
     };
-    $allowed = in_array($viewer, ['owner', 'admin', 'ownerless'], true);
     $this->actingAs($user);
 
-    foreach ([
-        "/api/segmentation-review/{$job->external_job_id}",
-        "/api/segmentation-review/{$job->external_job_id}/images/{$image->image_id}",
-    ] as $url) {
-        $response = $this->getJson($url);
-        $allowed ? $response->assertOk() : $response->assertNotFound();
-    }
+    $this->getJson("/api/segmentation-review/{$job->external_job_id}")
+        ->assertOk()
+        ->assertJsonPath('can_edit', $canEdit);
+    $this->getJson("/api/segmentation-review/{$job->external_job_id}/images/{$image->image_id}")->assertOk();
 
-    $page = $this->withoutVite()->get("/digitisation/jobs/{$job->external_job_id}/segmentation");
-    $allowed
-        ? $page->assertOk()->assertInertia(fn ($inertia) => $inertia
+    $this->withoutVite()->get("/digitisation/jobs/{$job->external_job_id}/segmentation")
+        ->assertOk()
+        ->assertInertia(fn ($inertia) => $inertia
             ->component('user/segmentation-review')
-            ->where('jobId', $job->external_job_id))
-        : $page->assertNotFound();
-})->with(['owner', 'admin', 'ownerless', 'other']);
+            ->where('jobId', $job->external_job_id)
+            ->where('canEdit', $canEdit));
+})->with([
+    'owner' => ['owner', true],
+    'admin' => ['admin', true],
+    'another signed-in user' => ['other', false],
+    'ownerless job, normal user' => ['ownerless', false],
+    'ownerless job, admin' => ['ownerless-admin', true],
+]);
 
-it('keeps a normal user out of an ownerless job', function () {
-    $job = reviewJob(null);
-    reviewSheet($job, 'a.jpg', [0.99]);
-
-    $this->actingAs(User::factory()->create())
-        ->getJson("/api/segmentation-review/{$job->external_job_id}")
+it('404s a job that does not exist, for any signed-in user', function () {
+    $this->actingAs(User::factory()->create(['role' => 'admin']))
+        ->getJson('/api/segmentation-review/no-such-job')
         ->assertNotFound();
 });
 
@@ -169,7 +168,7 @@ it('404s a sheet that has no review data', function () {
         ->assertNotFound();
 });
 
-it('streams the original image to the owner only', function () {
+it('streams the original image to a signed-in user', function () {
     $uploads = sys_get_temp_dir().'/seg-review-'.uniqid();
     File::ensureDirectoryExists("{$uploads}/review/job-review-001");
     File::put("{$uploads}/review/job-review-001/a.jpg", 'JPEG-BYTES');
@@ -186,12 +185,13 @@ it('streams the original image to the owner only', function () {
     expect(file_get_contents($response->baseResponse->getFile()->getPathname()))->toBe('JPEG-BYTES');
 
     $this->actingAs($owner)->getJson("/api/segmentation-review/{$job->external_job_id}/images/{$missing->image_id}/image")->assertNotFound();
-    $this->actingAs(User::factory()->create())->getJson($url)->assertNotFound();
+    // Reading is open to any signed-in user.
+    $this->actingAs(User::factory()->create())->get($url)->assertOk();
 
     File::deleteDirectory($uploads);
 });
 
-it('derives each measurement row\'s review status from its component and exposes the review link only to those who may open it', function () {
+it('derives each measurement row\'s review status from its component and exposes the review link', function () {
     $owner = User::factory()->create();
     $job = reviewJob($owner);
     $image = reviewSheet($job, 'a.jpg', [0.99, 0.99]);
@@ -210,9 +210,10 @@ it('derives each measurement row\'s review status from its component and exposes
         ->and($json['segmentation_review']['sheets_unreviewed'])->toBe(2)
         ->and($json['segmentation_review']['url'])->toEndWith("/digitisation/jobs/{$job->external_job_id}/segmentation");
 
-    // Someone who cannot open the page is not handed a link to it.
+    // Any signed-in user may open the page (read-only), so any signed-in user is given the link.
     $this->actingAs(User::factory()->create())->getJson("/api/digitisation/jobs/{$job->external_job_id}/outputs")
-        ->assertOk()->assertJsonPath('segmentation_review.url', null);
+        ->assertOk()
+        ->assertJsonPath('segmentation_review.url', fn ($url) => str_ends_with($url, "/digitisation/jobs/{$job->external_job_id}/segmentation"));
 });
 
 it('counts sheets whose segmentation is unreviewed on the jobs list', function () {
