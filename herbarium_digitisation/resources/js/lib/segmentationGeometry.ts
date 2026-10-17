@@ -69,3 +69,54 @@ export function pxPerCmFromRuler(
     const px = distance(a, b);
     return px > 0 && Number.isFinite(cm) && cm > 0 ? px / cm : null;
 }
+
+// --- boxes (add, move, resize) -----------------------------------------------------------------
+
+/** [x1, y1, x2, y2] in the analysed frame, x1 < x2 and y1 < y2. */
+export type Box = [number, number, number, number];
+export type Corner = 'nw' | 'ne' | 'sw' | 'se';
+
+/** Smallest side the server accepts (SegmentationEditController::MIN_BOX_SIDE_PX). */
+export const MIN_BOX_SIDE = 8;
+
+/** The box spanned by two opposite corners, whichever way round they were dragged. */
+export const boxFrom = (a: Point, b: Point): Box => [
+    Math.min(a[0], b[0]),
+    Math.min(a[1], b[1]),
+    Math.max(a[0], b[0]),
+    Math.max(a[1], b[1]),
+];
+
+export const boxTooSmall = (box: Box): boolean =>
+    box[2] - box[0] < MIN_BOX_SIDE || box[3] - box[1] < MIN_BOX_SIDE;
+
+/** Shift a box by (dx, dy), keeping its size and keeping it inside the frame. */
+export function moveBox(
+    box: Box,
+    dx: number,
+    dy: number,
+    width: number,
+    height: number,
+): Box {
+    const w = box[2] - box[0];
+    const h = box[3] - box[1];
+    const x = Math.min(Math.max(box[0] + dx, 0), Math.max(width - w, 0));
+    const y = Math.min(Math.max(box[1] + dy, 0), Math.max(height - h, 0));
+    return [x, y, x + w, y + h];
+}
+
+/** Drag one corner to `p` (kept inside the frame); the opposite corner stays put, and passing it flips the box. */
+export function resizeBox(
+    box: Box,
+    corner: Corner,
+    p: Point,
+    width: number,
+    height: number,
+): Box {
+    const moved = clampPoint(p, width, height);
+    const fixed: Point = [
+        corner === 'nw' || corner === 'sw' ? box[2] : box[0],
+        corner === 'nw' || corner === 'ne' ? box[3] : box[1],
+    ];
+    return boxFrom(fixed, moved);
+}

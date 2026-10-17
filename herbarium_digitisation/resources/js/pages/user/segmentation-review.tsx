@@ -7,13 +7,18 @@ import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
 import {
+    MIN_BOX_SIDE,
     MIN_POINTS,
+    boxFrom,
+    boxTooSmall,
     clampPoint,
     insertPoint,
+    moveBox,
     pxPerCmFromRuler,
     removePoint,
+    resizeBox,
 } from '@/lib/segmentationGeometry';
-import type { Point } from '@/lib/segmentationGeometry';
+import type { Box, Corner, Point } from '@/lib/segmentationGeometry';
 import {
     GlassCard,
     LoadingText,
@@ -36,6 +41,13 @@ type ComponentStatus = 'pending' | 'confirmed' | 'edited' | 'deleted';
 
 type Attention = 'no_components' | 'dropped' | 'low_score';
 
+// A box correction waiting to be re-segmented (component_id null = a box the reviewer added).
+type PendingBox = {
+    component_id: number | null;
+    class_id: number;
+    bbox: number[];
+};
+
 type SheetSummary = {
     image_id: number;
     filename: string | null;
@@ -52,12 +64,15 @@ type SheetSummary = {
     analysis_width: number | null;
     analysis_height: number | null;
     rotation: number;
+    pending_boxes: PendingBox[];
+    resegment_error: string | null;
 };
 
 type SheetsPayload = {
     job_id: string;
     job_name: string | null;
     low_score_threshold: number;
+    plant_classes: { id: number; name: string }[];
     sheets_without_review_data: number;
     sheets: SheetSummary[];
 };
@@ -93,8 +108,30 @@ type SheetDetail = SheetSummary & {
 type ViewBox = { x: number; y: number; w: number; h: number };
 type Alignment = 'loading' | 'ok' | 'mismatch' | 'unknown' | 'error';
 // view: pan and select. edit: drag the draft's vertices. draw: click out a new outline.
-// scale: click the two ends of a known length on the ruler.
-type Mode = 'view' | 'edit' | 'draw' | 'scale';
+// scale: click the two ends of a known length on the ruler. boxes: move, resize, reclassify or add
+// boxes; nothing is segmented until the sheet is re-segmented.
+type Mode = 'view' | 'edit' | 'draw' | 'scale' | 'boxes';
+type BoxDraft = {
+    key: string;
+    component_id: number | null;
+    class_id: number;
+    bbox: Box;
+};
+type BoxDrag = {
+    key: string;
+    kind: 'move' | Corner;
+    from: Point;
+    box: Box;
+    base: BoxDraft;
+    moved: boolean;
+};
+
+const CORNERS: { corner: Corner; x: 0 | 2; y: 1 | 3 }[] = [
+    { corner: 'nw', x: 0, y: 1 },
+    { corner: 'ne', x: 2, y: 1 },
+    { corner: 'sw', x: 0, y: 3 },
+    { corner: 'se', x: 2, y: 3 },
+];
 
 const summaryOf = (d: SheetDetail): SheetSummary => ({
     image_id: d.image_id,
@@ -112,6 +149,8 @@ const summaryOf = (d: SheetDetail): SheetSummary => ({
     analysis_width: d.analysis_width,
     analysis_height: d.analysis_height,
     rotation: d.rotation,
+    pending_boxes: d.pending_boxes,
+    resegment_error: d.resegment_error,
 });
 
 const STATUS_KEYS: Record<ComponentStatus, TranslationKey> = {
@@ -152,6 +191,7 @@ const DROPPED_REASON_KEYS: Record<string, TranslationKey> = {
     sam_failed: 'segmentationReview.droppedReason.sam_failed',
     no_mask: 'segmentationReview.droppedReason.no_mask',
     invalid_mask: 'segmentationReview.droppedReason.invalid_mask',
+    resegment_failed: 'segmentationReview.droppedReason.resegment_failed',
 };
 
 const ATTENTION_KEYS: Record<Attention, TranslationKey> = {
@@ -357,6 +397,17 @@ const NumberInput = styled.input`
     border: 1px solid ${(p) => p.theme.mutedText}40;
 `;
 
+const Select = styled.select`
+    max-width: 100%;
+    height: 2.2rem;
+    padding: 0 0.5rem;
+    border-radius: 0.5rem;
+    font: inherit;
+    color: ${(p) => p.theme.text};
+    background: ${(p) => p.theme.cardBg};
+    border: 1px solid ${(p) => p.theme.mutedText}40;
+`;
+
 const Toolbar = styled.div`
     display: flex;
     flex-wrap: wrap;
@@ -499,6 +550,9 @@ export default function SegmentationReview() {
     const dragRef = useRef<{ x: number; y: number } | null>(null);
     const movedRef = useRef(false);
     const vertexDragRef = useRef<number | null>(null);
+    const boxDragRef = useRef<BoxDrag | null>(null);
+    const rubberRef = useRef<Point | null>(null);
+    const newBoxCounter = useRef(1);
 
     // Editing state. `draft` is the outline being edited or drawn, in frame pixels.
     const [mode, setMode] = useState<Mode>('view');
@@ -510,6 +564,13 @@ export default function SegmentationReview() {
     const [stagePx, setStagePx] = useState<{ w: number; h: number } | null>(
         null,
     );
+    // Box corrections being made (boxes mode): the changed or added boxes, the selected one, and the
+    // rubber band while a new box is dragged out.
+    const [boxes, setBoxes] = useState<BoxDraft[]>([]);
+    const [selectedBox, setSelectedBox] = useState<string | null>(null);
+    const [addingBox, setAddingBox] = useState(false);
+    const [newBoxClass, setNewBoxClass] = useState(0);
+    const [rubber, setRubber] = useState<[Point, Point] | null>(null);
 
     // Sheet list. The first (most-in-need-of-a-look) sheet is selected unless the user picked one.
     useEffect(() => {
@@ -556,6 +617,28 @@ export default function SegmentationReview() {
             cancelled = true;
         };
     }, [jobId, selectedId]);
+
+    // A re-segmentation takes minutes and reports to the server, not to this page: look again until
+    // no sheet is still running.
+    const anyRunning =
+        sheets?.sheets.some((s) => s.review_status === 'resegmenting') ?? false;
+    useEffect(() => {
+        if (!anyRunning) return;
+        const base = `/api/segmentation-review/${encodeURIComponent(jobId)}`;
+        const headers = { Accept: 'application/json' };
+        const timer = window.setInterval(() => {
+            void (async () => {
+                const list = await fetch(base, { headers }).catch(() => null);
+                if (list?.ok) setSheets((await list.json()) as SheetsPayload);
+                if (selectedId === null) return;
+                const one = await fetch(`${base}/images/${selectedId}`, {
+                    headers,
+                }).catch(() => null);
+                if (one?.ok) setDetail((await one.json()) as SheetDetail);
+            })();
+        }, 5000);
+        return () => window.clearInterval(timer);
+    }, [anyRunning, jobId, selectedId]);
 
     // Keep showing the previous sheet while the next one loads, so the layout does not collapse.
     const current = detail;
@@ -683,10 +766,24 @@ export default function SegmentationReview() {
     }, [alignment, current?.image_id]);
 
     const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+        if (mode === 'boxes' && addingBox) {
+            const start = toFrame(event.clientX, event.clientY);
+            if (start) {
+                rubberRef.current = start;
+                setRubber([start, start]);
+                event.currentTarget.setPointerCapture(event.pointerId);
+            }
+            return;
+        }
         dragRef.current = { x: event.clientX, y: event.clientY };
         movedRef.current = false;
     };
     const onPointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
+        if (rubberRef.current) {
+            const to = toFrame(event.clientX, event.clientY);
+            if (to) setRubber([rubberRef.current, to]);
+            return;
+        }
         const drag = dragRef.current;
         const rect = svgRef.current?.getBoundingClientRect();
         if (!drag || !rect || !view) return;
@@ -705,8 +802,31 @@ export default function SegmentationReview() {
     };
     const onPointerCancel = () => {
         dragRef.current = null;
+        rubberRef.current = null;
+        setRubber(null);
     };
     const onPointerUp = (event: ReactPointerEvent<SVGSVGElement>) => {
+        if (rubberRef.current) {
+            const to = toFrame(event.clientX, event.clientY);
+            const box = to ? boxFrom(rubberRef.current, to) : null;
+            rubberRef.current = null;
+            setRubber(null);
+            setAddingBox(false);
+            if (box && !boxTooSmall(box)) {
+                const key = `n${newBoxCounter.current++}`;
+                setBoxes((prev) => [
+                    ...prev,
+                    {
+                        key,
+                        component_id: null,
+                        class_id: newBoxClass,
+                        bbox: box,
+                    },
+                ]);
+                setSelectedBox(key);
+            }
+            return;
+        }
         const wasClick = dragRef.current !== null && !movedRef.current;
         dragRef.current = null;
         if (!wasClick) return;
@@ -868,6 +988,12 @@ export default function SegmentationReview() {
         setRulerCm('');
         setActionError(null);
         vertexDragRef.current = null;
+        setBoxes([]);
+        setSelectedBox(null);
+        setAddingBox(false);
+        setRubber(null);
+        rubberRef.current = null;
+        boxDragRef.current = null;
     };
 
     const chooseSheet = (id: number) => {
@@ -935,6 +1061,448 @@ export default function SegmentationReview() {
         frameW !== null && frameH !== null
             ? rotationTransform(frameW, frameH, rotation)
             : undefined;
+
+    // --- box corrections ------------------------------------------------------------------------
+    // Edits are made on a local draft and saved together; saving stages them on the server, and
+    // re-segmenting sends only those boxes to HerbaScan, so untouched components are never re-run.
+
+    // A sheet whose re-segmentation is running cannot be changed.
+    const editable = canEdit && current?.review_status !== 'resegmenting';
+    const waitingSheets = (sheets?.sheets ?? []).filter(
+        (s) =>
+            s.review_status === 'needs_resegment' && s.pending_boxes.length > 0,
+    );
+    const classOptions = sheets?.plant_classes ?? [];
+
+    const draftOf = (c: Component): BoxDraft => ({
+        key: `c${c.component_id}`,
+        component_id: c.component_id,
+        class_id: c.class_id ?? 0,
+        bbox: (c.bbox_xyxy ?? [0, 0, 0, 0]) as Box,
+    });
+    const selectedDraft = boxes.find((b) => b.key === selectedBox) ?? null;
+    const selectedPlain = selectedDraft
+        ? null
+        : (current?.components.find(
+              (c) =>
+                  `c${c.component_id}` === selectedBox &&
+                  c.status !== 'deleted' &&
+                  c.bbox_xyxy !== null,
+          ) ?? null);
+    const selectedGeometry: BoxDraft | null =
+        selectedDraft ?? (selectedPlain ? draftOf(selectedPlain) : null);
+
+    const startBoxes = () => {
+        resetMode();
+        setBoxes(
+            (current?.pending_boxes ?? []).map((b) => ({
+                key:
+                    b.component_id === null
+                        ? `n${newBoxCounter.current++}`
+                        : `c${b.component_id}`,
+                component_id: b.component_id,
+                class_id: b.class_id,
+                bbox: b.bbox as Box,
+            })),
+        );
+        setMode('boxes');
+    };
+
+    const beginBoxDrag = (
+        event: ReactPointerEvent<SVGElement>,
+        key: string,
+        kind: BoxDrag['kind'],
+        base: BoxDraft,
+    ) => {
+        // Grab this box instead of panning the stage.
+        event.stopPropagation();
+        const from = toFrame(event.clientX, event.clientY);
+        if (!from) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setSelectedBox(key);
+        boxDragRef.current = {
+            key,
+            kind,
+            from,
+            box: base.bbox,
+            base,
+            moved: false,
+        };
+    };
+    const moveBoxDrag = (event: ReactPointerEvent<SVGElement>) => {
+        const drag = boxDragRef.current;
+        const to = toFrame(event.clientX, event.clientY);
+        if (!drag || !to || frameW === null || frameH === null) return;
+        // A plain click only selects; a box changes once the pointer has really moved.
+        if (
+            !drag.moved &&
+            Math.hypot(to[0] - drag.from[0], to[1] - drag.from[1]) < 3 * unit
+        ) {
+            return;
+        }
+        drag.moved = true;
+        const bbox =
+            drag.kind === 'move'
+                ? moveBox(
+                      drag.box,
+                      to[0] - drag.from[0],
+                      to[1] - drag.from[1],
+                      frameW,
+                      frameH,
+                  )
+                : resizeBox(drag.box, drag.kind, to, frameW, frameH);
+        setBoxes((prev) =>
+            prev.some((b) => b.key === drag.key)
+                ? prev.map((b) => (b.key === drag.key ? { ...b, bbox } : b))
+                : [...prev, { ...drag.base, bbox }],
+        );
+    };
+    const endBoxDrag = (event: ReactPointerEvent<SVGElement>) => {
+        event.stopPropagation();
+        boxDragRef.current = null;
+    };
+
+    const changeBoxClass = (classId: number) => {
+        if (!selectedGeometry) return;
+        setBoxes((prev) =>
+            prev.some((b) => b.key === selectedGeometry.key)
+                ? prev.map((b) =>
+                      b.key === selectedGeometry.key
+                          ? { ...b, class_id: classId }
+                          : b,
+                  )
+                : [...prev, { ...selectedGeometry, class_id: classId }],
+        );
+    };
+    const undoBox = () => {
+        if (!selectedGeometry) return;
+        setBoxes((prev) => prev.filter((b) => b.key !== selectedGeometry.key));
+        if (selectedGeometry.component_id === null) setSelectedBox(null);
+    };
+    const saveBoxes = async () => {
+        if (boxes.some((b) => boxTooSmall(b.bbox))) {
+            setActionError(
+                t('segmentationReview.boxes.tooSmall', { n: MIN_BOX_SIDE }),
+            );
+            return;
+        }
+        const body = {
+            boxes: boxes.map((b) => ({
+                component_id: b.component_id,
+                class_id: b.class_id,
+                bbox: b.bbox,
+            })),
+        };
+        if (await send('PUT', 'boxes', body)) resetMode();
+    };
+
+    // Send these sheets' box changes to HerbaScan in one request. It answers at once; the sheets
+    // then show as running until the result is merged (see the polling effect).
+    const resegmentSheets = async (ids: number[]) => {
+        setBusy(true);
+        setActionError(null);
+        try {
+            const res = await fetch(
+                `/api/segmentation-review/${encodeURIComponent(jobId)}/resegment`,
+                {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-XSRF-TOKEN': resolveXsrfCookie(),
+                    },
+                    body: JSON.stringify({ image_ids: ids }),
+                },
+            );
+            const data = (await res.json().catch(() => null)) as {
+                sheets?: SheetSummary[];
+                message?: string;
+            } | null;
+            const updated = data?.sheets;
+            if (!res.ok || !updated) {
+                setActionError(
+                    data?.message ?? t('segmentationReview.edit.failed'),
+                );
+                return;
+            }
+            const latest = (id: number | undefined) =>
+                updated.find((s) => s.image_id === id);
+            setSheets(
+                (prev) =>
+                    prev && {
+                        ...prev,
+                        sheets: prev.sheets.map((s) => latest(s.image_id) ?? s),
+                    },
+            );
+            setDetail((prev) => {
+                const next = latest(prev?.image_id);
+                return prev && next ? { ...prev, ...next } : prev;
+            });
+        } catch {
+            setActionError(t('segmentationReview.edit.failed'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const draftKeys = new Set(boxes.map((b) => b.key));
+    const dragProps = (key: string, kind: BoxDrag['kind'], base: BoxDraft) => ({
+        onPointerDown: (event: ReactPointerEvent<SVGElement>) =>
+            beginBoxDrag(event, key, kind, base),
+        onPointerMove: moveBoxDrag,
+        onPointerUp: endBoxDrag,
+        onPointerCancel: endBoxDrag,
+        // While a new box is being dragged out, existing ones must not take the pointer.
+        pointerEvents: addingBox ? ('none' as const) : undefined,
+        style: { cursor: 'move' },
+    });
+    const rectOf = (bbox: number[]) => ({
+        x: bbox[0],
+        y: bbox[1],
+        width: bbox[2] - bbox[0],
+        height: bbox[3] - bbox[1],
+    });
+
+    const boxLayer = !showOverlay ? null : mode === 'boxes' ? (
+        <>
+            {visibleComponents
+                .filter(
+                    (c) =>
+                        c.bbox_xyxy !== null &&
+                        !draftKeys.has(`c${c.component_id}`),
+                )
+                .map((c) => (
+                    <rect
+                        key={`box-${c.component_id}`}
+                        data-testid="box-rect"
+                        {...rectOf(c.bbox_xyxy as number[])}
+                        fill="transparent"
+                        stroke={colorFor(c.class_id)}
+                        strokeWidth={
+                            `c${c.component_id}` === selectedBox ? 3 : 1.5
+                        }
+                        vectorEffect="non-scaling-stroke"
+                        {...dragProps(`c${c.component_id}`, 'move', draftOf(c))}
+                    />
+                ))}
+            {boxes.map((b) => (
+                <rect
+                    key={b.key}
+                    data-testid="box-draft"
+                    {...rectOf(b.bbox)}
+                    fill={colorFor(b.class_id)}
+                    fillOpacity={0.14}
+                    stroke={colorFor(b.class_id)}
+                    strokeWidth={3}
+                    strokeDasharray="8 5"
+                    vectorEffect="non-scaling-stroke"
+                    {...dragProps(b.key, 'move', b)}
+                />
+            ))}
+            {selectedGeometry &&
+                CORNERS.map(({ corner, x, y }) => (
+                    <circle
+                        key={corner}
+                        data-testid={`box-handle-${corner}`}
+                        cx={selectedGeometry.bbox[x]}
+                        cy={selectedGeometry.bbox[y]}
+                        r={unit * 7}
+                        fill="#ffffff"
+                        stroke="#0f172a"
+                        strokeWidth={2}
+                        vectorEffect="non-scaling-stroke"
+                        {...dragProps(
+                            selectedGeometry.key,
+                            corner,
+                            selectedGeometry,
+                        )}
+                    />
+                ))}
+            {rubber && (
+                <rect
+                    data-testid="rubber-box"
+                    {...rectOf(boxFrom(rubber[0], rubber[1]))}
+                    fill="#ffffff"
+                    fillOpacity={0.15}
+                    stroke="#ffffff"
+                    strokeWidth={2}
+                    strokeDasharray="6 4"
+                    vectorEffect="non-scaling-stroke"
+                    pointerEvents="none"
+                />
+            )}
+        </>
+    ) : (
+        // Staged corrections: dashed, in their class colour, until they are re-segmented.
+        (current?.pending_boxes ?? []).map((b, i) => (
+            <rect
+                key={`pending-${i}`}
+                data-testid="pending-box"
+                {...rectOf(b.bbox)}
+                fill="none"
+                stroke={colorFor(b.class_id)}
+                strokeWidth={3}
+                strokeDasharray="8 5"
+                vectorEffect="non-scaling-stroke"
+                pointerEvents="none"
+            />
+        ))
+    );
+
+    const boxesPanel = (
+        <div data-testid="sheet-boxes">
+            <SideHeading>{t('segmentationReview.boxes.heading')}</SideHeading>
+            {current?.review_status === 'resegmenting' && (
+                <MutedText data-testid="resegmenting">
+                    {t('segmentationReview.boxes.running')}
+                </MutedText>
+            )}
+            {current?.resegment_error &&
+                current.review_status !== 'resegmenting' && (
+                    <Notice role="alert" data-testid="resegment-error">
+                        {t('segmentationReview.boxes.failed', {
+                            reason: current.resegment_error,
+                        })}
+                    </Notice>
+                )}
+            {current?.review_status === 'needs_resegment' &&
+                mode !== 'boxes' && (
+                    <MutedText>
+                        {t('segmentationReview.boxes.waiting', {
+                            n: current.pending_boxes.length,
+                        })}
+                    </MutedText>
+                )}
+            {editable && mode === 'view' && (
+                <ChipRow>
+                    <TextButton
+                        type="button"
+                        disabled={busy}
+                        onClick={startBoxes}
+                    >
+                        {t('segmentationReview.boxes.edit')}
+                    </TextButton>
+                    {current?.review_status === 'needs_resegment' &&
+                        current.pending_boxes.length > 0 && (
+                            <>
+                                <TextButton
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() =>
+                                        void resegmentSheets([current.image_id])
+                                    }
+                                >
+                                    {t(
+                                        'segmentationReview.boxes.resegmentSheet',
+                                    )}
+                                </TextButton>
+                                {waitingSheets.length > 1 && (
+                                    <TextButton
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() =>
+                                            void resegmentSheets(
+                                                waitingSheets.map(
+                                                    (s) => s.image_id,
+                                                ),
+                                            )
+                                        }
+                                    >
+                                        {t(
+                                            'segmentationReview.boxes.resegmentAll',
+                                            { n: waitingSheets.length },
+                                        )}
+                                    </TextButton>
+                                )}
+                                <TextButton
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() =>
+                                        void send('PUT', 'boxes', { boxes: [] })
+                                    }
+                                >
+                                    {t('segmentationReview.boxes.discard')}
+                                </TextButton>
+                            </>
+                        )}
+                </ChipRow>
+            )}
+            {editable && mode === 'boxes' && (
+                <>
+                    <MutedText>{t('segmentationReview.boxes.hint')}</MutedText>
+                    <ChipRow>
+                        <TextButton
+                            type="button"
+                            aria-pressed={addingBox}
+                            onClick={() => setAddingBox((on) => !on)}
+                        >
+                            {t('segmentationReview.boxes.add')}
+                        </TextButton>
+                        <Select
+                            aria-label={t(
+                                'segmentationReview.boxes.classLabel',
+                            )}
+                            value={newBoxClass}
+                            onChange={(e) =>
+                                setNewBoxClass(Number(e.target.value))
+                            }
+                        >
+                            {classOptions.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                    {prettyClass(c.name)}
+                                </option>
+                            ))}
+                        </Select>
+                    </ChipRow>
+                    {addingBox && (
+                        <MutedText>
+                            {t('segmentationReview.boxes.addHint')}
+                        </MutedText>
+                    )}
+                    {selectedGeometry && (
+                        <ChipRow data-testid="selected-box">
+                            <Select
+                                aria-label={t(
+                                    'segmentationReview.boxes.classLabel',
+                                )}
+                                value={selectedGeometry.class_id}
+                                onChange={(e) =>
+                                    changeBoxClass(Number(e.target.value))
+                                }
+                            >
+                                {classOptions.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        {prettyClass(c.name)}
+                                    </option>
+                                ))}
+                            </Select>
+                            <TextButton
+                                type="button"
+                                disabled={!draftKeys.has(selectedGeometry.key)}
+                                onClick={undoBox}
+                            >
+                                {selectedGeometry.component_id === null
+                                    ? t('segmentationReview.boxes.removeBox')
+                                    : t('segmentationReview.boxes.undoBox')}
+                            </TextButton>
+                        </ChipRow>
+                    )}
+                    <ChipRow>
+                        <TextButton
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void saveBoxes()}
+                        >
+                            {t('segmentationReview.boxes.save')}
+                        </TextButton>
+                        <TextButton type="button" onClick={resetMode}>
+                            {t('segmentationReview.boxes.cancel')}
+                        </TextButton>
+                    </ChipRow>
+                </>
+            )}
+        </div>
+    );
 
     return (
         <PageContainer>
@@ -1092,7 +1660,9 @@ export default function SegmentationReview() {
                                                     }
                                                     style={
                                                         mode === 'draw' ||
-                                                        mode === 'scale'
+                                                        mode === 'scale' ||
+                                                        (mode === 'boxes' &&
+                                                            addingBox)
                                                             ? {
                                                                   cursor: 'crosshair',
                                                               }
@@ -1469,6 +2039,7 @@ export default function SegmentationReview() {
                                                                     )}
                                                                 </>
                                                             )}
+                                                        {boxLayer}
                                                     </g>
                                                 </StageSvg>
                                             )}
@@ -1553,6 +2124,22 @@ export default function SegmentationReview() {
                                                                     )}
                                                                 </Tag>
                                                             )}
+                                                            {sheet.review_status ===
+                                                                'needs_resegment' && (
+                                                                <Tag $tone="warning">
+                                                                    {t(
+                                                                        'segmentationReview.statusNeedsResegment',
+                                                                    )}
+                                                                </Tag>
+                                                            )}
+                                                            {sheet.review_status ===
+                                                                'resegmenting' && (
+                                                                <Tag $tone="info">
+                                                                    {t(
+                                                                        'segmentationReview.statusResegmenting',
+                                                                    )}
+                                                                </Tag>
+                                                            )}
                                                             {sheet.attention.map(
                                                                 (reason) => (
                                                                     <Tag
@@ -1611,7 +2198,7 @@ export default function SegmentationReview() {
                                                       'segmentationReview.review.notYet',
                                                   )}
                                         </MutedText>
-                                        {canEdit && (
+                                        {editable && (
                                             <ChipRow>
                                                 {current.review_status ===
                                                 'confirmed' ? (
@@ -1637,7 +2224,17 @@ export default function SegmentationReview() {
                                                         type="button"
                                                         disabled={
                                                             busy ||
-                                                            mode !== 'view'
+                                                            mode !== 'view' ||
+                                                            current.review_status ===
+                                                                'needs_resegment'
+                                                        }
+                                                        title={
+                                                            current.review_status ===
+                                                            'needs_resegment'
+                                                                ? t(
+                                                                      'segmentationReview.boxes.lockedNote',
+                                                                  )
+                                                                : undefined
                                                         }
                                                         onClick={() =>
                                                             void acceptSheet()
@@ -1661,7 +2258,7 @@ export default function SegmentationReview() {
                                         <MutedText>
                                             {scaleText(current)}
                                         </MutedText>
-                                        {canEdit && mode === 'view' && (
+                                        {editable && mode === 'view' && (
                                             <ChipRow>
                                                 <TextButton
                                                     type="button"
@@ -1699,7 +2296,7 @@ export default function SegmentationReview() {
                                                 )}
                                             </ChipRow>
                                         )}
-                                        {canEdit && mode === 'scale' && (
+                                        {editable && mode === 'scale' && (
                                             <div>
                                                 <MutedText>
                                                     {scalePoints.length < 2
@@ -1766,6 +2363,7 @@ export default function SegmentationReview() {
                                         )}
                                     </div>
 
+                                    {boxesPanel}
                                     {selected && (
                                         <div data-testid="selected-component">
                                             <SideHeading>
@@ -1794,7 +2392,7 @@ export default function SegmentationReview() {
                                                     )}
                                                 </Tag>
                                             </ChipRow>
-                                            {canEdit &&
+                                            {editable &&
                                                 mode === 'view' &&
                                                 selected.status !==
                                                     'deleted' && (
@@ -1837,7 +2435,7 @@ export default function SegmentationReview() {
                                                         </TextButton>
                                                     </ChipRow>
                                                 )}
-                                            {canEdit && mode === 'edit' && (
+                                            {editable && mode === 'edit' && (
                                                 <>
                                                     <MutedText>
                                                         {t(
@@ -1871,7 +2469,7 @@ export default function SegmentationReview() {
                                                     </ChipRow>
                                                 </>
                                             )}
-                                            {canEdit && mode === 'draw' && (
+                                            {editable && mode === 'draw' && (
                                                 <>
                                                     <MutedText>
                                                         {t(
@@ -2092,7 +2690,7 @@ export default function SegmentationReview() {
                                                                 {areaText(c)}
                                                             </RowSub>
                                                         </RowMain>
-                                                        {canEdit && (
+                                                        {editable && (
                                                             <TextButton
                                                                 type="button"
                                                                 disabled={
