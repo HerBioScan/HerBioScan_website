@@ -129,23 +129,28 @@ const TabButton = styled.button<{ $active: boolean }>`
 const InfoToggle = styled.button`
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.4rem 0.75rem;
-    background: ${(props) => props.theme.background};
-    border: 1px solid ${(props) => props.theme.mutedText}55;
-    border-radius: 999px;
+    justify-content: center;
+    padding: 0;
+    width: 1.15rem;
+    height: 1.15rem;
+    border: 1px solid ${(props) => props.theme.accent}60;
+    border-radius: 50%;
+    background: ${(props) => props.theme.accent}18;
+    color: ${(props) => props.theme.accent};
     cursor: pointer;
-    font-size: 0.85em;
-    font-weight: 700;
-    color: ${(props) => props.theme.text};
-    transition:
-        border-color 0.2s,
-        color 0.2s;
+    flex-shrink: 0;
 
-    &:hover {
-        border-color: ${(props) => props.theme.accent};
-        color: ${(props) => props.theme.accent};
+    &:hover,
+    &[data-state='open'] {
+        background: ${(props) => props.theme.accent};
+        color: ${(props) => props.theme.cardBg};
     }
+`;
+
+const TitleWithInfo = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
 `;
 
 const glossaryFadeIn = keyframes`
@@ -168,6 +173,7 @@ const InfoBox = styled.div`
     border: 1px solid ${(props) => props.theme.mutedText}20;
     border-radius: 1.25rem;
     animation: ${glossaryFadeIn} 0.2s ease-out;
+    margin-bottom: 1.25rem;
 `;
 
 const GlossaryItem = styled.div`
@@ -410,7 +416,7 @@ const EmptyUploadStack = styled.div`
     align-items: center;
     gap: 1rem;
     padding: 2rem 1.5rem;
-    max-width: 28rem;
+    max-width: 48rem;
 `;
 
 const ResultsList = styled.div`
@@ -1720,9 +1726,28 @@ export default function Identification() {
                     <LeftColumn>
                         <Card $isColumn style={{ flex: 1, minHeight: 0 }}>
                             <ImageCardHeader>
-                                <ImageCardTitle>
-                                    {t('identification.uploadImage')}
-                                </ImageCardTitle>
+                                <TitleWithInfo>
+                                    <ImageCardTitle>
+                                        {t('identification.uploadImage')}
+                                    </ImageCardTitle>
+                                    <InfoToggle
+                                        type="button"
+                                        aria-label={t(
+                                            showGlossary
+                                                ? 'identification.hideExplanation'
+                                                : 'identification.whatDoTheseMean',
+                                        )}
+                                        aria-expanded={showGlossary}
+                                        data-state={
+                                            showGlossary ? 'open' : 'closed'
+                                        }
+                                        onClick={() =>
+                                            setShowGlossary((v) => !v)
+                                        }
+                                    >
+                                        <Info size={14} />
+                                    </InfoToggle>
+                                </TitleWithInfo>
                                 <HeaderRightGroup>
                                     <TabContainer>
                                         <TabButton
@@ -1740,28 +1765,6 @@ export default function Identification() {
                                             {t('identification.gradcam')}
                                         </TabButton>
                                     </TabContainer>
-                                    <InfoToggle
-                                        onClick={() =>
-                                            setShowGlossary((v) => !v)
-                                        }
-                                    >
-                                        <Info size={14} />
-                                        {showGlossary
-                                            ? t(
-                                                  'identification.hideExplanation',
-                                              )
-                                            : t(
-                                                  'identification.whatDoTheseMean',
-                                              )}
-                                        <ChevronDown
-                                            size={14}
-                                            style={{
-                                                transform: showGlossary
-                                                    ? 'rotate(180deg)'
-                                                    : undefined,
-                                            }}
-                                        />
-                                    </InfoToggle>
                                 </HeaderRightGroup>
                             </ImageCardHeader>
 

@@ -377,24 +377,28 @@ const OptionSub = styled.span`
 const InfoToggle = styled.button<{ $accent: string }>`
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    align-self: flex-start;
-    padding: 0.4rem 0.75rem;
-    background: ${(props) => props.theme.background};
-    border: 1px solid ${(props) => props.theme.mutedText}55;
-    border-radius: 999px;
+    justify-content: center;
+    padding: 0;
+    width: 1.15rem;
+    height: 1.15rem;
+    border: 1px solid ${(props) => props.$accent}60;
+    border-radius: 50%;
+    background: ${(props) => props.$accent}18;
+    color: ${(props) => props.$accent};
     cursor: pointer;
-    font-size: 0.85em;
-    font-weight: 700;
-    color: ${(props) => props.theme.text};
-    transition:
-        border-color 0.2s,
-        color 0.2s;
+    flex-shrink: 0;
 
-    &:hover {
-        border-color: ${(props) => props.$accent};
-        color: ${(props) => props.$accent};
+    &:hover,
+    &[data-state='open'] {
+        background: ${(props) => props.$accent};
+        color: ${(props) => props.theme.cardBg};
     }
+`;
+
+const LabelWithInfo = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
 `;
 
 const InfoBox = styled.div`
@@ -1017,9 +1021,31 @@ export default function SpeciesDistribution() {
 
                         {distribution && futureScenarios.length > 0 && (
                             <PanelSection>
-                                <PanelLabel>
-                                    {t('distribution.climateScenario')}
-                                </PanelLabel>
+                                <LabelWithInfo>
+                                    <PanelLabel>
+                                        {t('distribution.climateScenario')}
+                                    </PanelLabel>
+                                    {mode === 'future' && (
+                                        <InfoToggle
+                                            type="button"
+                                            $accent={FUTURE_ACCENT}
+                                            aria-label={t(
+                                                showGlossary
+                                                    ? 'distribution.hideExplanation'
+                                                    : 'distribution.whatDoTheseMean',
+                                            )}
+                                            aria-expanded={showGlossary}
+                                            data-state={
+                                                showGlossary ? 'open' : 'closed'
+                                            }
+                                            onClick={() =>
+                                                setShowGlossary((v) => !v)
+                                            }
+                                        >
+                                            <Info size={14} />
+                                        </InfoToggle>
+                                    )}
+                                </LabelWithInfo>
                                 <ModeToggle>
                                     <ModeButton
                                         $active={mode === 'current'}
@@ -1043,27 +1069,6 @@ export default function SpeciesDistribution() {
                                     </HelperText>
                                 )}
 
-                                {mode === 'future' && (
-                                    <InfoToggle
-                                        $accent={FUTURE_ACCENT}
-                                        onClick={() =>
-                                            setShowGlossary((v) => !v)
-                                        }
-                                    >
-                                        <Info size={14} />
-                                        {showGlossary
-                                            ? t('distribution.hideExplanation')
-                                            : t('distribution.whatDoTheseMean')}
-                                        <ChevronDown
-                                            size={14}
-                                            style={{
-                                                transform: showGlossary
-                                                    ? 'rotate(180deg)'
-                                                    : undefined,
-                                            }}
-                                        />
-                                    </InfoToggle>
-                                )}
                                 {mode === 'future' && showGlossary && (
                                     <InfoBox>
                                         {
