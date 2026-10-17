@@ -530,6 +530,7 @@ export const ms: Dictionary = {
         searchPlaceholder: 'Taip atau cari nama spesies...',
         selectSpecies: 'Pilih spesies',
         noMatchingSpecies: 'Tiada spesies yang sepadan ditemui',
+        keepTypingToNarrow: 'Teruskan menaip untuk mengecilkan senarai…',
         checkingSpecies: 'Menyemak spesies…',
         notRecognized:
             'Tidak dikenali dalam daftar World Flora Online — pengesahan akan mendaftarkannya sebagai spesies baharu.',

@@ -518,6 +518,7 @@ export const zh: Dictionary = {
         searchPlaceholder: '输入或搜索物种名称...',
         selectSpecies: '选择物种',
         noMatchingSpecies: '未找到匹配的物种',
+        keepTypingToNarrow: '继续输入以缩小列表范围…',
         checkingSpecies: '正在检查物种…',
         notRecognized:
             '未在 World Flora Online 名录中找到 —— 确认后将作为新物种登记。',
