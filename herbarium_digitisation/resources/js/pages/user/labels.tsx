@@ -49,15 +49,26 @@ const SpecimenRow = styled.div`
 
 const PreviewFrame = styled.iframe`
     width: 100%;
-    height: 32rem;
+    flex: 1;
+    min-height: 32rem;
     border: 1.5px solid ${(p) => p.theme.mutedText}40;
+    border-radius: 0.6rem;
+`;
+
+const PreviewPlaceholder = styled.div`
+    flex: 1;
+    min-height: 32rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px dashed ${(p) => p.theme.mutedText}40;
     border-radius: 0.6rem;
 `;
 
 const GenerateLayout = styled.div`
     display: grid;
     grid-template-columns: 1fr;
-    align-items: start;
+    align-items: stretch;
     gap: 1.5rem;
 
     @media (min-width: 1024px) {
@@ -67,15 +78,14 @@ const GenerateLayout = styled.div`
 
 const FormColumn = styled.div`
     min-width: 0;
+    display: flex;
+    flex-direction: column;
 `;
 
 const PreviewColumn = styled.div`
     min-width: 0;
-
-    @media (min-width: 1024px) {
-        position: sticky;
-        top: 1.5rem;
-    }
+    display: flex;
+    flex-direction: column;
 `;
 
 const HistoryTable = styled.table`
@@ -421,7 +431,7 @@ export default function LabelsPage() {
 
                 <GenerateLayout>
                 <FormColumn>
-                <Card $isColumn $gap="1.5rem" $surface="sidebar">
+                <Card $isColumn $gap="1.5rem" $surface="sidebar" style={{ flex: 1 }}>
                     <ToggleGroup
                         type="single"
                         variant="outline"
@@ -540,40 +550,51 @@ export default function LabelsPage() {
                 </FormColumn>
 
                 <PreviewColumn>
-                {templateStatus === 'ready' && (
-                    <Card $isColumn $gap="0.75rem" $surface="sidebar" style={{ marginBottom: '1.5rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <CardTitle $tone="accent">{t('labels.previewTitle')}</CardTitle>
+                <Card $isColumn $gap="0.75rem" $surface="sidebar" style={{ marginBottom: '1.5rem', flex: 1 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
+                        <CardTitle $tone="accent">{t('labels.previewTitle')}</CardTitle>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                             {isPreviewLoading && (
                                 <span style={{ fontSize: typography.sizes.small, opacity: 0.6 }}>
                                     {t('labels.previewUpdating')}
                                 </span>
                             )}
+                            <PrimaryButton
+                                type="button"
+                                onClick={handleDownload}
+                                disabled={!canDownload}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', width: 'fit-content', padding: '0.5rem 1rem' }}
+                            >
+                                <Download size={16} />
+                                {isGenerating ? t('labels.generating') : t('labels.generate')}
+                            </PrimaryButton>
                         </div>
+                    </div>
 
-                        {previewUrl ? (
+                    {templateStatus === 'ready' ? (
+                        previewUrl ? (
                             <PreviewFrame src={previewUrl} title={t('labels.previewTitle')} />
                         ) : (
+                            <PreviewPlaceholder>
+                                <EmptyStateText>{t('labels.previewUpdating')}</EmptyStateText>
+                            </PreviewPlaceholder>
+                        )
+                    ) : templateStatus === 'checking' ? (
+                        <PreviewPlaceholder>
                             <EmptyStateText>{t('labels.previewUpdating')}</EmptyStateText>
-                        )}
-                    </Card>
-                )}
+                        </PreviewPlaceholder>
+                    ) : (
+                        <PreviewPlaceholder>
+                            <EmptyStateText>{t('labels.templateMissingDescription')}</EmptyStateText>
+                        </PreviewPlaceholder>
+                    )}
+                </Card>
 
                 {error && (
                     <Alert variant="destructive" style={{ marginBottom: '1.5rem' }}>
                         <AlertDescription>{error}</AlertDescription>
                     </Alert>
                 )}
-
-                <PrimaryButton
-                    type="button"
-                    onClick={handleDownload}
-                    disabled={!canDownload}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', width: 'fit-content' }}
-                >
-                    <Download size={16} />
-                    {isGenerating ? t('labels.generating') : t('labels.generate')}
-                </PrimaryButton>
                 </PreviewColumn>
                 </GenerateLayout>
 

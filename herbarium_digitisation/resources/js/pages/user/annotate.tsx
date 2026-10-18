@@ -352,9 +352,16 @@ const LayoutGrid = styled.div`
     flex-wrap: wrap;
 `;
 
+// Both columns share this fixed height so the specimen image and the
+// annotation form always line up exactly - the form's content (title, raw
+// OCR text, structured fields) is usually far taller than the image, so it
+// scrolls internally instead of stretching the row to match it.
+const EDITOR_PANEL_HEIGHT = '41rem';
+
 const LeftColumn = styled(GlassCard)`
     flex: 1;
     min-width: 320px;
+    height: ${EDITOR_PANEL_HEIGHT};
     padding: 1.5rem;
     display: flex;
     flex-direction: column;
@@ -363,9 +370,11 @@ const LeftColumn = styled(GlassCard)`
 const RightColumn = styled(GlassCard)`
     flex: 1.2;
     min-width: 360px;
+    height: ${EDITOR_PANEL_HEIGHT};
     padding: 1.5rem;
     display: flex;
     flex-direction: column;
+    overflow-y: auto;
 `;
 
 const SectionTitle = styled.h2`
@@ -400,7 +409,8 @@ const RawTextArea = styled.textarea`
 
 const ImageStage = styled.div`
     position: relative;
-    height: 560px;
+    flex: 1;
+    min-height: 0;
     background: ${(p) => p.theme.background};
     border-radius: 1rem;
     border: 1px solid ${(p) => p.theme.mutedText}20;

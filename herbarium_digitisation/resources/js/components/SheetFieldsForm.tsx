@@ -29,7 +29,7 @@ export function SheetFieldsForm({
                     <Label htmlFor={`${idPrefix}-${key}`}>{t(`annotate.fields.${key}`)}</Label>
                     <Input
                         id={`${idPrefix}-${key}`}
-                        type="text"
+                        type={key === 'collection_date' ? 'date' : 'text'}
                         value={values[key]}
                         disabled={disabled}
                         onChange={(e) => onChange(key, e.target.value)}
