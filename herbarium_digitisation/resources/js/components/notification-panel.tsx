@@ -366,6 +366,10 @@ function DigitisationNotificationItem({
 interface NotificationPanelProps {
     isOpen: boolean;
     onClose: () => void;
+    /** Called when the backdrop itself (a true click outside the panel) is
+     * clicked, as opposed to the close button or a notification click.
+     * Defaults to `onClose`. */
+    onBackdropClick?: () => void;
     notifications: AppNotification[];
     unreadCount: number;
     onMarkAllRead: () => void;
@@ -375,6 +379,7 @@ interface NotificationPanelProps {
 export function NotificationPanel({
     isOpen,
     onClose,
+    onBackdropClick,
     notifications,
     unreadCount,
     onMarkAllRead,
@@ -384,7 +389,7 @@ export function NotificationPanel({
     return (
         <>
             {/* Transparent backdrop — only covers the content area, not the sidebar */}
-            <Backdrop $isOpen={isOpen} onClick={onClose} />
+            <Backdrop $isOpen={isOpen} onClick={onBackdropClick ?? onClose} />
 
             <Popover $isOpen={isOpen} role="dialog" aria-label={t('notifications.heading')}>
                 <PopoverHeader>

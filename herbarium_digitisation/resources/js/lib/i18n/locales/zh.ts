@@ -74,9 +74,9 @@ export const zh: Dictionary = {
             subtitle: '砂拉越植物标本数字化平台',
         },
         pipeline: {
-            eyebrow: '我们的模块',
-            title: '运作方式',
-            subtitle: '三大核心功能，驱动我们的数字化平台。',
+            eyebrow: '快速入门',
+            title: '探索平台',
+            subtitle: '快速了解您可以在此完成的事情——从标本数字化到探索物种分布区域。',
             tryItOut: '立即体验',
             workflow: {
                 title: '系统工作流程',
@@ -105,21 +105,26 @@ export const zh: Dictionary = {
                     },
                 },
             },
-            ocr: {
-                title: 'OCR + 植物扫描分析',
-                desc: '从植物图像或标签中提取文字，并进行叶片测量与遮罩分析。',
-                caption: '上传标本馆标本图像，即可自动提取标签文字、物种、属、科及采集地点。',
+            digitise: {
+                title: '标本数字化',
+                pageDesc: '读取标本照片，自动提取物种、标签文字及采集地点。',
             },
-            crossDomain: {
-                title: '跨领域物种识别',
-                desc: '跨领域物种识别利用标本馆样本来识别野外采集的样本。',
-                caption: '上传野外照片，即可获得前 5 个最匹配的物种及相似度分数，再进行核实确认。',
+            identify: {
+                title: '野外物种识别',
+                pageDesc: '将野外照片与已知物种比对，并显示相似度分数。',
             },
-            analytics: {
-                title: '数据分析',
-                desc: '探索标本统计数据、物种分布、坐标覆盖范围及采集趋势。',
-                caption1: '当前及未来气候情景下的栖息地适宜性地图。',
-                caption2: '互动地图上的标本采集地点，可按物种和年份筛选。',
+            catalog: {
+                title: '浏览物种目录',
+                pageDesc: '列出所有已数字化的物种，包含标本数量及详情页面。',
+            },
+            explore: {
+                title: '查看物种分布区域',
+                page1Desc: '互动地图上的标本采集地点，可按物种和年份筛选。',
+                page2Desc: '当前及未来气候情景下的栖息地适宜性。',
+            },
+            stats: {
+                title: '查看馆藏统计',
+                pageDesc: '汇总数字化进度、坐标覆盖范围及采集趋势。',
             },
         },
         gallery: {

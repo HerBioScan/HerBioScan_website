@@ -74,9 +74,9 @@ export const ms: Dictionary = {
             subtitle: 'Platform Pendigitan Herbarium Sarawak',
         },
         pipeline: {
-            eyebrow: 'Modul Kami',
-            title: 'Cara Ia Berfungsi',
-            subtitle: 'Tiga ciri hebat yang menggerakkan platform pendigitan kami.',
+            eyebrow: 'Mula di Sini',
+            title: 'Terokai Platform',
+            subtitle: 'Tinjauan ringkas tentang apa yang boleh anda lakukan di sini — daripada mendigitalkan spesimen sehingga meneroka kawasan taburan spesies.',
             tryItOut: 'Cubalah',
             workflow: {
                 title: 'Aliran Kerja Sistem',
@@ -105,21 +105,26 @@ export const ms: Dictionary = {
                     },
                 },
             },
-            ocr: {
-                title: 'OCR + HerbaScan',
-                desc: 'Mengekstrak teks daripada imej atau label tumbuhan dengan analisis pengukuran daun dan penyisihan (masking).',
-                caption: 'Muat naik helaian herbarium dan teks label, spesies, genus, famili serta lokaliti diekstrak secara automatik.',
+            digitise: {
+                title: 'Digitalkan Spesimen',
+                pageDesc: 'Membaca foto helaian dan mengekstrak spesies, label serta lokaliti secara automatik.',
             },
-            crossDomain: {
-                title: 'Pengecaman Rentas Domain',
-                desc: 'Pengecaman spesies rentas domain memanfaatkan helaian herbarium untuk mengecam sampel lapangan.',
-                caption: 'Muat naik foto lapangan untuk mendapatkan 5 spesies paling sepadan beserta skor kesamaan, kemudian sahkan keputusan.',
+            identify: {
+                title: 'Kenal Pasti Tumbuhan di Lapangan',
+                pageDesc: 'Memadankan foto lapangan dengan spesies yang diketahui dan menunjukkan skor kesamaan.',
             },
-            analytics: {
-                title: 'Analitik Data',
-                desc: 'Meneroka statistik spesimen, taburan spesies, liputan koordinat dan trend pengumpulan.',
-                caption1: 'Peta kesesuaian habitat di bawah senario iklim semasa dan masa hadapan.',
-                caption2: 'Lokasi pengumpulan spesimen pada peta interaktif, boleh ditapis mengikut spesies dan tahun.',
+            catalog: {
+                title: 'Layari Katalog Spesies',
+                pageDesc: 'Menyenaraikan setiap spesies yang telah didigitalkan, lengkap dengan bilangan spesimen dan halaman terperinci.',
+            },
+            explore: {
+                title: 'Lihat Kawasan Taburan Spesies',
+                page1Desc: 'Lokasi pengumpulan spesimen pada peta, boleh ditapis mengikut spesies dan tahun.',
+                page2Desc: 'Kesesuaian habitat di bawah senario iklim semasa dan masa hadapan.',
+            },
+            stats: {
+                title: 'Semak Statistik Koleksi',
+                pageDesc: 'Meringkaskan kemajuan pendigitalan, liputan koordinat dan trend koleksi.',
             },
         },
         gallery: {

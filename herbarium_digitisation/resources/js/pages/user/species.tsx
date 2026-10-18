@@ -256,7 +256,11 @@ const SpeciesGrid = styled.div`
 
 const SpeciesCardTitleArea = styled(CardTitleArea)`
     h3 {
-        height: 2.6em;
+        /* padding-top (0.5rem, from the base h3 rule) is inside this box
+           (box-sizing: border-box), so it must be added on top of the 2
+           lines (2 * 1.3 line-height = 2.6em) or the second line gets
+           clipped short and visually collides with the content below. */
+        height: calc(2.6em + 0.5rem);
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;

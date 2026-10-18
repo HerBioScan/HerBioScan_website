@@ -5,7 +5,10 @@ import {
     ChevronRight,
     ScanLine,
     Microscope,
-    BarChart3,
+    Sprout,
+    MapPinned,
+    PieChart,
+    ArrowUpRight,
     Mail,
     BookOpen,
 } from 'lucide-react';
@@ -425,7 +428,7 @@ const WorkflowStage = styled.div`
 const WorkflowStageTitle = styled.h4`
     margin: 0 0 0.25rem;
     color: ${(props) => props.theme.accent};
-    font-size: 0.7rem;
+    font-size: 0.9rem;
     font-weight: 800;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -434,187 +437,162 @@ const WorkflowStageTitle = styled.h4`
 const WorkflowStageDesc = styled.p`
     margin: 0;
     color: ${(props) => props.theme.mutedText};
-    font-size: 0.7rem;
+    font-size: 0.85rem;
     line-height: 1.4;
 `;
 
-const PipelineList = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 3rem;
-    text-align: left;
-`;
-
-const PipelineRow = styled.div<{ $reverse?: boolean }>`
+const StepGrid = styled.div`
     display: grid;
-    grid-template-columns: ${(p) => (p.$reverse ? '1.4fr 1fr' : '1fr 1.4fr')};
-    gap: 2.25rem;
-    align-items: center;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 1.25rem;
+    text-align: left;
 
-    & > :first-child {
-        order: ${(p) => (p.$reverse ? 2 : 0)};
+    @media (max-width: 1100px) {
+        grid-template-columns: repeat(3, 1fr);
     }
 
-    @media (max-width: 1024px) {
-        grid-template-columns: 1fr;
-        gap: 1.5rem;
+    @media (max-width: 680px) {
+        grid-template-columns: repeat(2, 1fr);
+    }
 
-        & > :first-child {
-            order: 0;
+    @media (max-width: 420px) {
+        grid-template-columns: 1fr;
+    }
+`;
+
+const StepCard = styled.button`
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    height: 100%;
+    gap: 0.6rem;
+    padding: 1.25rem;
+    border-radius: 1rem;
+    border: 1px solid ${(props) => props.theme.background};
+    background: ${(props) => props.theme.background};
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+    transition:
+        box-shadow 0.15s ease,
+        border-color 0.15s ease;
+
+    &:hover {
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1);
+        border-color: ${(props) => props.theme.secondaryGreen};
+    }
+
+    /* Connector chevron to the next step -- only once the grid is a
+       single row of 5 (matches StepGrid's 1100px breakpoint); hidden
+       once cards wrap, since the next step then sits below, not beside. */
+    @media (min-width: 1101px) {
+        &:not(:last-child)::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            right: -0.95rem;
+            width: 9px;
+            height: 9px;
+            border-top: 2px solid ${(props) => props.theme.mutedText};
+            border-right: 2px solid ${(props) => props.theme.mutedText};
+            transform: translateY(-50%) rotate(45deg);
+            opacity: 0.6;
+            pointer-events: none;
         }
     }
 `;
 
-const PipelineText = styled.div`
+const StepHeader = styled.div`
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.75rem;
+    gap: 0.2rem;
 `;
 
-const PipelineStepNumber = styled.span`
-    color: ${(props) => props.theme.accent};
-    font-size: ${typography.sizes.small};
-    font-weight: 800;
-    letter-spacing: 0.2em;
-`;
-
-const ScreenshotFrame = styled.div`
-    position: relative;
-    border-radius: 1rem;
-    border: 1px solid ${(props) => props.theme.mutedText}30;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.1);
-    overflow: hidden;
-    cursor: pointer;
-    background: ${(props) => props.theme.background};
-    transition:
-        transform 0.25s ease,
-        box-shadow 0.25s ease;
-
-    &:hover {
-        transform: translateY(-4px);
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.16);
-    }
-
-    img {
-        display: block;
-        width: 100%;
-        height: auto;
-    }
-`;
-
-const ScreenshotCollage = styled.div`
-    position: relative;
-    aspect-ratio: 3 / 2;
-    cursor: pointer;
-
-    @media (max-width: 600px) {
-        aspect-ratio: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-    }
-`;
-
-const CollageMain = styled.div`
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 74%;
-
-    @media (max-width: 600px) {
-        position: static;
-        width: 100%;
-    }
-`;
-
-const ScreenshotCollageImage = styled.img<{ $overlay?: boolean }>`
-    display: block;
-    width: ${(p) => (p.$overlay ? '48%' : '100%')};
-    height: auto;
-    border: 1px solid ${(props) => props.theme.mutedText}30;
-    border-radius: 0.6rem;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
-    ${(p) =>
-        p.$overlay ? 'position: absolute; bottom: 0; left: 0; z-index: 1;' : ''}
-
-    transition:
-        transform 0.25s ease,
-        box-shadow 0.25s ease;
-
-    ${ScreenshotCollage}:hover & {
-        transform: translateY(-4px);
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.16);
-    }
-
-    @media (max-width: 600px) {
-        position: static;
-        width: 100%;
-    }
-`;
-
-const ScreenshotFigure = styled.figure`
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-`;
-
-const ScreenshotCaption = styled.figcaption<{ $width?: string }>`
-    width: ${(p) => p.$width ?? '100%'};
-    margin-top: 0.6rem;
-    color: ${(props) => props.theme.mutedText};
-    font-size: ${typography.sizes.small};
-    line-height: 1.5;
-    text-align: center;
-
-    @media (max-width: 600px) {
-        width: 100%;
-    }
-`;
-
-const PipelineIconCircle = styled.div`
-    width: 52px;
-    height: 52px;
+const StepIconCircle = styled.div`
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     background: ${(props) => props.theme.accent};
     display: flex;
     align-items: center;
     justify-content: center;
     color: white;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.3rem;
+
+    svg {
+        width: 20px;
+        height: 20px;
+    }
 `;
 
-const PipelineStepTitle = styled.h4`
+const StepHeaderText = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+`;
+
+const StepNumber = styled.span`
+    color: ${(props) => props.theme.accent};
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+`;
+
+const StepTitle = styled.h4`
     color: ${(props) => props.theme.text};
     font-size: ${typography.sizes.medium};
     font-weight: 700;
     margin: 0;
 `;
 
-const PipelineStepDesc = styled.p`
+const StepPages = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+`;
+
+const StepPageLine = styled.p`
     color: ${(props) => props.theme.mutedText};
     font-size: ${typography.sizes.small};
     line-height: 1.5;
     margin: 0;
 `;
 
-const PipelineTryButton = styled.button`
-    margin-top: 0.5rem;
-    padding: 0.45rem 1.25rem;
-    border-radius: 2rem;
-    border: 2px solid ${(props) => props.theme.secondaryGreen};
-    background: transparent;
-    color: ${(props) => props.theme.secondaryGreen};
-    font-size: ${typography.sizes.small};
+const StepPageName = styled.span`
+    color: ${(props) => props.theme.text};
     font-weight: 700;
-    cursor: pointer;
-    transition:
-        background 0.2s,
-        color 0.2s;
+`;
 
-    &:hover {
+const StepCornerLink = styled.span`
+    position: absolute;
+    top: 1.25rem;
+    right: 1.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: ${(props) => props.theme.cardBg};
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    color: ${(props) => props.theme.secondaryGreen};
+    transition:
+        background 0.15s ease,
+        color 0.15s ease;
+
+    svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    ${StepCard}:hover & {
         background: ${(props) => props.theme.secondaryGreen};
         color: white;
+        opacity: 1;
     }
 `;
 
@@ -663,47 +641,68 @@ const workflowStages = [
 
 const pipelineSteps = [
     {
-        key: 'ocr',
-        titleKey: 'dashboard.pipeline.ocr.title' as const,
-        descKey: 'dashboard.pipeline.ocr.desc' as const,
-        icon: <ScanLine size={24} />,
-        href: '/digitisation',
-        images: [
+        key: 'identify',
+        titleKey: 'dashboard.pipeline.identify.title' as const,
+        pages: [
             {
-                src: '/SheetDigitisation.png',
-                captionKey: 'dashboard.pipeline.ocr.caption' as const,
+                nameKey: 'nav.identification' as const,
+                descKey: 'dashboard.pipeline.identify.pageDesc' as const,
             },
         ],
-    },
-    {
-        key: 'crossDomain',
-        titleKey: 'dashboard.pipeline.crossDomain.title' as const,
-        descKey: 'dashboard.pipeline.crossDomain.desc' as const,
         icon: <Microscope size={24} />,
         href: '/identification',
-        images: [
-            {
-                src: '/CrossDomainIdentification.png',
-                captionKey: 'dashboard.pipeline.crossDomain.caption' as const,
-            },
-        ],
     },
     {
-        key: 'analytics',
-        titleKey: 'dashboard.pipeline.analytics.title' as const,
-        descKey: 'dashboard.pipeline.analytics.desc' as const,
-        icon: <BarChart3 size={24} />,
-        href: '/stats',
-        images: [
+        key: 'digitise',
+        titleKey: 'dashboard.pipeline.digitise.title' as const,
+        pages: [
             {
-                src: '/DataAnalytics1.png',
-                captionKey: 'dashboard.pipeline.analytics.caption1' as const,
-            },
-            {
-                src: '/DataAnalytics2.png',
-                captionKey: 'dashboard.pipeline.analytics.caption2' as const,
+                nameKey: 'nav.digitisation' as const,
+                descKey: 'dashboard.pipeline.digitise.pageDesc' as const,
             },
         ],
+        icon: <ScanLine size={24} />,
+        href: '/digitisation',
+    },
+    {
+        key: 'catalog',
+        titleKey: 'dashboard.pipeline.catalog.title' as const,
+        pages: [
+            {
+                nameKey: 'nav.species' as const,
+                descKey: 'dashboard.pipeline.catalog.pageDesc' as const,
+            },
+        ],
+        icon: <Sprout size={24} />,
+        href: '/species',
+    },
+    {
+        key: 'explore',
+        titleKey: 'dashboard.pipeline.explore.title' as const,
+        pages: [
+            {
+                nameKey: 'nav.map' as const,
+                descKey: 'dashboard.pipeline.explore.page1Desc' as const,
+            },
+            {
+                nameKey: 'nav.speciesDistribution' as const,
+                descKey: 'dashboard.pipeline.explore.page2Desc' as const,
+            },
+        ],
+        icon: <MapPinned size={24} />,
+        href: '/map',
+    },
+    {
+        key: 'stats',
+        titleKey: 'dashboard.pipeline.stats.title' as const,
+        pages: [
+            {
+                nameKey: 'nav.statistics' as const,
+                descKey: 'dashboard.pipeline.stats.pageDesc' as const,
+            },
+        ],
+        icon: <PieChart size={24} />,
+        href: '/stats',
     },
 ];
 
@@ -770,96 +769,42 @@ export default function Home() {
                         {t('dashboard.pipeline.subtitle')}
                     </PipelineSubtitle>
 
-                    <PipelineList>
+                    <StepGrid>
                         {pipelineSteps.map((step, i) => (
-                            <PipelineRow key={step.key} $reverse={i % 2 === 1}>
-                                <PipelineText>
-                                    <PipelineIconCircle>
+                            <StepCard
+                                key={step.key}
+                                onClick={() => router.get(step.href)}
+                                aria-label={`${t(step.titleKey)} — ${t('dashboard.pipeline.tryItOut')}`}
+                            >
+                                <StepCornerLink aria-hidden="true">
+                                    <ArrowUpRight />
+                                </StepCornerLink>
+                                <StepHeader>
+                                    <StepIconCircle>
                                         {step.icon}
-                                    </PipelineIconCircle>
-                                    <PipelineStepNumber>
-                                        {String(i + 1).padStart(2, '0')}
-                                    </PipelineStepNumber>
-                                    <PipelineStepTitle>
-                                        {t(step.titleKey)}
-                                    </PipelineStepTitle>
-                                    <PipelineStepDesc>
-                                        {t(step.descKey)}
-                                    </PipelineStepDesc>
-                                    <PipelineTryButton
-                                        onClick={() => router.get(step.href)}
-                                    >
-                                        {t('dashboard.pipeline.tryItOut')}
-                                    </PipelineTryButton>
-                                </PipelineText>
-                                <ScreenshotFigure>
-                                    {step.images.length > 1 ? (
-                                        <>
-                                            <ScreenshotCollage
-                                                onClick={() =>
-                                                    router.get(step.href)
-                                                }
-                                            >
-                                                <CollageMain>
-                                                    <ScreenshotCollageImage
-                                                        src={step.images[0].src}
-                                                        alt={t(
-                                                            step.images[0]
-                                                                .captionKey,
-                                                        )}
-                                                        loading="lazy"
-                                                    />
-                                                    <ScreenshotCaption
-                                                        $width="65%"
-                                                        style={{
-                                                            marginLeft: 'auto',
-                                                        }}
-                                                    >
-                                                        {t(
-                                                            step.images[0]
-                                                                .captionKey,
-                                                        )}
-                                                    </ScreenshotCaption>
-                                                </CollageMain>
-                                                <ScreenshotCollageImage
-                                                    $overlay
-                                                    src={step.images[1].src}
-                                                    alt={t(
-                                                        step.images[1]
-                                                            .captionKey,
-                                                    )}
-                                                    loading="lazy"
-                                                />
-                                            </ScreenshotCollage>
-                                            <ScreenshotCaption $width="48%">
-                                                {t(step.images[1].captionKey)}
-                                            </ScreenshotCaption>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <ScreenshotFrame
-                                                onClick={() =>
-                                                    router.get(step.href)
-                                                }
-                                            >
-                                                <img
-                                                    src={step.images[0].src}
-                                                    alt={t(
-                                                        step.images[0]
-                                                            .captionKey,
-                                                    )}
-                                                    loading="lazy"
-                                                />
-                                            </ScreenshotFrame>
-                                            <ScreenshotCaption>
-                                                {t(step.images[0].captionKey)}
-                                            </ScreenshotCaption>
-                                        </>
-                                    )}
-                                </ScreenshotFigure>
-                            </PipelineRow>
+                                    </StepIconCircle>
+                                    <StepHeaderText>
+                                        <StepNumber>
+                                            {String(i + 1).padStart(2, '0')}
+                                        </StepNumber>
+                                        <StepTitle>
+                                            {t(step.titleKey)}
+                                        </StepTitle>
+                                    </StepHeaderText>
+                                </StepHeader>
+                                <StepPages>
+                                    {step.pages.map((page) => (
+                                        <StepPageLine key={page.nameKey}>
+                                            <StepPageName>
+                                                {t(page.nameKey)}:
+                                            </StepPageName>{' '}
+                                            {t(page.descKey)}
+                                        </StepPageLine>
+                                    ))}
+                                </StepPages>
+                            </StepCard>
                         ))}
-                    </PipelineList>
+                    </StepGrid>
                 </PipelineSection>
 
                 <WorkflowSection>
@@ -1051,23 +996,23 @@ export default function Home() {
                         <FooterHeading>
                             {t('dashboard.studentsInvolved.heading')}
                         </FooterHeading>
-                        <FooterEmail href="mailto:102787350@swinburne.edu.my">
+                        <FooterEmail href="mailto:102787350@students.swinburne.edu.my">
                             <Mail size={13} />
                             Natalie ROBERT
                         </FooterEmail>
-                        <FooterEmail href="mailto:102789314@swinburne.edu.my">
+                        <FooterEmail href="mailto:102789314@students.swinburne.edu.my">
                             <Mail size={13} />
                             Li Ying YEO
                         </FooterEmail>
-                        <FooterEmail href="mailto:102787389@swinburne.edu.my">
+                        <FooterEmail href="mailto:102787389@students.swinburne.edu.my">
                             <Mail size={13} />
                             Phyllis Kai Qi YONG
                         </FooterEmail>
-                        <FooterEmail href="mailto:102788997@swinburne.edu.my">
+                        <FooterEmail href="mailto:102788997@students.swinburne.edu.my">
                             <Mail size={13} />
                             Damian Wei-Quan CHOY
                         </FooterEmail>
-                        <FooterEmail href="mailto:104381424@swinburne.edu.my">
+                        <FooterEmail href="mailto:104381424@students.swinburne.edu.my">
                             <Mail size={13} />
                             Michael Joo Jia WONG
                         </FooterEmail>
