@@ -5,6 +5,7 @@ namespace App\Services;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class HerbascanService
@@ -142,6 +143,8 @@ class HerbascanService
                     'px_per_cm' => $pxPerCm,
                 ], static fn ($value) => $value !== null));
         } catch (ConnectionException $e) {
+            Log::warning('HerbascanService::measure could not reach HerbaScan', ['url' => $this->baseUrl, 'error' => $e->getMessage()]);
+
             throw new RuntimeException('HerbaScan could not be reached, try again shortly.', 502, $e);
         }
 
