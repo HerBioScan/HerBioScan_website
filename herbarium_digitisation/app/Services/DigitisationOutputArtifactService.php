@@ -128,6 +128,49 @@ class DigitisationOutputArtifactService
     }
 
     /**
+     * Store a JPEG this app made itself (a component crop rebuilt after a review edit), as the
+     * artifact HerbaScan's file of that path stands for. Replaces the file if the path exists.
+     */
+    public function storeGenerated(ExtractJob $job, string $sourcePath, string $binary): ExtractJobArtifact
+    {
+        $record = ExtractJobArtifact::firstOrNew([
+            'job_id' => $job->getKey(),
+            'source_path_hash' => hash('sha256', $sourcePath),
+        ]);
+        $record->fill([
+            'source_path' => $sourcePath,
+            'media_type' => 'image',
+            'extension' => 'jpg',
+            'mime_type' => 'image/jpeg',
+            'source_size_bytes' => strlen($binary),
+        ]);
+        $record->save();
+
+        $target = $this->nullableString($record->storage_path)
+            ?? $this->buildStoragePath($job, $record, $sourcePath);
+        Storage::disk($this->disk)->put($target, $binary);
+
+        $record->update([
+            'storage_disk' => $this->disk,
+            'storage_path' => $target,
+            'stored_size_bytes' => strlen($binary),
+            'storage_status' => 'stored',
+            'storage_error' => null,
+        ]);
+
+        return $record;
+    }
+
+    /** Drop an artifact and its stored file. */
+    public function forget(ExtractJobArtifact $artifact): void
+    {
+        if ($artifact->isStored()) {
+            Storage::disk((string) $artifact->storage_disk)->delete((string) $artifact->storage_path);
+        }
+        $artifact->delete();
+    }
+
+    /**
      * @param  array<string, mixed>  $artifact
      */
     private function shouldPersistAsSegmentedImage(array $artifact): bool

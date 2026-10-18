@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Http\Controllers\DigitisationController;
 use App\Jobs\SubmitResegmentJob;
+use App\Jobs\SyncComponentCropsJob;
 use App\Models\ExtractJob;
 use App\Models\ExtractJobComponent;
 use App\Models\ExtractJobImage;
@@ -230,6 +231,7 @@ class SegmentationResegmentService
                 ...$failed,
             ]),
         ]);
+        SyncComponentCropsJob::queueFor($image->image_id);
     }
 
     /**

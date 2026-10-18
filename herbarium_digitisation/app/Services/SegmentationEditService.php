@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ExtractJob;
 use App\Models\ExtractJobComponent;
+use App\Jobs\SyncComponentCropsJob;
 use App\Models\ExtractJobImage;
 use App\Models\PlantMeasurement;
 use App\Models\User;
@@ -48,6 +49,7 @@ class SegmentationEditService
     public function delete(ExtractJobComponent $component, User $user): void
     {
         $component->update(['status' => 'deleted', 'reviewed_by' => $user->user_id, 'reviewed_at' => now()]);
+        SyncComponentCropsJob::queueFor($component->image_id);
     }
 
     /**
@@ -65,6 +67,7 @@ class SegmentationEditService
             'reviewed_by' => $status === 'pending' ? null : $user->user_id,
             'reviewed_at' => $status === 'pending' ? null : now(),
         ]);
+        SyncComponentCropsJob::queueFor($component->image_id);
     }
 
     /**
@@ -99,6 +102,7 @@ class SegmentationEditService
             ]);
             $this->syncMeasurement($job, $component, $image->px_per_cm !== null);
         });
+        SyncComponentCropsJob::queueFor($image->image_id);
     }
 
     /**
