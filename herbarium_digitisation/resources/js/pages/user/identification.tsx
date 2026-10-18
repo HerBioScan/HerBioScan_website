@@ -1730,23 +1730,6 @@ export default function Identification() {
                                     <ImageCardTitle>
                                         {t('identification.uploadImage')}
                                     </ImageCardTitle>
-                                    <InfoToggle
-                                        type="button"
-                                        aria-label={t(
-                                            showGlossary
-                                                ? 'identification.hideExplanation'
-                                                : 'identification.whatDoTheseMean',
-                                        )}
-                                        aria-expanded={showGlossary}
-                                        data-state={
-                                            showGlossary ? 'open' : 'closed'
-                                        }
-                                        onClick={() =>
-                                            setShowGlossary((v) => !v)
-                                        }
-                                    >
-                                        <Info size={14} />
-                                    </InfoToggle>
                                 </TitleWithInfo>
                                 <HeaderRightGroup>
                                     <TabContainer>
@@ -1765,6 +1748,24 @@ export default function Identification() {
                                             {t('identification.gradcam')}
                                         </TabButton>
                                     </TabContainer>
+
+                                    <InfoToggle
+                                        type="button"
+                                        aria-label={t(
+                                            showGlossary
+                                                ? 'identification.hideExplanation'
+                                                : 'identification.whatDoTheseMean',
+                                        )}
+                                        aria-expanded={showGlossary}
+                                        data-state={
+                                            showGlossary ? 'open' : 'closed'
+                                        }
+                                        onClick={() =>
+                                            setShowGlossary((v) => !v)
+                                        }
+                                    >
+                                        <Info size={14} />
+                                    </InfoToggle>
                                 </HeaderRightGroup>
                             </ImageCardHeader>
 
