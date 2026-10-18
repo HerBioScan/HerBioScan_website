@@ -14,11 +14,14 @@ test('catalog lists species page by page', async ({ page, expectNoPageErrors }) 
 
 test('search narrows the species list', async ({ page }) => {
     await page.goto('/species');
+    // The search runs on submit, not as you type.
     await page.getByPlaceholder('Search species...').fill('alatus');
+    await page.getByPlaceholder('Search species...').press('Enter');
     await expect(page.getByText('Dipterocarpus alatus').first()).toBeVisible();
     await expect(page.getByText('Dipterocarpus acutangulus')).toHaveCount(0);
 
     await page.getByPlaceholder('Search species...').fill('zzz-no-such-species');
+    await page.getByPlaceholder('Search species...').press('Enter');
     await expect(page.getByText(/SHOWING\s*0|no species/i).first()).toBeVisible();
 });
 
@@ -54,7 +57,13 @@ test('By Specimen tab lists sheets and opens a specimen', async ({ page, expectN
 
 test('specimen search filters by collector or species', async ({ page }) => {
     await page.goto('/species?tab=specimens');
+    // The cards don't show the collector, so check the count line instead of the name.
+    const count = page.getByText(/Showing \d+.\d+ of \d+ specimens/);
+    await expect(count).toBeVisible();
+    const before = await count.textContent();
+
     await page.getByPlaceholder('Search specimens by species or collector...').fill('Kudi');
-    await expect(page.getByText(/Kudi/).first()).toBeVisible();
-    await expect(page.getByText(/OF 500 SPECIMENS/i)).toHaveCount(0);
+    await page.getByPlaceholder('Search specimens by species or collector...').press('Enter');
+    await expect(count).not.toHaveText(before!);
+    await expect(count).toHaveText(/of [1-9]\d* specimens/);
 });
