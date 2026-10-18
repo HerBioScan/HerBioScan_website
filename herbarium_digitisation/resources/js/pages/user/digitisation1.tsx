@@ -744,7 +744,7 @@ const OutputCard = styled.div`
     min-height: 0;
 `;
 
-const ReviewBanner = styled.div`
+const ReviewBanner = styled.div<{ $done?: boolean }>`
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -754,15 +754,15 @@ const ReviewBanner = styled.div`
     padding: 0.6rem 0.85rem;
     border-radius: 0.75rem;
     font-size: 0.85rem;
-    color: #1d4ed8;
-    background: #dbeafe;
-    border: 1px solid #bfdbfe;
+    color: ${(p) => (p.$done ? '#166534' : '#1d4ed8')};
+    background: ${(p) => (p.$done ? '#dcfce7' : '#dbeafe')};
+    border: 1px solid ${(p) => (p.$done ? '#bbf7d0' : '#bfdbfe')};
 `;
 
 const ReviewBannerButton = styled.button`
     padding: 0.3rem 0.8rem;
     border-radius: 0.5rem;
-    border: 1px solid #1d4ed8;
+    border: 1px solid currentColor;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -3373,13 +3373,22 @@ export default function Digitisation1() {
                                 </OutputCardTitle>
 
                                 {outputs?.segmentation_review &&
-                                    outputs.segmentation_review.sheets_unreviewed > 0 &&
+                                    outputs.segmentation_review.sheets_total > 0 &&
                                     outputs.segmentation_review.url && (
-                                        <ReviewBanner>
+                                        <ReviewBanner
+                                            $done={
+                                                outputs.segmentation_review.sheets_unreviewed === 0
+                                            }
+                                        >
                                             <span>
-                                                {t('segmentationReview.banner', {
-                                                    n: outputs.segmentation_review.sheets_unreviewed,
-                                                })}
+                                                {outputs.segmentation_review.sheets_unreviewed > 0
+                                                    ? t('segmentationReview.banner', {
+                                                          n: outputs.segmentation_review
+                                                              .sheets_unreviewed,
+                                                      })
+                                                    : t('segmentationReview.bannerDone', {
+                                                          n: outputs.segmentation_review.sheets_total,
+                                                      })}
                                             </span>
                                             <ReviewBannerButton
                                                 type="button"
@@ -3393,16 +3402,6 @@ export default function Digitisation1() {
                                             </ReviewBannerButton>
                                         </ReviewBanner>
                                     )}
-
-                                {jobId && (outputs?.measurements?.length ?? 0) > 0 && (
-                                    <ReviewBannerButton
-                                        as="a"
-                                        href={`/api/digitisation/jobs/${encodeURIComponent(jobId)}/measurements.csv`}
-                                        download
-                                    >
-                                        {t('segmentationReview.downloadCsv')}
-                                    </ReviewBannerButton>
-                                )}
 
                                 {filteredMeasurements.length === 0 ? (
                                     <EmptyOutputText>

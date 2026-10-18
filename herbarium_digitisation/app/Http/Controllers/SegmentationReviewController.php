@@ -38,10 +38,17 @@ class SegmentationReviewController extends Controller
         $job = $this->accessibleJob($externalJobId, $request);
         abort_if($job === null, 404);
 
+        // The list and the first sheet ride along with the page, so the review opens without two
+        // chained requests before the image can start loading.
+        $list = $this->sheetsPayload($job, $request);
+        $firstId = $list['sheets'][0]['image_id'] ?? null;
+
         return Inertia::render('user/segmentation-review', [
             'jobId' => $job->external_job_id,
             'jobName' => $job->job_name,
             'canEdit' => $job->isEditableBy($request->user()),
+            'initialSheets' => $list,
+            'initialSheet' => $firstId === null ? null : $this->sheetPayload($job, $firstId),
         ]);
     }
 
@@ -53,6 +60,16 @@ class SegmentationReviewController extends Controller
             return $this->notFound('Digitisation job not found.');
         }
 
+        return response()->json($this->sheetsPayload($job, $request));
+    }
+
+    /**
+     * The sheet list document: the sheets plus what the page needs around them.
+     *
+     * @return array<string, mixed>
+     */
+    private function sheetsPayload(ExtractJob $job, Request $request): array
+    {
         $images = $this->imagesWithStats($job)
             ->orderBy('image_id')
             ->get();
@@ -70,7 +87,7 @@ class SegmentationReviewController extends Controller
             ->values()
             ->all();
 
-        return response()->json([
+        return [
             'job_id' => $job->external_job_id,
             'job_name' => $job->job_name,
             'status' => $job->status,
@@ -83,7 +100,7 @@ class SegmentationReviewController extends Controller
                 ->all(),
             'sheets_without_review_data' => $images->count() - $withData->count(),
             'sheets' => $sheets,
-        ]);
+        ];
     }
 
     /** One sheet: every component with its polygon, and the detections that never became a mask. */

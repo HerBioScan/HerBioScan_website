@@ -60,6 +60,69 @@ export function removePoint(polygon: Point[], index: number): Point[] {
         : polygon.filter((_, i) => i !== index);
 }
 
+/** Distance from `p` to the segment a-b. */
+function distanceToSegment(p: Point, a: Point, b: Point): number {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len2 = dx * dx + dy * dy;
+    if (len2 === 0) return distance(p, a);
+    const t = Math.max(
+        0,
+        Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2),
+    );
+    return distance(p, [a[0] + t * dx, a[1] + t * dy]);
+}
+
+/** Douglas-Peucker on an open run of points; keeps both ends. */
+function simplifyRun(run: Point[], epsilon: number): Point[] {
+    if (run.length < 3) return run;
+    let far = 0;
+    let farDistance = 0;
+    for (let i = 1; i < run.length - 1; i++) {
+        const d = distanceToSegment(run[i], run[0], run[run.length - 1]);
+        if (d > farDistance) {
+            farDistance = d;
+            far = i;
+        }
+    }
+    if (farDistance <= epsilon) return [run[0], run[run.length - 1]];
+    return [
+        ...simplifyRun(run.slice(0, far + 1), epsilon).slice(0, -1),
+        ...simplifyRun(run.slice(far), epsilon),
+    ];
+}
+
+/**
+ * A closed outline reduced to at most `maxPoints` points, so it can be reshaped by hand: a model's
+ * outline has hundreds of points a few pixels apart. The tolerance grows until it fits, so the shape
+ * moves by as little as the cap allows. Outlines already under the cap are returned as they are.
+ */
+export function simplifyPolygon(polygon: Point[], maxPoints: number): Point[] {
+    if (polygon.length <= maxPoints) return polygon;
+    // split the ring at the point farthest from the first so both runs are open
+    let far = 0;
+    for (let i = 1; i < polygon.length; i++) {
+        if (
+            distance(polygon[i], polygon[0]) >
+            distance(polygon[far], polygon[0])
+        )
+            far = i;
+    }
+    const first = polygon.slice(0, far + 1);
+    const second = [...polygon.slice(far), polygon[0]];
+    let epsilon = 0.5;
+    for (let round = 0; round < 40; round++) {
+        const out = [
+            ...simplifyRun(first, epsilon).slice(0, -1),
+            ...simplifyRun(second, epsilon).slice(0, -1),
+        ];
+        if (out.length <= maxPoints)
+            return out.length >= MIN_POINTS ? out : polygon;
+        epsilon *= 1.4;
+    }
+    return polygon;
+}
+
 /** Pixels per cm from two points picked on a ruler and the real length between them. */
 export function pxPerCmFromRuler(
     a: Point,
