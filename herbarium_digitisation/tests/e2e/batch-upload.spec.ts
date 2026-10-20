@@ -1,7 +1,8 @@
-import { expect, test } from './fixtures';
+import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { expect, test } from './fixtures';
 
 // Runs as the seeded user (storageState from auth.setup.ts) against the e2e app.
 
@@ -34,55 +35,131 @@ const memoryFiles = (n: number) =>
         buffer: PNG,
     }));
 
+const JOB = 'e2e-mock-job';
+
+// The page uploads on pick (chunks of 10, one job), then polls the job status until the quality check
+// finishes. Nothing here may reach the real endpoints: the upload writes to object storage (unreachable
+// here) and the single-threaded server would then stall the *next* test's navigation.
+async function stubUpload(page: Page, imageCount: () => number) {
+    const chunks: { files: number; jobId?: string; finalize?: string }[] = [];
+    await page.route('**/digitisation', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        const body = route.request().postDataBuffer()?.toString('latin1') ?? '';
+        const field = (name: string) =>
+            new RegExp(`name="${name}"\r\n\r\n([^\r]*)`).exec(body)?.[1];
+        chunks.push({
+            files: (body.match(/name="files\[\]"/g) ?? []).length,
+            jobId: field('job_id'),
+            finalize: field('finalize'),
+        });
+        await route.fulfill({ json: { job_id: JOB } });
+    });
+    await page.route(`**/api/digitisation/jobs/${JOB}/status`, (route) =>
+        route.fulfill({
+            json: {
+                iqc_status: 'completed',
+                images: Array.from({ length: imageCount() }, (_, i) => ({
+                    image_id: i + 1,
+                    original_filename: `leaf_${i + 1}.png`,
+                    iqc_decision: 'accept',
+                })),
+            },
+        }),
+    );
+
+    return chunks;
+}
+
 test.describe('digitisation page', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto('/digitisation');
     });
 
-    // fixme x3: stale since 657c886 (upload on pick for IQC) and d835c90 (folder
-    // upload removed): the page now shows "Next Step", not "Upload N images".
-    // Rewrite in the Phase 4 digitisation-flow specs against the current flow.
-    test.fixme('multiselect stages thumbnails and does not upload yet', async ({
-        page,
-    }) => {
-        const posts: string[] = [];
-        page.on('request', (r) => {
-            if (r.method() === 'POST' && r.url().endsWith('/digitisation')) {
-                posts.push(r.url());
-            }
-        });
+    const input = (page: Page) => page.locator('input[type=file]');
 
-        await page.locator('input[type=file]:not([webkitdirectory])').setInputFiles(
-            memoryFiles(3),
-        );
+    test('multiselect uploads on pick: 23 images go up as 10 + 10 + 3 into ONE job', async ({ page }) => {
+        const chunks = await stubUpload(page, () => 23);
 
-        await expect(page.getByAltText(/^Specimen \d+$/)).toHaveCount(3);
-        await expect(
-            page.getByRole('button', { name: /Upload 3 images/ }),
-        ).toBeVisible();
-        expect(posts).toHaveLength(0);
+        await input(page).setInputFiles(memoryFiles(23));
+
+        await expect(page.getByAltText(/^Specimen \d+$/)).toHaveCount(23);
+        await expect.poll(() => chunks.length).toBe(3);
+        expect(chunks.map((c) => c.files)).toEqual([10, 10, 3]);
+        expect(chunks[0].jobId).toBeUndefined(); // the first chunk opens the job...
+        expect(chunks[1].jobId).toBe(JOB); // ...the rest append to it
+        expect(chunks[2].jobId).toBe(JOB);
+        expect(chunks.map((c) => c.finalize)).toEqual(['0', '0', '1']); // only the last starts the check
     });
 
-    test.fixme('adding more files appends instead of replacing', async ({ page }) => {
-        const input = page.locator('input[type=file]:not([webkitdirectory])');
-        await input.setInputFiles(memoryFiles(2));
-        await input.setInputFiles(memoryFiles(3));
+    test('non-images in the selection are skipped', async ({ page }) => {
+        const chunks = await stubUpload(page, () => 2);
 
-        await expect(page.getByAltText(/^Specimen \d+$/)).toHaveCount(5);
-        await expect(
-            page.getByRole('button', { name: /Upload 5 images/ }),
-        ).toBeVisible();
+        await input(page).setInputFiles([
+            ...memoryFiles(2),
+            { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') },
+        ]);
+
+        await expect(page.getByAltText(/^Specimen \d+$/)).toHaveCount(2);
+        await expect.poll(() => chunks.length).toBe(1);
+        expect(chunks[0].files).toBe(2);
+    });
+
+    test('Next Step stays disabled until an image passes, then submits the job and opens it', async ({ page }) => {
+        let accepted = false;
+        const chunks = await stubUpload(page, () => 2);
+        // The stub above answers "accepted" at once; hold the status back to see the disabled state.
+        await page.route(`**/api/digitisation/jobs/${JOB}/status`, (route) =>
+            accepted
+                ? route.fallback()
+                : route.fulfill({ json: { iqc_status: 'running', images: [] } }),
+        );
+        const submits: string[] = [];
+        await page.route(`**/api/digitisation/jobs/${JOB}/submit`, (route) => {
+            submits.push(route.request().method());
+
+            return route.fulfill({ json: { message: 'Submitted.' } });
+        });
+        // /digitisation1 loads the job it was handed; give it nothing to chase.
+        await page.route(`**/api/digitisation/jobs/${JOB}/**`, (route) =>
+            /\/(submit|status)$/.test(route.request().url())
+                ? route.fallback()
+                : route.fulfill({ status: 404, json: {} }),
+        );
+
+        // the Next Step button shows what it is waiting for in place of its label
+        const waiting = page
+            .locator('button[disabled]')
+            .filter({ hasText: /Uploading|Validating|Waiting for (upload|validation)/ });
+        await input(page).setInputFiles(memoryFiles(2));
+        await expect.poll(() => chunks.length).toBe(1);
+        await expect(page.getByRole('button', { name: 'Next Step' })).toHaveCount(0);
+        await expect(waiting).toBeVisible();
+
+        accepted = true;
+        await expect(page.getByRole('button', { name: 'Next Step' })).toBeEnabled({ timeout: 15_000 });
+        await page.getByRole('button', { name: 'Next Step' }).click();
+
+        await expect.poll(() => submits).toEqual(['POST']);
+        await expect(page).toHaveURL(`/digitisation1?job_id=${JOB}`);
+    });
+
+    test('a pick after an upload starts a fresh batch instead of appending', async ({ page }) => {
+        const chunks = await stubUpload(page, () => 3);
+
+        await input(page).setInputFiles(memoryFiles(2));
+        await expect(page.getByAltText(/^Specimen \d+$/)).toHaveCount(2);
+        await expect.poll(() => chunks.length).toBe(1);
+
+        // the first files already belong to their own job and must not be uploaded again
+        await input(page).setInputFiles(memoryFiles(3));
+        await expect(page.getByAltText(/^Specimen \d+$/)).toHaveCount(3);
+        await expect.poll(() => chunks.length).toBe(2);
+        expect(chunks.map((c) => c.files)).toEqual([2, 3]);
+        expect(chunks[1].jobId).toBeUndefined(); // a new job, not an append to the first
     });
 
     test('drag-and-drop stages files', async ({ page }) => {
-        // The page uploads on pick for quality check. Never let that reach the real endpoint:
-        // it writes to object storage (unreachable here) and the single-threaded server then
-        // stalls the *next* test's navigation until the write times out.
-        await page.route('**/digitisation', (route) =>
-            route.request().method() === 'POST'
-                ? route.fulfill({ status: 500, json: { message: 'e2e: upload stubbed' } })
-                : route.continue(),
-        );
+        await stubUpload(page, () => 2);
         const dataTransfer = await page.evaluateHandle((b64) => {
             const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
             const dt = new DataTransfer();
@@ -98,74 +175,6 @@ test.describe('digitisation page', () => {
             .dispatchEvent('drop', { dataTransfer });
 
         await expect(page.getByAltText(/^Specimen \d+$/)).toHaveCount(2);
-    });
-
-    test.fixme('folder pick skips non-images; upload is chunked into ONE job', async ({
-        page,
-    }) => {
-        test.setTimeout(120_000); // real uploads: thumbnails + S3 per file
-        // By default the endpoint is mocked so this checks the client chunking
-        // protocol without needing S3/SeaweedFS; the server side is covered by
-        // tests/Feature/DigitisationChunkedUploadTest.php. Set E2E_REAL_UPLOAD=1
-        // to hit the real backend (creates a "PW e2e batch" job).
-        const real = process.env.E2E_REAL_UPLOAD === '1';
-        if (!real) {
-            await page.route('**/digitisation', (route) =>
-                route.request().method() === 'POST'
-                    ? route.fulfill({ json: { job_id: 'mock-job-id' } })
-                    : route.fallback(),
-            );
-        }
-        const folder = makeFolder(23); // 22 top-level + 1 nested = 23 images
-        await page.getByPlaceholder('Run name (optional)').fill('PW e2e batch');
-
-        await page.locator('input[webkitdirectory]').setInputFiles(folder);
-
-        await expect(page.getByAltText(/^Specimen \d+$/)).toHaveCount(23);
-        await expect(
-            page.getByText(/1 non-image files were skipped/),
-        ).toBeVisible();
-
-        const chunks: { body: string }[] = [];
-        page.on('request', (r) => {
-            if (r.method() === 'POST' && r.url().endsWith('/digitisation')) {
-                chunks.push({ body: r.postDataBuffer()?.toString('latin1') ?? '' });
-            }
-        });
-        const responses: { job_id: string }[] = [];
-        page.on('response', async (r) => {
-            if (r.request().method() === 'POST' && r.url().endsWith('/digitisation')) {
-                responses.push(await r.json());
-            }
-        });
-
-        await page.getByRole('button', { name: /Upload 23 images/ }).click();
-
-        // 23 images -> 10 + 10 + 3
-        await expect.poll(() => responses.length, { timeout: 60_000 }).toBe(3);
-        expect(chunks).toHaveLength(3);
-
-        const field = (body: string, name: string) =>
-            new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`).exec(body)?.[1];
-        const count = (body: string) => (body.match(/name="files\[\]"/g) ?? []).length;
-
-        expect(chunks.map((c) => count(c.body))).toEqual([10, 10, 3]);
-        expect(field(chunks[0].body, 'job_id')).toBeUndefined();
-        expect(field(chunks[0].body, 'finalize')).toBe('0');
-        expect(field(chunks[1].body, 'job_id')).toBe(responses[0].job_id);
-        expect(field(chunks[1].body, 'finalize')).toBe('0');
-        expect(field(chunks[2].body, 'job_id')).toBe(responses[0].job_id);
-        expect(field(chunks[2].body, 'finalize')).toBe('1');
-        expect(new Set(responses.map((r) => r.job_id)).size).toBe(1);
-
-        if (real) {
-            // Server side: one job holding all 23 images.
-            const status = await page.request.get(
-                `/api/digitisation/jobs/${responses[0].job_id}/status`,
-                { headers: { Accept: 'application/json' } },
-            );
-            expect((await status.json()).uploaded_images_count).toBe(23);
-        }
     });
 });
 

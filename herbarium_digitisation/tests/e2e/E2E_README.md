@@ -53,8 +53,8 @@ tests/e2e/
   helpers/totp.ts        RFC 6238 TOTP for the 2FA spec
   auth/                  login, route guards, account approval, 2FA
   admin/                 user management, pipeline settings, WFO import
-  browse/                page smoke, history, stats, species, labels, annotation, mobile scan, profile/settings
-  batch-upload.spec.ts   digitisation + identification UI (pre-existing)
+  browse/                segmentation review (read + edit), page smoke, history, stats, species, labels, annotation, mobile scan, profile/settings
+  batch-upload.spec.ts   digitisation (chunked upload on pick, Next Step) + identification UI, endpoints stubbed
 database/seeders/E2eSeeder.php   extra accounts above (run only by the e2e server)
 ```
 
@@ -72,10 +72,10 @@ database/seeders/E2eSeeder.php   extra accounts above (run only by the e2e serve
 | 1 | Auth & accounts (`auth/`) | Done |
 | 2 | Admin pages (`admin/`) | Done |
 | 3 | Browse & annotate pages (`browse/`) | Done |
-| 4 | Digitisation job flow (fake callbacks; `@real` pipeline run) | Not started |
+| 4 | Digitisation job flow (stubbed endpoints; segmentation review edits; `@real` pipeline run) | Partly done: upload page and review edits covered, callbacks and `@real` run still open |
 | 5 | CI workflow (`.github/workflows/playwright.yml`) | Not started |
 
-Last full run (retries off): 115 passed, 5 skipped, 0 failed, 0 flaky (5.4 min). The 5 skips are 3 `fixme` digitisation tests, 1 conditional PCD test (since removed with the PCD tab) and the label-PDF download (template not in repo).
+Last full run (retries off, 2026-10-20, after the PCD removal and guest audit): 108 passed, 3 failed, 4 skipped; the 3 failures were fixed and re-run green (see changelog). Full run after the additions: 125 passed, 1 skipped, 0 failed (6.6 min). Added `browse/segmentation-edit.spec.ts` (10 tests) was added and the 3 `fixme` digitisation tests were rewritten (no `fixme` left); only the label-PDF download is skipped, until the template is in the repo.
 
 ## Known app bugs found by the tests
 1. **2FA success redirects to a 404.** `config/fortify.php` `home` is `/dashboard`, which has no route. Covered by `auth/two-factor.spec.ts` ("lands on a working page", `test.fail`).
@@ -101,7 +101,7 @@ Last full run (retries off): 115 passed, 5 skipped, 0 failed, 0 flaky (5.4 min).
 - **OTP input** (`input-otp`) keeps its old value after a rejected code and `maxLength` blocks typing, so the 2FA spec clears it with Ctrl+A / Backspace before typing. Don't use `fill()` there.
 - **Pipeline baseline.** `auth.setup.ts` turns all four stages off and the retrain threshold is 0. Specs that change either must restore it (see `admin/pipeline-settings.spec.ts` `afterEach`).
 - **Negative tests need a transport check.** "X is refused and nothing changed" passes just as well on a CSRF 419 or a wrong URL, so those specs also assert the status is not 404/405/419. The staff guard test was mutation-checked (removing `is_admin` from the effective route makes it fail).
-- **Stale specs:** three tests in `batch-upload.spec.ts` are `fixme` (page now says "Next Step", folder upload removed). Phase 4 rewrites them.
+- **Digitisation page flow:** files upload on pick (chunks of 10 into one job, only the last chunk finalises), the page polls `/api/digitisation/jobs/{id}/status`, and **Next Step** enables once an image is accepted, then POSTs `/submit` and goes to `/digitisation1?job_id=`. A pick after an upload starts a fresh batch. Specs stub all three endpoints (`stubUpload()`); folder upload was removed from this page (the identification page still has it).
 
 ## Changelog
 - **2026-10-15**: Phase 0 + 1. Own app/DB, shared sessions, `E2eSeeder`, auth specs (login, guards, approval, 2FA), `fixme` on three stale digitisation tests, README added.
@@ -110,3 +110,5 @@ Last full run (retries off): 115 passed, 5 skipped, 0 failed, 0 flaky (5.4 min).
 - **2026-10-15 (stability)**: Found why the identification tests failed every first attempt: the drag-and-drop test fired a real upload that hung the single-threaded server. Stubbed it, made `fixtures.ts` off-site blocking automatic, stubbed `/api/service-status`, and moved every spec onto the shared fixture. Full run with retries off: 115 passed, 5 skipped, 0 flaky.
 - **2026-10-19**: the PCD labelling tab, the retraining pipeline and the detection-review gate were removed (Phase 5). Deleted: `admin/pcd-retrain-runs.spec.ts`, `pcd-retrain.spec.ts`, the retrain-threshold test in `admin/pipeline-settings.spec.ts`, the `/admin/pcd-retrain` guard entry, and the seeded retrain runs. None of these were re-run.
 - **2026-10-19**: guest audit (Phase 6). The digitisation block was already behind `auth`; the specimen/stats/species data routes and the three `/api` lookups (`species-labels`, `species-check`, `geoname-lookup`, moved from `routes/api.php`, which has no session) now are too. Only login, register, password reset, 2FA, the signed `/scan` link, `broadcasting/auth`, framework routes and the bearer-token callbacks stay open; `tests/Feature/GuestRoutesAuditTest.php` fails on any other route outside `auth`. The e2e guard list was extended, not re-run.
+- **2026-10-20**: first full run since the PCD removal / guest audit: no app regressions, route guards pass. `browse/segmentation-review.spec.ts` updated for the redesigned page (scale and the collapsed "Not segmented" list are checked via the Scale & boxes tab / details summary; the outline switch is now the "Hidden" radio). `admin/users.spec.ts` create-user test got a 60 s timeout and a 30 s redirect wait (it flaked when `/admin/users` took 14 s on a busy machine).
+- **2026-10-20 (Phase 4, part 1)**: `browse/segmentation-edit.spec.ts`: access (someone else's job is readable, every change 403; an admin can change a job they do not own; owner), scale (validation, manual value, reset to the ruler, cm values follow), delete/restore, cross-job component and unknown job (404), polygon validation, box corrections (validation, staged, blocks accept/reopen, discard), accept/reopen from the page. `E2eSeeder` now seeds two more review jobs (`e2e-review-edit` owned by staff, `e2e-review-admin` owned by the admin) and `px_per_cm_detected`. The access test was mutation-checked (forcing `isEditableBy` to true makes it fail). Not covered because Herbascan is not running: a valid outline redraw and sending boxes to re-segment (`@real`). `batch-upload.spec.ts`: the 3 `fixme` tests rewritten for upload-on-pick (chunking 10+10+3 into one job, non-images skipped, Next Step disabled until accepted then submit and redirect, a second pick starts a fresh batch); the removed folder-upload test dropped.

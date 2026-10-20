@@ -54,8 +54,9 @@ class E2eSeeder extends Seeder
     private function seedSegmentationReview(): void
     {
         $staff = User::where('email', 'test@example.com')->first();
+        $admin = User::where('email', 'admin123@gmail.com')->first();
 
-        if ($staff === null || ! function_exists('imagecreatetruecolor')) {
+        if ($staff === null || $admin === null || ! function_exists('imagecreatetruecolor')) {
             return;
         }
 
@@ -72,12 +73,21 @@ class E2eSeeder extends Seeder
         imagefilledpolygon($sheet, array_merge(...$triangle), imagecolorallocate($sheet, 200, 60, 60));
         imagejpeg($sheet, $absolute, 90);
 
-        foreach (['e2e-review-ok' => [1000, 800], 'e2e-review-mismatch' => [800, 1000]] as $externalId => [$width, $height]) {
+        // ok / mismatch are read-only in the specs; edit is mutated by segmentation-edit.spec.ts (owner: staff);
+        // admin is owned by the admin, so the staff user can read it but not change it.
+        $jobs = [
+            'e2e-review-ok' => [1000, 800, $staff],
+            'e2e-review-mismatch' => [800, 1000, $staff],
+            'e2e-review-edit' => [1000, 800, $staff],
+            'e2e-review-admin' => [1000, 800, $admin],
+        ];
+
+        foreach ($jobs as $externalId => [$width, $height, $owner]) {
             $job = ExtractJob::create([
                 'external_job_id' => $externalId,
                 'job_name' => 'E2E segmentation review',
                 'status' => 'completed',
-                'user_id' => $staff->user_id,
+                'user_id' => $owner->user_id,
             ]);
 
             $image = ExtractJobImage::create([
@@ -88,6 +98,7 @@ class E2eSeeder extends Seeder
                 'review_status' => 'pending',
                 'px_per_cm' => 20.0,
                 'px_per_cm_source' => 'ruler',
+                'px_per_cm_detected' => 20.0,
                 'analysis_width' => $width,
                 'analysis_height' => $height,
                 'dropped_detections' => [[

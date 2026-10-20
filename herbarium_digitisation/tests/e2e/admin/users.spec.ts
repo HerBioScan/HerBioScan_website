@@ -26,6 +26,7 @@ test('dashboard lists seeded accounts with stats and search', async ({ page }) =
 });
 
 test('create user: validation, then success lands on the dashboard', async ({ page }) => {
+    test.setTimeout(60_000); // the single-threaded dev server can stall behind a slow /admin request
     await page.goto('/admin/users/create');
 
     // Empty form: server-side validation errors, no navigation.
@@ -43,7 +44,7 @@ test('create user: validation, then success lands on the dashboard', async ({ pa
     await page.locator('select').selectOption('admin');
     await page.getByRole('button', { name: 'Create User' }).click();
 
-    await expect(page).toHaveURL(/\/admin\/admin_dashboard/);
+    await expect(page).toHaveURL(/\/admin\/admin_dashboard/, { timeout: 30_000 });
     await expect(row(page, email)).toContainText('Active');
     await expect(row(page, email)).toContainText('Admin');
 });

@@ -19,9 +19,15 @@ test.describe('segmentation review (read-only)', () => {
         await expect(page.getByTestId('dropped-outline')).toHaveCount(1);
         await expect(page.getByTestId('alignment-warning')).toHaveCount(0);
 
-        await expect(page.getByText('20 px per cm (from the ruler)')).toBeVisible();
-        await expect(page.getByText('Box too small')).toBeVisible();
         await expect(page.getByText('Segmentation not reviewed').first()).toBeVisible();
+
+        await page.getByText(/^Not segmented/).click(); // collapsed <details>
+        await expect(page.getByText('Box too small')).toBeVisible();
+
+        // the scale lives on the second tab
+        await page.getByRole('tab', { name: 'Scale & boxes' }).click();
+        await expect(page.getByText('20 px per cm (from the ruler)')).toBeVisible();
+        await page.getByRole('tab', { name: /^Components/ }).click();
 
         // component rows (not the class chips) show an area; lower confidence is listed first
         const rows = page.getByRole('button').filter({ hasText: /cm²/ });
@@ -40,7 +46,7 @@ test.describe('segmentation review (read-only)', () => {
         await page.getByRole('button', { name: /flower one 1/ }).click();
         await expect(page.getByTestId('component-outline')).toHaveCount(1);
 
-        await page.getByLabel('Show outlines').uncheck();
+        await page.getByRole('radio', { name: 'Hidden' }).click();
         await expect(page.getByTestId('component-outline')).toHaveCount(0);
         expectNoPageErrors();
     });
