@@ -173,14 +173,6 @@ Route::post('/admin/wfo-import', [WfoImportController::class, 'store'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.wfo_import.store');
 
-Route::get('/admin/pipeline-settings', [AdminPipelineSettingsController::class, 'index'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.pipeline_settings');
-
-Route::post('/admin/pipeline-settings', [AdminPipelineSettingsController::class, 'update'])
-    ->middleware(['auth', 'is_admin'])
-    ->name('admin.pipeline_settings.update');
-
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
 Route::post('/register', [AuthController::class, 'register']);

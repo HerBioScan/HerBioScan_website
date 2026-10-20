@@ -80,7 +80,9 @@ class DigitisationJobCallbackController extends Controller
             'callback_payload' => $request->all(),
         ]);
 
-        if ($internalStatus === 'completed') {
+        // A completion that was refused (the job already failed) must not import results. A replay on
+        // an already-completed job is refused too, but must still run, so check the job's own status.
+        if ($internalStatus === 'completed' && $job->status === 'completed') {
             $resultsData = is_array($validated['results_data'] ?? null)
                 ? $validated['results_data']
                 : [];
