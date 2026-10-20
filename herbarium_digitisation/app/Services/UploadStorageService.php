@@ -119,6 +119,13 @@ class UploadStorageService
             return null;
         }
 
+        // Not an upload limit: the original is stored regardless. Skip the thumbnail when GD
+        // would need more than the 1024M memory limit (~5 bytes/pixel), as that is fatal and uncatchable.
+        $dimensions = @getimagesize($sourceAbsolutePath);
+        if ($dimensions !== false && $dimensions[0] * $dimensions[1] * 5 > 1024 * 1024 * 1024) {
+            return null;
+        }
+
         $previousLimit = ini_get('memory_limit');
         ini_set('memory_limit', '1024M');
 

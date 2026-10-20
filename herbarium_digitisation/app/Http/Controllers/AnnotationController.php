@@ -299,8 +299,8 @@ class AnnotationController extends Controller
             'source_filename' => ['nullable', 'string', 'max:255'],
             'title'           => ['nullable', 'string', 'max:255'],
             'edited_details'  => ['required', 'array'],
-            'original_image'  => ['nullable', 'image', 'max:10240'],
-            'concat_image'    => ['nullable', 'image', 'max:10240'],
+            'original_image'  => ['nullable', 'image', 'max:51200'],
+            'concat_image'    => ['nullable', 'image', 'max:51200'],
         ]);
 
         $annotation = new OcrAnnotation([
@@ -357,8 +357,8 @@ class AnnotationController extends Controller
             'source_filename'       => ['nullable', 'string', 'max:255'],
             'title'                 => ['nullable', 'string', 'max:255'],
             'edited_details'        => ['required', 'array'],
-            'original_image'        => ['nullable', 'image', 'max:10240'],
-            'concat_image'          => ['nullable', 'image', 'max:10240'],
+            'original_image'        => ['nullable', 'image', 'max:51200'],
+            'concat_image'          => ['nullable', 'image', 'max:51200'],
             'remove_original_image' => ['nullable', 'boolean'],
             'remove_concat_image'   => ['nullable', 'boolean'],
             'status'                => ['nullable', 'in:draft,done'],

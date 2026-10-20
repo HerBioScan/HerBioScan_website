@@ -15,8 +15,8 @@ class ScanUploadRequest extends FormRequest
     {
         return [
             'run_name' => ['sometimes', 'nullable', 'string', 'max:128'],
-            'files'    => ['required', 'array', 'min:1'],
-            'files.*'  => ['required', 'file', 'mimes:jpg,jpeg,png,tiff,tif,heic,heif,webp', 'max:102400'],
+            'files'    => ['required', 'array', 'min:1', 'max:20'],
+            'files.*'  => ['required', 'file', 'mimes:jpg,jpeg,png,tiff,tif,heic,heif,webp', 'max:51200'],
         ];
     }
 }

@@ -32,7 +32,7 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::middleware('auth')->group(function () {
-    Route::post('/api/identify', [PredictController::class, 'identify']);
+    Route::post('/api/identify', [PredictController::class, 'identify'])->middleware('throttle:120,1');
     Route::post('/api/identify/{id}/retry', [PredictController::class, 'retry']);
     Route::post('/api/confirm-identification', [PredictController::class, 'confirmIdentification']);
     Route::get('/api/identification-status/{id}', [PredictController::class, 'status']);
@@ -118,14 +118,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/api/annotations/export', [AnnotationController::class, 'export'])->name('annotations.export');
     Route::get('/api/annotations/{annotation}', [AnnotationController::class, 'show'])->name('annotations.show');
     Route::get('/api/annotations/{annotation}/export', [AnnotationController::class, 'exportOne'])->name('annotations.export.one');
-    Route::post('/api/annotations', [AnnotationController::class, 'store'])->name('annotations.store');
-    Route::put('/api/annotations/{annotation}', [AnnotationController::class, 'update'])->name('annotations.update');
+    Route::post('/api/annotations', [AnnotationController::class, 'store'])->middleware('throttle:120,1')->name('annotations.store');
+    Route::put('/api/annotations/{annotation}', [AnnotationController::class, 'update'])->middleware('throttle:120,1')->name('annotations.update');
     Route::delete('/api/annotations/{annotation}', [AnnotationController::class, 'destroy'])->name('annotations.destroy');
 
     Route::get('/api/annotation-batches', [AnnotationBatchController::class, 'index'])->name('annotation-batches.index');
     Route::post('/api/annotation-batches', [AnnotationBatchController::class, 'store'])->name('annotation-batches.store');
     Route::get('/api/annotation-batches/{batch}', [AnnotationBatchController::class, 'show'])->name('annotation-batches.show');
-    Route::post('/api/annotation-batches/{batch}/entries', [AnnotationBatchController::class, 'storeEntry'])->name('annotation-batches.entries.store');
+    Route::post('/api/annotation-batches/{batch}/entries', [AnnotationBatchController::class, 'storeEntry'])->middleware('throttle:300,1')->name('annotation-batches.entries.store');
     Route::delete('/api/annotation-batches/{batch}', [AnnotationBatchController::class, 'destroy'])->name('annotation-batches.destroy');
 });
 
@@ -175,7 +175,7 @@ Route::post('/admin/wfo-import', [WfoImportController::class, 'store'])
 
 // Authentication Routes
 Route::get('/register', [AuthController::class, 'registerPage'])->name('register');
-Route::post('/register', [AuthController::class, 'register']);
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
 // Throttle: 5 attempts per minute per IP to limit brute-force attacks
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login.store');
 // Route::get('/login', [AuthController::class, 'loginPage'])->name('login');
@@ -236,6 +236,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/digitisation', [DigitisationController::class, 'index'])
         ->name('digitisation');
     Route::post('/digitisation', [DigitisationController::class, 'store'])
+        ->middleware('throttle:120,1')
         ->name('digitisation.store');
     Route::get('/api/digitisation/jobs', [DigitisationController::class, 'jobsSummary'])
         ->name('digitisation.jobs.index');
