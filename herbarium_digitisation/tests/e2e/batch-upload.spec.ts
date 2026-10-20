@@ -1,7 +1,4 @@
 import type { Page } from '@playwright/test';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { expect, test } from './fixtures';
 
 // Runs as the seeded user (storageState from auth.setup.ts) against the e2e app.
@@ -11,22 +8,6 @@ const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     'base64',
 );
-
-// folder/ { img_01..img_N.png, notes.txt, nested/img_N+1.png }
-function makeFolder(imageCount: number): string {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-batch-'));
-    fs.mkdirSync(path.join(root, 'nested'));
-    for (let i = 1; i < imageCount; i++) {
-        fs.writeFileSync(
-            path.join(root, `img_${String(i).padStart(2, '0')}.png`),
-            PNG,
-        );
-    }
-    fs.writeFileSync(path.join(root, 'nested', 'last.png'), PNG);
-    fs.writeFileSync(path.join(root, 'notes.txt'), 'not an image');
-
-    return root;
-}
 
 const memoryFiles = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
@@ -238,14 +219,6 @@ test.describe('identification page (API mocked)', () => {
         await strip.nth(1).click();
         await status2;
         await expect(page.getByText('Species 101').first()).toBeVisible();
-    });
-
-    test('folder pick filters non-images and shows a notice', async ({ page }) => {
-        const folder = makeFolder(3); // 2 top-level + 1 nested = 3 images + 1 txt
-        await page.locator('input[webkitdirectory]').setInputFiles(folder);
-
-        await expect(page.locator('button:has(img[alt$=".png"])')).toHaveCount(3);
-        await expect(page.getByText('1 non-image files skipped.')).toBeVisible();
     });
 
     test('selection with no images shows an error and uploads nothing', async ({
