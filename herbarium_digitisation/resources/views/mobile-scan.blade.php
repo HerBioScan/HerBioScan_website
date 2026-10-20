@@ -100,8 +100,8 @@
 
             <label>Photos</label>
             <div class="capture-row">
-                <button type="button" id="camera-btn">📷 Take Photo</button>
-                <button type="button" id="gallery-btn">🖼️ Choose from Gallery</button>
+                <button type="button" id="camera-btn">Take Photo</button>
+                <button type="button" id="gallery-btn">Choose from Gallery</button>
             </div>
             <div class="camera-view" id="camera-view" style="display:none;">
                 <video id="camera-video" autoplay playsinline muted></video>

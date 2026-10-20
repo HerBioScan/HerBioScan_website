@@ -18,6 +18,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { UploadIconBadge } from '@/components/upload-icon-badge';
 import {
     dismissBatchUploadResult,
     formatEta,
@@ -1731,7 +1732,7 @@ export default function AdminAnnotate() {
                                     type="button"
                                     onClick={triggerActiveImageInput}
                                 >
-                                    <ImagePlus size={28} />
+                                    <UploadIconBadge />
                                     {t('annotate.editor.uploadImage', {
                                         version:
                                             activeImageVersion === 'original'

@@ -12,6 +12,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { UploadIconBadge } from '@/components/upload-icon-badge';
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { buildMainWorkflowProgress } from '@/lib/workflow-progress';
@@ -162,12 +163,8 @@ const DropzoneLabel = styled.label`
         border-color: ${(props) => props.theme.accent};
     }
 
-    span.icon {
-        font-size: ${typography.sizes.xlarge};
-        margin-bottom: 1rem;
-    }
-
     span.text {
+        margin-top: 1rem;
         color: ${(props) => props.theme.mutedText};
         font-size: ${typography.sizes.small};
         font-weight: 600;
@@ -1820,11 +1817,9 @@ export default function Digitisation() {
                                 ref={fileInputRef}
                             />
 
-                            <span className="icon">
-                                📸
-                                <span className="text">
-                                    {t('digitisation.clickToUpload')}
-                                </span>
+                            <UploadIconBadge />
+                            <span className="text">
+                                {t('digitisation.clickToUpload')}
                             </span>
                         </DropzoneLabel>
 
@@ -1901,7 +1896,6 @@ export default function Digitisation() {
                                             }
                                             style={{ marginTop: '0.5rem' }}
                                         >
-                                            📸{' '}
                                             {captureRequesting
                                                 ? t('digitisation.capturing')
                                                 : t('digitisation.captureFromHere')}

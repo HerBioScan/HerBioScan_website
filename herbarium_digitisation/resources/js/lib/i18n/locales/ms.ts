@@ -497,8 +497,7 @@ export const ms: Dictionary = {
         uploadImage: 'Muat Naik Imej',
         noImageRecord: 'Tiada imej untuk rekod ini',
         clickToUpload:
-            '📸 Klik untuk memuat naik foto lapangan (atau seret fail / folder)',
-        chooseFolder: '📁 Pilih folder',
+            'Klik untuk memuat naik foto lapangan (atau seret fail / folder)',
         noImagesInSelection:
             'Tiada imej disokong ditemui ({{n}} fail dilangkau). Gunakan JPG, PNG atau TIFF.',
         nonImagesSkipped: '{{n}} fail bukan imej dilangkau.',
@@ -655,9 +654,9 @@ export const ms: Dictionary = {
         retrying: 'Mencuba semula…',
         retryJob: '↻ Cuba Semula Kerja',
         cc: {
-            corrected: '🎨 Warna dibetulkan',
-            skipped: '🎨 Tiada kad warna dikesan',
-            failed: '🎨 Pembetulan warna gagal',
+            corrected: 'Warna dibetulkan',
+            skipped: 'Tiada kad warna dikesan',
+            failed: 'Pembetulan warna gagal',
         },
         review: {
             iqcStatus: 'Status IQC:',
@@ -799,14 +798,14 @@ export const ms: Dictionary = {
             'Klik untuk memuat naik foto spesimen (atau seret fail / folder)',
         uploadN: '⬆ Muat naik {{n}} imej',
         phoneLoginTitle: 'Log masuk untuk memuat naik dari telefon anda',
-        uploadFromPhone: '📱 Muat naik dari telefon',
+        uploadFromPhone: 'Muat naik dari telefon',
         scanTitle: 'Imbas untuk memuat naik dari telefon anda',
         scanDesc:
             'Buka kamera telefon anda, imbas kod tersebut, kemudian ambil atau pilih foto di sana. Pautan tamat tempoh dalam 60 minit.',
         generatingLink: 'Menjana pautan…',
         qrAlt: 'Kod QR untuk muat naik telefon',
-        phoneConnectedOne: '📱 Telefon disambungkan — 1 foto diambil',
-        phoneConnectedMany: '📱 Telefon disambungkan — {{n}} foto diambil',
+        phoneConnectedOne: 'Telefon disambungkan — 1 foto diambil',
+        phoneConnectedMany: 'Telefon disambungkan — {{n}} foto diambil',
         waitingPhone: 'Menunggu telefon disambungkan…',
         liveViewAlt: 'Paparan langsung dari telefon',
         capturing: 'Menangkap…',

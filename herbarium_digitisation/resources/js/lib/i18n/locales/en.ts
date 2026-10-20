@@ -495,8 +495,7 @@ export const en = {
         uploadImage: 'Upload Image',
         noImageRecord: 'No image available for this record',
         clickToUpload:
-            '📸 Click to upload field photos (or drop files / a folder)',
-        chooseFolder: '📁 Choose a folder',
+            'Click to upload field photos (or drop files / a folder)',
         noImagesInSelection:
             'No supported images found ({{n}} files skipped). Use JPG, PNG or TIFF.',
         nonImagesSkipped: '{{n}} non-image files skipped.',
@@ -651,9 +650,9 @@ export const en = {
         retrying: 'Retrying…',
         retryJob: '↻ Retry Job',
         cc: {
-            corrected: '🎨 Colour corrected',
-            skipped: '🎨 No colour card detected',
-            failed: '🎨 Colour correction failed',
+            corrected: 'Colour corrected',
+            skipped: 'No colour card detected',
+            failed: 'Colour correction failed',
         },
         review: {
             iqcStatus: 'IQC Status:',
@@ -786,14 +785,14 @@ export const en = {
         clickToUpload: 'Click to upload specimen photos (or drop files / a folder)',
         uploadN: '⬆ Upload {{n}} images',
         phoneLoginTitle: 'Log in to upload from your phone',
-        uploadFromPhone: '📱 Upload from phone',
+        uploadFromPhone: 'Upload from phone',
         scanTitle: 'Scan to upload from your phone',
         scanDesc:
             "Open your phone's camera, scan the code, then take or choose photos there. The link expires in 60 minutes.",
         generatingLink: 'Generating link…',
         qrAlt: 'QR code for phone upload',
-        phoneConnectedOne: '📱 Phone connected — 1 photo taken',
-        phoneConnectedMany: '📱 Phone connected — {{n}} photos taken',
+        phoneConnectedOne: 'Phone connected — 1 photo taken',
+        phoneConnectedMany: 'Phone connected — {{n}} photos taken',
         waitingPhone: 'Waiting for phone to connect…',
         liveViewAlt: 'Live view from phone',
         capturing: 'Capturing…',

@@ -9,20 +9,15 @@ import styled, { keyframes } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
+import { UploadIconBadge } from '@/components/upload-icon-badge';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
-import {
-    ACCEPT,
-    filesFromDrop,
-    filterImages,
-    folderInputProps,
-} from '@/lib/imageFiles';
+import { ACCEPT, filesFromDrop, filterImages } from '@/lib/imageFiles';
 import {
     ChevronRight,
     ChevronDown,
     X,
     Maximize2,
-    UploadCloud,
     Lock,
     AlertCircle,
     Info,
@@ -270,21 +265,6 @@ const BatchControls = styled.div`
     color: ${(props) => props.theme.mutedText};
 `;
 
-const BatchButton = styled.button`
-    padding: 0.4rem 0.8rem;
-    border-radius: 0.6rem;
-    border: 1px solid ${(props) => props.theme.mutedText + '80'};
-    background: transparent;
-    color: ${(props) => props.theme.text};
-    font-weight: 600;
-    font-size: 0.8rem;
-    cursor: pointer;
-
-    &:hover {
-        border-color: ${(props) => props.theme.accent};
-    }
-`;
-
 const BatchStrip = styled.div`
     display: flex;
     gap: 0.5rem;
@@ -397,17 +377,6 @@ const PreviewImage = styled.img<{
     &:active {
         cursor: ${(props) => (props.$scale > 1 ? 'grabbing' : 'default')};
     }
-`;
-
-const UploadIconBadge = styled.div`
-    width: 4.5rem;
-    height: 4.5rem;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: ${(props) => props.theme.accent}1a;
-    color: ${(props) => props.theme.accent};
 `;
 
 const EmptyUploadStack = styled.div`
@@ -1039,7 +1008,6 @@ export default function Identification() {
     };
     const [batch, setBatch] = useState<BatchItem[]>([]);
     const [batchSelected, setBatchSelected] = useState<number | null>(null);
-    const folderInputRef = useRef<HTMLInputElement>(null);
 
     //Human in the loop:
     const [speciesOptions, setSpeciesOptions] = useState<any[]>([]);
@@ -1819,24 +1787,14 @@ export default function Identification() {
                             >
                                 {/* Always show the file input if not history view */}
                                 {!isHistoryView && (
-                                    <>
-                                        <input
-                                            type="file"
-                                            ref={fileInputRef}
-                                            hidden
-                                            accept={ACCEPT}
-                                            multiple
-                                            onChange={handleFileSelect}
-                                        />
-                                        <input
-                                            type="file"
-                                            ref={folderInputRef}
-                                            hidden
-                                            multiple
-                                            {...folderInputProps}
-                                            onChange={handleFileSelect}
-                                        />
-                                    </>
+                                    <input
+                                        type="file"
+                                        ref={fileInputRef}
+                                        hidden
+                                        accept={ACCEPT}
+                                        multiple
+                                        onChange={handleFileSelect}
+                                    />
                                 )}
 
                                 {!imageUrl ? (
@@ -1853,25 +1811,12 @@ export default function Identification() {
                                         </EmptyStateText>
                                     ) : (
                                         <EmptyUploadStack>
-                                            <UploadIconBadge>
-                                                <UploadCloud size={32} />
-                                            </UploadIconBadge>
+                                            <UploadIconBadge />
                                             <EmptyStateText>
                                                 {t(
                                                     'identification.clickToUpload',
                                                 )}
                                             </EmptyStateText>
-                                            <BatchButton
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    folderInputRef.current?.click();
-                                                }}
-                                            >
-                                                {t(
-                                                    'identification.chooseFolder',
-                                                )}
-                                            </BatchButton>
                                         </EmptyUploadStack>
                                     )
                                 ) : (
@@ -1964,21 +1909,9 @@ export default function Identification() {
                                 )}
                             </Dropzone>
 
-                            {!isHistoryView && (imageUrl || skippedNotice) && (
+                            {!isHistoryView && skippedNotice && (
                                 <BatchControls>
-                                    {imageUrl && (
-                                        <BatchButton
-                                            type="button"
-                                            onClick={() =>
-                                                folderInputRef.current?.click()
-                                            }
-                                        >
-                                            {t('identification.chooseFolder')}
-                                        </BatchButton>
-                                    )}
-                                    {skippedNotice && (
-                                        <span>{skippedNotice}</span>
-                                    )}
+                                    <span>{skippedNotice}</span>
                                 </BatchControls>
                             )}
 
@@ -2122,7 +2055,6 @@ export default function Identification() {
                                                                 .xlarge,
                                                     }}
                                                 >
-                                                    ⚠️
                                                 </span>
                                                 <h4>
                                                     {t(
@@ -2158,7 +2090,6 @@ export default function Identification() {
                                                                 .xlarge,
                                                     }}
                                                 >
-                                                    🌿
                                                 </span>
                                                 <h4>
                                                     {t(

@@ -263,7 +263,7 @@ export default function Register() {
                         <LanguageSwitcher />
                     </LanguageCorner>
                     <FormInner>
-                        <Logo>🌿 HerbaScan</Logo>
+                        <Logo>HerbaScan</Logo>
 
                         {submitted ? (
                             <SentPanel>

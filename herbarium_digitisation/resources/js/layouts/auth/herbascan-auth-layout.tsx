@@ -151,7 +151,7 @@ export default function HerbascanAuthLayout({
 
             <PageWrapper>
                 <CenterCard>
-                    <Logo>🌿 HerbaScan</Logo>
+                    <Logo>HerbaScan</Logo>
                     <FormTitle>{title}</FormTitle>
                     <FormSubtitle>{subtitle}</FormSubtitle>
                     {children}

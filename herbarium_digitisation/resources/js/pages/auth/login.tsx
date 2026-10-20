@@ -317,7 +317,7 @@ export default function Login() {
                         <LanguageSwitcher />
                     </LanguageCorner>
                     <FormInner>
-                        <Logo>🌿 HerbaScan</Logo>
+                        <Logo>HerbaScan</Logo>
 
                         <FormTitle>{t('auth.loginTitle')}</FormTitle>
 

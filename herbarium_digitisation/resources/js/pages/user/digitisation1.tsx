@@ -3287,13 +3287,13 @@ export default function Digitisation1() {
                                     {/* DEBUG PANEL — remove before production */}
                                     {/* <details style={{ fontSize: typography.sizes.small, fontFamily: "monospace", color: "#64748b" }}>
                     <summary style={{ cursor: "pointer", fontWeight: 700, marginBottom: "0.5rem" }}>
-                      🐛 Debug: selected card payload
+                      Debug: selected card payload
                     </summary>
                     <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
                       <div>
                         <strong>ocr_text:</strong>{" "}
                         {selectedCard?.ocr_text === undefined
-                          ? "⚠️ key missing from API response"
+                          ? "key missing from API response"
                           : selectedCard.ocr_text === null
                           ? "null"
                           : `"${String(selectedCard.ocr_text).slice(0, 120)}…"`}
