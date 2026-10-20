@@ -10,7 +10,7 @@ From the **repo root**:
 | Command | What it does |
 |---|---|
 | `npm run e2e:build` | Rebuild frontend assets (`public/build`). Run when UI source changed and `npm run dev` is not running. |
-| `npm run e2e` | Everything except `@real` specs. Needs only PHP + Postgres. This is what CI runs. |
+| `npm run e2e` | Everything except `@real` specs. Needs only PHP + Postgres. |
 | `npm run e2e:real` | Only `@real` specs (live microservices, see below). |
 | `npm run e2e:ui` | Playwright UI mode, non-real specs. |
 | `npx playwright test auth/ --project=chromium` | One folder / file / `-g "title"`. |
@@ -54,12 +54,13 @@ tests/e2e/
   auth/                  login, route guards, account approval, 2FA
   admin/                 user management, pipeline settings, WFO import
   browse/                segmentation review (read + edit), page smoke, history, stats, species, labels, annotation, mobile scan, profile/settings
+  pipeline/              microservice callbacks (Herbascan, IQC, OCR, colour correction, re-segment) with fake payloads
   batch-upload.spec.ts   digitisation (chunked upload on pick, Next Step) + identification UI, endpoints stubbed
 database/seeders/E2eSeeder.php   extra accounts above (run only by the e2e server)
 ```
 
 ## Conventions
-- **`@real`** in a test title = needs live services (Herbascan 9000, IQC 9001, OCR 8002 + GPU, Ollama, SeaweedFS). Excluded from `npm run e2e` and CI.
+- **`@real`** in a test title = needs live services (Herbascan 9000, IQC 9001, OCR 8002 + GPU, Ollama, SeaweedFS). Excluded from `npm run e2e`.
 - Known app bugs are encoded with `test.fail(...)` and a comment saying what to remove once fixed, so the suite stays green and flips red when the bug is fixed.
 - Stale-but-unrewritten tests use `test.fixme` with the reason.
 - Mutating tests must leave state that later tests (and reruns, since DB is reset anyway) tolerate. Serial files document their order.
@@ -72,19 +73,18 @@ database/seeders/E2eSeeder.php   extra accounts above (run only by the e2e serve
 | 1 | Auth & accounts (`auth/`) | Done |
 | 2 | Admin pages (`admin/`) | Done |
 | 3 | Browse & annotate pages (`browse/`) | Done |
-| 4 | Digitisation job flow (stubbed endpoints; segmentation review edits; `@real` pipeline run) | Partly done: upload page and review edits covered, callbacks and `@real` run still open |
-| 5 | CI workflow (`.github/workflows/playwright.yml`) | Not started |
+| 4 | Digitisation job flow (stubbed endpoints, segmentation review edits, microservice callbacks; `@real` pipeline run) | Done except the `@real` run |
+| 5 | CI workflow | Dropped: the suite is run locally |
 
 Last full run (retries off, 2026-10-20, after the PCD removal and guest audit): 108 passed, 3 failed, 4 skipped; the 3 failures were fixed and re-run green (see changelog). Full run after the additions: 125 passed, 1 skipped, 0 failed (6.6 min). Added `browse/segmentation-edit.spec.ts` (10 tests) was added and the 3 `fixme` digitisation tests were rewritten (no `fixme` left); only the label-PDF download is skipped, until the template is in the repo.
 
 ## Known app bugs found by the tests
-1. **2FA success redirects to a 404.** `config/fortify.php` `home` is `/dashboard`, which has no route. Covered by `auth/two-factor.spec.ts` ("lands on a working page", `test.fail`).
+None open. Fixed 2026-10-20 (their `test.fail` markers are gone, the tests now assert the correct behaviour):
+- 2FA success redirected to a 404: `config/fortify.php` `home` was `/dashboard`. It is now `/`, and `TwoFactorLoginResponse` is bound to `LoginResponse`, so a 2FA login lands like a normal one (admins on their dashboard).
+- A `completed` callback after a failure still imported measurements: `DigitisationJobCallbackController::status()` now runs its completion side effects only when the job's own status is `completed` (a replay on a completed job still goes through).
 
 ## Observations from reading the code (not covered by a test)
 - `public/templates/herbarium_label_template.pdf` is not in the repo, so label generation is disabled until someone adds it (the page shows an alert). The download test runs automatically once the file exists.
-
-### Admin code
-- The pipeline-settings routes are registered twice in `routes/web.php`; Laravel uses the later one, so edits to the first copy do nothing.
 
 ## Gotchas
 - **Off-site requests are blocked in every spec** (`fixtures.ts`, auto fixture). Seeded images point at S3 on a LAN IP, and maps/fonts load from CDNs; waiting for them to time out made `page.goto` take 30 s+. Import `test`/`expect` from the `fixtures` module (`./fixtures` or `../fixtures`), not `@playwright/test`, in every new spec (`import type { Page }` can still come from Playwright), and call `expectNoPageErrors()` for the no-uncaught-errors check.
@@ -112,3 +112,4 @@ Last full run (retries off, 2026-10-20, after the PCD removal and guest audit): 
 - **2026-10-19**: guest audit (Phase 6). The digitisation block was already behind `auth`; the specimen/stats/species data routes and the three `/api` lookups (`species-labels`, `species-check`, `geoname-lookup`, moved from `routes/api.php`, which has no session) now are too. Only login, register, password reset, 2FA, the signed `/scan` link, `broadcasting/auth`, framework routes and the bearer-token callbacks stay open; `tests/Feature/GuestRoutesAuditTest.php` fails on any other route outside `auth`. The e2e guard list was extended, not re-run.
 - **2026-10-20**: first full run since the PCD removal / guest audit: no app regressions, route guards pass. `browse/segmentation-review.spec.ts` updated for the redesigned page (scale and the collapsed "Not segmented" list are checked via the Scale & boxes tab / details summary; the outline switch is now the "Hidden" radio). `admin/users.spec.ts` create-user test got a 60 s timeout and a 30 s redirect wait (it flaked when `/admin/users` took 14 s on a busy machine).
 - **2026-10-20 (Phase 4, part 1)**: `browse/segmentation-edit.spec.ts`: access (someone else's job is readable, every change 403; an admin can change a job they do not own; owner), scale (validation, manual value, reset to the ruler, cm values follow), delete/restore, cross-job component and unknown job (404), polygon validation, box corrections (validation, staged, blocks accept/reopen, discard), accept/reopen from the page. `E2eSeeder` now seeds two more review jobs (`e2e-review-edit` owned by staff, `e2e-review-admin` owned by the admin) and `px_per_cm_detected`. The access test was mutation-checked (forcing `isEditableBy` to true makes it fail). Not covered because Herbascan is not running: a valid outline redraw and sending boxes to re-segment (`@real`). `batch-upload.spec.ts`: the 3 `fixme` tests rewritten for upload-on-pick (chunking 10+10+3 into one job, non-images skipped, Next Step disabled until accepted then submit and redirect, a second pick starts a fresh batch); the removed folder-upload test dropped.
+- **2026-10-20 (Phase 4, part 2)**: `pipeline/callbacks.spec.ts` (25 tests) plays the microservices by posting to the bearer-token callbacks and reads the result through the status / outputs / ocr-results endpoints. Covers: per-service token checks (none, wrong, another service's token: 401; unknown job: 200 so the service does not retry; malformed payload: 422), the Herbascan lifecycle (forward moves, a step backwards ignored, unrecognised status stored, completed with inline results, terminal job cannot move, `cancel_requested` = failed), replayed completions (unreviewed job: rows replaced not doubled; reviewed job: untouched), the re-segment callback (202, never changes job status or measurements), IQC (decisions, counts, wait-for-submit state, duplicate completion ignored) and OCR (running, failed, retry completes). `E2eSeeder::seedCallbackJobs()` seeds one job per scenario. The reviewed-job replay test was mutation-checked (disabling `skipBecauseReviewed` makes it fail). Found app bug #2 above. Not covered because the queue has no worker: artifact download, component ingest and applying a re-segment result (Pest covers those).

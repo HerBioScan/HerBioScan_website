@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\ExtractJob;
 use App\Models\ExtractJobImage;
+use App\Models\PlantMeasurement;
 use App\Models\User;
 use App\Services\UploadStorageService;
 use Illuminate\Database\Seeder;
@@ -41,6 +42,7 @@ class E2eSeeder extends Seeder
         }
 
         $this->seedSegmentationReview();
+        $this->seedCallbackJobs();
     }
 
     /**
@@ -121,5 +123,72 @@ class E2eSeeder extends Seeder
                 ],
             ]);
         }
+    }
+
+    /**
+     * Jobs for tests/e2e/pipeline/callbacks.spec.ts, which plays the microservices by posting to the
+     * bearer-token callback routes. One job per scenario so the specs do not depend on each other.
+     * All owned by the staff user; they keep the default iqc_status so they stay out of the /job list
+     * until a spec's callback moves them (that spec runs after browse/pages.spec.ts, which counts the list).
+     */
+    private function seedCallbackJobs(): void
+    {
+        $staff = User::where('email', 'test@example.com')->first();
+        if ($staff === null) {
+            return;
+        }
+
+        $job = fn (string $externalId, array $attributes = []) => ExtractJob::create($attributes + [
+            'external_job_id' => $externalId,
+            'job_name' => 'E2E callback '.$externalId,
+            'status' => 'pending',
+            'user_id' => $staff->user_id,
+        ]);
+
+        // Herbascan lifecycle (pending -> accepted -> running -> completed) and its edge cases.
+        $job('e2e-cb-lifecycle');
+        $job('e2e-cb-replay');
+        $job('e2e-cb-terminal');
+
+        // A finished job somebody has reviewed: a replayed completion callback must leave it alone.
+        $reviewed = $job('e2e-cb-reviewed', ['status' => 'completed', 'success' => 'SUCCESS']);
+        $sheet = ExtractJobImage::create([
+            'job_id' => $reviewed->job_id,
+            'original_filename' => 'reviewed.jpg',
+            'stored_path' => 'e2e-review/sheet.jpg',
+            'accepted_for_submission' => true,
+            'review_status' => 'confirmed',
+            'px_per_cm' => 20.0,
+            'px_per_cm_source' => 'ruler',
+            'analysis_width' => 1000,
+            'analysis_height' => 800,
+            'components_imported_at' => now(),
+        ]);
+        $sheet->components()->create([
+            'class_id' => 0, 'class_name' => 'leaf_whole', 'bbox_xyxy' => [240, 150, 480, 350],
+            'polygon' => [[300, 150], [420, 150], [480, 250], [420, 350], [300, 350], [240, 250]],
+            'detector_score' => 0.9, 'segmentation_score' => 0.97, 'leaf_name' => 'reviewed__leaf_1',
+            'area_px' => 36000.0, 'area_cm2' => 90.0, 'status' => 'confirmed',
+        ]);
+        PlantMeasurement::create([
+            'job_id' => $reviewed->job_id, 'component_name' => 'reviewed__leaf_1', 'component_type' => 'leaf_whole',
+            'area' => 90.0, 'perimeter' => 40.0,
+        ]);
+
+        // IQC: one image that passes (a file that exists, as the callback checks) and one that does not.
+        $iqc = $job('e2e-cb-iqc');
+        foreach ([['good.jpg', 'e2e-review/sheet.jpg'], ['blurry.jpg', 'e2e-cb/blurry.jpg']] as [$name, $path]) {
+            ExtractJobImage::create([
+                'job_id' => $iqc->job_id, 'original_filename' => $name, 'stored_path' => $path,
+                'accepted_for_submission' => false,
+            ]);
+        }
+
+        // OCR: one image waiting for text.
+        $ocr = $job('e2e-cb-ocr', ['status' => 'completed']);
+        ExtractJobImage::create([
+            'job_id' => $ocr->job_id, 'original_filename' => 'label.jpg', 'stored_path' => 'e2e-review/sheet.jpg',
+            'accepted_for_submission' => true,
+        ]);
     }
 }

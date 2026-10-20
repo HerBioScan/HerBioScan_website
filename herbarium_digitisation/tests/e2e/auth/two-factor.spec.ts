@@ -113,9 +113,6 @@ test('a recovery code works in place of a TOTP code', async ({ page }) => {
 });
 
 test('after a successful 2FA login the user lands on a working page', async ({ page }) => {
-    // Known bug: config/fortify.php `home` is '/dashboard', which has no route, so a
-    // correct code ends on a 404. Remove this line once Fortify home is fixed.
-    test.fail(true, 'fortify.home (/dashboard) is a 404');
 
     await loginToChallenge(page);
     await page.getByRole('button', { name: /recovery code/i }).click();
