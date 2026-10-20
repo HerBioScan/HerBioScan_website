@@ -745,6 +745,47 @@ tests/
 └── Feature/              # HTTP-level integration tests
 ```
 
+### End-to-End Tests (Playwright)
+
+Browser tests that drive the real app. They are separate from the Pest suite above and live in `herbarium_digitisation/tests/e2e/`; the Playwright config is `playwright.config.ts` at the **repo root**. They need only PHP and PostgreSQL: no Herbascan, IQC, OCR, GPU, Ollama, S3, queue worker or Reverb.
+
+The test run starts its own Laravel server on port **8100** against a separate database, `herbarium_e2e`, which it wipes and re-seeds (`migrate:fresh --seed` plus `E2eSeeder`) on every run. Your dev server (8000) and `herbarium_db` are never touched.
+
+**Requirements**
+
+- PHP 8.2+ with the `pgsql`/`pdo_pgsql` and **`gd`** extensions. Without `gd` the seeder silently skips the segmentation-review jobs and those specs fail.
+- PostgreSQL running locally, Node + npm, Composer.
+
+**One-time setup**
+
+```bash
+cd herbarium_digitisation && composer install && npm install    # app dependencies
+cd .. && npm install                                            # Playwright (repo root)
+npx playwright install chromium                                 # test browser
+```
+
+1. In `herbarium_digitisation/`: `cp .env.example .env`, set the `DB_*` values (`DB_CONNECTION=pgsql`) and run `php artisan key:generate`. The test app reuses that `.env` host and credentials and overrides only the database name.
+2. Create an **empty PostgreSQL database named `herbarium_e2e`** on the same server (the DB user must be able to wipe it).
+
+**Each run** (from the repo root)
+
+```bash
+npm run e2e:build   # rebuild the frontend; needed whenever UI code changed (~2 min)
+npm run e2e         # everything except @real specs (~7 min)
+npm run e2e:ui      # same, in Playwright's interactive UI
+npx playwright test browse/segmentation-edit.spec.ts   # one file
+npx playwright show-report                             # open the report after a failure
+```
+
+**Things that trip people up**
+
+- **Rebuild first.** Specs assert UI text; a stale `public/build` makes them fail against old wording. If `npm run dev` is running (`public/hot` exists) the tests use its assets instead, so don't run the dev server during a test run.
+- **Run it on a quiet machine.** `php artisan serve` handles one request at a time; heavy work in the background (a build, a model run) can push a test past its timeout.
+- **Port 8100 must be free** (override with `E2E_PORT`). Seeding can take a minute; the server start timeout is 5 minutes.
+- Specs tagged `@real` need the live microservices and are excluded; run them with `npm run e2e:real`.
+
+The accounts the tests use, conventions, known app bugs and further gotchas are in [`herbarium_digitisation/tests/e2e/E2E_README.md`](herbarium_digitisation/tests/e2e/E2E_README.md).
+
 ---
 
 ## 16. Notification System — Migration Notes
@@ -835,6 +876,7 @@ docker compose -f docker-compose.app.yml down
 ## Full docs index
 
 - [`sdm_pipeline/README.md`](sdm_pipeline/README.md) — SDM pipeline methodology, verification checklist, known limitations (long-form science reference, not setup steps).
+- [`herbarium_digitisation/tests/e2e/E2E_README.md`](herbarium_digitisation/tests/e2e/E2E_README.md) — Playwright e2e suite: seeded accounts, conventions, known app bugs, gotchas.
 - [`herbarium_digitisation/database/README.md`](herbarium_digitisation/database/README.md) — full migration history detail.
 - [`colour_correction/INTEGRATION_PLAN.md`](colour_correction/INTEGRATION_PLAN.md) — CC service design/integration notes, what's still open.
 - [`digitisation_pipeline/rag-implemented.md`](digitisation_pipeline/rag-implemented.md) — why NER was dropped for RAG-guided LLM extraction, GLM-OCR pipeline notes (now the sole engine), LLM model selection history.
