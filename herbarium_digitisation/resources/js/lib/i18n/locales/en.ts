@@ -499,6 +499,7 @@ export const en = {
         noImagesInSelection:
             'No supported images found ({{n}} files skipped). Use JPG, PNG or TIFF.',
         nonImagesSkipped: '{{n}} non-image files skipped.',
+        filesTooLarge: '{{n}} file(s) skipped: larger than {{mb}} MB.',
         batchStatus: {
             queued: 'Queued',
             uploading: 'Uploading',
@@ -744,6 +745,7 @@ export const en = {
                 'No supported images found ({{n}} files skipped). Use JPG, PNG or TIFF.',
             nonImagesSkipped:
                 '{{n}} non-image files were skipped (only JPG, PNG, TIFF are accepted).',
+            filesTooLarge: '{{n}} file(s) skipped: larger than {{mb}} MB.',
             uploadingProgress: 'Uploading {{done}} / {{n}} images…',
             runFallback: 'Run {{date}}',
             uploadedRunning: 'Uploaded {{n}} image(s). Running quality check...',

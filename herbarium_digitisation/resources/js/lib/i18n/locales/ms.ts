@@ -501,6 +501,7 @@ export const ms: Dictionary = {
         noImagesInSelection:
             'Tiada imej disokong ditemui ({{n}} fail dilangkau). Gunakan JPG, PNG atau TIFF.',
         nonImagesSkipped: '{{n}} fail bukan imej dilangkau.',
+        filesTooLarge: '{{n}} fail dilangkau: melebihi {{mb}} MB.',
         batchStatus: {
             queued: 'Beratur',
             uploading: 'Memuat naik',
@@ -750,6 +751,7 @@ export const ms: Dictionary = {
                 'Tiada imej disokong ditemui ({{n}} fail dilangkau). Gunakan JPG, PNG atau TIFF.',
             nonImagesSkipped:
                 '{{n}} fail bukan imej dilangkau (hanya JPG, PNG, TIFF diterima).',
+            filesTooLarge: '{{n}} fail dilangkau: melebihi {{mb}} MB.',
             uploadingProgress: 'Memuat naik {{done}} / {{n}} imej…',
             runFallback: 'Larian {{date}}',
             uploadedRunning:

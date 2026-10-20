@@ -493,6 +493,7 @@ export const zh: Dictionary = {
         noImagesInSelection:
             '未找到支持的图像（已跳过 {{n}} 个文件）。请使用 JPG、PNG 或 TIFF。',
         nonImagesSkipped: '已跳过 {{n}} 个非图像文件。',
+        filesTooLarge: '已跳过 {{n}} 个文件：超过 {{mb}} MB。',
         batchStatus: {
             queued: '排队中',
             uploading: '上传中',
@@ -729,6 +730,7 @@ export const zh: Dictionary = {
                 '未找到支持的图像（已跳过 {{n}} 个文件）。请使用 JPG、PNG 或 TIFF。',
             nonImagesSkipped:
                 '已跳过 {{n}} 个非图像文件（仅支持 JPG、PNG、TIFF）。',
+            filesTooLarge: '已跳过 {{n}} 个文件：超过 {{mb}} MB。',
             uploadingProgress: '正在上传 {{done}} / {{n}} 张图像…',
             runFallback: '批次 {{date}}',
             uploadedRunning: '已上传 {{n}} 张图像。正在进行质量检查...',
