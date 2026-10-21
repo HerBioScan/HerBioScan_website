@@ -2,10 +2,18 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# libglib2.0-0 for opencv-python-headless; git is required because torch.hub's
-# yolov5 loader clones/updates the hub repo into the image at build time below.
+# GUI libs for full opencv-python (torch.hub's yolov5 loader enforces this
+# exact package by name at runtime, so -headless isn't an option here -- see
+# requirements.txt); git is required because torch.hub's yolov5 loader
+# clones/updates the hub repo into the image at build time below.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libglib2.0-0 \
+        libgl1 \
+        libsm6 \
+        libxext6 \
+        libxrender1 \
+        libxcb1 \
+        libgomp1 \
         git \
     && rm -rf /var/lib/apt/lists/*
 

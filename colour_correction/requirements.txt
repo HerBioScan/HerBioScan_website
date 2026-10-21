@@ -1,8 +1,13 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
 fastapi==0.116.1
 uvicorn[standard]==0.35.0
 httpx==0.28.1
 numpy==2.1.3
-opencv-python-headless==4.12.0.88
+# NOT -headless: torch.hub's yolov5 loader runs its own requirements check
+# against the cloned repo's requirements.txt, which names "opencv-python"
+# literally and reinstalls it (undoing -headless) on every container start
+# otherwise. See the apt-get libGL/libSM/etc install in the Dockerfile.
+opencv-python==4.12.0.88
 Pillow==11.3.0
 python-multipart==0.0.22
 python-dotenv==1.0.1
@@ -12,8 +17,8 @@ python-dotenv==1.0.1
 # these were the versions pip resolved during verification (CPU wheels). For a
 # CUDA build, follow the index-url install command at
 # https://pytorch.org/get-started/locally/ instead of installing from this file.
-torch==2.13.0
-torchvision==0.28.0
+torch==2.13.0+cpu
+torchvision==0.28.0+cpu
 colour-science==0.4.7
 pandas==3.0.1
 
@@ -21,7 +26,7 @@ pandas==3.0.1
 # -- not imported directly by our code, but the cached yolov5 hub module
 # (~/.cache/torch/hub/ultralytics_yolov5_master) imports all of these at load
 # time and startup fails without them.
-ultralytics==8.4.128
+ultralytics==8.4.178
 gitpython==3.1.59
 matplotlib==3.11.1
 psutil==7.2.2
