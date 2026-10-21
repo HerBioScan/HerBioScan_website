@@ -1,5 +1,5 @@
 # PHP + Node frontend build
-FROM php:8.4-cli AS frontend
+FROM php:8.2-cli AS frontend
 
 RUN apt-get update && apt-get install -y \
     curl \
@@ -26,8 +26,9 @@ WORKDIR /var/www/html
 
 COPY . .
 
-# Install Laravel dependencies first
-RUN composer install --optimize-autoloader
+# Install Laravel dependencies first (--no-dev: pest/pint/sail/boost/pail/
+# faker/mockery are dev-only tooling, not needed to run the app)
+RUN composer install --optimize-autoloader --no-dev
 
 # Install frontend dependencies
 RUN npm ci
@@ -37,28 +38,29 @@ RUN npm run build
 
 
 # Laravel application
-FROM php:8.4-cli
+FROM php:8.2-cli
 
-RUN apt-get update && apt-get install -y \
-    git \
-    curl \
+# No git/curl/composer here -- nothing at runtime shells out to them;
+# vendor/ is already fully resolved via composer.lock in the frontend stage.
+RUN apt-get update && apt-get install -y --no-install-recommends \
     zip \
     unzip \
     libpq-dev \
     libpng-dev \
+    libjpeg-dev \
     libzip-dev \
     libonig-dev \
     postgresql-client \
+    && docker-php-ext-configure gd --with-jpeg \
     && docker-php-ext-install \
         pdo \
         pdo_pgsql \
+        pgsql \
         zip \
         gd \
         mbstring \
+        pcntl \
     && rm -rf /var/lib/apt/lists/*
-
-# Install Composer
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 
@@ -71,8 +73,16 @@ COPY --from=frontend /var/www/html/vendor ./vendor
 # Copy frontend build
 COPY --from=frontend /var/www/html/public/build ./public/build
 
+<<<<<<< Updated upstream
 # Upload limits (php:*-cli ships none, so defaults would be 2 MB / 8 MB)
 COPY docker/app/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+=======
+# Host's bootstrap/cache/*.php (excluded above) was generated against a
+# full dev+prod composer install -- regenerate against this image's
+# actual --no-dev vendor so it doesn't reference packages that were
+# never installed here.
+RUN php artisan package:discover --ansi
+>>>>>>> Stashed changes
 
 # Make entrypoint executable
 RUN chmod +x docker/app/entrypoint.sh
@@ -80,3 +90,4 @@ RUN chmod +x docker/app/entrypoint.sh
 EXPOSE 8000
 
 ENTRYPOINT ["docker/app/entrypoint.sh"]
+CMD ["php", "-S", "0.0.0.0:8000", "-t", "public", "docker/app/router.php"]
