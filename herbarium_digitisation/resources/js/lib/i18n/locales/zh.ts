@@ -1076,8 +1076,6 @@ export const zh: Dictionary = {
             area: '面积（cm²）',
             perimeter: '周长（cm）',
             aspectRatio: '长宽比',
-            longSide: '长边（cm）',
-            shortSide: '短边（cm）',
         },
         imageCount: '{{n}} 张图像',
         imagesCount: '{{n}} 张图像',

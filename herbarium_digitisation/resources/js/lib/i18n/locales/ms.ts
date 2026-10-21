@@ -1125,8 +1125,6 @@ export const ms: Dictionary = {
             area: 'Luas (cm²)',
             perimeter: 'Perimeter (cm)',
             aspectRatio: 'Nisbah Aspek',
-            longSide: 'Sisi Panjang (cm)',
-            shortSide: 'Sisi Pendek (cm)',
         },
         imageCount: '{{n}} imej',
         imagesCount: '{{n}} imej',

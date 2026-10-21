@@ -1102,8 +1102,6 @@ export const en = {
             area: 'Area (cm²)',
             perimeter: 'Perimeter (cm)',
             aspectRatio: 'Aspect Ratio',
-            longSide: 'Long Side (cm)',
-            shortSide: 'Short Side (cm)',
         },
         imageCount: '{{n}} image',
         imagesCount: '{{n}} images',

@@ -3666,30 +3666,6 @@ export default function Digitisation1() {
                                                                             )}
                                                                         </LeafMeasurementValue>
                                                                     </LeafMeasurementItem>
-                                                                    <LeafMeasurementItem>
-                                                                        <LeafMeasurementLabel>
-                                                                            {t('ocrResults.table.longSide')}
-                                                                        </LeafMeasurementLabel>
-                                                                        <LeafMeasurementValue>
-                                                                            {formatNumber(
-                                                                                selectedLeafComponent
-                                                                                    .measurement
-                                                                                    .bbox_min_long_side,
-                                                                            )}
-                                                                        </LeafMeasurementValue>
-                                                                    </LeafMeasurementItem>
-                                                                    <LeafMeasurementItem>
-                                                                        <LeafMeasurementLabel>
-                                                                            {t('ocrResults.table.shortSide')}
-                                                                        </LeafMeasurementLabel>
-                                                                        <LeafMeasurementValue>
-                                                                            {formatNumber(
-                                                                                selectedLeafComponent
-                                                                                    .measurement
-                                                                                    .bbox_min_short_side,
-                                                                            )}
-                                                                        </LeafMeasurementValue>
-                                                                    </LeafMeasurementItem>
                                                                 </LeafMeasurementGrid>
                                                             ) : (
                                                                 <LeafNoMeasurementText>
