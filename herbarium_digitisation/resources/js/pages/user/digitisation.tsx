@@ -20,6 +20,7 @@ import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
 import {
     ACCEPT,
+    MAX_FILE_MB,
     filesFromDrop,
     filterImages,
 } from '@/lib/imageFiles';
@@ -1209,10 +1210,18 @@ export default function Digitisation() {
 
     // Place picked/dropped files into the slots and upload them straight away.
     const stageFiles = (incoming: File[]) => {
-        const { accepted, skipped } = filterImages(incoming);
+        const { accepted, skipped, oversized } = filterImages(incoming);
 
         if (accepted.length === 0) {
-            if (skipped > 0) {
+            if (oversized > 0) {
+                setStatusMsg({
+                    type: 'error',
+                    text: t('digitisation.msg.filesTooLarge', {
+                        n: oversized,
+                        mb: MAX_FILE_MB,
+                    }),
+                });
+            } else if (skipped > 0) {
                 setStatusMsg({
                     type: 'error',
                     text: t('digitisation.msg.noImagesInSelection', {
@@ -1251,14 +1260,22 @@ export default function Digitisation() {
         setFiles(nextFiles);
         setActiveIndex(firstNew);
         setStatusMsg(
-            skipped > 0
+            oversized > 0
                 ? {
-                      type: 'success',
-                      text: t('digitisation.msg.nonImagesSkipped', {
-                          n: skipped,
+                      type: 'error',
+                      text: t('digitisation.msg.filesTooLarge', {
+                          n: oversized,
+                          mb: MAX_FILE_MB,
                       }),
                   }
-                : null,
+                : skipped > 0
+                  ? {
+                        type: 'success',
+                        text: t('digitisation.msg.nonImagesSkipped', {
+                            n: skipped,
+                        }),
+                    }
+                  : null,
         );
         void submitForIqc(nextFiles);
     };

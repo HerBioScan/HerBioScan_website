@@ -7,13 +7,24 @@ export const ACCEPT =
 const IMAGE_EXT = /\.(jpe?g|png|tiff?)$/i;
 
 // A folder pick returns every file in it, so filter by extension.
+// Server cap per file on /digitisation and /api/identify (51200 KB).
+export const MAX_FILE_MB = 50;
+const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
+
+// Files over the size cap are dropped here instead of failing after upload.
 export function filterImages(files: File[]): {
     accepted: File[];
     skipped: number;
+    oversized: number;
 } {
-    const accepted = files.filter((file) => IMAGE_EXT.test(file.name));
+    const images = files.filter((file) => IMAGE_EXT.test(file.name));
+    const accepted = images.filter((file) => file.size <= MAX_FILE_BYTES);
 
-    return { accepted, skipped: files.length - accepted.length };
+    return {
+        accepted,
+        skipped: files.length - images.length,
+        oversized: images.length - accepted.length,
+    };
 }
 
 // Spread onto a hidden <input type="file"> to make it a folder picker.

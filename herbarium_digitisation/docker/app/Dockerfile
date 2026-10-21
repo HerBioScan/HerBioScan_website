@@ -71,6 +71,9 @@ COPY --from=frontend /var/www/html/vendor ./vendor
 # Copy frontend build
 COPY --from=frontend /var/www/html/public/build ./public/build
 
+# Upload limits (php:*-cli ships none, so defaults would be 2 MB / 8 MB)
+COPY docker/app/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+
 # Make entrypoint executable
 RUN chmod +x docker/app/entrypoint.sh
 

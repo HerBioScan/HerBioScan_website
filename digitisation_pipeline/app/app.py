@@ -46,6 +46,11 @@ OCR_CALLBACK_BASE_URL = os.getenv("OCR_CALLBACK_URL")
 OCR_CALLBACK_TOKEN = os.getenv("OCR_CALLBACK_TOKEN", "")
 OCR_CALLBACK_TIMEOUT = _env_int("OCR_CALLBACK_TIMEOUT", 20, aliases=["OCR_CALLBACK_TIMEOUT_SECONDS"])
 
+# Upload limits. The size/file-count caps stop a single request exhausting memory or disk.
+OCR_MAX_FILE_BYTES = _env_int("OCR_MAX_FILE_BYTES", 50 * 1024 * 1024)
+OCR_MAX_FILES = _env_int("OCR_MAX_FILES", 500)
+READ_CHUNK_BYTES = 1024 * 1024
+
 classifier = Classifier()
 
 # Background tasks run in a threadpool; the GLM model is a single shared GPU
@@ -161,9 +166,37 @@ def _save_upload(filename: str, content: bytes, job_id: str) -> str:
     return path
 
 
+async def _save_upload_streaming(upload: UploadFile, job_id: str) -> str:
+    """Stream an upload to disk, aborting (and deleting the partial file) once it exceeds OCR_MAX_FILE_BYTES."""
+    safe_name = f"{job_id}_{uuid4().hex}_{Path(upload.filename or 'upload').name}"
+    path = os.path.join(UPLOAD_DIR, safe_name)
+
+    if os.path.commonpath([UPLOAD_DIR, os.path.abspath(path)]) != UPLOAD_DIR:
+        raise ValueError(f"Rejected upload path outside upload directory: {path}")
+
+    total = 0
+    try:
+        with open(path, "wb") as f:
+            while True:
+                chunk = await upload.read(READ_CHUNK_BYTES)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > OCR_MAX_FILE_BYTES:
+                    raise HTTPException(status_code=413, detail=f"File '{upload.filename}' exceeds maximum size")
+                f.write(chunk)
+    except BaseException:
+        if os.path.exists(path):
+            os.remove(path)
+        raise
+
+    return path
+
+
 def _run_image(absolute_path: str, filename: str) -> dict[str, Any]:
     """GLM-OCR the image, then Pass 1 regex/taxonomy + Pass 2 guided LLM on the text."""
-    image = np.array(Image.open(absolute_path).convert("RGB"))
+    with Image.open(absolute_path) as opened:
+        image = np.array(opened.convert("RGB"))
 
     os.makedirs(DEBUG_RESULTS_DIR, exist_ok=True)
     with _glm_lock:
@@ -254,11 +287,20 @@ async def upload_job(
     # Validate before touching disk so a bad request leaves no orphaned uploads.
     normalized_callback_base_url = _normalize_callback_base_url(callback_base_url)
 
+    if len(images) > OCR_MAX_FILES:
+        raise HTTPException(status_code=413, detail=f"Too many files (maximum {OCR_MAX_FILES})")
+
     image_entries: list[dict[str, str]] = []
 
     for idx, image in enumerate(images):
-        content = await image.read()
-        absolute_path = _save_upload(image.filename or "upload", content, job_id)
+        try:
+            absolute_path = await _save_upload_streaming(image, job_id)
+        except BaseException:
+            # A later file failed: don't leave this request's earlier uploads behind.
+            for saved in image_entries:
+                if os.path.exists(saved["absolute_path"]):
+                    os.remove(saved["absolute_path"])
+            raise
         manifest_row = manifest[idx] if idx < len(manifest) and isinstance(manifest[idx], dict) else {}
 
         image_entries.append({

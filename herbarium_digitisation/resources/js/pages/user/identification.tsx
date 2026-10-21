@@ -12,7 +12,13 @@ import { formatScientificName } from '@/lib/formatScientificName';
 import { UploadIconBadge } from '@/components/upload-icon-badge';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
-import { ACCEPT, filesFromDrop, filterImages } from '@/lib/imageFiles';
+import {
+    ACCEPT,
+    MAX_FILE_MB,
+    filesFromDrop,
+    filterImages,
+    folderInputProps,
+} from '@/lib/imageFiles';
 import {
     ChevronRight,
     ChevronDown,
@@ -1509,10 +1515,17 @@ export default function Identification() {
 
     function handleFiles(picked: File[]) {
         if (isHistoryView) return;
-        const { accepted, skipped } = filterImages(picked);
+        const { accepted, skipped, oversized } = filterImages(picked);
 
         if (accepted.length === 0) {
-            if (skipped > 0) {
+            if (oversized > 0) {
+                setServiceError(
+                    t('identification.filesTooLarge', {
+                        n: oversized,
+                        mb: MAX_FILE_MB,
+                    }),
+                );
+            } else if (skipped > 0) {
                 setServiceError(
                     t('identification.noImagesInSelection', { n: skipped }),
                 );
@@ -1520,7 +1533,14 @@ export default function Identification() {
             return;
         }
 
-        if (skipped > 0) {
+        if (oversized > 0) {
+            setSkippedNotice(
+                t('identification.filesTooLarge', {
+                    n: oversized,
+                    mb: MAX_FILE_MB,
+                }),
+            );
+        } else if (skipped > 0) {
             setSkippedNotice(
                 t('identification.nonImagesSkipped', { n: skipped }),
             );

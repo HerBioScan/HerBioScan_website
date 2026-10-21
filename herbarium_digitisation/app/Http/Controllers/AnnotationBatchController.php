@@ -83,8 +83,8 @@ class AnnotationBatchController extends Controller
             'raw_ocr_text'    => ['nullable', 'string'],
             'edited_details'  => ['nullable', 'array'],
             'edited_details.*' => ['nullable', 'string', 'max:1000'],
-            'original_image'  => ['nullable', 'image', 'max:10240'],
-            'concat_image'    => ['nullable', 'image', 'max:10240'],
+            'original_image'  => ['nullable', 'image', 'max:51200'],
+            'concat_image'    => ['nullable', 'image', 'max:51200'],
         ]);
 
         $annotation = OcrAnnotation::firstOrNew([

@@ -40,6 +40,10 @@ SOFT_MIN_HEIGHT = int(os.getenv("IQC_SOFT_MIN_HEIGHT", "1200"))
 HARD_MIN_WIDTH = int(os.getenv("IQC_HARD_MIN_WIDTH", "1000"))
 HARD_MIN_HEIGHT = int(os.getenv("IQC_HARD_MIN_HEIGHT", "700"))
 MAX_FILE_BYTES = int(os.getenv("IQC_MAX_FILE_BYTES", str(50 * 1024 * 1024)))
+MAX_FILES = int(os.getenv("IQC_MAX_FILES", "500"))
+# One pool shared by every job so concurrent jobs cannot multiply decode memory.
+MAX_WORKERS = int(os.getenv("IQC_MAX_WORKERS", "4"))
+READ_CHUNK_BYTES = 1024 * 1024
 BLUR_THRESHOLD = float(os.getenv("IQC_LAPLACIAN_THRESHOLD", "120"))
 EXPOSURE_MIN_MEAN = float(os.getenv("IQC_EXPOSURE_MIN_MEAN", "30"))
 EXPOSURE_MAX_MEAN = float(os.getenv("IQC_EXPOSURE_MAX_MEAN", "220"))
@@ -51,6 +55,24 @@ class InMemoryImage:
     filename: str
     stored_path: str
     content: bytes
+
+
+_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS, thread_name_prefix="iqc")
+
+
+async def _read_limited(upload: UploadFile) -> bytes:
+    """Read an upload in chunks, aborting as soon as it exceeds MAX_FILE_BYTES."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(READ_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_FILE_BYTES:
+            raise HTTPException(status_code=413, detail=f"File '{upload.filename}' exceeds maximum size")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 @app.get("/health")
@@ -65,13 +87,14 @@ async def upload_job(
     image_manifest: str | None = Form(default=None),
     images: list[UploadFile] = File(...),
 ) -> dict[str, Any]:
+    if len(images) > MAX_FILES:
+        raise HTTPException(status_code=413, detail=f"Too many files (maximum {MAX_FILES})")
+
     manifest = _parse_manifest(image_manifest)
 
     buffered: list[InMemoryImage] = []
     for index, upload in enumerate(images):
-        content = await upload.read()
-        if len(content) > MAX_FILE_BYTES:
-            raise HTTPException(status_code=422, detail=f"File '{upload.filename}' exceeds maximum size")
+        content = await _read_limited(upload)
 
         mapped = manifest[index] if index < len(manifest) else {}
         stored_path = str(mapped.get("stored_path") or upload.filename or f"image-{index}")
@@ -117,9 +140,8 @@ async def process_and_callback(job_id: str, images: list[InMemoryImage]) -> None
     logger.info("Processing IQC job_id=%s", job_id)
 
     loop = asyncio.get_running_loop()
-    with concurrent.futures.ThreadPoolExecutor() as pool:
-        tasks = [loop.run_in_executor(pool, evaluate_image, img) for img in images]
-        decisions = list(await asyncio.gather(*tasks))
+    tasks = [loop.run_in_executor(_POOL, evaluate_image, img) for img in images]
+    decisions = list(await asyncio.gather(*tasks))
 
     for decision in decisions:
         logger.info(
