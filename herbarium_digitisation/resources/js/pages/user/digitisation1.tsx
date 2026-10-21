@@ -2185,6 +2185,10 @@ export default function Digitisation1() {
     const ocrStartedAtRef = useRef<number>(0);
     const leafStartedAtRef = useRef<number>(0);
     const stallDetectedRef = useRef(false);
+    // Herbascan reports "completed" before the queued PersistSegmentedArtifactsJob has
+    // stored the crops, so polling must outlive the status until they appear.
+    const artifactsReadyRef = useRef(false);
+    const artifactWaitPollsRef = useRef(0);
     const fetchOutputs = useCallback(async (): Promise<void> => {
         if (!jobId) {
             return;
@@ -2210,7 +2214,12 @@ export default function Digitisation1() {
                 );
             }
 
-            setOutputs(payload as PersistedOutputsResponse);
+            const typedOutputs = payload as PersistedOutputsResponse;
+            const crops = typedOutputs.segmentation_artifacts ?? [];
+            artifactsReadyRef.current =
+                crops.length > 0 &&
+                crops.every((artifact) => artifact.storage_status !== 'pending');
+            setOutputs(typedOutputs);
             setOutputsError(null);
         } catch (err) {
             setOutputsError(
@@ -2234,6 +2243,8 @@ export default function Digitisation1() {
         ocrStartedAtRef.current = 0;
         leafStartedAtRef.current = 0;
         stallDetectedRef.current = false;
+        artifactsReadyRef.current = false;
+        artifactWaitPollsRef.current = 0;
         setStalledServices([]);
 
         let cancelled = false;
@@ -2373,7 +2384,13 @@ export default function Digitisation1() {
 
             const ocrResolved = ocrTerminal || stallDetectedRef.current;
             const leafResolved = leafTerminal || stallDetectedRef.current;
-            const shouldContinue = !status || !ocrResolved || !leafResolved;
+            // ponytail: capped at 30 polls (~2 min) so a sheet with no leaves doesn't poll forever.
+            const awaitingArtifacts =
+                leafState === 'completed' &&
+                !artifactsReadyRef.current &&
+                artifactWaitPollsRef.current++ < 30;
+            const shouldContinue =
+                !status || !ocrResolved || !leafResolved || awaitingArtifacts;
 
             if (shouldContinue) {
                 timerId = window.setTimeout(() => {
