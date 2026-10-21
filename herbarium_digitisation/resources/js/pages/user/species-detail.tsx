@@ -25,6 +25,8 @@ import {
 
 type ComponentType = 'whole_leaf' | 'blade' | 'petiole';
 
+const COMPONENT_TYPES: ComponentType[] = ['whole_leaf', 'blade', 'petiole'];
+
 type TranslateFn = ReturnType<typeof useTranslation>['t'];
 
 interface SampleMeasurement {
@@ -551,7 +553,7 @@ export default function SpeciesDetailPage() {
                                     href={`/plant-details?sheet_id=${sheet.sheet_id}`}
                                     style={{ textDecoration: 'none', display: 'block', height: '100%' }}
                                 >
-                                    <HistoryCard style={{ cursor: 'pointer' }}>
+                                    <HistoryCard style={{ cursor: 'pointer', height: '100%' }}>
                                         <CardTitleArea>
                                             <div className="species-label">{t('speciesDetail.herbariumSheet')}</div>
                                             <h3>
@@ -594,16 +596,18 @@ export default function SpeciesDetailPage() {
                                                 <span><Building2 size={12} /> {t('speciesDetail.institution')}</span>
                                                 <span>{sheet.institution_name || t('common.notAvailable')}</span>
                                             </MetaLine>
-                                            {(Object.keys(sheet.measurements) as ComponentType[]).map((componentType) => {
-                                                const m = sheet.measurements[componentType]!;
+                                            {COMPONENT_TYPES.map((componentType) => {
+                                                const m = sheet.measurements[componentType];
                                                 return (
                                                     <MetaLine key={componentType}>
                                                         <span><Ruler size={12} /> {t(`species.organs.${componentType}`)}</span>
                                                         <span>
-                                                            {t('speciesDetail.sheetMeasurementLine', {
-                                                                area: formatMeasurement(m.area, 'cm²', t),
-                                                                perimeter: formatMeasurement(m.perimeter, 'cm', t),
-                                                            })}
+                                                            {m
+                                                                ? t('speciesDetail.sheetMeasurementLine', {
+                                                                      area: formatMeasurement(m.area, 'cm²', t),
+                                                                      perimeter: formatMeasurement(m.perimeter, 'cm', t),
+                                                                  })
+                                                                : t('speciesDetail.sheetNoMeasurement')}
                                                         </span>
                                                     </MetaLine>
                                                 );
