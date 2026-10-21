@@ -126,7 +126,8 @@ const InlineMeta = styled.div`
     font-size: ${typography.sizes.small};
     font-weight: 700;
     color: ${(props) => props.theme.mutedText};
-    margin-top: 8px;
+    margin-top: auto;
+    padding-top: 8px;
     text-align: center;
 `;
 
@@ -264,7 +265,9 @@ function JobCard({
         job.status === 'completed' || job.status === 'corrected';
 
     const card = (
-        <HistoryCard style={{ cursor: isNavigable ? 'pointer' : 'default' }}>
+        <HistoryCard
+            style={{ cursor: isNavigable ? 'pointer' : 'default', height: '100%' }}
+        >
             <StatusBadge $tone={tone}>{statusLabel}</StatusBadge>
 
             <CardTitleArea>
@@ -290,7 +293,7 @@ function JobCard({
                 )}
             </CardImageStage>
 
-            <ProgressFooter $pushDown>
+            <ProgressFooter $pushDown style={{ flex: 1, minHeight: '12rem' }}>
                 {job.status === 'corrected' && job.corrected_species && (
                     <>
                         <PredictionRow>
@@ -532,7 +535,7 @@ export default function HistoryPage() {
                     <Banner $tone="info">{t('history.loading')}</Banner>
                 ) : null}
 
-                {!loading && jobs.length === 0 ? (
+                {!loading && !hasJobs ? (
                     <Banner $tone="info">{t('history.empty')}</Banner>
                 ) : null}
 
