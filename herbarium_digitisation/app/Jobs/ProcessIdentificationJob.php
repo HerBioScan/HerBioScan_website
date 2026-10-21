@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
@@ -23,6 +24,8 @@ class ProcessIdentificationJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public const MAX_ATTEMPTS = 3;
+
+    public const CONNECTION_FAILED_MESSAGE = 'Microservice connection failed.';
 
     public int $tries = self::MAX_ATTEMPTS;
 
@@ -166,16 +169,21 @@ class ProcessIdentificationJob implements ShouldQueue
             STEP 6: ERROR HANDLING
             ----------------------------------------------------
             */
+            // Microservice down / timed out: show users a readable message, not the cURL error.
+            $message = $e instanceof ConnectionException
+                ? self::CONNECTION_FAILED_MESSAGE
+                : $e->getMessage();
+
             if ($this->attempts() >= $this->tries) {
                 // All retries exhausted — mark permanently failed
                 $request->update([
                     'status' => 'failed',
-                    'error_message' => $e->getMessage()
+                    'error_message' => $message
                 ]);
-                $this->upsertNotification($request, 'failed', null, $e->getMessage(), $this->attempts());
+                $this->upsertNotification($request, 'failed', null, $message, $this->attempts());
             } else {
                 // This attempt failed; the queue will retry — mark attempt as failed
-                $this->upsertNotification($request, 'retrying', null, $e->getMessage(), $this->attempts(), 'failed');
+                $this->upsertNotification($request, 'retrying', null, $message, $this->attempts(), 'failed');
             }
 
             throw $e;
