@@ -1980,7 +1980,7 @@ function inferPlantComponentGroup(artifact: SegmentationArtifact): {
  */
 function parseCropKey(name: string): { stem: string; bbox: string } | null {
     const match = name
-        .replace(/\.[^.]+$/, '')
+        .replace(/\.(jpe?g|png)$/i, '')
         .toLowerCase()
         .match(/^(.+?)__.+?_(\d+-\d+-\d+-\d+)$/);
 
