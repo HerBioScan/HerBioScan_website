@@ -1260,6 +1260,7 @@ export default function Identification() {
         if (!msg) return false;
         const lc = msg.toLowerCase();
         return (
+            lc.includes('connection failed') ||
             lc.includes('connection refused') ||
             lc.includes('failed to connect') ||
             lc.includes('curl error') ||

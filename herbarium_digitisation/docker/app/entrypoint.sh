@@ -1,13 +1,18 @@
 #!/bin/sh
 set -e
 
-echo "Waiting for PostgreSQL..."
+: "${DB_HOST:=pgsql}"
+: "${DB_PORT:=5432}"
+: "${DB_DATABASE:=herbarium_db}"
+: "${DB_USERNAME:=postgres}"
+
+echo "Waiting for PostgreSQL ($DB_HOST:$DB_PORT)..."
 
 until pg_isready \
-    -h host.docker.internal \
-    -p 5433 \
-    -U postgres \
-    -d herbarium_db
+    -h "$DB_HOST" \
+    -p "$DB_PORT" \
+    -U "$DB_USERNAME" \
+    -d "$DB_DATABASE"
 do
     echo "PostgreSQL is not ready yet..."
     sleep 2
@@ -15,18 +20,10 @@ done
 
 echo "PostgreSQL is ready!"
 
-# Install dependencies if vendor does not exist
-if [ ! -d "vendor" ]; then
-    echo "Installing Composer dependencies..."
-    composer install --optimize-autoloader
-fi
+# Per-container filesystem, so this can't be a one-shot step done by just
+# one of the migrate/app/queue/reverb/scheduler containers -- each needs
+# its own copy of the symlink. Safe to redo on every boot (no DB/cross-
+# container race like a real migration would have).
+php artisan storage:link --force || true
 
-echo "Running database migrations..."
-php artisan migrate --force
-
-echo "Creating storage link..."
-php artisan storage:link || true
-
-echo "Starting Laravel..."
-
-exec php -S 0.0.0.0:8000 -t public docker/app/router.php
+exec "$@"

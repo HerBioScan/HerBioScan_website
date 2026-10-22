@@ -961,6 +961,7 @@ export const zh: Dictionary = {
         collected: '采集日期',
         institution: '机构',
         sheetMeasurementLine: '面积 {{area}}，周长 {{perimeter}}',
+        sheetNoMeasurement: '未报告测量数据',
         identificationRequestsHeading: '鉴定请求（{{n}}）',
         noRequests: '尚无鉴定请求匹配该物种。',
         uploadedBy: '上传者：{{name}}',

@@ -1006,6 +1006,7 @@ export const ms: Dictionary = {
         collected: 'Dikumpul',
         institution: 'Institusi',
         sheetMeasurementLine: 'luas {{area}}, perimeter {{perimeter}}',
+        sheetNoMeasurement: 'Tiada data ukuran dilaporkan',
         identificationRequestsHeading: 'Permintaan Pengecaman ({{n}})',
         noRequests: 'Belum ada permintaan pengecaman yang sepadan dengan spesies ini.',
         uploadedBy: 'Dimuat naik oleh: {{name}}',

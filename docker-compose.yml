@@ -1,3 +1,30 @@
+x-laravel-app: &laravel-app
+  build:
+    context: ./herbarium_digitisation
+    dockerfile: docker/app/Dockerfile
+  env_file:
+    - ./herbarium_digitisation/.env
+  environment:
+    DB_HOST: pgsql
+    DB_PORT: '5432'
+    AWS_ENDPOINT: http://seaweedfs:8333
+    SEAWEED_FILER_URL: http://seaweedfs:8888
+    IQC_SERVICE_URL: http://iqc:9001
+    IDENTIFICATION_API_URL: http://ai-identification:8001
+    CC_SERVICE_URL: http://cc:9002
+  volumes:
+    # Bind-mounted, not named volumes -- storage/app holds real, DB-linked
+    # specimen images (herbarium-sheets/originals + thumbnails, see
+    # herbarium:link-local-images) that already live on disk today. A
+    # fresh named volume would start empty and hide all of it.
+    - ./herbarium_digitisation/storage/app:/var/www/html/storage/app
+    - ./herbarium_digitisation/uploads:/var/www/html/uploads
+  networks:
+    - herbarium
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
 services:
   iqc:
     build: ./image_quality_check
@@ -23,24 +50,200 @@ services:
       - herbarium
     restart: unless-stopped
 
-  # --- Not yet containerised -- add as each service gets a Dockerfile ---
+  ai-identification:
+    build:
+      context: ./ai_service_identification
+      args:
+        RUNTIME: ${RUNTIME:-cpu}
+    image: ai-service-identification:${RUNTIME:-cpu}
+    environment:
+      - STAGE_A_THRESHOLD=${STAGE_A_THRESHOLD:-0.7}
+    ports:
+      - '8001:8001'
+    volumes:
+      - ${MODELS_DIR:-./ai_service_identification/models}:/app/models:ro
+    networks:
+      - herbarium
+    restart: unless-stopped
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.40
+    user: "0:0"
+    entrypoint: ['/bin/sh', '/docker-entrypoint.d/seaweedfs-entrypoint.sh']
+    env_file:
+      - ./herbarium_digitisation/.env
+    ports:
+      - '8333:8333' # S3 API
+      - '8888:8888' # filer UI
+    volumes:
+      - seaweed-data:/data
+      - ./docker/seaweedfs/entrypoint.sh:/docker-entrypoint.d/seaweedfs-entrypoint.sh:ro
+    networks:
+      - herbarium
+    restart: unless-stopped
+
+  pgsql:
+    image: postgres:17-alpine
+    environment:
+      # Must stay in sync with DB_DATABASE/DB_USERNAME/DB_PASSWORD in
+      # herbarium_digitisation/.env -- Postgres' own entrypoint only
+      # recognises the POSTGRES_* names, so these can't be pulled from
+      # that .env file via env_file the way the app containers do.
+      POSTGRES_DB: herbarium_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword123
+    volumes:
+      - herbarium-pgdata:/var/lib/postgresql/data
+    networks:
+      - herbarium
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-q', '-d', 'herbarium_db', '-U', 'postgres']
+      retries: 3
+      timeout: 5s
+    restart: unless-stopped
+
+  # One-shot: runs migrations, then exits. The app/queue/reverb/scheduler
+  # containers all wait on this completing successfully instead of each
+  # racing to migrate the same database on startup. (storage:link isn't
+  # done here -- it's a per-container filesystem symlink, not a shared-DB
+  # change, so it can't be done once on migrate's behalf; see entrypoint.sh.)
   #
-  # ai_service_identification (port 8001):
-  #   build: ./ai_service_identification
-  #   env_file: [./ai_service_identification/.env]
-  #   ports: ['8001:8001']
-  #   networks: [herbarium]
+  # First-time setup (accounts, demo herbarium sheets/photos, their S3-
+  # hosted images, thumbnails) only runs when SEED_DATA=true is set for
+  # this one invocation, e.g.:
+  #   SEED_DATA=true docker compose up migrate   (bash)
+  #   $env:SEED_DATA='true'; docker compose up migrate   (PowerShell)
+  # Omit it (the default) on every later `docker compose up` -- db:seed
+  # isn't safe to re-run (HerbariumSheetsSeeder etc. use insert(), not
+  # firstOrCreate(), so re-seeding would duplicate rows).
+  migrate:
+    <<: *laravel-app
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        php artisan migrate --force
+        if [ "${SEED_DATA:-false}" = "true" ]; then
+          php artisan storage:migrate-to-s3
+          php artisan db:seed --force
+          php artisan herbarium:generate-thumbnails
+          php artisan sample:generate-thumbnails
+        fi
+    depends_on:
+      pgsql:
+        condition: service_healthy
+    restart: 'no'
+
+  app:
+    <<: *laravel-app
+    ports:
+      - '8000:8000'
+    restart: unless-stopped
+
+  queue-default:
+    <<: *laravel-app
+    command: ['php', 'artisan', 'queue:work', '--queue=iqc,cc,default']
+    restart: unless-stopped
+
+  queue-identification:
+    <<: *laravel-app
+    command: ['php', 'artisan', 'queue:work', 'identification_database', '--queue=identification']
+    restart: unless-stopped
+
+  reverb:
+    <<: *laravel-app
+    command: ['php', 'artisan', 'reverb:start']
+    ports:
+      - '8080:8080'
+    restart: unless-stopped
+
+  scheduler:
+    <<: *laravel-app
+    command: ['php', 'artisan', 'schedule:work']
+    restart: unless-stopped
+
+  # Serves qwen2.5:7b-instruct for digitisation-pipeline's Pass 2 extraction step
+  # (app/stages/llm_client.py, plain REST to /api/generate -- no python SDK
+  # dependency). Kept as a dedicated server rather than loading the LLM in-process
+  # via transformers: Ollama wraps llama.cpp, which runs a GGUF-quantized 7B model
+  # far more VRAM-efficiently than transformers+bitsandbytes would, and
+  # pass2_llm.py's static prompt prefix is written to lean on Ollama's own
+  # prefix-cache reuse. Both matter given the 6GB-VRAM watch item below.
   #
-  # digitisation_pipeline OCR app (port 8002, GLM-OCR - GPU required):
-  #   build: ./digitisation_pipeline
-  #   env_file: [./digitisation_pipeline/.env]
-  #   ports: ['8002:8002']
-  #   networks: [herbarium]
-  #
-  # herbarium_digitisation (Laravel, port 8000) already has its own
-  # compose.yaml -- either `docker compose -f herbarium_digitisation/compose.yaml up`
-  # separately, or fold its services into this file with an `extends:`/include
-  # once everything lives under one stack.
+  # The model itself is fetched straight from our own HF repo at container boot
+  # (entrypoint.sh, curl -- see docker/ollama/Dockerfile for why a custom image is
+  # needed) instead of `ollama pull` from the public Ollama registry -- see
+  # entrypoint.sh for the current state of that (commented out, revisit later).
+  ollama:
+    build: ./docker/ollama
+    entrypoint: ['/bin/sh', '/docker-entrypoint.d/ollama-entrypoint.sh']
+    environment:
+      OLLAMA_MODEL_NAME: qwen2.5:7b-instruct
+    volumes:
+      - ollama-data:/root/.ollama
+      - ./docker/ollama/entrypoint.sh:/docker-entrypoint.d/ollama-entrypoint.sh:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ['CMD', 'ollama', 'list']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 300s # first `ollama create` copies+hashes the ~4.7GB GGUF locally
+    networks:
+      - herbarium
+    restart: unless-stopped
+
+  # GLM-OCR + Pass1/Pass2 extraction (port 8002). GPU required -- GLM-OCR is
+  # loaded in-process (4-bit bnb quant + LoRA adapter, see app/models.py); the
+  # LLM step calls out to the ollama service above instead.
+  digitisation-pipeline:
+    build:
+      context: ./digitisation_pipeline
+      # Without this, BuildKit attaches a provenance/attestation manifest by
+      # default, which makes `docker images`/`docker system df` report a wildly
+      # inflated size for this image (seen: 11.5GB reported vs ~3.9GB real,
+      # confirmed via `docker inspect`/`docker save`) -- not a real bloat, just
+      # a Docker Desktop display quirk tied to that manifest-list wrapping.
+      provenance: false
+      sbom: false
+    env_file:
+      - ./digitisation_pipeline/.env
+    environment:
+      # Overrides .env's native-dev defaults (localhost / a teammate's LAN IP,
+      # see update-ip.ps1) for the in-stack container network, same pattern as
+      # x-laravel-app's *_SERVICE_URL overrides above.
+      LLM_URL: http://ollama:11434/api/generate
+      OCR_CALLBACK_URL: http://app:8000/api/internal/ocr/jobs
+    ports:
+      - '8002:8002'
+    volumes:
+      # models/ (GLM-OCR + adapter, ~2.1GB) stays off the image, same as
+      # ai-identification's models mount. Confirmed-dead weights (ner-models/,
+      # qwen-vl*, gbif_vector_db) are excluded by never being in the fetch-script
+      # manifest -- see handover/DEPLOYMENT_HANDBOOK.md's model audit.
+      - ${DIGITISATION_MODELS_DIR:-./digitisation_pipeline/models}:/app/models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    depends_on:
+      ollama:
+        condition: service_healthy
+      app:
+        condition: service_started
+    networks:
+      - herbarium
+    restart: unless-stopped
 
 networks:
   herbarium:
@@ -48,4 +251,10 @@ networks:
 
 volumes:
   cc-torch-cache:
+    driver: local
+  seaweed-data:
+    driver: local
+  herbarium-pgdata:
+    driver: local
+  ollama-data:
     driver: local

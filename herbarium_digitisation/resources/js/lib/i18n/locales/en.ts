@@ -984,6 +984,7 @@ export const en = {
         collected: 'Collected',
         institution: 'Institution',
         sheetMeasurementLine: '{{area}} area, {{perimeter}} perimeter',
+        sheetNoMeasurement: 'No measurement data reported',
         identificationRequestsHeading: 'Identification Requests ({{n}})',
         noRequests: 'No identification requests have matched this species yet.',
         uploadedBy: 'Uploaded by: {{name}}',

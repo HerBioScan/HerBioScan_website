@@ -1,0 +1,29 @@
+.venv
+.ocr-venv
+ocr-env
+__pycache__
+*.pyc
+
+.env
+.env.example
+
+# Model weights -- bind-mounted at runtime, not baked into the image (see docker-compose.yml)
+models/
+
+# Confirmed dead per handover/DEPLOYMENT_HANDBOOK.md's model audit -- NER was dropped
+# for RAG-guided LLM extraction, gbif_vector_db's only consumer no longer exists.
+ner-models/
+app/gbif_vector_db/
+app/gbif_vector_db.zip
+weights/best_line_detection.pt
+weights/best_line_detection1.pt
+
+# Runtime/debug output, not build input
+images/
+results/
+results_debug/
+app/debug_results/
+app/categorization_guide_db/
+hf_cache/
+
+rag-implemented.md

@@ -6,10 +6,23 @@
 vendor
 node_modules
 public/storage
+public/build
+
+# User-generated content, not application code -- mounted as volumes
+# in docker-compose.yml instead (storage/app alone was 2.1GB, uploads
+# 1.1GB, both from past local testing before the S3/SeaweedFS migration).
+uploads
+storage/app
 
 storage/logs/*
 storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
+
+# Host's package-discovery cache reflects a full (dev-included) composer
+# install -- stale/wrong for this image's --no-dev vendor. Regenerated
+# fresh in the Dockerfile instead (see docker/app/Dockerfile).
+bootstrap/cache/packages.php
+bootstrap/cache/services.php
 
 tests

@@ -594,6 +594,83 @@ const AttributeGroupHeading = styled.h3`
     color: ${(p) => p.theme.text};
 `;
 
+const CategoryToggle = styled.button`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: 1;
+    gap: 0.5rem;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+    text-align: left;
+    color: ${(p) => p.theme.text};
+
+    &:hover h3 {
+        color: ${(p) => p.theme.accent};
+    }
+`;
+
+// One trait value per row: same height, indicator on the left, count on the right.
+const AttributeList = styled.ul`
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+`;
+
+const AttributeRow = styled.button<{ $active: boolean; $unavailable?: boolean }>`
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    min-height: 2.25rem;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid ${(p) => (p.$active ? p.theme.accent : p.theme.background)};
+    border-radius: 0.5rem;
+    background: ${(p) => (p.$active ? `${p.theme.accent}18` : p.theme.cardBg)};
+    color: ${(p) => (p.$active ? p.theme.text : p.theme.mutedText)};
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.18s ease;
+
+    &:hover:not(:disabled) {
+        border-color: ${(p) => p.theme.accent};
+        color: ${(p) => p.theme.text};
+    }
+
+    ${(p) =>
+        p.$unavailable &&
+        `
+        opacity: 0.4;
+        cursor: not-allowed;
+        border-style: dashed;
+    `}
+`;
+
+const AttributeIndicator = styled.span<{ $active: boolean }>`
+    flex: none;
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 50%;
+    border: 2px solid ${(p) => (p.$active ? p.theme.accent : p.theme.mutedText)};
+    background: ${(p) => (p.$active ? p.theme.accent : 'transparent')};
+    box-shadow: ${(p) => (p.$active ? `inset 0 0 0 2px ${p.theme.cardBg}` : 'none')};
+`;
+
+const AttributeRowLabel = styled.span`
+    flex: 1;
+    min-width: 0;
+`;
+
+const toTitleCase = (s: string) =>
+    s.replace(/\p{L}[\p{L}\p{N}']*/gu, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+
 const Toolbar = styled.div`
     display: flex;
     align-items: flex-start;
@@ -808,6 +885,13 @@ export default function SpeciesGalleryPage() {
     const [openTraitInfo, setOpenTraitInfo] = useState<Set<string>>(new Set());
     const toggleTraitInfo = (key: string) =>
         setOpenTraitInfo((prev) => {
+            const next = new Set(prev);
+            next.has(key) ? next.delete(key) : next.add(key);
+            return next;
+        });
+    const [openCategories, setOpenCategories] = useState<Set<string>>(new Set());
+    const toggleCategory = (key: string) =>
+        setOpenCategories((prev) => {
             const next = new Set(prev);
             next.has(key) ? next.delete(key) : next.add(key);
             return next;
@@ -1366,10 +1450,24 @@ export default function SpeciesGalleryPage() {
                                 </SectionToggle>
                                 {attributesOpen && (
                                     <div id="species-attribute-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
-                                        {attributesByCategory.map(([category, items]) => (
+                                        {attributesByCategory.map(([category, items]) => {
+                                            const categoryOpen = openCategories.has(category);
+                                            const selectedInCategory = items.filter((a) => draftAttributes.has(a.attribute_id)).length;
+                                            return (
                                             <AttributeCategory key={category}>
                                                 <HeadingRow>
-                                                    <AttributeGroupHeading>{category}</AttributeGroupHeading>
+                                                    <CategoryToggle
+                                                        type="button"
+                                                        onClick={() => toggleCategory(category)}
+                                                        aria-expanded={categoryOpen}
+                                                        aria-controls={`species-attribute-category-${category}`}
+                                                    >
+                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                            <AttributeGroupHeading>{toTitleCase(category)}</AttributeGroupHeading>
+                                                            {selectedInCategory > 0 && <PillCount $active>{selectedInCategory}</PillCount>}
+                                                        </span>
+                                                        {categoryOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                                    </CategoryToggle>
                                                     {TRAIT_INFO[category] && (
                                                         <TraitInfoButton
                                                             open={openTraitInfo.has(category)}
@@ -1378,32 +1476,39 @@ export default function SpeciesGalleryPage() {
                                                         />
                                                     )}
                                                 </HeadingRow>
-                                                {TRAIT_INFO[category] && openTraitInfo.has(category) && (
+                                                {categoryOpen && TRAIT_INFO[category] && openTraitInfo.has(category) && (
                                                     <TraitInfoContent data={TRAIT_INFO[category]} />
                                                 )}
-                                                <FilterBar style={{ marginBottom: 0 }}>
+                                                {categoryOpen && (
+                                                <AttributeList id={`species-attribute-category-${category}`}>
                                                     {items.map((a) => {
                                                         const label = a.category && a.name.startsWith(`${a.category} `)
                                                             ? a.name.slice(a.category.length + 1)
                                                             : a.name;
                                                         const unavailable = !availableAttributeIds.has(a.attribute_id);
+                                                        const active = draftAttributes.has(a.attribute_id);
                                                         return (
-                                                            <FilterPill
-                                                                key={a.attribute_id}
-                                                                type="button"
-                                                                $active={draftAttributes.has(a.attribute_id)}
-                                                                $unavailable={unavailable}
-                                                                disabled={unavailable}
-                                                                onClick={() => toggleDraftAttribute(a.attribute_id)}
-                                                                title={unavailable ? t('species.noCombination') : `${a.name} (${a.species_count})`}
-                                                            >
-                                                                {label}
-                                                            </FilterPill>
+                                                            <li key={a.attribute_id}>
+                                                                <AttributeRow
+                                                                    type="button"
+                                                                    aria-pressed={active}
+                                                                    $active={active}
+                                                                    $unavailable={unavailable}
+                                                                    disabled={unavailable}
+                                                                    onClick={() => toggleDraftAttribute(a.attribute_id)}
+                                                                    title={unavailable ? t('species.noCombination') : a.name}
+                                                                >
+                                                                    <AttributeIndicator $active={active} />
+                                                                    <AttributeRowLabel>{toTitleCase(label)}</AttributeRowLabel>
+                                                                </AttributeRow>
+                                                            </li>
                                                         );
                                                     })}
-                                                </FilterBar>
+                                                </AttributeList>
+                                                )}
                                             </AttributeCategory>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </DrawerSection>

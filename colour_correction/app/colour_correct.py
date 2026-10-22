@@ -100,7 +100,9 @@ ACTIVE_PROFILE = CARD_PROFILES["colorchecker_classic"]
 def load_detector(weights_path: Path):
     """Load the YOLOv5 herbarium-layout detector. Class names come from the
     checkpoint itself -- no data.yaml needed."""
-    model = torch.hub.load("ultralytics/yolov5", "custom", path=str(weights_path))
+    model = torch.hub.load(
+        "ultralytics/yolov5", "custom", path=str(weights_path), trust_repo=True
+    )
     model.conf = DETECT_CONF_THRESHOLD
     return model
 
