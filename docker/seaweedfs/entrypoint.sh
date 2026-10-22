@@ -20,6 +20,14 @@ cat > /etc/seaweedfs/s3.json <<JSON
 }
 JSON
 
+# Newer SeaweedFS releases always initialise an internal IAM/STS module for
+# the S3 server, even for plain static-key auth like the identity above - if
+# it can't find a signing key for that module, IAM fails to load entirely and
+# every S3 request gets rejected (not just AssumeRole/STS flows). Setting this
+# makes SeaweedFS derive that signing key automatically; reusing the existing
+# secret means there's nothing new to configure.
+export WEED_S3_SSE_KEK_PASSPHRASE="${WEED_S3_SSE_KEK_PASSPHRASE:-$AWS_SECRET_ACCESS_KEY}"
+
 exec weed server \
     -dir=/data \
     -filer \
