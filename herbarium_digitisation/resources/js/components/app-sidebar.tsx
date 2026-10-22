@@ -58,6 +58,9 @@ const revealTransition = (isCollapsed: boolean) =>
 // Icons sit at the centre of the collapsed 5rem rail: (4rem - 1.1rem) / 2
 const ICON_RAIL_PADDING = '1.45rem';
 
+// Every top-level row has the same height so one- and two-line labels line up.
+const ROW_HEIGHT = 'clamp(3.2rem, 7vh, 4rem)';
+
 // Slot grows with the sidebar so the page content is pushed aside, not overlapped.
 const SidebarSlot = styled.div<CollapsibleProps>`
     width: ${(props) => (props.$isCollapsed ? '5rem' : '15rem')};
@@ -205,7 +208,7 @@ const Nav = styled.nav`
     margin-top: clamp(0.4rem, 2.5vh, 2rem);
     display: flex;
     flex-direction: column;
-    gap: clamp(0.1rem, 0.6vh, 0.5rem);
+    gap: clamp(0.25rem, 1vh, 0.75rem);
 `;
 
 const NavSection = styled.p<CollapsibleProps>`
@@ -225,8 +228,9 @@ const NavLink = styled(Link)<CollapsibleProps>`
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    padding: clamp(0.3rem, 1.4vh, 0.8rem) 0.75rem clamp(0.3rem, 1.4vh, 0.8rem)
-        ${ICON_RAIL_PADDING};
+    height: ${ROW_HEIGHT};
+    padding: 0 0.75rem 0 ${ICON_RAIL_PADDING};
+    box-sizing: border-box;
     justify-content: flex-start;
     overflow: hidden;
     border-radius: 12px;
@@ -289,8 +293,9 @@ const GroupTrigger = styled.button<CollapsibleProps & { $active?: boolean }>`
     align-items: center;
     gap: 0.75rem;
     width: 100%;
-    padding: clamp(0.3rem, 1.4vh, 0.8rem) 0.75rem clamp(0.3rem, 1.4vh, 0.8rem)
-        ${ICON_RAIL_PADDING};
+    height: ${ROW_HEIGHT};
+    padding: 0 0.75rem 0 ${ICON_RAIL_PADDING};
+    box-sizing: border-box;
     overflow: hidden;
     border-radius: 12px;
     border: none;

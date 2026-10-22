@@ -11,9 +11,9 @@ param(
 )
 
 # ---- CONFIG: update these whenever a dev's LAN IP changes ----
-$PhyllisIp = "192.168.1.8"
-$MichaelIp = "192.168.1.8"
-$DamianIp  = "172.17.120.212"
+$PhyllisIp = "192.168.1.6"
+$MichaelIp = "172.17.105.154"
+$DamianIp  = "172.17.99.111"
 
 $DevIps = @{
     "Phyllis" = $PhyllisIp
@@ -27,7 +27,7 @@ $KeyOwners = @{
     "REVERB_HOST"            = "Phyllis"
     "AWS_ENDPOINT"           = "Phyllis"
     "HERBASCAN_SERVICE_URL"  = "Damian"
-    "IQC_SERVICE_URL"        = "Phyllis"
+    "IQC_SERVICE_URL"        = "Michael"
     "IDENTIFICATION_API_URL" = "Phyllis"
     "IQC_CALLBACK_URL"       = "Phyllis"
     "OCR_CALLBACK_URL"       = "Phyllis"
