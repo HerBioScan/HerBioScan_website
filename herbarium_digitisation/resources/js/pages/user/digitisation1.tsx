@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { Columns2, RotateCcw } from 'lucide-react';
+import { Columns2, Minus, Plus, RotateCcw } from 'lucide-react';
 import React, {
     useCallback,
     useEffect,
@@ -2068,14 +2068,14 @@ function ComparePaneView({
                     title={zoomInLabel}
                     disabled={scale >= 3}
                 >
-                    +
+                    <Plus size={14} />
                 </ZoomButton>
                 <ZoomButton
                     onClick={() => setScale((prev) => Math.max(prev - 0.25, 1))}
                     title={zoomOutLabel}
                     disabled={scale <= 1}
                 >
-                    −
+                    <Minus size={14} />
                 </ZoomButton>
                 <ResetZoomButton
                     onClick={() => {
@@ -3079,14 +3079,14 @@ export default function Digitisation1() {
                                                 title={t('digitisation.zoomIn')}
                                                 disabled={zoomScale >= 3}
                                             >
-                                                +
+                                                <Plus size={14} />
                                             </ZoomButton>
                                             <ZoomButton
                                                 onClick={handleZoomOut}
                                                 title={t('digitisation.zoomOut')}
                                                 disabled={zoomScale <= 1}
                                             >
-                                                −
+                                                <Minus size={14} />
                                             </ZoomButton>
                                             <ResetZoomButton
                                                 onClick={() => {

@@ -18,6 +18,8 @@ import {
     Trees,
     FileText,
     RotateCcw,
+    Plus,
+    Minus,
     Pencil,
     History,
 } from 'lucide-react';
@@ -758,14 +760,14 @@ export default function PlantDetails() {
                                         title={t('digitisation.zoomIn')}
                                         disabled={zoomScale >= 3}
                                     >
-                                        +
+                                        <Plus size={14} />
                                     </ZoomButton>
                                     <ZoomButton
                                         onClick={handleZoomOut}
                                         title={t('digitisation.zoomOut')}
                                         disabled={zoomScale <= 1}
                                     >
-                                        −
+                                        <Minus size={14} />
                                     </ZoomButton>
                                     <ResetZoomButton
                                         onClick={() => {

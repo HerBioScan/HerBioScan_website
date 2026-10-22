@@ -28,6 +28,8 @@ import {
     AlertCircle,
     Info,
     RotateCcw,
+    Plus,
+    Minus,
 } from 'lucide-react';
 import { usePage, router } from '@inertiajs/react';
 import {
@@ -1854,7 +1856,7 @@ export default function Identification() {
                                                 )}
                                                 disabled={zoomScale >= 3}
                                             >
-                                                +
+                                                <Plus size={14} />
                                             </ZoomButton>
                                             <ZoomButton
                                                 onClick={(e) => {
@@ -1866,7 +1868,7 @@ export default function Identification() {
                                                 )}
                                                 disabled={zoomScale <= 1}
                                             >
-                                                −
+                                                <Minus size={14} />
                                             </ZoomButton>
                                             <ResetZoomButton
                                                 onClick={(e) => {

@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { RotateCcw } from 'lucide-react';
+import { Minus, Plus, RotateCcw } from 'lucide-react';
 import QRCode from 'qrcode';
 import React, { useEffect, useRef, useState } from 'react';
 import styled, { keyframes } from 'styled-components';
@@ -1619,14 +1619,14 @@ export default function Digitisation() {
                                             title={t('digitisation.zoomIn')}
                                             disabled={zoomScale >= 3}
                                         >
-                                            +
+                                            <Plus size={14} />
                                         </ZoomButton>
                                         <ZoomButton
                                             onClick={handleZoomOut}
                                             title={t('digitisation.zoomOut')}
                                             disabled={zoomScale <= 1}
                                         >
-                                            −
+                                            <Minus size={14} />
                                         </ZoomButton>
                                         <ResetZoomButton
                                             onClick={() => {

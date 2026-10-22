@@ -10,6 +10,8 @@ import {
     List,
     Pencil,
     RotateCcw,
+    Plus,
+    Minus,
     Trash2,
     Upload,
     X,
@@ -1686,14 +1688,14 @@ export default function AdminAnnotate() {
                                             title={t('annotate.zoomIn')}
                                             disabled={zoomScale >= 3}
                                         >
-                                            +
+                                            <Plus size={14} />
                                         </ZoomButton>
                                         <ZoomButton
                                             onClick={handleZoomOut}
                                             title={t('annotate.zoomOut')}
                                             disabled={zoomScale <= 1}
                                         >
-                                            −
+                                            <Minus size={14} />
                                         </ZoomButton>
                                         <ResetZoomButton
                                             onClick={() => {

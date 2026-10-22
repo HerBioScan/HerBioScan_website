@@ -1,4 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
+import { Minus, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import styled from 'styled-components';
@@ -2256,7 +2257,7 @@ export default function SegmentationReview() {
                                             )}
                                             onClick={() => zoomAround(1.4)}
                                         >
-                                            −
+                                            <Minus size={14} />
                                         </ZoomButton>
                                         <ZoomButton
                                             type="button"
@@ -2265,7 +2266,7 @@ export default function SegmentationReview() {
                                             )}
                                             onClick={() => zoomAround(1 / 1.4)}
                                         >
-                                            +
+                                            <Plus size={14} />
                                         </ZoomButton>
                                         {editable && (
                                             <TextButton
