@@ -6,7 +6,7 @@ Laravel-based web application for digitising herbarium specimen records.
 
 ## Prerequisites
 
-- PHP 8.4+
+- PHP 8.2+
 - Composer
 - Node.js + npm
 - PostgreSQL (local install **or** Docker)

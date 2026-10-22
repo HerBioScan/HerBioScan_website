@@ -18,7 +18,7 @@ SeaweedFS (S3-compatible object storage) serves ports **8333** (S3 API) / **8888
 
 ## 1. Prerequisites
 
-- [ ] PHP 8.4+, Composer — see [§2](#2-main-app--install--configure) if Composer isn't installed yet
+- [ ] PHP 8.2+, Composer — see [§2](#2-main-app--install--configure) if Composer isn't installed yet
 - [ ] Node.js 20+, npm
 - [ ] PostgreSQL (local install **or** Docker) — see [§3](#3-database-postgresql)
 - [ ] SeaweedFS — see [§4](#4-seaweedfs-object-storage)
