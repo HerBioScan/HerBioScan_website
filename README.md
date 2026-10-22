@@ -8,6 +8,10 @@
    3.1. check and edit configuration for database connection as well as ensure that XAMPP is running the local MySQL server
 4. generate an encryption key by running 'php artisan key:generate'
 
+### PHP extensions (`php.ini`)
+
+A fresh XAMPP PHP ships with all extensions disabled. In `C:\xampp\php\php.ini`, remove the leading `;` from `extension=curl`, `fileinfo`, `gd`, `mbstring`, `exif` (after mbstring), `openssl`, `pdo_pgsql`, `pgsql` and `zip`. If you start the app with bare `php artisan serve`, also raise `upload_max_filesize` and `post_max_size` to `500M`, `memory_limit` to `1024M` and `max_execution_time` to `300` (`composer serve` does this for you). Restart your terminal and running PHP processes afterwards. Full details: [README_MASTER.md](README_MASTER.md#php-configuration-phpini).
+
 ## AI Identification Microservice Setup and Execution Instructions
 
 Open two separate terminal windows to run both services and job queue simultaneously.

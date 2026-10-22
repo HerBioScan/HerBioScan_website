@@ -40,6 +40,37 @@ cp .env.example .env
 php artisan key:generate
 ```
 
+### PHP configuration (`php.ini`)
+
+A fresh XAMPP PHP install ships a stock `php.ini` with **every extension commented out**, so `composer install` fails ("openssl extension is required") and the app can't boot. After installing or upgrading PHP (e.g. `C:\xampp\php`), open `php.ini` and remove the leading `;` from:
+
+```ini
+extension=curl          ; Guzzle, pusher-php-server, HTTP clients to the microservices
+extension=fileinfo      ; Flysystem, mime_content_type() in UploadStorageService
+extension=gd            ; Intervention Image (Gd driver), ComponentCropService, thumbnails
+extension=mbstring      ; Laravel, Intervention Image
+extension=exif          ; must come after mbstring; EXIF orientation of uploaded sheets
+extension=openssl       ; Laravel encryption, WebAuthn, Composer HTTPS
+extension=pdo_pgsql     ; DB_CONNECTION=pgsql (see §3)
+extension=pgsql
+extension=zip           ; ZipArchive: annotation export, PCD-archive migration
+```
+
+The remaining requirements (`ctype`, `dom`, `filter`, `hash`, `iconv`, `json`, `libxml`, `pcre`, `session`, `simplexml`, `tokenizer`, `xml`, `xmlwriter`) are built in and already on. `pdo_mysql`, `intl`, `sodium` and `sqlite` are **not** needed.
+
+**Limits.** Only needed if you start the server with bare `php artisan serve` (what `start-dev.ps1` does). `composer serve` / `composer dev` pass these on the command line instead (see [§6](#6-run-the-main-app)).
+
+```ini
+upload_max_filesize = 500M   ; stock 2M
+post_max_size       = 500M   ; stock 8M
+memory_limit        = 1024M  ; stock 128M; high-res sheets need it for image processing
+max_execution_time  = 300    ; stock 30
+```
+
+Optional: `zend_extension=opcache` (speed only) and `date.timezone = UTC` (the app sets its own timezone).
+
+Close and reopen your terminal, and restart any running `artisan serve`, queue worker and Reverb process. Verify with `php -m` (all of the above should be listed) and `composer check-platform-reqs` from `herbarium_digitisation/`.
+
 ---
 
 ## 3. Database (PostgreSQL)
@@ -48,7 +79,7 @@ php artisan key:generate
 
 1. Install from [postgresql.org/download/windows](https://www.postgresql.org/download/windows/). During setup: set a password for the `postgres` superuser, keep default port `5432`, install **pgAdmin 4** when offered. Runs as a Windows service — starts automatically.
 2. In pgAdmin 4: **Servers** → connect → right-click **Databases** → **Create > Database**, name it `herbarium_db`.
-3. Enable PHP Postgres extensions — open `php.ini` (e.g. `C:\xampp\php\php.ini`), remove the leading `;` from:
+3. Enable PHP Postgres extensions (already listed in [PHP configuration](#php-configuration-phpini) above) — open `php.ini` (e.g. `C:\xampp\php\php.ini`), remove the leading `;` from:
 
    ```ini
    extension=pdo_pgsql
@@ -192,7 +223,7 @@ The homepage gallery, plant detail pages, and map need real specimen images — 
    herbarium_digitisation/app/Console/util/seeder_image_mapping.csv
    ```
 2. `php artisan storage:link` (once per machine).
-3. In `php.ini`, uncomment (remove `;` from) the `gd` extension line — installed but disabled by default.
+3. Make sure `extension=gd` is enabled in `php.ini` (see [PHP configuration](#php-configuration-phpini)) — installed but disabled by default.
 4. **Push to SeaweedFS**: run `php artisan storage:migrate-to-s3` (see §4 step 6) to move the originals off local disk. SeaweedFS (`weed.exe`, §4) must be running for this and for every step after it.
 5. **Seed the database.** `HerbariumSheetsSeeder`/`FieldPhotosSeeder` read `seeder_image_mapping.csv` directly and set `sheet_original_path`/`photo_original_path` on every row whose GBIF source URL is present in the mapping — this happens automatically as part of seeding, no separate linking command needed.
 6. **Generate thumbnails**, which also writes `sheet_thumbnail_path`/`photo_thumbnail_path` back onto the matching DB rows:

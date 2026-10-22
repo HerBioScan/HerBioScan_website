@@ -16,6 +16,24 @@ Laravel-based web application for digitising herbarium specimen records.
 
 ## Setup
 
+### 0. Enable PHP extensions (`php.ini`)
+
+A fresh XAMPP PHP ships with every extension disabled, and `composer install` fails without `openssl`. In `C:\xampp\php\php.ini`, remove the leading `;` from:
+
+```ini
+extension=curl
+extension=fileinfo
+extension=gd
+extension=mbstring
+extension=exif        ; after mbstring
+extension=openssl
+extension=pdo_pgsql
+extension=pgsql
+extension=zip
+```
+
+If you run the server with bare `php artisan serve` (not `composer serve` / `composer dev`, which pass these flags themselves), also set `upload_max_filesize = 500M`, `post_max_size = 500M`, `memory_limit = 1024M` and `max_execution_time = 300`. Reopen your terminal and restart running PHP processes, then check with `php -m` and `composer check-platform-reqs`.
+
 ### 1. Install dependencies
 
 ```bash
