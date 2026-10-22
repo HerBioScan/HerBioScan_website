@@ -108,8 +108,8 @@ docker compose up -d app queue-default queue-identification reverb scheduler
 $env:SEED_DATA='true'; docker compose up migrate
 
 # If you only need thumbnails (re)generated without touching migrate/seed:
-docker compose exec app php artisan herbarium:generate-thumbnails
-docker compose exec app php artisan sample:generate-thumbnails
+docker compose exec app php -d memory_limit=-1 artisan herbarium:generate-thumbnails
+docker compose exec app php -d memory_limit=-1 artisan sample:generate-thumbnails
 
 # Verify which DB a container is actually using
 docker compose exec app php artisan db:show
@@ -186,8 +186,8 @@ php artisan migrate --force
 if [ "$SEED_DATA" = "true" ]; then
   php artisan storage:migrate-to-s3
   php artisan db:seed --force
-  php artisan herbarium:generate-thumbnails
-  php artisan sample:generate-thumbnails
+  php -d memory_limit=-1 artisan herbarium:generate-thumbnails
+  php -d memory_limit=-1 artisan sample:generate-thumbnails
 fi
 ```
 
@@ -197,13 +197,41 @@ fi
 
 **Verified 2026-10-18**: `db:seed` ran clean end-to-end (all 14 seeders, confirmed via `docker compose up migrate` from a real PowerShell session, not just Git Bash) after fixing two bugs along the way (missing `pgsql` PHP extension, Faker wrongly excluded by `--no-dev` — see "Bugs hit and fixed" below). The thumbnail generation steps at the end of the bundle (`herbarium:generate-thumbnails`/`sample:generate-thumbnails`) then failed on every single image with `Unable to decode input` — GD was missing JPEG support (see below). Fix is in; a rebuild + retest of just the thumbnail commands (not the whole bundle, since `db:seed` already succeeded) was the next step when this doc was last updated.
 
-**Recovering from a partial `SEED_DATA=true` run** (e.g. seed succeeded but thumbnails failed, like above): don't re-run `SEED_DATA=true docker compose up migrate` — that repeats `db:seed` too. Instead rebuild, recreate, and run just the stuck step directly:
+**Recovering from a partial `SEED_DATA=true` run** (e.g. seed succeeded but thumbnails failed, like above): don't re-run `SEED_DATA=true docker compose up migrate` — that repeats `db:seed` too. Instead rebuild, recreate, and run just the stuck step directly.
+
+**First clear the flag in your shell** (`Remove-Item Env:SEED_DATA`). `PowerShell` keeps `$env:SEED_DATA` for the whole session, and `up --force-recreate app` re-runs `migrate` first (since `app` depends on it) — with the flag still set, that re-seeds and duplicates every demo row.
 ```powershell
+Remove-Item Env:SEED_DATA -ErrorAction SilentlyContinue
 docker compose build migrate app queue-default queue-identification reverb scheduler
 docker compose up -d --force-recreate app
-docker compose exec app php artisan herbarium:generate-thumbnails
-docker compose exec app php artisan sample:generate-thumbnails
+docker compose exec app php -d memory_limit=-1 artisan herbarium:generate-thumbnails
+docker compose exec app php -d memory_limit=-1 artisan sample:generate-thumbnails
 ```
+
+`-d memory_limit=-1` is required: PHP's default 128MB runs out decoding the large herbarium scans (`Allowed memory size ... exhausted` in `BinaryImageDecoder.php`). Thumbnail generation is also slow by design — it's sequential and single-core (GD driver, one S3 download/decode/resize/upload per file), so expect many minutes. It's resumable: without `--force` it skips thumbnails that already exist.
+
+**If you already double-seeded** (e.g. 1000 herbarium sheets instead of 500): drop only the Postgres volume and seed once. The S3 images are fine (`storage:migrate-to-s3` skips existing files):
+```powershell
+Remove-Item Env:SEED_DATA -ErrorAction SilentlyContinue
+docker compose down
+docker volume rm cos40005_computing_technology_project_a_herbarium-pgdata
+docker compose up -d pgsql seaweedfs
+$env:SEED_DATA='true'; docker compose up migrate; Remove-Item Env:SEED_DATA
+docker compose up -d app queue-default queue-identification reverb scheduler
+```
+
+### Images not showing: internal vs public S3 address
+
+The app hands the browser **presigned S3 URLs**, and S3 servers check the signature against the `Host` they receive. Inside Docker the app talks to SeaweedFS as `http://seaweedfs:8333` (`AWS_ENDPOINT` in `docker-compose.yml`), but a browser can't resolve that name. Laravel's stock `temporaryUrl()` signs for `AWS_ENDPOINT` and only then swaps the host to `AWS_TEMPORARY_URL`, so every image URL failed with `SignatureDoesNotMatch` (migrate still "succeeds" — it never serves an image).
+
+Fixed with a custom disk driver (`app/Filesystem/PublicSigningS3Adapter.php`, registered in `AppServiceProvider`, wired in `config/filesystems.php`): all server-side reads/writes keep using `AWS_ENDPOINT` (`seaweedfs:8333`), but presigned URLs are signed for `AWS_PUBLIC_ENDPOINT` (falls back to `AWS_TEMPORARY_URL`).
+
+**Per-server setting:** in `herbarium_digitisation/.env`, set `AWS_TEMPORARY_URL` (or `AWS_PUBLIC_ENDPOINT`) to the address browsers use to reach SeaweedFS, e.g. `http://<server-ip>:8333`. Leave `AWS_ENDPOINT` alone in the compose stack. If a reverse proxy sits in front of port 8333 it must forward the original `Host` header. After changing code or `.env`, recreate `app`, both queue workers, `reverb` and `scheduler` (they load config at start).
+
+### SeaweedFS bucket and `.env` prerequisites
+
+- The S3 bucket (`AWS_BUCKET`, default `herbarium`) is created automatically by the one-shot `seaweed-init` service, which `migrate` waits on. SeaweedFS doesn't create buckets itself, so a wiped `seaweed-data` volume would otherwise fail with `NoSuchBucket`.
+- `colour_correction/.env` and `image_quality_check/.env` must exist before any `docker compose` command works (compose validates every service's `env_file`): copy each from its `.env.example`, e.g. `Copy-Item colour_correction\.env.example colour_correction\.env`.
 
 ### Image size: 9.08GB → 2.27GB
 

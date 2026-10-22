@@ -48,7 +48,11 @@ return [
         ],
 
         's3' => [
-            'driver' => 's3',
+            // Custom driver (AppServiceProvider): server traffic uses `endpoint`,
+            // presigned URLs are signed for `public_endpoint` (the browser-facing
+            // address). Falls back to `endpoint` when no public address is set.
+            'driver' => 's3-public-signing',
+            'public_endpoint' => env('AWS_PUBLIC_ENDPOINT', env('AWS_TEMPORARY_URL')),
             'key' => env('AWS_ACCESS_KEY_ID'),
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
             'region' => env('AWS_DEFAULT_REGION'),

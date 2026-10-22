@@ -82,6 +82,36 @@ services:
       - herbarium
     restart: unless-stopped
 
+  # One-shot: SeaweedFS doesn't create buckets on first access, and nothing
+  # else does either, so a fresh seaweed-data volume would make every S3 call
+  # fail with NoSuchBucket. Retries until the master/filer are up, creates
+  # $AWS_BUCKET if missing, then exits. Safe to re-run (checks first).
+  seaweed-init:
+    image: chrislusf/seaweedfs:4.40
+    user: "0:0"
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        B="$${AWS_BUCKET:-herbarium}"
+        for i in $$(seq 1 60); do
+          if echo "s3.bucket.list" | weed shell -master=seaweedfs:9333 2>/dev/null | grep -qw "$$B"; then
+            echo "bucket $$B ready"
+            exit 0
+          fi
+          echo "creating bucket $$B (attempt $$i)..."
+          echo "s3.bucket.create -name $$B" | weed shell -master=seaweedfs:9333 >/dev/null 2>&1 || true
+          sleep 2
+        done
+        echo "could not create bucket $$B" >&2
+        exit 1
+    env_file:
+      - ./herbarium_digitisation/.env
+    depends_on:
+      - seaweedfs
+    networks:
+      - herbarium
+    restart: 'no'
+
   pgsql:
     image: postgres:17-alpine
     environment:
@@ -91,7 +121,7 @@ services:
       # that .env file via env_file the way the app containers do.
       POSTGRES_DB: herbarium_db
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgrespassword123
+      POSTGRES_PASSWORD: postgres
     volumes:
       - herbarium-pgdata:/var/lib/postgresql/data
     networks:
@@ -127,12 +157,14 @@ services:
         if [ "${SEED_DATA:-false}" = "true" ]; then
           php artisan storage:migrate-to-s3
           php artisan db:seed --force
-          php artisan herbarium:generate-thumbnails
-          php artisan sample:generate-thumbnails
+          php -d memory_limit=-1 artisan herbarium:generate-thumbnails
+          php -d memory_limit=-1 artisan sample:generate-thumbnails
         fi
     depends_on:
       pgsql:
         condition: service_healthy
+      seaweed-init:
+        condition: service_completed_successfully
     restart: 'no'
 
   app:

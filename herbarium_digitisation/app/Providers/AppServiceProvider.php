@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Filesystem\PublicSigningS3Adapter;
 use App\Models\ExtractJob;
 use App\Policies\DigitisationJobPolicy;
 use App\Services\ColourCorrectionService;
@@ -14,10 +15,12 @@ use App\Services\OcrJobStateService;
 use App\Services\OcrPipelineService;
 use App\Services\ResultProcessingService;
 use App\Services\UploadStorageService;
+use Aws\S3\S3Client;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -61,6 +64,28 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->registerPolicies();
+        $this->registerPublicSigningS3Driver();
+    }
+
+    /**
+     * Same as the stock `s3` driver, but presigned URLs are signed for
+     * `public_endpoint` (what browsers reach) instead of `endpoint` (what the
+     * containers reach). See PublicSigningS3Adapter for why.
+     */
+    protected function registerPublicSigningS3Driver(): void
+    {
+        Storage::extend('s3-public-signing', function ($app, array $config) {
+            $base = $app['filesystem']->createS3Driver($config);
+            $s3Config = $base->getConfig();
+
+            $signingClient = new S3Client(array_merge($s3Config, [
+                'endpoint' => $config['public_endpoint'] ?? $s3Config['endpoint'] ?? null,
+            ]));
+
+            return new PublicSigningS3Adapter(
+                $base->getDriver(), $base->getAdapter(), $s3Config, $base->getClient(), $signingClient,
+            );
+        });
     }
 
     /**

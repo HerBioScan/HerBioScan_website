@@ -73,16 +73,11 @@ COPY --from=frontend /var/www/html/vendor ./vendor
 # Copy frontend build
 COPY --from=frontend /var/www/html/public/build ./public/build
 
-<<<<<<< Updated upstream
-# Upload limits (php:*-cli ships none, so defaults would be 2 MB / 8 MB)
-COPY docker/app/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
-=======
 # Host's bootstrap/cache/*.php (excluded above) was generated against a
 # full dev+prod composer install -- regenerate against this image's
 # actual --no-dev vendor so it doesn't reference packages that were
 # never installed here.
 RUN php artisan package:discover --ansi
->>>>>>> Stashed changes
 
 # Make entrypoint executable
 RUN chmod +x docker/app/entrypoint.sh
