@@ -10,8 +10,8 @@ repo, regardless of what folder it's uploaded under.
 
 Usage:
     pip install huggingface_hub
-    python util/fetch_models.py                # download everything missing
-    python util/fetch_models.py --check-only   # report what's missing, download nothing
+    python fetch_models.py                # download everything missing
+    python fetch_models.py --check-only   # report what's missing, download nothing
 """
 import argparse
 import shutil
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from huggingface_hub import hf_hub_download
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 HF_REPO_ID = "BlueSR/HerbaScan_Weights"
 
 # Confirmed uploaded (see README_MASTER.md §7.1 / the HF repo's ai_service_identification/models/ folder).
