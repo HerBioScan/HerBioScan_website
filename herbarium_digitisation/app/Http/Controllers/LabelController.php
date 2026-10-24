@@ -72,10 +72,33 @@ class LabelController extends Controller
             'coordinates' => $sheet->coordinates ?? '',
             'institution' => $sheet->institution_name ?? '',
             'collector' => $sheet->collector_name ?? '',
-            'collection_date' => $sheet->collection_date?->format('Y-m-d') ?? '',
+            'collection_date' => $this->formatStoredCollectionDate($sheet),
             'habitat' => $sheet->habitat ?? '',
             'notes' => $sheet->plant_description ?? '',
         ]);
+    }
+
+    /**
+     * collection_date is always a full DATETIME in the database (see
+     * app/Support/PartialDate.php - there's no partial-date column type),
+     * with day and/or month padded to a fixed placeholder when only known
+     * to year or year-month precision. Reduce it back down using
+     * collection_date_precision before handing it to the editor, so this
+     * matches exactly what the date picker itself reads/writes
+     * (resources/js/lib/collectionDate.ts) - returning the padded
+     * "Y-m-d" as-is would silently present that placeholder day as real.
+     */
+    private function formatStoredCollectionDate(HerbariumSheets $sheet): string
+    {
+        if ($sheet->collection_date === null) {
+            return '';
+        }
+
+        return match ($sheet->collection_date_precision) {
+            'year' => $sheet->collection_date->format('Y'),
+            'month' => $sheet->collection_date->format('Y-m'),
+            default => $sheet->collection_date->format('Y-m-d'),
+        };
     }
 
     /**

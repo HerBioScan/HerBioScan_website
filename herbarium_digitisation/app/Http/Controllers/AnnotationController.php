@@ -6,6 +6,7 @@ use App\Models\AnnotationBatch;
 use App\Models\HerbariumSheetEdit;
 use App\Models\HerbariumSheets;
 use App\Models\OcrAnnotation;
+use App\Support\PartialDate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -31,7 +32,7 @@ class AnnotationController extends Controller
     {
         $annotations = OcrAnnotation::query()
             ->with('annotator:user_id,name')
-            ->where('status', 'done')
+            ->where('status', 'saved')
             ->latest()
             ->get()
             ->map(fn (OcrAnnotation $annotation) => [
@@ -145,7 +146,7 @@ class AnnotationController extends Controller
     {
         $annotations = OcrAnnotation::query()
             ->with('annotator:user_id,name')
-            ->where('status', 'done')
+            ->where('status', 'saved')
             ->orderBy('annotation_id')
             ->get();
 
@@ -158,7 +159,7 @@ class AnnotationController extends Controller
     }
 
     /**
-     * Download every "done" annotation in one batch as a zip (same folder-per-
+     * Download every "saved" annotation in one batch as a zip (same folder-per-
      * image layout as export() above, just scoped to this batch instead of
      * every annotation). Batch-owned annotations are already gated to their
      * owner everywhere else (authorizeBatchOwner()); same check here since
@@ -175,7 +176,7 @@ class AnnotationController extends Controller
         $annotations = OcrAnnotation::query()
             ->with('annotator:user_id,name')
             ->where('batch_id', $batch->batch_id)
-            ->where('status', 'done')
+            ->where('status', 'saved')
             ->orderBy('annotation_id')
             ->get();
 
@@ -407,7 +408,7 @@ class AnnotationController extends Controller
             'concat_image'          => ['nullable', 'image', 'max:51200'],
             'remove_original_image' => ['nullable', 'boolean'],
             'remove_concat_image'   => ['nullable', 'boolean'],
-            'status'                => ['nullable', 'in:draft,done'],
+            'status'                => ['nullable', 'in:draft,saved'],
         ]);
 
         $this->authorizeBatchOwner($request, $annotation);
@@ -491,14 +492,14 @@ class AnnotationController extends Controller
 
     /**
      * Push the annotator's corrections onto the live herbarium_sheets record
-     * - but only once the annotation is marked "done", so in-progress drafts
+     * - but only once the annotation is marked "saved", so in-progress drafts
      * never leave the sheet half-corrected. A blank field is left untouched
      * rather than clearing existing sheet data (the annotator may simply not
      * have filled in every field).
      */
     private function syncToHerbariumSheet(OcrAnnotation $annotation, ?int $editedBy): void
     {
-        if ($annotation->herbarium_sheet_id === null || $annotation->status !== 'done') {
+        if ($annotation->herbarium_sheet_id === null || $annotation->status !== 'saved') {
             return;
         }
 
@@ -515,10 +516,23 @@ class AnnotationController extends Controller
                 }
             }
 
-            if (isset($updates['collection_date']) && strtotime($updates['collection_date']) === false) {
-                // Human-corrected OCR text isn't guaranteed to be a parseable
-                // date - drop it rather than let the model's datetime cast throw.
-                unset($updates['collection_date']);
+            if (isset($updates['collection_date'])) {
+                // The picker only ever writes "YYYY", "YYYY-MM" or
+                // "YYYY-MM-DD" - PartialDate parses those strictly so a
+                // reduced value is padded with a fixed placeholder day/month
+                // rather than Carbon::parse()/strtotime()'s default of
+                // silently filling it in with TODAY's, which would make this
+                // non-reproducible (same input, different stored date
+                // depending on when it happened to be saved).
+                $parsedDate = PartialDate::parse($updates['collection_date']);
+                if ($parsedDate === null) {
+                    // Not parseable at all - drop it rather than let the
+                    // model's datetime cast throw.
+                    unset($updates['collection_date']);
+                } else {
+                    $updates['collection_date'] = $parsedDate->date;
+                    $updates['collection_date_precision'] = $parsedDate->precision;
+                }
             }
 
             // Diff against what's there now, before applying anything - an
@@ -530,9 +544,12 @@ class AnnotationController extends Controller
                 $oldValue = $oldValue instanceof \DateTimeInterface
                     ? Carbon::instance($oldValue)->toDateString()
                     : $oldValue;
+                $comparableNewValue = $newValue instanceof \DateTimeInterface
+                    ? Carbon::instance($newValue)->toDateString()
+                    : $newValue;
 
-                if ((string) $oldValue !== (string) $newValue) {
-                    $changes[$column] = ['old' => $oldValue, 'new' => $newValue];
+                if ((string) $oldValue !== (string) $comparableNewValue) {
+                    $changes[$column] = ['old' => $oldValue, 'new' => $comparableNewValue];
                 }
             }
 
@@ -554,7 +571,7 @@ class AnnotationController extends Controller
 
         // This annotation was only ever a staging area for editing the sheet
         // - now that it's synced, herbarium_sheets is the single source of
-        // truth. Keeping a frozen "done" copy around would let the two drift
+        // truth. Keeping a frozen "saved" copy around would let the two drift
         // out of sync the next time the sheet is edited elsewhere, so it's
         // deleted rather than kept like a normal (non-sheet-linked) annotation.
         //

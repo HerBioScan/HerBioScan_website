@@ -1,5 +1,6 @@
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
+import type { Layer } from 'leaflet';
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -126,27 +127,52 @@ const MapWrap = styled.div`
         font-family: inherit;
         cursor: crosshair;
     }
+
+    /* Plain floating text, not Leaflet's default speech-bubble tooltip box -
+       see Basemap()'s per-country bindTooltip(). */
+    .coordinate-picker-country-label {
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        padding: 0;
+        margin: 0;
+        font-weight: 700;
+        font-size: 0.68rem;
+        letter-spacing: 0.02em;
+        color: #4a4a4a;
+        text-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.85),
+            0 -1px 0 rgba(255, 255, 255, 0.85),
+            1px 0 0 rgba(255, 255, 255, 0.85),
+            -1px 0 0 rgba(255, 255, 255, 0.85);
+        pointer-events: none;
+    }
+
+    .coordinate-picker-country-label::before {
+        display: none;
+    }
 `;
 
-const HoverBox = styled.div`
-    position: absolute;
-    bottom: 0.6rem;
-    left: 0.6rem;
-    z-index: 10;
-    background: ${(p) => p.theme.cardBg}cc;
-    backdrop-filter: blur(2px);
+const InfoBoxRow = styled.div`
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.75rem;
+`;
+
+const InfoBox = styled.div`
+    background: ${(p) => p.theme.cardBg};
     border: 1px solid ${(p) => p.theme.mutedText}40;
     border-radius: 0.5rem;
     padding: 0.35rem 0.6rem;
     font-family: monospace;
     font-size: ${typography.sizes.small};
     color: ${(p) => p.theme.text};
-    pointer-events: none;
     white-space: nowrap;
 `;
 
 const InstructionsText = styled.p`
-    margin: 0.75rem 0 0;
+    margin: 0.5rem 0 0;
     font-size: ${typography.sizes.small};
     color: ${(p) => p.theme.mutedText};
 `;
@@ -244,6 +270,29 @@ function RightDragPan() {
     return null;
 }
 
+// A country's lat/lng bounding-box area (very roughly - good enough for "is
+// this country big enough on screen to be worth labelling", not an actual
+// projected area) - skips tiny nations/city-states so the label layer
+// doesn't turn into unreadable overlapping text at a wide zoom.
+const MIN_LABEL_BBOX_DEGREES_SQUARED = 2;
+
+function labelEachCountry(feature: any, layer: Layer) {
+    const name = feature?.properties?.name;
+    if (!name || !('getBounds' in layer)) return;
+
+    const bounds = (layer as L.Polygon).getBounds();
+    const area =
+        (bounds.getNorth() - bounds.getSouth()) * (bounds.getEast() - bounds.getWest());
+    if (area < MIN_LABEL_BBOX_DEGREES_SQUARED) return;
+
+    layer.bindTooltip(name, {
+        permanent: true,
+        direction: 'center',
+        className: 'coordinate-picker-country-label',
+        interactive: false,
+    });
+}
+
 function Basemap() {
     return (
         <Pane name="coordinatePickerBasemap" style={{ zIndex: 350 }}>
@@ -262,10 +311,11 @@ function Basemap() {
                 style={{
                     fillColor: 'transparent',
                     fillOpacity: 0,
-                    color: '#8fa87f',
-                    weight: 0.4,
+                    color: '#5a7a5a',
+                    weight: 1,
                 }}
                 interactive={false}
+                onEachFeature={labelEachCountry}
             />
         </Pane>
     );
@@ -336,13 +386,20 @@ export function CoordinateMapModal({
                             />
                         )}
                     </MapContainer>
+                </MapWrap>
 
-                    <HoverBox>
+                <InfoBoxRow>
+                    <InfoBox>
                         {hover
                             ? `${t('annotate.editor.coordinateMap.hoverLabel')} ${hover.lat.toFixed(5)}, ${hover.lng.toFixed(5)}`
                             : t('annotate.editor.coordinateMap.hoverPlaceholder')}
-                    </HoverBox>
-                </MapWrap>
+                    </InfoBox>
+                    <InfoBox>
+                        {hasPoint
+                            ? `${t('annotate.editor.coordinateMap.pickedLabel')} ${(lat as number).toFixed(5)}, ${(lng as number).toFixed(5)}`
+                            : t('annotate.editor.coordinateMap.pickedPlaceholder')}
+                    </InfoBox>
+                </InfoBoxRow>
 
                 <InstructionsText>
                     {t('annotate.editor.coordinateMap.instructions')}

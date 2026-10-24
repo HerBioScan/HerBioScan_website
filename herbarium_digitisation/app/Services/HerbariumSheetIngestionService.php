@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Models\ExtractJobImage;
 use App\Models\HerbariumSheets;
-use Carbon\Carbon;
+use App\Support\PartialDate;
 
 class HerbariumSheetIngestionService
 {
@@ -42,6 +42,8 @@ class HerbariumSheetIngestionService
             $longitude = $resolved['longitude'];
         }
 
+        $collectionDate = PartialDate::parse($editableDetails['collection_date'] ?? '');
+
         $attributes = array_filter([
             'family_name' => $this->nullableValue($editableDetails['family'] ?? null),
             'vernacular_name' => $this->nullableValue($editableDetails['vernacular_name'] ?? null),
@@ -59,7 +61,8 @@ class HerbariumSheetIngestionService
             'latitude' => $latitude,
             'longitude' => $longitude,
             'institution_name' => $this->nullableValue($editableDetails['institution'] ?? null),
-            'collection_date' => $this->parseDate($editableDetails['collection_date'] ?? ''),
+            'collection_date' => $collectionDate?->date,
+            'collection_date_precision' => $collectionDate?->precision,
             'modified_date' => now(),
         ], fn ($value) => $value !== null);
 
@@ -114,20 +117,6 @@ class HerbariumSheetIngestionService
         }
 
         return [null, null];
-    }
-
-    private function parseDate(string $raw): ?Carbon
-    {
-        $raw = trim($raw);
-        if ($raw === '') {
-            return null;
-        }
-
-        try {
-            return Carbon::parse($raw);
-        } catch (\Throwable) {
-            return null;
-        }
     }
 
     private function nullableValue(?string $value): ?string

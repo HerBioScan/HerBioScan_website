@@ -56,7 +56,7 @@ it('scopes a batch export to that batch only, with a labels.json per image folde
     $batch = AnnotationBatch::create(['name' => 'Kepong run', 'total_entries' => 1, 'owner_id' => $user->user_id]);
 
     $inBatch = OcrAnnotation::create([
-        'batch_id' => $batch->batch_id, 'status' => 'done', 'source_filename' => 'a/1',
+        'batch_id' => $batch->batch_id, 'status' => 'saved', 'source_filename' => 'a/1',
         'raw_ocr_text' => 'Family: Dipterocarpaceae',
         'edited_details' => ['family' => 'Dipterocarpaceae'],
         'annotator_id' => $user->user_id,
@@ -64,7 +64,7 @@ it('scopes a batch export to that batch only, with a labels.json per image folde
 
     // Standalone (no batch_id) - must NOT show up in the batch's export.
     $standalone = OcrAnnotation::create([
-        'status' => 'done', 'raw_ocr_text' => 'Locality: Bukit Tiban',
+        'status' => 'saved', 'raw_ocr_text' => 'Locality: Bukit Tiban',
         'edited_details' => ['locality' => 'Bukit Tiban'],
         'annotator_id' => $user->user_id,
     ]);

@@ -46,6 +46,33 @@ DATE_PATTERNS = [
     ("roman_month", re.compile(rf"\b\d{{1,2}}\s?[./\-]?\s?{_ROMAN_MONTH}\s?[./\-]?\s?\d{{2,4}}\b")),
 ]
 
+# A bare year, e.g. "1985" with nothing else - format guide calls this "a
+# weak date; use it only if nothing better appears" (see find_dates()). The
+# lookahead keeps it from firing on an elevation reading that happens to
+# fall in a plausible specimen-collection year range ("Alt. 1950 m"); a
+# second check against ELEVATION's own spans in find_dates() catches the
+# rest (units separated from the number by more than the lookahead covers).
+YEAR_ONLY = re.compile(
+    r"\b(1[789]\d{2}|20\d{2})\b(?!\s*(?:m\b|m\.|meters?|metres?|ft\b|feet))",
+    re.IGNORECASE,
+)
+
+# How much of a resolved date each pattern family actually attests to - a
+# "month_year" match ("June 1985") never saw a day digit, so its parsed date
+# only has a fabricated day=1 standing in for "unknown"; _reduced_iso() uses
+# this to strip that fabrication back out before anything downstream (this
+# pipeline's canonical/locked value, Laravel's collection_date column) can
+# mistake it for an observed day.
+_PRECISION_BY_LABEL = {
+    "day_month_year": "day",
+    "month_day_year": "day",
+    "month_year": "month",
+    "numeric_same_sep": "day",
+    "numeric_mixed_sep": "day",
+    "roman_month": "day",
+    "year_only": "year",
+}
+
 BINOMIAL = re.compile(
     r"\b([A-Z][a-z]{2,})\s+(?:(?:aff|cf|sp|subsp|var)\.?\s+)?([a-z][a-z\-]{2,})\b"
 )
@@ -117,9 +144,27 @@ def _safe_date(year: int, month: int, day: int) -> Optional[date]:
         return None
 
 
+def _reduced_iso(resolved: date, precision: str) -> str:
+    """Formats a resolved date back down to only the precision the source
+    text actually supported - "1985", "1985-06" or the full "1985-06-19" -
+    instead of a full date that silently invents a day and/or month."""
+    if precision == "year":
+        return f"{resolved.year:04d}"
+    if precision == "month":
+        return f"{resolved.year:04d}-{resolved.month:02d}"
+    return resolved.isoformat()
+
+
 def _numeric_date(text: str) -> Optional[date]:
-    """3 numeric groups, e.g. '14.6.66', '2024-05-04', '30,10,69'."""
+    """3 numeric groups, e.g. '14.6.66', '2024-05-04', '30,10,69'. Also
+    accepts a single bare 4-digit group ("1985") - only ever reached via the
+    YEAR_ONLY pattern, since every other DATE_PATTERNS family requires at
+    least two separators (so always has 3+ numeric groups) or a roman
+    numeral; day/month default to 1 and are discarded again by
+    _reduced_iso() once find_dates() sees this came from "year_only"."""
     groups = re.findall(r"\d+", text)
+    if len(groups) == 1 and len(groups[0]) == 4:
+        return _safe_date(int(groups[0]), 1, 1)
     if len(groups) != 3:
         return None
 
@@ -171,37 +216,66 @@ def parse_date_candidate(text: str) -> Optional[date]:
 
 
 def find_dates(text: str) -> list:
-    spans = []
-    for _, pattern in DATE_PATTERNS:
-        spans.extend((m.start(), m.end()) for m in pattern.finditer(text))
+    spans = []  # (start, end, pattern label)
+    for label, pattern in DATE_PATTERNS:
+        spans.extend((m.start(), m.end(), label) for m in pattern.finditer(text))
+
+    # Bare years are checked separately so they can be excluded from
+    # anywhere ELEVATION already claimed ("Alt. 1950 m") - YEAR_ONLY's own
+    # lookahead only catches the unit sitting directly against the number.
+    elevation_spans = [(m.start(), m.end()) for m in ELEVATION.finditer(text)]
+    for m in YEAR_ONLY.finditer(text):
+        if any(e0 <= m.start() and m.end() <= e1 for e0, e1 in elevation_spans):
+            continue
+        spans.append((m.start(), m.end(), "year_only"))
+
     # Keep only spans not contained in a longer one ("June 1985" inside "3 June 1985").
     keep = [
         s for s in spans
-        if not any(o != s and o[0] <= s[0] and s[1] <= o[1] for o in spans)
+        if not any((o[0], o[1]) != (s[0], s[1]) and o[0] <= s[0] and s[1] <= o[1] for o in spans)
     ]
-    candidates = [
-        Candidate("collection_date", _norm(text[a:b]), a, b)
-        for a, b in sorted(set(keep))
-        if _norm(text[a:b])
-    ]
+
+    candidates = []
+    label_by_range: dict = {}
+    for a, b, label in sorted(set(keep)):
+        if (a, b) in label_by_range:
+            continue  # another pattern already claimed this exact span
+        value = _norm(text[a:b])
+        if not value:
+            continue
+        label_by_range[(a, b)] = label
+        candidates.append(Candidate("collection_date", value, a, b))
 
     # Multiple dates can appear on one label (collection date, determination
     # date, etc). Parse each and lock the latest one so Pass 2 doesn't have to
     # guess between them - candidates that fail to parse are left unlocked,
     # still visible as hints. The locked candidate's `canonical` is set to the
-    # parsed ISO date, not left as the raw OCR text: Pass1Result.locked()
-    # already prefers `canonical` (it's the same slot taxonomy-corrected
-    # species use), and pass2_llm.py unconditionally promotes a locked value
-    # to the final "original" - so this is what the pipeline ends up handing
-    # Laravel, in a form Carbon::parse() can resolve unambiguously instead of
-    # relying on the LLM's free-text reformatting (resources/categorization_
+    # parsed date reduced back down to only the precision the label actually
+    # showed ("1985", "1985-06" or "1985-06-19"), not a full fabricated date:
+    # Pass1Result.locked() already prefers `canonical` (it's the same slot
+    # taxonomy-corrected species use), and pass2_llm.py unconditionally
+    # promotes a locked value to the final "original" - so this is what the
+    # pipeline ends up handing Laravel, which must parse the reduced form the
+    # same way (see HerbariumSheetIngestionService::parseDate()) rather than
+    # treat it as an ordinary free-text date (resources/categorization_
     # guide/rules/collection_date_formats.yaml's "suggestion" convention).
-    parsed = [(c, parse_date_candidate(c.text)) for c in candidates]
-    resolved = [(c, d) for c, d in parsed if d is not None]
-    if resolved:
-        latest_candidate, latest_date = max(resolved, key=lambda pair: pair[1])
+    parsed = []
+    for c in candidates:
+        resolved = parse_date_candidate(c.text)
+        if resolved is None:
+            continue
+        precision = _PRECISION_BY_LABEL.get(label_by_range[(c.start, c.end)], "day")
+        parsed.append((c, resolved, precision))
+
+    if parsed:
+        # A bare year is the weakest signal (format guide: "use it only if
+        # nothing better appears") - prefer any day/month-precision match
+        # over it even if the bare year is chronologically later.
+        strong = [p for p in parsed if p[2] != "year"]
+        pool = strong or parsed
+        latest_candidate, latest_date, latest_precision = max(pool, key=lambda p: p[1])
         latest_candidate.locked = True
-        latest_candidate.canonical = latest_date.isoformat()
+        latest_candidate.canonical = _reduced_iso(latest_date, latest_precision)
 
     return candidates
 

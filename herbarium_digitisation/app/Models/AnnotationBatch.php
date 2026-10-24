@@ -30,7 +30,7 @@ class AnnotationBatch extends Model
 
     /**
      * Progress summary for the batch list; expects annotations_count and
-     * done_count to be loaded (see summariesFor()).
+     * saved_count to be loaded (see summariesFor()).
      */
     public function toSummary(): array
     {
@@ -39,7 +39,7 @@ class AnnotationBatch extends Model
             'name'      => $this->name,
             'total'     => $this->total_entries,
             'uploaded'  => $this->annotations_count,
-            'done'      => $this->done_count,
+            'saved'     => $this->saved_count,
             'createdAt' => $this->created_at?->format('d/m/Y H:i'),
         ];
     }
@@ -54,7 +54,7 @@ class AnnotationBatch extends Model
             ->where('owner_id', $ownerId)
             ->withCount([
                 'annotations',
-                'annotations as done_count' => fn ($query) => $query->where('status', 'done'),
+                'annotations as saved_count' => fn ($query) => $query->where('status', 'saved'),
             ])
             ->latest()
             ->get();

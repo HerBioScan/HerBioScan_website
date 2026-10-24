@@ -10,11 +10,13 @@ import React, {
 import styled, { keyframes } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { CollectionDatePicker } from '@/components/CollectionDatePicker';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WorkflowStepper } from '@/components/workflow-stepper';
+import { parseDecimalCoordinates } from '@/lib/coordinates';
+import { resolveXsrfCookie } from '@/lib/csrf';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatElapsedDuration } from '@/lib/formatElapsedDuration';
-import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
 import {
@@ -31,6 +33,12 @@ import {
     ZoomButton,
     typography,
 } from '@/styles/shared';
+
+// Lazy: CoordinatePicker pulls in leaflet + the bundled world-atlas basemap
+// data (~450KB gzip, see components/CoordinateMapModal.tsx) - a static
+// import here would force every visit to this review page to eagerly fetch
+// that, even for someone who never opens the map popup.
+const CoordinatePicker = React.lazy(() => import('@/components/CoordinatePicker'));
 
 type OcrImageResult = {
     image_id: number;
@@ -614,6 +622,20 @@ const InputGroup = styled.div`
         }
     }
 `;
+
+// Suspense fallback while the lazy-loaded CoordinatePicker chunk is being
+// fetched - matches the height of its own field+button row so the form
+// doesn't jump once it's ready.
+const MapPlaceholder = styled.div`
+    height: 2.6rem;
+    border-radius: 0.6rem;
+    border: 1.5px solid ${(p) => p.theme.mutedText}40;
+    background: ${(p) => p.theme.cardBg};
+`;
+
+function MapLoadingPlaceholder() {
+    return <MapPlaceholder />;
+}
 
 const SaveButton = styled.button`
     width: 100%;
@@ -2733,6 +2755,16 @@ export default function Digitisation1() {
         }));
     };
 
+    // Same update as handleInputChange, for CollectionDatePicker/
+    // CoordinatePicker - their onChange hands back a plain value, not a
+    // ChangeEvent, since neither is a native <input>.
+    const handleFieldValueChange = (name: string, value: string) => {
+        setFormData((prev) => ({
+            ...prev,
+            [name]: value,
+        }));
+    };
+
     const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
 
@@ -3255,17 +3287,52 @@ export default function Digitisation1() {
                                                       <label>
                                                           {t(`ocrResults.fields.${fieldKey}`)}
                                                       </label>
-                                                      <input
-                                                          type="text"
-                                                          name={fieldKey}
-                                                          placeholder={t('ocrResults.enterPlaceholder', {
-                                                              field: t(`ocrResults.fields.${fieldKey}`),
-                                                          })}
-                                                          value={fieldValue}
-                                                          onChange={
-                                                              handleInputChange
-                                                          }
-                                                      />
+                                                      {fieldKey === 'collection_date' ? (
+                                                          // Year/Month/Day selects, not free text -
+                                                          // see annotate.tsx's structured-fields editor
+                                                          // for why (herbarium_sheets.collection_date is
+                                                          // a real DATETIME column with no partial-date
+                                                          // type, so typing a full date here would tempt
+                                                          // a guessed day/month into looking observed).
+                                                          <CollectionDatePicker
+                                                              idPrefix={`ocr-field-${fieldKey}`}
+                                                              value={fieldValue}
+                                                              onChange={(value) =>
+                                                                  handleFieldValueChange(fieldKey, value)
+                                                              }
+                                                          />
+                                                      ) : fieldKey === 'coordinates' ? (
+                                                          <React.Suspense fallback={<MapLoadingPlaceholder />}>
+                                                              <CoordinatePicker
+                                                                  // Remounts (and so resets to the right
+                                                                  // initial view) when the reviewer picks a
+                                                                  // different image - MapContainer doesn't
+                                                                  // recenter an already-mounted map just
+                                                                  // because its lat/lng props change.
+                                                                  key={`coord-${selectedImageId ?? 'none'}`}
+                                                                  lat={parseDecimalCoordinates(fieldValue)?.lat ?? null}
+                                                                  lng={parseDecimalCoordinates(fieldValue)?.lng ?? null}
+                                                                  onPick={(lat, lng) =>
+                                                                      handleFieldValueChange(
+                                                                          fieldKey,
+                                                                          `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+                                                                      )
+                                                                  }
+                                                              />
+                                                          </React.Suspense>
+                                                      ) : (
+                                                          <input
+                                                              type="text"
+                                                              name={fieldKey}
+                                                              placeholder={t('ocrResults.enterPlaceholder', {
+                                                                  field: t(`ocrResults.fields.${fieldKey}`),
+                                                              })}
+                                                              value={fieldValue}
+                                                              onChange={
+                                                                  handleInputChange
+                                                              }
+                                                          />
+                                                      )}
                                                   </InputGroup>
                                               ),
                                           )}

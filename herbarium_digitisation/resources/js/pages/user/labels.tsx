@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { formatCollectionDateForDisplay } from '@/lib/collectionDate';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { emptyFields, mmToPt } from '@/lib/herbariumFields';
 import type { CanonicalFieldKey } from '@/lib/herbariumFields';
@@ -300,8 +301,14 @@ export default function LabelsPage() {
             ...allFieldValues,
             locality: join(fields.locality, fields.coordinates),
             habitat: join(extraFields.habitat, fields.elevation),
+            // fields.collection_date is the reduced-ISO storage form
+            // ("1985", "1985-06", "1985-06-19") the picker reads/writes -
+            // fillHerbariumLabel draws field values verbatim, so without this
+            // a year-only date would print as "1985-01-01" on the label
+            // itself, the padded placeholder shown as if it were the real day.
+            collection_date: formatCollectionDateForDisplay(fields.collection_date),
         };
-    }, [allFieldValues, fields.locality, fields.coordinates, fields.elevation, extraFields.habitat]);
+    }, [allFieldValues, fields.locality, fields.coordinates, fields.elevation, fields.collection_date, extraFields.habitat]);
 
     // Live preview: regenerates a few hundred ms after the user stops typing
     // or changes the size, so it stays in sync with the form without

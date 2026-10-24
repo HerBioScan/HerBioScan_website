@@ -21,6 +21,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { CollectionDatePicker } from '@/components/CollectionDatePicker';
 import { UploadIconBadge } from '@/components/upload-icon-badge';
 import {
     dismissBatchUploadResult,
@@ -137,7 +138,7 @@ type BatchListItem = {
     name: string;
     total: number;
     uploaded: number;
-    done: number;
+    saved: number;
     createdAt: string | null;
 };
 
@@ -145,7 +146,7 @@ type JobEntry = {
     id: number;
     sourceFilename: string | null;
     title: string | null;
-    status: 'draft' | 'done';
+    status: 'draft' | 'saved';
 };
 
 type ActiveJob = {
@@ -978,10 +979,10 @@ export default function AdminAnnotate() {
         }
     };
     const [activeJob, setActiveJob] = useState<ActiveJob | null>(null);
-    // 'done' filters the entry list below to just what's been saved so far,
+    // 'saved' filters the entry list below to just what's been saved so far,
     // so hitting "View saved entries" shows exactly that instead of the
-    // mixed draft/done list.
-    const [entryFilter, setEntryFilter] = useState<'all' | 'done'>('all');
+    // mixed draft/saved list.
+    const [entryFilter, setEntryFilter] = useState<'all' | 'saved'>('all');
     const entryListRef = useRef<HTMLDivElement>(null);
     const [autosaveState, setAutosaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
     const [batchFolderMessage, setBatchFolderMessage] = useState<
@@ -1033,7 +1034,7 @@ export default function AdminAnnotate() {
     // server, so autosave only fires for real edits.
     const lastSavedRef = useRef('');
     // Pace of this sitting, for the annotation time estimate.
-    const paceRef = useRef<{ startedAt: number | null; done: number }>({ startedAt: null, done: 0 });
+    const paceRef = useRef<{ startedAt: number | null; saved: number }>({ startedAt: null, saved: 0 });
     const uploadWasRunningRef = useRef(false);
 
     useEffect(() => {
@@ -1218,7 +1219,7 @@ export default function AdminAnnotate() {
         setScreen('editor');
     };
 
-    const handleSave = async (options?: { markDone?: boolean }) => {
+    const handleSave = async (options?: { markSaved?: boolean }) => {
         if (!rawText.trim()) {
             setStatusMsg({
                 type: 'error',
@@ -1234,7 +1235,7 @@ export default function AdminAnnotate() {
         formData.append('raw_ocr_text', rawText);
         formData.append('source_filename', sourceFilename);
         formData.append('title', title);
-        if (screen === 'job' || options?.markDone) formData.append('status', 'done');
+        if (screen === 'job' || options?.markSaved) formData.append('status', 'saved');
         Object.entries(fields).forEach(([key, value]) => {
             formData.append(`edited_details[${key}]`, value);
         });
@@ -1414,7 +1415,7 @@ export default function AdminAnnotate() {
         try {
             const job = (await apiFetch(`/api/annotation-batches/${id}`)) as ActiveJob;
             resetForm();
-            paceRef.current = { startedAt: null, done: 0 };
+            paceRef.current = { startedAt: null, saved: 0 };
             setActiveJob(job);
             setScreen('job');
             const first = job.entries.find((entry) => entry.status === 'draft') ?? job.entries[0];
@@ -1441,27 +1442,27 @@ export default function AdminAnnotate() {
         router.reload({ only: ['batches'] });
     };
 
-    // Called once the server has marked an entry done: update the list, then
+    // Called once the server has marked an entry saved: update the list, then
     // move to the next draft (or back to an empty editor when none remain).
-    const finishJobEntry = async (doneId: number) => {
+    const finishJobEntry = async (savedId: number) => {
         if (!activeJob) return;
-        paceRef.current.done += 1;
-        const doneIndex = activeJob.entries.findIndex((entry) => entry.id === doneId);
+        paceRef.current.saved += 1;
+        const savedIndex = activeJob.entries.findIndex((entry) => entry.id === savedId);
         const entries = activeJob.entries.map((entry) =>
-            entry.id === doneId ? { ...entry, status: 'done' as const } : entry,
+            entry.id === savedId ? { ...entry, status: 'saved' as const } : entry,
         );
         setActiveJob({ ...activeJob, entries });
         router.reload({ only: ['annotations', 'batches'] });
 
         const next =
-            entries.find((entry, i) => entry.status === 'draft' && i > doneIndex) ??
+            entries.find((entry, i) => entry.status === 'draft' && i > savedIndex) ??
             entries.find((entry) => entry.status === 'draft');
         if (next) {
             await loadAnnotation(next.id);
-            setStatusMsg({ type: 'success', text: t('annotate.msg.doneNext') });
+            setStatusMsg({ type: 'success', text: t('annotate.msg.savedNext') });
         } else {
             resetForm();
-            setStatusMsg({ type: 'success', text: t('annotate.msg.doneAll') });
+            setStatusMsg({ type: 'success', text: t('annotate.msg.savedAll') });
         }
     };
 
@@ -1502,15 +1503,15 @@ export default function AdminAnnotate() {
             ? originalImagePreview
             : concatImagePreview;
 
-    const jobDone = activeJob?.entries.filter((entry) => entry.status === 'done').length ?? 0;
+    const jobSaved = activeJob?.entries.filter((entry) => entry.status === 'saved').length ?? 0;
     const jobTotal = activeJob?.total ?? 0;
     const jobEta = formatEta(
         paceRef.current.startedAt,
-        paceRef.current.done,
-        paceRef.current.done + (jobTotal - jobDone),
+        paceRef.current.saved,
+        paceRef.current.saved + (jobTotal - jobSaved),
     );
-    const selectedJobEntryDone =
-        activeJob?.entries.find((entry) => entry.id === selectedId)?.status === 'done';
+    const selectedJobEntrySaved =
+        activeJob?.entries.find((entry) => entry.id === selectedId)?.status === 'saved';
     const autosaveLabel =
         autosaveState === 'saving'
             ? t('annotate.autosave.saving')
@@ -1612,12 +1613,12 @@ export default function AdminAnnotate() {
                         <BatchHeaderRow>
                             <SectionTitle style={{ margin: 0 }}>{activeJob.name}</SectionTitle>
                             <span style={{ fontWeight: 800 }}>
-                                {t('annotate.job.doneProgress', { done: jobDone, total: jobTotal })}
+                                {t('annotate.job.savedProgress', { saved: jobSaved, total: jobTotal })}
                                 {jobEta ? ` · ${jobEta}` : ''}
                             </span>
                         </BatchHeaderRow>
                         <ProgressTrack style={{ marginTop: 0, marginBottom: '1rem' }}>
-                            <ProgressFill $percent={jobTotal ? (jobDone / jobTotal) * 100 : 0} />
+                            <ProgressFill $percent={jobTotal ? (jobSaved / jobTotal) * 100 : 0} />
                         </ProgressTrack>
                         {activeJob.entries.length < jobTotal && (
                             <StatusBanner $type="error" style={{ marginTop: 0, marginBottom: '1rem' }}>
@@ -1635,13 +1636,13 @@ export default function AdminAnnotate() {
                             <ModeButton type="button" $active={entryFilter === 'all'} onClick={() => setEntryFilter('all')}>
                                 {t('annotate.job.filterAll', { n: activeJob.entries.length })}
                             </ModeButton>
-                            <ModeButton type="button" $active={entryFilter === 'done'} onClick={() => setEntryFilter('done')}>
-                                {t('annotate.job.filterSaved', { n: jobDone })}
+                            <ModeButton type="button" $active={entryFilter === 'saved'} onClick={() => setEntryFilter('saved')}>
+                                {t('annotate.job.filterSaved', { n: jobSaved })}
                             </ModeButton>
                         </div>
                         <EntryList ref={entryListRef}>
-                            {(entryFilter === 'done'
-                                ? activeJob.entries.filter((entry) => entry.status === 'done')
+                            {(entryFilter === 'saved'
+                                ? activeJob.entries.filter((entry) => entry.status === 'saved')
                                 : activeJob.entries
                             ).map((entry) => (
                                 <EntryRow
@@ -1654,12 +1655,12 @@ export default function AdminAnnotate() {
                                     <span className="path">
                                         {entry.title || entry.sourceFilename || `#${entry.id}`}
                                     </span>
-                                    <EntryBadge $saved={entry.status === 'done'}>
-                                        {entry.status === 'done' ? t('annotate.job.done') : t('annotate.job.draft')}
+                                    <EntryBadge $saved={entry.status === 'saved'}>
+                                        {entry.status === 'saved' ? t('annotate.job.saved') : t('annotate.job.draft')}
                                     </EntryBadge>
                                 </EntryRow>
                             ))}
-                            {entryFilter === 'done' && jobDone === 0 && (
+                            {entryFilter === 'saved' && jobSaved === 0 && (
                                 <MenuDescription style={{ padding: '0.75rem 0.9rem' }}>
                                     {t('annotate.job.noSavedYet')}
                                 </MenuDescription>
@@ -2011,24 +2012,26 @@ export default function AdminAnnotate() {
                                     <FieldLabel htmlFor={`field-${key}`}>
                                         {t(`annotate.fields.${key}`)}
                                     </FieldLabel>
-                                    <FieldInput
-                                        id={`field-${key}`}
-                                        // digitisation_pipeline now locks collection_date to a
-                                        // clean ISO (YYYY-MM-DD) string whenever Pass 1's regex
-                                        // parser can resolve it (see pass1_regex.py's find_dates())
-                                        // - a native date input understands that directly. An
-                                        // older/unparsed value that isn't exactly YYYY-MM-DD just
-                                        // renders blank here rather than erroring (the underlying
-                                        // text is untouched until the annotator actually picks a
-                                        // date), same as any browser date input with an invalid value.
-                                        type={key === 'collection_date' ? 'date' : 'text'}
-                                        value={fields[key]}
-                                        onChange={(e) =>
-                                            handleFieldChange(key, e.target.value)
-                                        }
-                                    />
-                                    {key === 'coordinates' && (
-                                        <div style={{ marginTop: '0.5rem' }}>
+                                    {key === 'collection_date' ? (
+                                        // Year/Month/Day selects, not free text - a label may only
+                                        // show "June 1985" or even just "1985" (see
+                                        // digitisation_pipeline's collection_date_formats.yaml), and
+                                        // herbarium_sheets.collection_date is a real DATETIME column
+                                        // with no partial-date type, so typing a full date here would
+                                        // tempt a guessed day/month into looking like an observed one.
+                                        // digitisation_pipeline's pass1_regex.py now locks this field
+                                        // to "YYYY" / "YYYY-MM" / "YYYY-MM-DD" (see find_dates()) -
+                                        // exactly what this picker reads and writes (lib/collectionDate.ts).
+                                        <CollectionDatePicker
+                                            idPrefix={`field-${key}`}
+                                            value={fields[key]}
+                                            onChange={(value) => handleFieldChange(key, value)}
+                                        />
+                                    ) : key === 'coordinates' ? (
+                                        // Just the picker's own coords-display + "Pick on map"
+                                        // row - no separate free-text input above it, that row
+                                        // already shows the current value (CoordinatePicker.tsx).
+                                        <>
                                             <React.Suspense fallback={<MapLoadingPlaceholder />}>
                                             <CoordinatePicker
                                                 // Forces a fresh mount (and so the right initial
@@ -2050,7 +2053,16 @@ export default function AdminAnnotate() {
                                             <MenuDescription style={{ marginTop: '0.35rem', fontSize: typography.sizes.small }}>
                                                 {t('annotate.fields.coordinatesHint')}
                                             </MenuDescription>
-                                        </div>
+                                        </>
+                                    ) : (
+                                        <FieldInput
+                                            id={`field-${key}`}
+                                            type="text"
+                                            value={fields[key]}
+                                            onChange={(e) =>
+                                                handleFieldChange(key, e.target.value)
+                                            }
+                                        />
                                     )}
                                 </div>
                             ))}
@@ -2064,9 +2076,9 @@ export default function AdminAnnotate() {
                                 {isSaving
                                     ? t('annotate.saving')
                                     : screen === 'job'
-                                      ? selectedJobEntryDone
+                                      ? selectedJobEntrySaved
                                           ? t('annotate.editor.saveNextDraft')
-                                          : t('annotate.editor.markDoneNext')
+                                          : t('annotate.editor.markSavedNext')
                                       : linkedSheetId !== null
                                         ? t('annotate.editor.saveDraft')
                                         : selectedId !== null
@@ -2076,7 +2088,7 @@ export default function AdminAnnotate() {
 
                             {linkedSheetId !== null && screen !== 'job' && (
                                 <PrimaryButton
-                                    onClick={() => handleSave({ markDone: true })}
+                                    onClick={() => handleSave({ markSaved: true })}
                                     disabled={isSaving || isLoadingDetail}
                                     style={{ background: '#166534' }}
                                     title={t('annotate.editor.updateSheetTitle')}
@@ -2090,11 +2102,11 @@ export default function AdminAnnotate() {
 
                         {screen === 'job' && (
                             <EditingBanner style={{ marginTop: '0.75rem', marginBottom: 0 }}>
-                                <span>{t('annotate.job.savedProgress', { done: jobDone, total: jobTotal })}</span>
+                                <span>{t('annotate.job.savedProgress', { saved: jobSaved, total: jobTotal })}</span>
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        setEntryFilter('done');
+                                        setEntryFilter('saved');
                                         entryListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                                     }}
                                 >
@@ -2288,7 +2300,7 @@ export default function AdminAnnotate() {
                                     const percent = uploading
                                         ? (upload.completed / upload.total) * 100
                                         : batch.total
-                                          ? (batch.done / batch.total) * 100
+                                          ? (batch.saved / batch.total) * 100
                                           : 0;
                                     const eta = uploading
                                         ? formatEta(upload.startedAt, upload.completed, upload.total)
@@ -2302,11 +2314,11 @@ export default function AdminAnnotate() {
                                             <td style={{ minWidth: '220px' }}>
                                                 {uploading
                                                     ? `${t('annotate.batches.uploading', {
-                                                          done: upload.completed,
+                                                          saved: upload.completed,
                                                           total: upload.total,
                                                       })}${eta ? ` · ${eta}` : ''}`
                                                     : t('annotate.batches.annotated', {
-                                                          done: batch.done,
+                                                          saved: batch.saved,
                                                           total: batch.total,
                                                       })}
                                                 <ProgressTrack>
@@ -2324,7 +2336,7 @@ export default function AdminAnnotate() {
                                             <td>{batch.createdAt ?? '—'}</td>
                                             <td>
                                                 <RowActions>
-                                                    {batch.done > 0 && (
+                                                    {batch.saved > 0 && (
                                                         <a
                                                             href={`/api/annotation-batches/${batch.id}/export`}
                                                             title={t('annotate.batches.downloadBatch')}

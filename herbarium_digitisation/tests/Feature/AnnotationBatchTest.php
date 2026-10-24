@@ -22,10 +22,10 @@ it('creates a batch first, then uploads entries as drafts keyed by folder path',
     expect($rows[0]->raw_ocr_text)->toBe('first again');
 
     $summary = AnnotationBatch::summariesFor($user->user_id)[0];
-    expect($summary['total'])->toBe(2)->and($summary['uploaded'])->toBe(1)->and($summary['done'])->toBe(0);
+    expect($summary['total'])->toBe(2)->and($summary['uploaded'])->toBe(1)->and($summary['saved'])->toBe(0);
 });
 
-it('keeps drafts out of the list and export until marked done', function () {
+it('keeps drafts out of the list and export until marked saved', function () {
     $user = User::factory()->create();
     $batch = AnnotationBatch::create(['name' => 'b', 'total_entries' => 1, 'owner_id' => $user->user_id]);
     $draft = OcrAnnotation::create([
@@ -36,7 +36,7 @@ it('keeps drafts out of the list and export until marked done', function () {
     $this->actingAs($user)->get('/manual-annotation')->assertInertia(fn ($page) => $page->has('annotations', 0)->has('batches', 1));
 
     $this->actingAs($user)->putJson("/api/annotations/{$draft->annotation_id}", [
-        'raw_ocr_text' => 'text', 'edited_details' => ['family' => 'F'], 'status' => 'done',
+        'raw_ocr_text' => 'text', 'edited_details' => ['family' => 'F'], 'status' => 'saved',
     ])->assertOk();
 
     $this->actingAs($user)->get('/manual-annotation')->assertInertia(fn ($page) => $page->has('annotations', 1));

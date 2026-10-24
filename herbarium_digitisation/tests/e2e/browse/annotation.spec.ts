@@ -40,7 +40,7 @@ test('create, read back, update, export, delete', async ({ page }) => {
     const updated = await requestAsSession(page, 'PUT', `/api/annotations/${id}`, {
         raw_ocr_text: 'edited text',
         edited_details: { scientific_name: 'Dipterocarpus alatus' },
-        status: 'done',
+        status: 'saved',
     });
     expect(updated.ok()).toBeTruthy();
     expect((await (await requestAsSession(page, 'GET', `/api/annotations/${id}`)).json()).rawOcrText).toBe('edited text');
