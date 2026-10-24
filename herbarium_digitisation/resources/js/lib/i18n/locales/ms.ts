@@ -853,6 +853,9 @@ export const ms: Dictionary = {
             institution: 'Institusi',
             collector: 'Pengumpul',
             collection_date: 'Tarikh Kutipan',
+            coordinatesEmpty: 'Tiada lokasi dipilih',
+            coordinatesPick: 'Pilih pada peta',
+            coordinatesHint: 'Guna "Pilih pada peta" untuk letakkan pin, atau taip koordinat terus di atas (lat, lng).',
         },
         menu: {
             startTitle: 'Mula Anotasi',
@@ -866,6 +869,10 @@ export const ms: Dictionary = {
                 'Sambung semula folder kelompok yang dimuat naik dari tempat anda berhenti — draf disimpan secara automatik.',
             batchCountOne: '1 kelompok',
             batchCountMany: '{{n}} kelompok',
+        },
+        viewToggle: {
+            individual: 'Individu',
+            perBatch: 'Mengikut Kelompok',
         },
         job: {
             doneProgress: '{{done}}/{{total}} selesai',
@@ -893,6 +900,35 @@ export const ms: Dictionary = {
             prefillPlaceholder: 'Kunci JSON prapengisian (kosong = tiada prapengisian)',
             prefillTitle:
                 'Kunci peringkat atas dalam fail .json setiap folder yang baris medannya mengisi medan berstruktur terlebih dahulu',
+            guide: {
+                title: 'Sebelum anda memuat naik satu kelompok',
+                reopen: 'Tunjukkan panduan',
+                dismiss: 'Faham, sembunyikan ini',
+                folderHeading: 'Setiap spesimen perlu folder sendiri',
+                folderRawOcr:
+                    'Mesti ada raw_ocr.txt — folder tanpanya dilangkau secara senyap.',
+                folderConcat:
+                    'concat.png/.jpg/.jpeg adalah pilihan — potongan kawasan gabungan yang dibaca oleh model OCR, bukan foto asal.',
+                folderOriginal:
+                    'Mana-mana fail imej lain menjadi foto "Original" — hanya yang pertama ditemui jika lebih daripada satu.',
+                folderJson:
+                    'Mana-mana fail .json dibaca untuk prapengisian. Lebih daripada satu .json dalam satu folder? Yang pertama mengikut susunan abjad akan digunakan — simpan hanya satu jika boleh.',
+                prefillHeading: 'Prapengisian daripada JSON',
+                prefillDefault:
+                    'Kunci lalai ialah field_validation — sepadan dengan format eksport aplikasi ini sendiri dan labels.json pipeline digitisasi.',
+                prefillFields:
+                    'Hanya medan ini boleh diprapengisi: species, genus, family, country, region, locality, elevation, coordinates, institution, collector, collection_date. Bukan vernacular_name.',
+                prefillShape:
+                    'Baris sesuatu medan boleh jadi teks ringkas, atau objek — jika objek, "suggestion"-nya digunakan, jika tiada kembali kepada "original".',
+                prefillBlank: 'Biarkan kunci prapengisian kosong untuk mematikan prapengisian sepenuhnya.',
+            },
+            coordinateMap: {
+                title: 'Pilih satu lokasi',
+                instructions: 'Klik untuk letakkan pin. Klik kanan dan seret untuk gerakkan peta, atau guna butang zum.',
+                hoverLabel: 'Kursor:',
+                hoverPlaceholder: 'Gerakkan tetikus di atas peta',
+                done: 'Selesai',
+            },
             uploadBatch: 'Muat naik {{n}} entri sebagai satu kelompok',
             anotherUploading:
                 'Kelompok lain masih dimuat naik — tunggu sehingga ia selesai dahulu.',
@@ -950,6 +986,7 @@ export const ms: Dictionary = {
             uploading: 'Memuat naik {{done}}/{{total}}',
             annotated: '{{done}}/{{total}} dianotasi',
             incomplete: 'Muat naik tidak lengkap — {{uploaded}}/{{total}} dimuat naik',
+            downloadBatch: 'Muat Turun Kelompok',
         },
         export: {
             titleOne: 'Pratonton Eksport (1 anotasi)',

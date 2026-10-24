@@ -188,12 +188,20 @@ def find_dates(text: str) -> list:
     # Multiple dates can appear on one label (collection date, determination
     # date, etc). Parse each and lock the latest one so Pass 2 doesn't have to
     # guess between them - candidates that fail to parse are left unlocked,
-    # still visible as hints.
+    # still visible as hints. The locked candidate's `canonical` is set to the
+    # parsed ISO date, not left as the raw OCR text: Pass1Result.locked()
+    # already prefers `canonical` (it's the same slot taxonomy-corrected
+    # species use), and pass2_llm.py unconditionally promotes a locked value
+    # to the final "original" - so this is what the pipeline ends up handing
+    # Laravel, in a form Carbon::parse() can resolve unambiguously instead of
+    # relying on the LLM's free-text reformatting (resources/categorization_
+    # guide/rules/collection_date_formats.yaml's "suggestion" convention).
     parsed = [(c, parse_date_candidate(c.text)) for c in candidates]
     resolved = [(c, d) for c, d in parsed if d is not None]
     if resolved:
-        latest_candidate, _ = max(resolved, key=lambda pair: pair[1])
+        latest_candidate, latest_date = max(resolved, key=lambda pair: pair[1])
         latest_candidate.locked = True
+        latest_candidate.canonical = latest_date.isoformat()
 
     return candidates
 

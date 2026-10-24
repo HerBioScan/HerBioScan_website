@@ -125,6 +125,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/api/annotation-batches', [AnnotationBatchController::class, 'index'])->name('annotation-batches.index');
     Route::post('/api/annotation-batches', [AnnotationBatchController::class, 'store'])->name('annotation-batches.store');
     Route::get('/api/annotation-batches/{batch}', [AnnotationBatchController::class, 'show'])->name('annotation-batches.show');
+    Route::get('/api/annotation-batches/{batch}/export', [AnnotationController::class, 'exportBatch'])->name('annotation-batches.export');
     Route::post('/api/annotation-batches/{batch}/entries', [AnnotationBatchController::class, 'storeEntry'])->middleware('throttle:300,1')->name('annotation-batches.entries.store');
     Route::delete('/api/annotation-batches/{batch}', [AnnotationBatchController::class, 'destroy'])->name('annotation-batches.destroy');
 });

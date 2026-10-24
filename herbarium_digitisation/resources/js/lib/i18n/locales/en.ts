@@ -839,6 +839,9 @@ export const en = {
             institution: 'Institution',
             collector: 'Collector',
             collection_date: 'Collection Date',
+            coordinatesEmpty: 'No location selected',
+            coordinatesPick: 'Pick on map',
+            coordinatesHint: 'Use "Pick on map" to drop a pin, or type coordinates directly above (lat, lng).',
         },
         menu: {
             startTitle: 'Start Annotation',
@@ -850,6 +853,10 @@ export const en = {
             batchesDesc: 'Resume an uploaded batch folder where you left off — drafts are autosaved.',
             batchCountOne: '1 batch',
             batchCountMany: '{{n}} batches',
+        },
+        viewToggle: {
+            individual: 'Individual',
+            perBatch: 'Per Batch',
         },
         job: {
             doneProgress: '{{done}}/{{total}} done',
@@ -875,6 +882,35 @@ export const en = {
             prefillPlaceholder: 'Prefill JSON key (blank = no prefill)',
             prefillTitle:
                 "Top-level key in each folder's .json file whose field rows prefill the structured fields",
+            guide: {
+                title: 'Before you upload a batch',
+                reopen: 'Show guide',
+                dismiss: 'Got it, hide this',
+                folderHeading: 'Each specimen needs its own folder',
+                folderRawOcr:
+                    'Must contain raw_ocr.txt — folders without it are skipped silently.',
+                folderConcat:
+                    'concat.png/.jpg/.jpeg is optional — the concatenated region crops the OCR model actually read, not the original photo.',
+                folderOriginal:
+                    'Any other image file becomes the "Original" photo — only the first one found if there\'s more than one.',
+                folderJson:
+                    'Any .json file is read for prefilling. More than one .json in a folder? Whichever sorts first alphabetically wins — keep just one if you can.',
+                prefillHeading: 'Prefilling from JSON',
+                prefillDefault:
+                    'Default key is field_validation — matches both this app\'s own export and the digitisation pipeline\'s labels.json.',
+                prefillFields:
+                    'Only these fields can be prefilled: species, genus, family, country, region, locality, elevation, coordinates, institution, collector, collection_date. Not vernacular_name.',
+                prefillShape:
+                    "A field's row can be a plain string, or an object — then its \"suggestion\" is used, falling back to \"original\".",
+                prefillBlank: 'Leave the prefill key blank to turn prefilling off entirely.',
+            },
+            coordinateMap: {
+                title: 'Pick a location',
+                instructions: 'Click to drop a pin. Right-click and drag to pan, or use the zoom buttons.',
+                hoverLabel: 'Cursor:',
+                hoverPlaceholder: 'Move the mouse over the map',
+                done: 'Done',
+            },
             uploadBatch: 'Upload {{n}} entries as a batch',
             anotherUploading: 'Another batch is still uploading — wait for it to finish first.',
             editing: 'Editing annotation #{{id}}',
@@ -929,6 +965,7 @@ export const en = {
             uploading: 'Uploading {{done}}/{{total}}',
             annotated: '{{done}}/{{total}} annotated',
             incomplete: 'Upload incomplete — {{uploaded}}/{{total}} uploaded',
+            downloadBatch: 'Download Batch',
         },
         export: {
             titleOne: 'Export Preview (1 annotation)',

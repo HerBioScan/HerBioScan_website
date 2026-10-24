@@ -149,14 +149,58 @@ class AnnotationController extends Controller
             ->orderBy('annotation_id')
             ->get();
 
+        $timestamp = now()->format('Ymd-His');
+        $zipPath = $this->buildAnnotationsZip($annotations, 'annotations-export-' . $timestamp);
+
+        return response()
+            ->download($zipPath, 'ocr-annotations-' . $timestamp . '.zip')
+            ->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Download every "done" annotation in one batch as a zip (same folder-per-
+     * image layout as export() above, just scoped to this batch instead of
+     * every annotation). Batch-owned annotations are already gated to their
+     * owner everywhere else (authorizeBatchOwner()); same check here since
+     * there's no OcrAnnotation instance yet to pass it.
+     */
+    public function exportBatch(Request $request, AnnotationBatch $batch): BinaryFileResponse
+    {
+        abort_unless(
+            $batch->owner_id === $request->user()->user_id,
+            403,
+            "This batch belongs to another user.",
+        );
+
+        $annotations = OcrAnnotation::query()
+            ->with('annotator:user_id,name')
+            ->where('batch_id', $batch->batch_id)
+            ->where('status', 'done')
+            ->orderBy('annotation_id')
+            ->get();
+
+        $sessionFolder = 'batch-' . $batch->batch_id . '-' . $this->sanitizeFolderSegment($batch->name);
+        $zipPath = $this->buildAnnotationsZip($annotations, $sessionFolder);
+
+        return response()
+            ->download($zipPath, 'annotation-batch-' . $batch->batch_id . '.zip')
+            ->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Shared zip-building logic for export() and exportBatch(): one folder per
+     * annotation (raw_ocr.txt + raw_ocr_cleaned.txt + labels.json + whatever
+     * images it has) under the given session folder. Returns the zip's path
+     * in storage/app/tmp — caller is responsible for streaming + deleting it.
+     */
+    private function buildAnnotationsZip(\Illuminate\Support\Collection $annotations, string $sessionFolder): string
+    {
         $tmpDir = storage_path('app/tmp');
         if (!is_dir($tmpDir)) {
             mkdir($tmpDir, 0755, true);
         }
 
-        $timestamp = now()->format('Ymd-His');
-        $sessionFolder = 'annotations-export-' . $timestamp;
-        $zipPath = $tmpDir . '/ocr-annotations-' . $timestamp . '-' . Str::random(8) . '.zip';
+        $zipPath = $tmpDir . '/' . $sessionFolder . '-' . Str::random(8) . '.zip';
 
         $zip = new ZipArchive();
         $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
@@ -181,9 +225,7 @@ class AnnotationController extends Controller
 
         $zip->close();
 
-        return response()
-            ->download($zipPath, 'ocr-annotations-' . $timestamp . '.zip')
-            ->deleteFileAfterSend(true);
+        return $zipPath;
     }
 
     /**
@@ -196,16 +238,20 @@ class AnnotationController extends Controller
     {
         $base = $annotation->source_filename ?: $annotation->title;
 
-        if ($base) {
-            $safe = trim(preg_replace('/[^A-Za-z0-9_\-\/]+/', '_', $base), '/');
-            $safe = str_replace('../', '', $safe);
+        return $base ? $this->sanitizeFolderSegment($base, 'annotation-' . $annotation->annotation_id)
+            : 'annotation-' . $annotation->annotation_id;
+    }
 
-            if ($safe !== '') {
-                return $safe;
-            }
-        }
+    /**
+     * Strip anything that isn't safe as a zip folder segment (shared by the
+     * per-annotation folder naming above and exportBatch()'s session folder).
+     */
+    private function sanitizeFolderSegment(string $value, string $fallback = 'untitled'): string
+    {
+        $safe = trim(preg_replace('/[^A-Za-z0-9_\-\/]+/', '_', $value), '/');
+        $safe = str_replace('../', '', $safe);
 
-        return 'annotation-' . $annotation->annotation_id;
+        return $safe !== '' ? $safe : $fallback;
     }
 
     /**

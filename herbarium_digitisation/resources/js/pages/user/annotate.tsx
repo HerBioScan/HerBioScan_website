@@ -6,6 +6,7 @@ import {
     FileText,
     FolderOpen,
     ImagePlus,
+    Info,
     Layers,
     List,
     Pencil,
@@ -28,6 +29,7 @@ import {
     startBatchUpload,
     subscribeBatchUpload,
 } from '@/lib/annotationBatchUploadManager';
+import { parseDecimalCoordinates } from '@/lib/coordinates';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { emptyFields, FIELD_ORDER } from '@/lib/herbariumFields';
 import type { CanonicalFieldKey } from '@/lib/herbariumFields';
@@ -42,6 +44,14 @@ import {
     ZoomButton,
     typography,
 } from '@/styles/shared';
+
+// Lazy: CoordinatePicker pulls in leaflet + the bundled world-atlas basemap
+// data (~450KB gzip, see herbarium_digitisation/resources/js/pages/user/
+// map.tsx's LocalBasemap for why that's bundled rather than a tile server).
+// A static import here would force every visit to this page to eagerly
+// fetch that, even for someone who never opens batch mode - this way it
+// only loads the first time the coordinates field actually renders.
+const CoordinatePicker = React.lazy(() => import('@/components/CoordinatePicker'));
 
 // Matches the digitisation_pipeline OCR output layout: one folder per
 // specimen containing raw_ocr.txt (the text fed to the VLM), concat.jpg
@@ -298,6 +308,81 @@ const BatchHeaderRow = styled.div`
     margin-bottom: 1rem;
 `;
 
+// Main batch panel + a persistent reference sidebar explaining the folder
+// layout and prefill-key mechanics before the user commits to uploading -
+// same two-column proportions as segmentation-review's Layout/Side (main
+// content + fixed-width side panel), collapsing to one column on narrow
+// screens.
+const BatchImportLayout = styled.div`
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: 1.25rem;
+    align-items: start;
+    margin-bottom: 1.5rem;
+
+    @media (max-width: 900px) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+`;
+
+const GuideSidebar = styled(GlassCard)`
+    padding: 1.1rem 1.25rem;
+    border-left: 4px solid ${(p) => p.theme.accent};
+    font-size: ${typography.sizes.small};
+    color: ${(p) => p.theme.text};
+`;
+
+const GuideHeading = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 900;
+    margin-bottom: 0.75rem;
+`;
+
+const GuideSection = styled.div`
+    margin-bottom: 1rem;
+
+    &:last-of-type {
+        margin-bottom: 0;
+    }
+
+    h4 {
+        margin: 0 0 0.35rem;
+        font-size: ${typography.sizes.small};
+        font-weight: 800;
+    }
+
+    ul {
+        margin: 0;
+        padding-left: 1.1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+    }
+
+    code {
+        background: ${(p) => p.theme.background};
+        padding: 0.1rem 0.3rem;
+        border-radius: 0.3rem;
+        font-size: 0.85em;
+    }
+`;
+
+const GuideTextButton = styled.button`
+    background: none;
+    border: none;
+    padding: 0;
+    color: ${(p) => p.theme.accent};
+    font-weight: 700;
+    font-size: ${typography.sizes.small};
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+`;
+
 const EntryList = styled.div`
     max-height: 320px;
     overflow-y: auto;
@@ -545,6 +630,21 @@ const FieldGrid = styled.div`
     gap: 0.9rem;
     margin-bottom: 1.5rem;
 `;
+
+// Suspense fallback while the lazy-loaded CoordinatePicker chunk is being
+// fetched - matches the height of its own field+button row so the form
+// doesn't jump once it's ready. The map itself (leaflet + bundled
+// world-atlas basemap data) only loads afterwards, when its popup opens.
+const MapPlaceholder = styled.div`
+    height: 2.6rem;
+    border-radius: 0.6rem;
+    border: 1.5px solid ${(p) => p.theme.mutedText}40;
+    background: ${(p) => p.theme.cardBg};
+`;
+
+function MapLoadingPlaceholder() {
+    return <MapPlaceholder />;
+}
 
 const FieldLabel = styled.label`
     display: block;
@@ -860,6 +960,23 @@ export default function AdminAnnotate() {
     const [batchEntries, setBatchEntries] = useState<BatchEntry[]>([]);
     const [batchName, setBatchName] = useState('');
     const [prefillKey, setPrefillKey] = useState('field_validation');
+    // The batch-import guide sidebar shows until dismissed once in this browser.
+    const [showBatchGuide, setShowBatchGuide] = useState(() => {
+        try {
+            return localStorage.getItem('annotateBatchGuideDismissed') !== '1';
+        } catch {
+            return true;
+        }
+    });
+    const setBatchGuideOpen = (open: boolean) => {
+        setShowBatchGuide(open);
+        try {
+            if (open) localStorage.removeItem('annotateBatchGuideDismissed');
+            else localStorage.setItem('annotateBatchGuideDismissed', '1');
+        } catch {
+            // storage blocked: the guide just comes back next visit
+        }
+    };
     const [activeJob, setActiveJob] = useState<ActiveJob | null>(null);
     // 'done' filters the entry list below to just what's been saved so far,
     // so hitting "View saved entries" shows exactly that instead of the
@@ -1424,6 +1541,25 @@ export default function AdminAnnotate() {
                     </BackButton>
                 )}
 
+                {(screen === 'list' || screen === 'jobs') && (
+                    <ModeToggleRow>
+                        <ModeButton
+                            type="button"
+                            $active={screen === 'list'}
+                            onClick={() => setScreen('list')}
+                        >
+                            {t('annotate.viewToggle.individual')}
+                        </ModeButton>
+                        <ModeButton
+                            type="button"
+                            $active={screen === 'jobs'}
+                            onClick={() => setScreen('jobs')}
+                        >
+                            {t('annotate.viewToggle.perBatch')}
+                        </ModeButton>
+                    </ModeToggleRow>
+                )}
+
                 {screen === 'landing' && (
                     <MenuGrid>
                         <MenuCard type="button" onClick={startNewAnnotation}>
@@ -1552,11 +1688,20 @@ export default function AdminAnnotate() {
                 )}
 
                 {screen === 'editor' && mode === 'batch' && (
-                    <BatchPanel>
+                    <BatchImportLayout>
+                    <BatchPanel style={{ marginBottom: 0 }}>
                         <BatchHeaderRow>
                             <SectionTitle style={{ margin: 0 }}>
                                 {t('annotate.editor.batchFolder', { n: batchEntries.length })}
                             </SectionTitle>
+                            {!showBatchGuide && (
+                                <GuideTextButton
+                                    type="button"
+                                    onClick={() => setBatchGuideOpen(true)}
+                                >
+                                    {t('annotate.editor.guide.reopen')}
+                                </GuideTextButton>
+                            )}
                             <PrimaryButton
                                 type="button"
                                 style={{ padding: '0.6rem 1rem', width: 'auto' }}
@@ -1655,6 +1800,42 @@ export default function AdminAnnotate() {
                             </>
                         )}
                     </BatchPanel>
+                    {showBatchGuide && (
+                        <GuideSidebar>
+                            <GuideHeading>
+                                <Info size={16} />
+                                {t('annotate.editor.guide.title')}
+                            </GuideHeading>
+
+                            <GuideSection>
+                                <h4>{t('annotate.editor.guide.folderHeading')}</h4>
+                                <ul>
+                                    <li>{t('annotate.editor.guide.folderRawOcr')}</li>
+                                    <li>{t('annotate.editor.guide.folderConcat')}</li>
+                                    <li>{t('annotate.editor.guide.folderOriginal')}</li>
+                                    <li>{t('annotate.editor.guide.folderJson')}</li>
+                                </ul>
+                            </GuideSection>
+
+                            <GuideSection>
+                                <h4>{t('annotate.editor.guide.prefillHeading')}</h4>
+                                <ul>
+                                    <li>{t('annotate.editor.guide.prefillDefault')}</li>
+                                    <li>{t('annotate.editor.guide.prefillFields')}</li>
+                                    <li>{t('annotate.editor.guide.prefillShape')}</li>
+                                    <li>{t('annotate.editor.guide.prefillBlank')}</li>
+                                </ul>
+                            </GuideSection>
+
+                            <GuideTextButton
+                                type="button"
+                                onClick={() => setBatchGuideOpen(false)}
+                            >
+                                {t('annotate.editor.guide.dismiss')}
+                            </GuideTextButton>
+                        </GuideSidebar>
+                    )}
+                    </BatchImportLayout>
                 )}
 
                 {screen === 'editor' && selectedId !== null && (
@@ -1832,12 +2013,45 @@ export default function AdminAnnotate() {
                                     </FieldLabel>
                                     <FieldInput
                                         id={`field-${key}`}
-                                        type="text"
+                                        // digitisation_pipeline now locks collection_date to a
+                                        // clean ISO (YYYY-MM-DD) string whenever Pass 1's regex
+                                        // parser can resolve it (see pass1_regex.py's find_dates())
+                                        // - a native date input understands that directly. An
+                                        // older/unparsed value that isn't exactly YYYY-MM-DD just
+                                        // renders blank here rather than erroring (the underlying
+                                        // text is untouched until the annotator actually picks a
+                                        // date), same as any browser date input with an invalid value.
+                                        type={key === 'collection_date' ? 'date' : 'text'}
                                         value={fields[key]}
                                         onChange={(e) =>
                                             handleFieldChange(key, e.target.value)
                                         }
                                     />
+                                    {key === 'coordinates' && (
+                                        <div style={{ marginTop: '0.5rem' }}>
+                                            <React.Suspense fallback={<MapLoadingPlaceholder />}>
+                                            <CoordinatePicker
+                                                // Forces a fresh mount (and so the right initial
+                                                // view) whenever the editor switches to a
+                                                // different entry - MapContainer doesn't
+                                                // recenter an already-mounted map just because
+                                                // its lat/lng props change.
+                                                key={`coord-${selectedId ?? 'new'}`}
+                                                lat={parseDecimalCoordinates(fields.coordinates)?.lat ?? null}
+                                                lng={parseDecimalCoordinates(fields.coordinates)?.lng ?? null}
+                                                onPick={(lat, lng) =>
+                                                    handleFieldChange(
+                                                        'coordinates',
+                                                        `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+                                                    )
+                                                }
+                                            />
+                                            </React.Suspense>
+                                            <MenuDescription style={{ marginTop: '0.35rem', fontSize: typography.sizes.small }}>
+                                                {t('annotate.fields.coordinatesHint')}
+                                            </MenuDescription>
+                                        </div>
+                                    )}
                                 </div>
                             ))}
                         </FieldGrid>
@@ -2110,6 +2324,14 @@ export default function AdminAnnotate() {
                                             <td>{batch.createdAt ?? '—'}</td>
                                             <td>
                                                 <RowActions>
+                                                    {batch.done > 0 && (
+                                                        <a
+                                                            href={`/api/annotation-batches/${batch.id}/export`}
+                                                            title={t('annotate.batches.downloadBatch')}
+                                                        >
+                                                            <Download size={16} />
+                                                        </a>
+                                                    )}
                                                     <button
                                                         type="button"
                                                         title={t('annotate.open')}

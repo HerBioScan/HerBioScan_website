@@ -20,10 +20,13 @@ def render_hints(result: Pass1Result) -> str:
     lines = []
     for field, cands in result.by_field().items():
         for c in cands:
-            if c.locked and c.canonical:
-                note = f"CONFIRMED in taxonomy as '{c.canonical}' (do not change)"
-            elif c.locked:
+            if c.locked and c.field == "collection_date":
+                # canonical is also set here now (the parsed ISO date, see
+                # find_dates()) but that's not a taxonomy match - check field
+                # first so this doesn't fall into the taxonomy branch below.
                 note = "CONFIRMED - the latest of multiple dates found on this label (do not change)"
+            elif c.locked and c.canonical:
+                note = f"CONFIRMED in taxonomy as '{c.canonical}' (do not change)"
             elif c.match == "fuzzy":
                 note = f"close taxonomy match '{c.canonical}' (score {c.score:.0f}); use it only if the OCR text supports it"
             elif c.match == "none":
