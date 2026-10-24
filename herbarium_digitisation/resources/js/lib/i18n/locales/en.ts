@@ -105,7 +105,7 @@ export const en = {
             },
             digitise: {
                 title: 'Digitise a Specimen',
-                pageDesc: 'Reads a sheet photo and extracts species, labels and locality automatically.',
+                pageDesc: 'Reads a sheet photo and extracts metadata (species, labels, locality), then segments the leaves and measures them automatically.',
             },
             identify: {
                 title: 'Identify a Plant in the Field',

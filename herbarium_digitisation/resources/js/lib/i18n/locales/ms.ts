@@ -107,7 +107,7 @@ export const ms: Dictionary = {
             },
             digitise: {
                 title: 'Digitalkan Spesimen',
-                pageDesc: 'Membaca foto helaian dan mengekstrak spesies, label serta lokaliti secara automatik.',
+                pageDesc: 'Membaca foto helaian dan mengekstrak metadata (spesies, label, lokaliti), kemudian membahagikan daun serta mengukurnya secara automatik.',
             },
             identify: {
                 title: 'Kenal Pasti Tumbuhan di Lapangan',

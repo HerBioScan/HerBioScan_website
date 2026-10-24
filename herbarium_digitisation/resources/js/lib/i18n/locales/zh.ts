@@ -107,7 +107,7 @@ export const zh: Dictionary = {
             },
             digitise: {
                 title: '标本数字化',
-                pageDesc: '读取标本照片，自动提取物种、标签文字及采集地点。',
+                pageDesc: '读取标本照片，自动提取元数据（物种、标签文字、采集地点），并自动分割叶片及测量。',
             },
             identify: {
                 title: '野外物种识别',
