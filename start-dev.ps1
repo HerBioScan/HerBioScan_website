@@ -139,6 +139,20 @@ if (-not $SkipSeaweed) {
             Write-Host "  SeaweedFS IP '$SeaweedIp' isn't on this machine - weed will auto-detect (pass -SeaweedIp <your IP> to pin)" -ForegroundColor DarkYellow
         }
 
+        # Newer SeaweedFS releases always initialise an internal IAM/STS module
+        # for the S3 server, even for plain static-key auth like s3.json's
+        # identity - if it can't find a signing key for that module, IAM fails
+        # to load entirely and every S3 request gets rejected ("no signing key
+        # found for STS service" in weed_err.log). Setting this makes
+        # SeaweedFS derive that signing key automatically; reusing the
+        # Laravel app's own AWS_SECRET_ACCESS_KEY means there's nothing new to
+        # configure. Start-Process below inherits this from the environment.
+        $laravelEnvForSse = "$Root\herbarium_digitisation\.env"
+        if (Test-Path $laravelEnvForSse) {
+            $sseMatch = Select-String -Path $laravelEnvForSse -Pattern '^\s*AWS_SECRET_ACCESS_KEY\s*=\s*(.+)$' | Select-Object -First 1
+            if ($sseMatch) { $env:WEED_S3_SSE_KEK_PASSPHRASE = $sseMatch.Matches[0].Groups[1].Value.Trim() }
+        }
+
         $weedArgs = @(
             "server", "-filer", "-s3"
         ) + $ipArgs + @(

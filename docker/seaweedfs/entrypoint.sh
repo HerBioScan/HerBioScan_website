@@ -28,7 +28,7 @@ JSON
 # secret means there's nothing new to configure.
 export WEED_S3_SSE_KEK_PASSPHRASE="${WEED_S3_SSE_KEK_PASSPHRASE:-$AWS_SECRET_ACCESS_KEY}"
 
-exec weed server \
+weed server \
     -dir=/data \
     -filer \
     -s3 \
@@ -38,4 +38,20 @@ exec weed server \
     -filer.port=8888 \
     -volume.port=8081 \
     -volume.max=20 \
-    -ip.bind=0.0.0.0
+    -ip.bind=0.0.0.0 &
+WEED_PID=$!
+
+# First-time setup: an S3 bucket is just a directory under the filer's
+# /buckets path (SeaweedFS treats any top-level dir there as a bucket), so
+# creating it here means a fresh seaweed-data volume is immediately usable
+# without the manual `php artisan tinker` -> createBucket step in the README.
+# Safe to redo on every boot: POSTing an existing directory is a no-op.
+BUCKET="${AWS_BUCKET:-herbarium}"
+until curl -sf -o /dev/null "http://127.0.0.1:8888/"; do
+    sleep 1
+done
+curl -sf -X POST -o /dev/null "http://127.0.0.1:8888/buckets/${BUCKET}/" \
+    && echo "SeaweedFS bucket '${BUCKET}' ready" \
+    || echo "SeaweedFS bucket '${BUCKET}' setup failed (continuing)"
+
+wait "$WEED_PID"

@@ -1,3 +1,22 @@
+# Profiles: `ai-identification` (profile `id`) and `ollama`+`digitisation-pipeline`
+# (profile `dig`) are opt-in -- both are RAM-heavy enough that they shouldn't start
+# on a plain `docker compose up`. Everything else always starts.
+#
+#   docker compose up -d                        # everything except id/dig
+#   docker compose --profile id up -d            # + ai-identification
+#   docker compose --profile dig up -d           # + ollama, digitisation-pipeline
+#   docker compose --profile id --profile dig up -d   # + both
+#
+# (`--profile` is a flag on `docker compose` itself, before the `up` subcommand --
+# it can't be passed as a plain argument after `up -d`. Equivalently, set
+# $env:COMPOSE_PROFILES='id,dig' once per PowerShell session instead of repeating
+# the flags on every command.)
+#
+# Explicitly naming a service always starts it regardless of profiles, e.g.
+# `docker compose up -d ai-identification` works with no --profile flag needed.
+# Turning a profile OFF again after it's been up requires an explicit stop --
+# `docker compose up -d` alone won't stop already-running id/dig containers:
+#   docker compose stop ai-identification ollama digitisation-pipeline
 x-laravel-app: &laravel-app
   build:
     context: ./herbarium_digitisation
@@ -12,6 +31,10 @@ x-laravel-app: &laravel-app
     IQC_SERVICE_URL: http://iqc:9001
     IDENTIFICATION_API_URL: http://ai-identification:8001
     CC_SERVICE_URL: http://cc:9002
+    # Without this, OcrPipelineService (real OCR submissions, not just the
+    # status dashboard) uses .env's stale LAN IP and can't reach the
+    # digitisation-pipeline container at all.
+    OCR_PIPELINE_URL: http://digitisation-pipeline:8002
   volumes:
     # Bind-mounted, not named volumes -- storage/app holds real, DB-linked
     # specimen images (herbarium-sheets/originals + thumbnails, see
@@ -30,6 +53,11 @@ services:
     build: ./image_quality_check
     env_file:
       - ./image_quality_check/.env
+    environment:
+      # Overrides .env's IP-bearing default so iqc's done-job callback reaches
+      # the `app` container by Docker service name, not a teammate's LAN IP --
+      # same pattern as digitisation-pipeline's OCR_CALLBACK_URL below.
+      IQC_CALLBACK_URL: http://app:8000/api/internal/iqc/jobs
     ports:
       - '9001:9001'
     networks:
@@ -40,6 +68,9 @@ services:
     build: ./colour_correction
     env_file:
       - ./colour_correction/.env
+    environment:
+      # Same reasoning as iqc's IQC_CALLBACK_URL override above.
+      CC_CALLBACK_URL: http://app:8000/api/internal/colour-correction/jobs
     ports:
       - '9002:9002'
     volumes:
@@ -50,7 +81,10 @@ services:
       - herbarium
     restart: unless-stopped
 
+  # Gated behind --profile id -- heavy enough (model load, see handover notes
+  # on RAM usage) that it shouldn't start on a plain `docker compose up`.
   ai-identification:
+    profiles: ['id']
     build:
       context: ./ai_service_identification
       args:
@@ -207,7 +241,11 @@ services:
   # (entrypoint.sh, curl -- see docker/ollama/Dockerfile for why a custom image is
   # needed) instead of `ollama pull` from the public Ollama registry -- see
   # entrypoint.sh for the current state of that (commented out, revisit later).
+  # Gated behind --profile dig, same as digitisation-pipeline below -- this
+  # service exists only to serve that pipeline's LLM step, so there's no
+  # reason to start it (or pay its RAM cost) on its own.
   ollama:
+    profiles: ['dig']
     build: ./docker/ollama
     entrypoint: ['/bin/sh', '/docker-entrypoint.d/ollama-entrypoint.sh']
     environment:
@@ -235,7 +273,10 @@ services:
   # GLM-OCR + Pass1/Pass2 extraction (port 8002). GPU required -- GLM-OCR is
   # loaded in-process (4-bit bnb quant + LoRA adapter, see app/models.py); the
   # LLM step calls out to the ollama service above instead.
+  # Gated behind --profile dig -- same reasoning as ai-identification's
+  # --profile id above (RAM-heavy, shouldn't start by default).
   digitisation-pipeline:
+    profiles: ['dig']
     build:
       context: ./digitisation_pipeline
       # Without this, BuildKit attaches a provenance/attestation manifest by
