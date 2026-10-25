@@ -7,6 +7,7 @@ use App\Events\NotificationUpdated;
 use App\Models\IdentificationRequest;
 use App\Models\IdentificationPrediction;
 use App\Notifications\IdentificationStatusChanged;
+use App\Support\ServiceToken;
 use Illuminate\Bus\Queueable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,7 @@ class ProcessIdentificationJob implements ShouldQueue
         try {
 
             $baseUrl = config('services.identification_pipeline.url');
+            $authHeaders = ServiceToken::headers('identification_pipeline');
 
             if (!Storage::disk('s3')->exists($request->image_path)) {
                 throw new \Exception("Missing image file: " . $request->image_path);
@@ -76,7 +78,8 @@ class ProcessIdentificationJob implements ShouldQueue
                 'file',
                 $imageContents,
                 $imageFilename
-            )->timeout(120)
+            )->withHeaders($authHeaders)
+                ->timeout(120)
                 ->post($baseUrl . '/predict');
 
             if (!$predictionResponse->successful()) {
@@ -107,7 +110,8 @@ class ProcessIdentificationJob implements ShouldQueue
                 'file',
                 $imageContents,
                 $imageFilename
-            )->timeout(120)
+            )->withHeaders($authHeaders)
+                ->timeout(120)
                 ->post($baseUrl . '/heatmap');
 
             if (!$heatmapResponse->successful()) {
