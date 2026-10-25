@@ -8,9 +8,9 @@ numpy==2.1.3
 # literally and reinstalls it (undoing -headless) on every container start
 # otherwise. See the apt-get libGL/libSM/etc install in the Dockerfile.
 opencv-python==4.12.0.88
-Pillow==11.3.0
-python-multipart==0.0.22
-python-dotenv==1.0.1
+Pillow==13.0.0
+python-multipart==0.0.32
+python-dotenv==1.2.2
 
 # colour_correct.py's own dependencies (card detection + colour-correction fit).
 # torch/torchvision versions are whatever's compatible on your platform --
@@ -27,7 +27,7 @@ pandas==3.0.1
 # (~/.cache/torch/hub/ultralytics_yolov5_master) imports all of these at load
 # time and startup fails without them.
 ultralytics==8.4.178
-gitpython==3.1.59
+gitpython==3.2.1
 matplotlib==3.11.1
 psutil==7.2.2
 PyYAML==6.0.3

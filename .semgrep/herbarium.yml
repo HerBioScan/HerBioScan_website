@@ -1,0 +1,59 @@
+# Project-specific rules for findings in docs/SECURITY_TESTING_PLAN.md.
+rules:
+  - id: extractjob-lookup-without-ownership-check
+    languages: [php]
+    severity: ERROR
+    message: >-
+      ExtractJob is loaded by external_job_id but this method never checks ownership
+      (isEditableBy / authorize). Any signed-in user can act on another user's job (A2).
+    paths:
+      # Machine callbacks: authenticated by the Verify*CallbackToken middleware, not a user.
+      exclude: ['**/Controllers/Api/**']
+    patterns:
+      - pattern-inside: |
+          function $METHOD(...) { ... }
+      - pattern-either:
+          - pattern: ExtractJob::where('external_job_id', $ID)
+          - pattern: ExtractJob::with(...)->where('external_job_id', $ID)
+      - pattern-not-inside: |
+          function $METHOD(...) { ... $JOB->isEditableBy(...); ... }
+      - pattern-not-inside: |
+          function $METHOD(...) { ... abort_unless(<... $JOB->isEditableBy(...) ...>, ...); ... }
+      - pattern-not-inside: |
+          function $METHOD(...) { ... $this->authorize(...); ... }
+      - pattern-not-inside: |
+          ExtractJob::where('external_job_id', $ID)->where('user_id', $USER)
+
+  - id: csrf-exemption
+    languages: [php]
+    severity: ERROR
+    message: >-
+      CSRF protection is disabled for these routes. The guard is APP_ENV=local, which .env.example
+      ships by default, so deployments copied from it run without CSRF on these routes.
+    pattern: "$MW->validateCsrfTokens(except: [...])"
+
+  - id: client-controlled-callback-url
+    languages: [python]
+    severity: ERROR
+    message: >-
+      The callback URL comes from the client, and the callback sends this service's bearer
+      token. Anyone who can reach the service can receive the token (SSRF / credential
+      exfiltration). Use a fixed, server-side configured callback URL.
+    pattern: |
+      def $F(..., callback_base_url: $T = Form(...), ...):
+        ...
+
+  - id: torch-load-unsafe-pickle
+    languages: [python]
+    severity: WARNING
+    message: >-
+      torch.load with weights_only=False unpickles arbitrary objects. A tampered model file
+      gives code execution. Pin and verify the file hash, or load with weights_only=True.
+    pattern: torch.load(..., weights_only=False, ...)
+
+  - id: react-dangerously-set-inner-html
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      dangerouslySetInnerHTML renders raw HTML. Confirm the value can never contain user input.
+    pattern: <$EL dangerouslySetInnerHTML={...} />
