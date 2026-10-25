@@ -771,10 +771,18 @@ class DigitisationController extends Controller
             ->whereNotNull('extract_job_components.leaf_name')
             ->pluck('eji.original_filename', 'extract_job_components.leaf_name');
 
+        // Leaf components (those with a leaf_name) carry the detector class and box that the
+        // measurement rows and the Segmentation/Leaves crops are matched against below.
+        $leafComponents = ExtractJobComponent::query()
+            ->whereIn('image_id', $job->images()->select('image_id'))
+            ->whereNotNull('leaf_name')
+            ->get(['leaf_name', 'class_name', 'bbox_xyxy']);
+        $classByLeaf = $leafComponents->pluck('class_name', 'leaf_name');
+
         $measurements = $job->measurements
             ->sortBy('measurement_id')
             ->values()
-            ->map(function ($m, int $index) use ($resultsData, $componentStatusByLeaf, $sheetByLeaf) {
+            ->map(function ($m, int $index) use ($resultsData, $componentStatusByLeaf, $sheetByLeaf, $classByLeaf) {
                 $sourceFilename = null;
                 $sourceRow = $resultsData[$index] ?? null;
                 if (is_array($sourceRow)) {
@@ -785,7 +793,7 @@ class DigitisationController extends Controller
                 return [
                     'measurement_id' => $m->measurement_id,
                     'component_name' => $m->component_name,
-                    'component_type' => $m->component_type,
+                    'component_type' => $m->component_type ?? ($classByLeaf[$m->component_name] ?? null),
                     'perimeter' => $m->perimeter,
                     'area' => $m->area,
                     'bbox_min_long_side' => $m->bbox_min_long_side,
@@ -816,8 +824,12 @@ class DigitisationController extends Controller
             }
         }
 
+        $leafCrops = $this->matchLeafCrops($job->artifacts, $leafComponents);
+
         $mapArtifact = fn($artifact) => [
-            'component_class' => $this->resolveComponentClass($artifact, $plantCropClassByKey),
+            'component_name' => $leafCrops[$artifact->artifact_id]['component_name'] ?? null,
+            'component_class' => $this->resolveComponentClass($artifact, $plantCropClassByKey)
+                ?? $leafCrops[$artifact->artifact_id]['component_class'] ?? null,
             'artifact_id' => $artifact->artifact_id,
             'source_path' => $artifact->source_path,
             'kind' => $artifact->kind,
@@ -835,6 +847,9 @@ class DigitisationController extends Controller
 
         $segmentationArtifacts = $job->artifacts
             ->filter(fn($artifact) => $this->isSegmentedArtifact($artifact, 'segmentation/leaves'))
+            // Extra masks inside a detector box that Herbascan never measured are hidden, so the
+            // leaves shown match the measurement rows. Crops with no component data stay visible.
+            ->reject(fn($artifact) => isset($leafCrops[$artifact->artifact_id]) && ($leafCrops[$artifact->artifact_id]['component_name'] ?? null) === null)
             ->map($mapArtifact)
             ->values();
 
@@ -1168,6 +1183,73 @@ class DigitisationController extends Controller
         }
 
         return $plantCropClassByKey[$m[1] . '|' . $m[3]] ?? null;
+    }
+
+    /**
+     * A Segmentation/Leaves crop is named after its mask's box, which differs from the detector
+     * box its measurement and component carry, so the names never match. Herbascan measures, per
+     * detector box, the one mask with the highest IoU against it; mirror that so exactly one crop
+     * per component is linked (component_name) and the extra masks inside the same box are not
+     * handed that component's measurement. Every crop still gets a class, from the component
+     * whose box covers most of it.
+     *
+     * @param  \Illuminate\Support\Collection<int, ExtractJobArtifact>  $artifacts
+     * @param  \Illuminate\Support\Collection<int, ExtractJobComponent>  $leafComponents
+     * @return array<int, array{component_name: string|null, component_class: string|null}> keyed by artifact_id
+     */
+    private function matchLeafCrops($artifacts, $leafComponents): array
+    {
+        $crops = [];
+        foreach ($artifacts as $artifact) {
+            $name = basename(str_replace('\\', '/', (string) $artifact->source_path));
+            if (str_contains(strtolower(str_replace('\\', '/', (string) $artifact->source_path)), 'segmentation/leaves')
+                && preg_match('/^(.+?)__leaf_(\d+)-(\d+)-(\d+)-(\d+)\.[^.]+$/', $name, $m)
+            ) {
+                $crops[$artifact->artifact_id] = ['stem' => $m[1], 'box' => [(int) $m[2], (int) $m[3], (int) $m[4], (int) $m[5]]];
+            }
+        }
+
+        $area = fn (array $b) => max(0, $b[2] - $b[0]) * max(0, $b[3] - $b[1]);
+        $overlap = fn (array $a, array $b) => max(0, min($a[2], $b[2]) - max($a[0], $b[0])) * max(0, min($a[3], $b[3]) - max($a[1], $b[1]));
+
+        $result = [];
+        $bestIou = [];
+        foreach ($leafComponents as $component) {
+            $box = $component->bbox_xyxy;
+            if (!is_array($box) || count($box) < 4) {
+                continue;
+            }
+            $stem = explode('__', (string) $component->leaf_name)[0];
+            $pick = null;
+            $pickIou = 0.0;
+            $pickCover = 0.0;
+            foreach ($crops as $id => $crop) {
+                if ($crop['stem'] !== $stem) {
+                    continue;
+                }
+                $inter = $overlap($crop['box'], $box);
+                $union = $area($crop['box']) + $area($box) - $inter;
+                $iou = $union > 0 ? $inter / $union : 0.0;
+                if ($iou > $pickIou) {
+                    [$pick, $pickIou] = [$id, $iou];
+                }
+                // Class only: the component covering most of the crop, a tie going to the tighter box.
+                $cover = $inter / max(1, $area($crop['box']));
+                $areaBox = $area($box);
+                if ($cover > 0 && ($cover > ($result[$id]['cover'] ?? 0) + 1e-9
+                    || (abs($cover - $result[$id]['cover']) <= 1e-9 && $areaBox < $result[$id]['coverArea']))) {
+                    $result[$id] = ['component_name' => $result[$id]['component_name'] ?? null, 'component_class' => $component->class_name, 'cover' => $cover, 'coverArea' => $areaBox];
+                }
+            }
+            if ($pick !== null && $pickIou > ($bestIou[$pick] ?? 0)) {
+                $bestIou[$pick] = $pickIou;
+                $result[$pick] ??= ['component_class' => $component->class_name, 'cover' => 0, 'coverArea' => INF];
+                $result[$pick]['component_name'] = $component->leaf_name;
+                $result[$pick]['component_class'] = $component->class_name;
+            }
+        }
+
+        return array_map(fn ($r) => ['component_name' => $r['component_name'] ?? null, 'component_class' => $r['component_class']], $result);
     }
 
     private function isSegmentedArtifact(ExtractJobArtifact $artifact, string $folder): bool
