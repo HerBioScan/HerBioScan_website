@@ -121,7 +121,8 @@ jobs:
       - name: Trivy misconfiguration scan (Dockerfiles, compose)
         run: >-
           docker run --rm -v "$PWD:/src" aquasec/trivy:0.58.1
-          fs --scanners misconfig --severity HIGH,CRITICAL --exit-code 1 /src
+          fs --scanners misconfig --severity HIGH,CRITICAL --exit-code 1
+          --ignorefile /src/.trivyignore.yaml /src
 
   authz-findings:
     runs-on: ubuntu-latest

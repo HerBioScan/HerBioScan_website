@@ -110,7 +110,7 @@ services:
     volumes:
       - ./colour_correction/weights:/app/weights:ro
       - ./colour_correction/corrected_output:/app/corrected_output
-      - cc-torch-cache:/root/.cache/torch/hub
+      - cc-torch-cache:/home/appuser/.cache/torch/hub
     networks:
       - herbarium
     restart: unless-stopped

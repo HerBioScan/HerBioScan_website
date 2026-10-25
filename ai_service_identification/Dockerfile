@@ -27,6 +27,11 @@ COPY data/ ./data/
 
 # models/ is intentionally NOT copied — bind-mounted at runtime (see docker-compose.yml)
 
+# Run as non-root -- the service only reads app/, data/ and the :ro models/
+# mount, so it needs no write access to /app.
+RUN useradd --system --no-create-home --uid 10001 appuser
+USER appuser
+
 EXPOSE 8001
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s \
