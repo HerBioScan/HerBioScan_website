@@ -730,6 +730,8 @@ export function AppSidebar() {
                     href: '/digitisation',
                     label: t('nav.digitisation'),
                     icon: ScanLine,
+                    // The processing/results page is a separate route from the upload page.
+                    alsoActiveOn: ['/digitisation1'],
                 },
                 { href: '/job', label: t('nav.job'), icon: Archive },
                 {
@@ -761,9 +763,11 @@ export function AppSidebar() {
     // Explore -> Stats), without duplicating this JSX at both call sites.
     const renderGroup = (group: (typeof navGroups)[number]) => {
         const GroupIcon = group.icon;
-        const isGroupActive = group.items.some(
-            (item) => path === item.href || path.startsWith(`${item.href}/`),
-        );
+        const isItemActive = (item: { href: string; alsoActiveOn?: string[] }) =>
+            [item.href, ...(item.alsoActiveOn ?? [])].some(
+                (href) => path === href || path.startsWith(`${href}/`),
+            );
+        const isGroupActive = group.items.some(isItemActive);
 
         return (
             <NavGroupWrapper
@@ -793,12 +797,7 @@ export function AppSidebar() {
                                     key={item.href}
                                     href={item.href}
                                     title={item.label}
-                                    className={
-                                        path === item.href ||
-                                        path.startsWith(`${item.href}/`)
-                                            ? 'active'
-                                            : ''
-                                    }
+                                    className={isItemActive(item) ? 'active' : ''}
                                     $isCollapsed={false}
                                 >
                                     <ItemIcon size={18} />
