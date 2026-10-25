@@ -343,7 +343,7 @@ Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/ocr/jobs`, `/
 **1. Generate tokens** (run once, keep the output):
 
 ```powershell
-php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32))]);"
+php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32))]);"
 ```
 
 **2. Add to `herbarium_digitisation/.env`:**
@@ -352,6 +352,7 @@ php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='
 HERBASCAN_CALLBACK_TOKEN=<generated>
 IQC_CALLBACK_TOKEN=<generated>
 OCR_CALLBACK_TOKEN=<generated>
+IDENTIFICATION_API_KEY=<generated>
 ```
 
 **3. Add matching token to `image_quality_check/.env`:**
@@ -372,7 +373,15 @@ OCR_CALLBACK_TOKEN=<same value as above>
 HERBASCAN_CALLBACK_TOKEN=<same value as above>
 ```
 
+**6. Add matching key to `ai_service_identification/.env`** (copy from `.env.example`):
+
+```
+IDENTIFICATION_API_KEY=<same value as above>
+```
+
 > If a token env var is missing or empty, Laravel returns 500 (misconfigured) rather than silently accepting the request.
+>
+> `IDENTIFICATION_API_KEY` works the other way round: identification has no callbacks, so Laravel sends the key as `X-Service-Token` on `/predict` and `/heatmap` and the service answers 401 without it. Leaving it empty on both sides disables the check (the service logs a warning); set `SERVICE_AUTH_REQUIRED=true` on the service to refuse to start without it.
 
 ---
 
