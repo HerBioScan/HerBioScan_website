@@ -37,7 +37,8 @@ Ran `docker run --rm --gpus all nvidia/cuda:12.3.1-base-ubuntu22.04 nvidia-smi` 
 - Docker's bridge network (`herbarium`) is **local to one Docker engine/host** — it does not span machines. Two people each running `docker compose up` get two separate, unrelated networks; containers on one cannot resolve the other by service name.
 - What actually connects two people's containers is unchanged by containerising: plain LAN reachability between hosts, published ports, Windows Firewall allowing inbound LAN traffic (`set-network-private.bat` already handles this — sets the active network to "Private"), and the caller pointing at `http://<other person's LAN IP>:<port>` — exactly the existing `update-ip.ps1` pattern (`CC_CALLBACK_URL`, `OCR_CALLBACK_URL`, etc., keyed by teammate name → LAN IP).
 - Running everything in **one** compose stack on **one** machine gets Docker's internal DNS (service-name resolution, e.g. `http://cc:9002`) instead of IP-chasing — but all load lands on one box.
-- For running only a subset of services (e.g. splitting the stack between two people), use `docker compose up <service names>` or Compose **profiles** (tag services, `docker compose --profile <name> up`) — not yet implemented in `docker-compose.yml`, discussed as the recommended approach.
+- For running only a subset of services (e.g. splitting the stack between two people), use `docker compose up <service names>` or Compose **profiles** (tag services, `docker compose --profile <name> up`) — **done, see "Running the stack" below**, via the existing `id`/`dig`/`herbascan` profiles rather than new per-teammate ones (`--profile` picks *which* services a machine runs; it was already generic enough not to need teammate-specific names).
+- **Decoupled network mode — done, see "Running the stack" below.** `docker-compose.decoupled.yml`, loaded alongside the base file, makes every backend-to-backend link fall back to each service's own real `.env` LAN IP instead of the Docker-internal service name — i.e. `update-ip.ps1`'s exact flow, just pointing at separate Docker hosts' published ports instead of separate native processes. **Implementation note for whoever touches this next**: a plain `KEY: null` in an override file's `environment:` map does **not** fall through to `env_file` — confirmed by testing (`docker compose config` kept showing the literal override, not the `.env` value) and by Docker's own docs (`environment` always takes precedence over `env_file` for a given key, null or not). The working mechanism is the `!override` YAML tag applied to the whole `environment:` mapping, which replaces it outright instead of merging key-by-key — so a key simply omitted from the override's mapping is no longer declared anywhere, and only then does `env_file` supply it. Verified via `docker compose -f docker-compose.yml -f docker-compose.decoupled.yml config` for every affected service before trusting it.
 - If teammates aren't on the same LAN, **Tailscale** (free, ~10 min/machine) was recommended over AWS: gives every machine a permanent virtual IP that survives WiFi/network switches, which would let `update-ip.ps1` retire entirely. Not yet implemented — just a recommendation on the table.
 
 ### Model/weights inventory — fully audited, dead weight identified
@@ -57,7 +58,7 @@ Ran an Explore subagent + manual grep across every service. Full findings:
 
 | Path                                                                                   | Size                    | Evidence                                                                                                                                                                                                                                                                                                                                                          |
 | -------------------------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `digitisation_pipeline/models/qwen-vl/` + `qwen-vl-2b/`                            | ~11.1GB                 | `qwen_app.py`/`qwen_pipeline.py` (the only consumers) no longer exist in the codebase; GLM-OCR is the sole OCR engine per `rag-implemented.md`'s own history                                                                                                                                                                                                |
+| `digitisation_pipeline/models/qwen-vl/` + `qwen-vl-2b/`                            | ~11.1GB                 | `qwen_app.py`/`qwen_pipeline.py` (the only consumers) no longer exist in the codebase; GLM-OCR is the sole OCR engine per `rag-implemented.md`'s own history. **Deleted from disk 2026-10-25** (confirmed zero code references, zero git-tracked files first) — `digitisation_pipeline/models/` now only has `glm-ocr/`+`glm-ocr-adapter/`.    |
 | `digitisation_pipeline/ner-models/`                                                  | 253MB                   | NER was dropped for RAG-guided LLM extraction (same doc)                                                                                                                                                                                                                                                                                                          |
 | `digitisation_pipeline/weights/best_line_detection.pt` + `best_line_detection1.pt` | ~43MB                   | Grepped all of `app/` — zero references; only `TEXT_MODEL_PATH` (`best_text_detection.pt`) is wired up in `config.py`. **Note:** these two files ARE committed to git (not gitignored) — removing them needs a `git rm`, not just a disk delete                                                                                                 |
 | `digitisation_pipeline/app/gbif_vector_db/` + `gbif_vector_db.zip`                 | 994MB + 663MB ≈ 1.65GB | Its only consumer, `llm_check.py`, no longer exists in the codebase. Grepped every `.py` file for `gbif_vector_db`/`retrieve_context`/`retrieve_per_field` — zero matches anywhere. **This resolves the "another session will audit real dependencies" item from earlier in the conversation — it's dead, confirmed, no further audit needed.** |
@@ -85,10 +86,10 @@ Ran an Explore subagent + manual grep across every service. Full findings:
 2. **Dockerise `herbarium_digitisation`** (Laravel) — **done, verified working end-to-end.** See "Herbarium Digitisation (Laravel) container stack" section below for the full writeup. `compose.yaml`/`docker-compose.app.yml` (the app's own dev-mode files, bind-mount-based) are now superseded by the root `docker-compose.yml` for this purpose — not deleted, but no longer the recommended path.
 3. **Dockerise `digitisation_pipeline`** — **done, built and verified running (healthy).** See "Digitisation Pipeline container" section below.
 4. **Per-container `mem_limit`s** on the compose services — discussed, sized against the `docker stats` numbers above, not yet applied.
-5. **Compose profiles** for splitting the stack between teammates (e.g. `profiles: ["mine"]` / `["friend"]`) — discussed, not yet written into `docker-compose.yml`.
+5. **Compose profiles** for splitting the stack between teammates — **done, 2026-10-25**, but solved differently than originally sketched: rather than new `["mine"]`/`["friend"]` profiles, the existing `id`/`dig`/`herbascan` profiles already express "which services this machine runs," and a new `docker-compose.decoupled.yml` (loaded alongside the base file) handles "where each running service looks for its neighbours" as a separate, orthogonal switch. See "Running the stack" below.
 6. **Decide and wire the model-fetch automation style**: one-shot setup script run before `docker compose up`, vs. a one-shot init container inside compose that runs automatically every time — not decided yet. `util/fetch_models.py` now exists as the "run manually before `docker compose up`" half of this; wiring it into an init container is still open.
 7. **Client-facing `.env` generalisation**: current `.env` files point at specific teammates' LAN IPs (`CC_CALLBACK_URL`, `OCR_CALLBACK_URL`, etc. via `update-ip.ps1`'s `$DevIps` map) — a client PC deployment needs these pointed at `localhost`/the client's own machine instead, not a teammate's IP. Not yet addressed. **Also affects the new Laravel containers specifically:** `REVERB_HOST`/`VITE_REVERB_HOST` get baked into the compiled frontend bundle at `npm run build` time (inside the Docker image build, which currently runs without `.env` present — `.dockerignore` excludes it — so Vite falls back to empty/default values for those). The websocket connection the browser actually uses will need this addressed as part of the same client-facing `.env` pass, not before. Separately spotted but **not fixed** (pre-existing, unrelated to containerisation): `.env` has `MAIL_PORT=465x` — stray trailing `x`, will break mail if/when mail sending is exercised. **New for `digitisation-pipeline`:** `LLM_URL`/`OCR_CALLBACK_URL` are overridden per-container in `docker-compose.yml` (not the real `.env`, which still has a teammate's LAN IP + the real `OCR_CALLBACK_TOKEN`) — same pattern as the Laravel services' `*_SERVICE_URL` overrides, so this item's eventual fix should follow that same convention rather than editing `.env` files directly.
-8. **Optional cleanup** (not yet done, no urgency): locally delete the confirmed-dead `qwen-vl`/`qwen-vl-2b`/`ner-models`/`gbif_vector_db` directories (~13GB reclaimable) and `git rm` the two unused `best_line_detection*.pt` files. **New, same category:** `ai_service_identification/models.bak/` — a backup made while testing `fetch_models.py` (see below), confirmed redundant (byte-identical to the re-downloaded files), left for manual deletion (the sandbox's auto-classifier blocked `rm -rf` on it as a blanket policy, unrelated to this specific file).
+8. **Optional cleanup** — **partially done 2026-10-25**: `qwen-vl`/`qwen-vl-2b` (~11.3GB) deleted from the live `digitisation_pipeline/models/` on disk. Still outstanding: `ner-models`/`gbif_vector_db` directories (~1.9GB reclaimable) and `git rm` the two unused `best_line_detection*.pt` files. **New, same category:** `ai_service_identification/models.bak/` — a backup made while testing `fetch_models.py` (see below), confirmed redundant (byte-identical to the re-downloaded files), left for manual deletion (the sandbox's auto-classifier blocked `rm -rf` on it as a blanket policy, unrelated to this specific file).
 9. **Tailscale** — recommended as the fix for LAN IP instability (`update-ip.ps1` churn) if the team ever works off the same network; not yet installed/configured by anyone.
 10. **`.wslconfig` memory cap** — **done.** `C:\Users\<user>\.wslconfig` now caps WSL2 at 5GB (`[wsl2]` / `memory=5GB`). Takes effect on next WSL2 VM boot — if WSL was already running when the file was created/changed, run `wsl --shutdown` once (kills all running containers, Docker Desktop restarts the VM automatically afterward) to apply it. **Discussed, not applied:** adding `autoMemoryReclaim=gradual` (+ `pageReporting=true`) to the same file would let `vmmem` shrink back down when genuinely idle without lowering the hard ceiling (which risks OOM-killing something under real GPU-pipeline load instead) — recommended over just setting `memory=` lower.
 11. **Hard partitions / disk placement for a future server deploy** — discussed only, nothing changed. If the eventual server has a separate data disk, the recommended approach is per-volume `driver_opts: {type: none, o: bind, device: <path>}` on `seaweed-data` (the one that grows unboundedly) and `herbarium-pgdata` in the `volumes:` block, not a blanket Docker-data-root move — not yet applied since the actual server's disk layout isn't known yet.
@@ -127,6 +128,7 @@ docker compose ps
 docker logs cos40005_computing_technology_project_a-app-1 --tail 30
 docker compose exec pgsql psql -U postgres -d herbarium_db -c "\dt"
 ```
+
 ```bash
 # bash/Git Bash equivalent for the seed step
 SEED_DATA=true docker compose up migrate
@@ -136,16 +138,16 @@ Test accounts after seeding (`UsersSeeder`): `test@example.com` / `1234`, and `a
 
 ### Containers (all in the root `docker-compose.yml`, `herbarium` network)
 
-| Service | What it runs | Port | Notes |
-| --- | --- | --- | --- |
-| `pgsql` | `postgres:17-alpine` | internal only (5432) | Dedicated to this stack — separate from the pre-existing `docker/postgres` (port 5433, native-dev-only) and `herbarium_digitisation/compose.yaml` (port 5432, standalone dev) Postgres setups. All three are intentionally kept separate, not consolidated. |
-| `migrate` | `php artisan migrate --force`, optionally the full first-time-setup bundle (see below) | — | One-shot, exits after running. Everything else `depends_on: migrate: condition: service_completed_successfully`, so nothing races the DB on startup. |
-| `app` | `php -S 0.0.0.0:8000 -t public docker/app/router.php` | **8000** | Serves HTTP. |
-| `queue-default` | `php artisan queue:work --queue=iqc,cc,default` | — | |
-| `queue-identification` | `php artisan queue:work identification_database --queue=identification` | — | |
-| `reverb` | `php artisan reverb:start` | **8080** | Websockets. Needed the `pcntl` PHP extension added to the image (see below) — Laravel Reverb uses `SIGINT`/`SIGTERM` constants for graceful shutdown, which don't exist without it. |
-| `scheduler` | `php artisan schedule:work` | — | |
-| `seaweedfs` | `chrislusf/seaweedfs:4.40` (S3-compatible object storage) | **8333** (S3 API), **8888** (filer UI) | Named volume `seaweed-data`, persists across restarts. Credentials generated at container start from `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` in `herbarium_digitisation/.env` (via `docker/seaweedfs/entrypoint.sh`) — nothing secret is committed to git. The app's actual file storage traffic only ever uses **8333** (S3 API) via `AWS_ENDPOINT`; port 8888 (filer) is a separate native SeaweedFS API/UI the app never calls directly, both are the same one process/container either way. |
+| Service                  | What it runs                                                                             | Port                                               | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------ | ---------------------------------------------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pgsql`                | `postgres:17-alpine`                                                                   | internal only (5432)                               | Dedicated to this stack — separate from the pre-existing `docker/postgres` (port 5433, native-dev-only) and `herbarium_digitisation/compose.yaml` (port 5432, standalone dev) Postgres setups. All three are intentionally kept separate, not consolidated.                                                                                                                                                                                                                                                       |
+| `migrate`              | `php artisan migrate --force`, optionally the full first-time-setup bundle (see below) | —                                                 | One-shot, exits after running. Everything else `depends_on: migrate: condition: service_completed_successfully`, so nothing races the DB on startup.                                                                                                                                                                                                                                                                                                                                                                 |
+| `app`                  | `php -S 0.0.0.0:8000 -t public docker/app/router.php`                                  | **8000**                                     | Serves HTTP.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `queue-default`        | `php artisan queue:work --queue=iqc,cc,default`                                        | —                                                 |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `queue-identification` | `php artisan queue:work identification_database --queue=identification`                | —                                                 |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `reverb`               | `php artisan reverb:start`                                                             | **8080**                                     | Websockets. Needed the `pcntl` PHP extension added to the image (see below) — Laravel Reverb uses `SIGINT`/`SIGTERM` constants for graceful shutdown, which don't exist without it.                                                                                                                                                                                                                                                                                                                             |
+| `scheduler`            | `php artisan schedule:work`                                                            | —                                                 |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `seaweedfs`            | `chrislusf/seaweedfs:4.40` (S3-compatible object storage)                              | **8333** (S3 API), **8888** (filer UI) | Named volume `seaweed-data`, persists across restarts. Credentials generated at container start from `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` in `herbarium_digitisation/.env` (via `docker/seaweedfs/entrypoint.sh`) — nothing secret is committed to git. The app's actual file storage traffic only ever uses **8333** (S3 API) via `AWS_ENDPOINT`; port 8888 (filer) is a separate native SeaweedFS API/UI the app never calls directly, both are the same one process/container either way. |
 
 All six Laravel containers (`migrate`/`app`/`queue-default`/`queue-identification`/`reverb`/`scheduler`) build from one image (`herbarium_digitisation/docker/app/Dockerfile`) and share one `x-laravel-app` YAML anchor in the compose file for their common config (build, `env_file`, service-name URL overrides, bind mounts) — only `command:`/`ports:`/`depends_on:` differ per service.
 
@@ -176,11 +178,13 @@ The above `storage:migrate-to-s3` + `db:seed` + thumbnail generation (accounts, 
 ```bash
 SEED_DATA=true docker compose up migrate          # bash
 ```
+
 ```powershell
 $env:SEED_DATA='true'; docker compose up migrate   # PowerShell
 ```
 
 Expands to (see `docker-compose.yml`'s `migrate` service):
+
 ```sh
 php artisan migrate --force
 if [ "$SEED_DATA" = "true" ]; then
@@ -200,6 +204,7 @@ fi
 **Recovering from a partial `SEED_DATA=true` run** (e.g. seed succeeded but thumbnails failed, like above): don't re-run `SEED_DATA=true docker compose up migrate` — that repeats `db:seed` too. Instead rebuild, recreate, and run just the stuck step directly.
 
 **First clear the flag in your shell** (`Remove-Item Env:SEED_DATA`). `PowerShell` keeps `$env:SEED_DATA` for the whole session, and `up --force-recreate app` re-runs `migrate` first (since `app` depends on it) — with the flag still set, that re-seeds and duplicates every demo row.
+
 ```powershell
 Remove-Item Env:SEED_DATA -ErrorAction SilentlyContinue
 docker compose build migrate app queue-default queue-identification reverb scheduler
@@ -211,6 +216,7 @@ docker compose exec app php -d memory_limit=-1 artisan sample:generate-thumbnail
 `-d memory_limit=-1` is required: PHP's default 128MB runs out decoding the large herbarium scans (`Allowed memory size ... exhausted` in `BinaryImageDecoder.php`). Thumbnail generation is also slow by design — it's sequential and single-core (GD driver, one S3 download/decode/resize/upload per file), so expect many minutes. It's resumable: without `--force` it skips thumbnails that already exist.
 
 **If you already double-seeded** (e.g. 1000 herbarium sheets instead of 500): drop only the Postgres volume and seed once. The S3 images are fine (`storage:migrate-to-s3` skips existing files):
+
 ```powershell
 Remove-Item Env:SEED_DATA -ErrorAction SilentlyContinue
 docker compose down
@@ -236,6 +242,7 @@ Fixed with a custom disk driver (`app/Filesystem/PublicSigningS3Adapter.php`, re
 ### Image size: 9.08GB → 2.27GB
 
 In order of impact:
+
 1. **`.dockerignore`'d `uploads/` and `storage/app`** (was the single biggest win: a `COPY . .` layer alone was 4.04GB). `uploads/` turned out to be Pest test pollution (`UploadedFile::fake()->image()` writes real files, unlike `Storage::fake()`) — disposable. `storage/app` held the real data above, handled by the migration step instead of a permanent mount into every container.
 2. **`composer install --no-dev`** — pest/pint/sail/boost/pail/mockery are dev-only, confirmed nothing in `app/` or registered providers references them. `fakerphp/faker` was initially excluded the same way but had to be moved back (see "Bugs hit and fixed" below) — it's a genuine runtime dependency of the real seeders, not just test fixtures.
 3. Dropped `git`/`curl`/the composer binary from the final runtime stage — nothing at runtime shells out to them.
@@ -297,12 +304,163 @@ Decision (asked and confirmed by the user): keep Ollama as a dedicated `ollama` 
 Manifest-driven: each entry is just `{"repo_path": ..., "local_path": ...}` (HF repo path, and where it belongs in this project relative to the repo root) — deliberately decoupled, so the HF repo's folder layout never has to match the project's. `--check-only` reports what's missing without downloading; a normal run skips anything already present (existence check only, no size/hash verification — kept intentionally simple for now).
 
 **Tested end-to-end, both confirmed working:**
+
 - The 4 `ai_service_identification` weights (bioclip2, open_clip, class_text_features, stageA) — full ~3.2GB download tested by moving the real files aside first (not deleting — kept as a safety net), re-downloading, and confirming byte-identical sizes against the originals. Idempotency (re-run skips existing files) also confirmed.
 - GLM-OCR + adapter (7 + 2 files) — confirmed already uploaded to the HF repo under a `metadata_extraction/models/glm-ocr(-adapter)/` prefix (the local staging mirror folder got pushed to HF as-is); `local_path` maps these to `digitisation_pipeline/models/...` instead. Tested by moving aside just the smallest file (`adapter_config.json`, 1.5KB — not the 2.2GB model file, no need to re-prove the mechanism at that cost) and confirming it re-downloaded identically.
 
 **Not yet usable — known gaps in the manifest:**
+
 - `colour_correction/weights/herbarium_region.pt` — added as a real entry (mirroring the `ai_service_identification` convention), but confirmed via `list_repo_files` that it is **not actually on the HF repo yet** — will 404 until someone uploads it there under that same path.
 - `qwen2.5:7b-instruct` (Ollama) — intentionally excluded; see the Ollama section above.
+
+## SSD handover copy (2026-10-25)
+
+Goal: hand a friend a physical SSD (`D:\FYP_App`) they can `docker compose up` from with no further setup beyond installing Docker Desktop. Covers two sibling folders — this repo (as `HerbaScan_App`) and the separate `HerbaScan` measurement-pipeline repo (not part of this monorepo, lives one level up from it on disk via `../HerbaScan` — see `fetch_models.py`'s new entries below).
+
+### What happened to the sibling `HerbaScan` repo first
+
+Before copying this project, the sibling `HerbaScan` repo (`C:\xampp\htdocs\HerbaScan\HerbaScan`, cloned inside a folder of the same name) was flattened to `C:\xampp\htdocs\HerbaScan` — removes the redundant nesting GitHub's clone behaviour forces. Hit a genuine Windows case-insensitive-filesystem bug doing this: a single `mv HerbaScan/* .` silently merged the `herbascan` package into the still-being-drained `HerbaScan` source dir instead of relocating it (destination name `herbascan` resolved to the same filesystem entry as the sibling `HerbaScan` dir, since NTFS is case-insensitive). Fixed by renaming the leftover container out of the way first, then moving the package, then removing the empty leftover — no data lost, verified via `git status` (clean) and `herbascan.py --check-weights` (resolved correctly from the new location) afterward.
+
+`herbascan/io/model_manager.py` (`herbascan --download-weights <set>`, HF repo `BlueSR/HerbaScan_Weights`, prefix `measurement_pipeline/`) was then used to fetch the `ruler` and `segmentation` weight sets (ruler classifier + binarizer + segmentation model) into `weights/`, both before and after the flatten (re-verified after). **`detection`, `samhq`, and `ruler_reference` weight sets are still missing** — not requested this session, so left alone. This matters for the SSD: see "Known gap" below.
+
+This project's own `fetch_models.py` was then extended with entries pointing at `../HerbaScan/weights/...` for the ruler_classifier + segmentation files, so a single `python fetch_models.py --check-only` from this repo's root can report on both projects' weights going forward (though it currently only has entries for the two sets fetched this session, not all of HerbaScan's weight sets).
+
+### Copying this repo to `D:\FYP_App\HerbaScan_App`
+
+Initial `robocopy` with `/XD`/`/XF` exclusions copied **48GB** — far more than expected. Root cause, found by breaking down size per top-level directory:
+
+- **Three directories unrelated to `docker-compose.yml` entirely** (no service references them) made up **22.8GB**: `sdm_pipeline/` (13.7GB — a standalone R species-distribution-modelling project; almost all of it is `outputs/` — generated climate-projection `.tif` rasters, 9 species × ~51 scenario/GCM/period combinations × ~40MB each, not unoptimised code, just the product of ensemble-SDM combinatorics), `metadata_extraction/` (6.5GB — a stale pre-`digitisation_pipeline` staging mirror used once to upload weights to HF, not read by anything live), `util/` (2.5GB — personal one-off download/downscale scripts + their output; superseded, nothing at runtime reads it — see "Known gap" below for why this question matters).
+- `digitisation_pipeline/models/qwen-vl`+`qwen-vl-2b` (11.3GB confirmed-dead, see "Model/weights inventory" above) — robocopy's `/XD` only reliably matched single-segment directory names, not the multi-segment relative paths (`herbarium_digitisation\storage\app` etc.) passed for the other exclusions, so several intended exclusions silently didn't take and had to be cleaned up post-copy instead.
+- Stale pre-SeaweedFS-migration data that leaked through the same way: `herbarium_digitisation/storage/app` (2.0GB) + `uploads` (1.2GB), plus various `digitisation_pipeline` debug/output dirs (~1GB combined).
+
+**Caught by running `git status` in the destination afterward** (do this after any bulk exclusion-based copy): the blanket post-copy cleanup of `storage/app` and `digitisation_pipeline/images` deleted **11 git-tracked files** along with the legitimate untracked cruft (2 sample pipeline test images — `chusquea.jpeg`, `melu_handwritten_0.jpg` — and 9 small fixtures under `storage/app`, mostly `.gitignore`s + one identification-pipeline sample CSV/images set). Cross-checked every deleted directory with `git ls-files <dir>` to tell tracked-but-swept-up files apart from genuine untracked cruft before restoring just those 11 from source. Final size after all cleanup: **7.0GB**. Verified afterward: all 4 `.env` files present, `glm-ocr`+`glm-ocr-adapter`+`ai_service_identification/models`+`colour_correction/weights` all present, `vendor`/`node_modules` correctly absent (rebuilt by the Dockerfiles' own `composer install`/`npm ci`, confirmed by reading `herbarium_digitisation/docker/app/Dockerfile`), `.git` present and functional (`status`/`log`/`remote` all resolve correctly from the new path — Windows NTFS copies don't embed absolute worktree paths that would break this).
+
+**Known gap, deliberately left as-is per user decision**: the real specimen images backing any `SEED_DATA=true` seed only exist in the local Docker volume `cos40005_computing_technology_project_a_seaweed-data` (2.16GB) — not in any project file, so no file copy could have captured it. Not exported to the SSD. Consequence: the friend's `docker compose up` + build + `SEED_DATA=true` seed will work completely normally (migrations, all services, DB seed, live pipeline runs on newly-uploaded images) — only the specific thumbnails/photos tied to the *old* demo dataset will be missing/broken, since their bucket files don't exist in a fresh volume. Nothing else is affected.
+
+### Copying the sibling `HerbaScan` repo to `D:\FYP_App\HerbaScan`
+
+Done in an earlier session (not detailed here) — includes a pre-built image export, `herbascan-latest.tar` (7.07GB, confirmed via `docker image inspect herbascan:latest --format '{{.Size}}'` to match the locally-loaded image exactly). `docker/docker-compose.yml` (not at repo root — note the path) defines `herbascan-api` (port 9000) and a one-shot `herbascan-cli` profile, both `image: herbascan:latest` with a `build:` fallback (`context: ..`, `dockerfile: docker/Dockerfile`), weights bind-mounted (`../weights:/app/weights`), both GPU-reserved (`nvidia`, `capabilities: [gpu]`).
+
+**The Dockerfile build path is not just "sufficient", it's slow and failure-prone to skip the tar for**: it's a multi-stage `nvidia/cuda:12.1.1-cudnn8-devel` build that compiles `detectron2`'s CUDA ops from source (vendored under `detectron2/`, not on PyPI) — needs `nvidia-container-toolkit` on the host, internet access during build (apt + pip + the deadsnakes PPA for Python 3.12), and meaningful build time. **Recommend `docker load -i herbascan-latest.tar` first** (loads the already-built `herbascan:latest` image directly, no compile step) — `docker compose up` will then use that image as-is without rebuilding, since Compose only rebuilds on an explicit `--build`. Fall back to `docker compose build` from source only if the tar is missing/corrupt or the image needs to change.
+
+**Known gap, same project, more severe than `HerbaScan_App`'s**: weights are genuinely incomplete, not just something the copy missed — confirmed via `herbascan.py --check-weights` on both the source and the SSD copy (identical state, so not a copy artifact): only `ruler` and `segmentation` weight sets are present. **`detection` (`acd`/`pcd`/`landmarks` — the actual leaf/ruler detection models), `samhq` (SAM-HQ segmentation refinement), and `ruler_reference` (CLIP + LightGlue ruler matching) are all missing.** This means a large part of the pipeline cannot run yet, on either copy. Fetch with `herbascan --download-weights <set>` (or no argument for all three remaining sets) — not done this session, flagged here so it isn't mistaken for "ready."
+
+### SSD setup steps (for whoever picks up the drive)
+
+```powershell
+# 0. Prerequisites: Docker Desktop installed and running. For HerbaScan specifically,
+#    an NVIDIA GPU + driver + nvidia-container-toolkit if running herbascan-api/-cli
+#    (both services declare deploy.resources.reservations.devices: nvidia).
+
+# 1. HerbaScan_App (this repo) — from D:\FYP_App\HerbaScan_App
+docker compose up -d                          # everything except id/dig profiles
+# Optional, heavier/GPU-dependent profiles:
+docker compose --profile id up -d             # + ai-identification
+docker compose --profile dig up -d            # + ollama, digitisation-pipeline
+# First time only, to get demo DB data (see "Known gap" above re: missing old images):
+$env:SEED_DATA='true'; docker compose up migrate; Remove-Item Env:SEED_DATA
+
+# 2. HerbaScan (sibling repo) — from D:\FYP_App\HerbaScan
+docker load -i herbascan-latest.tar           # fast path: use the pre-built image
+cd docker
+docker compose up -d herbascan-api            # or: docker compose run --rm herbascan-cli
+#   ^ falls back to `docker compose build` automatically only if no matching
+#     image/Dockerfile change forces one; add --build explicitly to force a rebuild.
+
+# 3. Before relying on HerbaScan's detection/SAM-HQ/ruler-reference features:
+cd D:\FYP_App\HerbaScan
+python herbascan.py --check-weights          # confirms the gap above
+python herbascan.py --download-weights       # fetches everything still missing
+```
+
+## Running the stack (2026-10-25)
+
+Two independent switches, both just `docker compose` flags/files — neither changes which commands you type day to day beyond this.
+
+**Switch 1 — which services this machine runs** (`--profile`, already existed): `id` = `ai-identification`, `dig` = `ollama`+`digitisation-pipeline`, `herbascan` = `herbascan-api`+`herbascan-cli` (new this session — see "SSD handover copy" above for how `herbascan-api`/`-cli` got added to this compose file). Everything else always starts.
+
+**Switch 2 — where a running service looks for its neighbours** (which compose files you load, new this session): local (service names, one host) vs. decoupled (`.env`'s real LAN IPs, services possibly on different hosts). `docker-compose.decoupled.yml` is a second file loaded *alongside* the base one — it's never valid alone.
+
+```powershell
+# Local, everything except id/dig/herbascan (the common case)
+docker compose up -d
+
+# Local, all three profiles too
+docker compose --profile id --profile dig --profile herbascan up -d
+
+# Decoupled (this machine's containers reach other machines' containers by
+# real LAN IP, same as the native update-ip.ps1 setup) -- combine with
+# whichever profile flags make sense for what THIS machine runs:
+docker compose -f docker-compose.yml -f docker-compose.decoupled.yml --profile herbascan up -d
+
+# Shortcut for either switch, once per PowerShell session instead of
+# repeating flags on every command:
+$env:COMPOSE_FILE = 'docker-compose.yml:docker-compose.decoupled.yml'   # decoupled mode on
+Remove-Item Env:COMPOSE_FILE                                            # back to local mode
+$env:COMPOSE_PROFILES = 'id,dig,herbascan'                              # all profiles on
+```
+
+**First-time seed data** (either switch, unaffected by network mode): `$env:SEED_DATA='true'; docker compose up migrate` — see "First-time setup, bundled" above for what this actually does and why not to repeat it.
+
+### First-time setup / pulling updates (`git pull` → `fetch_models.py` → `docker compose up --build`)
+
+```powershell
+git pull
+python fetch_models.py                          # fetches weights -- see gaps below
+docker compose up --build -d                     # NOT just `up -d` -- see why below
+```
+
+`--build` (not a separate `build` then `up`) rebuilds every service in the resolved set before starting them, using Docker's layer cache (fast if nothing actually changed) -- and since it targets the whole default service list in one shot, it naturally rebuilds all 6 Laravel containers together instead of just `app`, sidestepping the "shared image, only one got rebuilt" trap documented above. Add profile flags the same way as everywhere else: `docker compose --profile id --profile dig --profile herbascan up --build -d`.
+
+Two concrete gaps to know about, not hypothetical:
+
+- **`.env` files are gitignored, so `git pull` never touches them.** A pull that adds a *new* required variable won't be caught automatically -- diff against the committed `.env.example` files to catch it. Not theoretical: this session's own changes added a root `.env.example` requiring `HERBASCAN_CALLBACK_TOKEN`, which a plain `git pull` elsewhere would silently miss (Compose just warns "defaulting to a blank string" rather than failing loudly).
+- **`fetch_models.py` doesn't cover everything yet.** It has entries for `ai_service_identification`, GLM-OCR+adapter, and (as of 2026-10-25) only HerbaScan's `ruler_classifier`+`segmentation` sets -- `detection`/`samhq`/`ruler_reference` aren't in it. `colour_correction/weights/herbarium_region.pt`'s entry exists but will 404 (confirmed not actually uploaded to the HF repo yet -- see "Model-fetching script" above). Ollama's model is intentionally **not** in there at all -- the `ollama` container fetches its own GGUF from HF directly at boot, which needs internet at *container startup*, not at `fetch_models.py` time. Run `python fetch_models.py --check-only` after pulling to see current gaps rather than assuming it's complete.
+
+### Updating a client PC's deployment (pull, build, recreate)
+
+```powershell
+git pull
+
+# Rebuild every service whose code/deps actually changed. All 6 Laravel
+# services share ONE image (see the "Compose doesn't build one shared image"
+# gotcha above) -- rebuild all 6 together even if the change only touched
+# code one of them runs, or the other 5 silently keep running the old image:
+docker compose build migrate app queue-default queue-identification reverb scheduler
+docker compose build iqc cc                                    # if these changed
+docker compose --profile id build ai-identification             # if this changed
+docker compose --profile dig build digitisation-pipeline        # if this changed
+docker compose --profile herbascan build herbascan-api herbascan-cli   # if this changed
+
+# Recreate so the new images actually get used -- migrate re-runs its
+# migrations automatically (new ones apply, old ones no-op, as long as
+# SEED_DATA isn't set), then app/queue/reverb/scheduler wait on it the
+# same way they do on first boot:
+docker compose up -d
+```
+
+Env-only changes (`.env`, `docker-compose.yml`'s `environment:` block, no code/deps) skip `build` entirely — just `docker compose up -d --force-recreate <service>`. The reverse mistake is the trap: recreating without rebuilding when code *did* change is a no-op, since the container just restarts from the same old image (no bind-mounted source anywhere in this project — see "How rebuilds work" below).
+
+**`docker compose build` and profiles — verified for `up`/`config`, inferred (not yet empirically confirmed) for `build` itself:** plain `docker compose build` (no service names, no `--profile`) builds every *default-on* service but skips `ai-identification`/`ollama`/`digitisation-pipeline`/`herbascan-api`/`herbascan-cli` entirely — confirmed via `docker compose config --services` returning a project model that already excludes them before any subcommand runs, the same resolution step `up`/`down`/`ps`/`logs` all share. Docker's own docs don't spell this out explicitly for `build` specifically (checked both the CLI reference and the profiles guide — neither mentions it), so treat this as architecturally very likely but not yet proven by actually running `docker compose build` live (daemon was unreachable from this session when this was written). To build everything in one shot: `docker compose --profile id --profile dig --profile herbascan build`. Naming a service explicitly still bypasses profile filtering regardless (`docker compose build herbascan-api` works with no `--profile herbascan`), same exception as `up`.
+
+### How rebuilds work (no bind-mounted source anywhere)
+
+Confirmed by reading every service's Dockerfile directly: `colour_correction`, `image_quality_check`, `ai_service_identification`, and `digitisation_pipeline` all `COPY app/ ./app/` (or equivalent) at build time; Laravel's `herbarium_digitisation/docker/app/Dockerfile` does the same for PHP source. None of `docker-compose.yml`'s `volumes:` mount application source — only `storage/app`/`uploads` (Laravel user data), `weights`/`models` (ML weights), and `corrected_output`/torch cache. So the rule is uniform across every service, deliberately (this is a "foolproof client-PC deployment" setup, not a dev hot-reload one):
+
+- **Source code change** → needs `build` + recreate. Editing a `.py`/`.php`/`.js` file on the host does nothing to a running container until the image is rebuilt.
+- **Dependency change** (`requirements.txt`/`composer.json`/`package.json`) → needs `build` + recreate, for the same reason (install happens in a `RUN` layer).
+- **`.env`/`environment:` change only** → no `build` needed, just recreate (`up -d --force-recreate <service>`, or plain `up -d`, which detects the config changed and recreates on its own).
+
+### HerbaScan cross-links — now fully wired (local mode); decoupled mode needs one more file to exist
+
+Two links, both async (confirmed via reading `HerbascanService.php` and `routes/api.php` directly, not assumed from doc comments):
+
+- **Laravel → HerbaScan** (`HerbascanService::submitJob`/`submitStoredImages`/`resegment`, via `config('services.herbascan.url')` ← `HERBASCAN_SERVICE_URL`): now overridden to `http://herbascan-api:9000` in `x-laravel-app`'s `environment:` block, same pattern as `IQC_SERVICE_URL`/`CC_SERVICE_URL`. Only takes effect once `herbascan-api` is actually running (`--profile herbascan`) — otherwise harmless, same as any unreachable internal name.
+- **HerbaScan → Laravel** (job-status + resegment-completion callbacks, `routes/api.php`'s `internal/herbascan/jobs/{jobId}/{status,resegment}` group, guarded by `VerifyCallbackToken` checking `services.herbascan.callback_token` ← `HERBASCAN_CALLBACK_TOKEN` in `herbarium_digitisation/.env`): `herbascan-api` now gets `LARAVEL_CALLBACK_URL=http://app:8000/api/internal/herbascan/jobs` and `LARAVEL_CALLBACK_TOKEN=${HERBASCAN_CALLBACK_TOKEN}` in its own `environment:` block.
+
+**The token substitution needed a new root-level `.env`** (`.env.example` committed, real `.env` gitignored via the existing bare `.env` pattern in `.gitignore`) — Compose's `${VAR}` substitution in `docker-compose.yml` reads only from the project's root `.env`/shell environment, it cannot reach into `herbarium_digitisation/.env` (a different service's `env_file`) to pull the same value across. **Not done — needs a manual step**: the sandbox's auto-classifier blocked writing the real token value into a new file (flagged as "credential materialization"), so `.env.example` has a blank placeholder only. Whoever picks this up needs to copy `herbarium_digitisation/.env`'s `HERBASCAN_CALLBACK_TOKEN` value into a new root `.env` by hand (`Copy-Item .env.example .env` then paste the value in) before this link will actually authenticate.
+
+**Decoupled mode's HerbaScan callback specifically needs one more thing to exist**: `herbascan-api`'s `env_file` now optionally points at `../HerbaScan/herbascan/api/.env` (`required: false`, since it genuinely doesn't exist yet — only `.env.example` does). Until someone creates that real file with `LARAVEL_CALLBACK_URL`/`LARAVEL_CALLBACK_TOKEN` filled in (mirroring `update-ip.ps1`'s own existing-but-stale reference to `D:\Github\Herbascan\herbascan\api\.env` — same file, just at this project's current path), decoupled mode leaves those two vars completely unset for `herbascan-api`, i.e. callbacks silently disabled, same as running it with no env at all today.
 
 ## Docker disk space
 

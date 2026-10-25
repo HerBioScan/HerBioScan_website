@@ -94,6 +94,30 @@ MANIFEST = [
     # container pulls its own Modelfile + Q4_K_M GGUF straight from the same HF
     # repo at boot (see docker/ollama/entrypoint.sh). Revisit later if we want
     # this script to be the one single place every weight comes through.
+
+    # HerbaScan's own measurement pipeline (sibling repo, lives at ../HerbaScan
+    # relative to this project root -- flattened, no more nested HerbaScan/HerbaScan).
+    # Uploaded under the measurement_pipeline/ prefix on the same HF repo.
+    {
+        "repo_path": "measurement_pipeline/ruler_classifier/ruler_classifier_38classes_v-1.pt",
+        "local_path": "../HerbaScan/weights/ruler_classifier/ruler_classifier_38classes_v-1.pt",
+    },
+    {
+        "repo_path": "measurement_pipeline/ruler_classifier/ruler_classes.txt",
+        "local_path": "../HerbaScan/weights/ruler_classifier/ruler_classes.txt",
+    },
+    {
+        "repo_path": "measurement_pipeline/ruler_classifier/binary_classes.txt",
+        "local_path": "../HerbaScan/weights/ruler_classifier/binary_classes.txt",
+    },
+    {
+        "repo_path": "measurement_pipeline/segmentation/model_final.pth",
+        "local_path": "../HerbaScan/weights/segmentation/model_final.pth",
+    },
+    {
+        "repo_path": "measurement_pipeline/segmentation/config.yaml",
+        "local_path": "../HerbaScan/weights/segmentation/config.yaml",
+    },
 ]
 
 

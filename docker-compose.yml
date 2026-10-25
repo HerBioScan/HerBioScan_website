@@ -1,22 +1,52 @@
-# Profiles: `ai-identification` (profile `id`) and `ollama`+`digitisation-pipeline`
-# (profile `dig`) are opt-in -- both are RAM-heavy enough that they shouldn't start
-# on a plain `docker compose up`. Everything else always starts.
+# Profiles: `ai-identification` (profile `id`), `ollama`+`digitisation-pipeline`
+# (profile `dig`), and `herbascan-api`+`herbascan-cli` (profile `herbascan`) are
+# opt-in -- all heavy enough (RAM, or GPU + a sibling repo's own image build)
+# that they shouldn't start on a plain `docker compose up`. Everything else
+# always starts.
 #
-#   docker compose up -d                        # everything except id/dig
-#   docker compose --profile id up -d            # + ai-identification
-#   docker compose --profile dig up -d           # + ollama, digitisation-pipeline
-#   docker compose --profile id --profile dig up -d   # + both
+#   docker compose up -d                              # everything except id/dig/herbascan
+#   docker compose --profile id up -d                  # + ai-identification
+#   docker compose --profile dig up -d                 # + ollama, digitisation-pipeline
+#   docker compose --profile herbascan up -d herbascan-api   # + herbascan-api
+#   docker compose --profile id --profile dig --profile herbascan up -d   # + all three
 #
 # (`--profile` is a flag on `docker compose` itself, before the `up` subcommand --
 # it can't be passed as a plain argument after `up -d`. Equivalently, set
-# $env:COMPOSE_PROFILES='id,dig' once per PowerShell session instead of repeating
-# the flags on every command.)
+# $env:COMPOSE_PROFILES='id,dig,herbascan' once per PowerShell session instead of
+# repeating the flags on every command.)
 #
 # Explicitly naming a service always starts it regardless of profiles, e.g.
 # `docker compose up -d ai-identification` works with no --profile flag needed.
 # Turning a profile OFF again after it's been up requires an explicit stop --
-# `docker compose up -d` alone won't stop already-running id/dig containers:
-#   docker compose stop ai-identification ollama digitisation-pipeline
+# `docker compose up -d` alone won't stop already-running id/dig/herbascan containers:
+#   docker compose stop ai-identification ollama digitisation-pipeline herbascan-api
+#
+# herbascan-api/-cli build from the sibling HerbaScan repo (../HerbaScan, not part
+# of this monorepo -- see handover/DEPLOYMENT_HANDBOOK.md's "SSD handover copy"
+# section).
+#
+# Two network modes, picked by which compose files you load -- nothing else changes:
+#   docker compose up -d                                                    # LOCAL (default): every backend-to-backend
+#                                                                            #   link below uses the Docker service name
+#                                                                            #   (http://iqc:9001 etc.) -- fast, single host,
+#                                                                            #   no .env IP juggling needed.
+#   docker compose -f docker-compose.yml -f docker-compose.decoupled.yml up -d
+#                                                                            # DECOUPLED: docker-compose.decoupled.yml nulls
+#                                                                            #   out exactly those same keys, one per service,
+#                                                                            #   so each container falls through to its own
+#                                                                            #   env_file's real LAN IP instead -- i.e. the
+#                                                                            #   update-ip.ps1 flow, just via Docker containers
+#                                                                            #   on different hosts instead of native processes.
+#   $env:COMPOSE_FILE = 'docker-compose.yml:docker-compose.decoupled.yml'   # same thing, set once per session
+#   Remove-Item Env:COMPOSE_FILE                                           # back to local mode
+# --profile id/dig/herbascan work identically in both modes (profiles aren't
+# touched by the override file, so they're unaffected either way) -- decoupled
+# mode is about WHERE a running service looks for its neighbours, not WHICH
+# services this particular machine runs.
+#
+# APP_URL/REVERB_HOST/VITE_REVERB_HOST/AWS_TEMPORARY_URL are deliberately never
+# overridden in either mode -- the browser talks to these directly, so they
+# always need a real reachable address regardless of network mode.
 x-laravel-app: &laravel-app
   build:
     context: ./herbarium_digitisation
@@ -35,6 +65,10 @@ x-laravel-app: &laravel-app
     # status dashboard) uses .env's stale LAN IP and can't reach the
     # digitisation-pipeline container at all.
     OCR_PIPELINE_URL: http://digitisation-pipeline:8002
+    # Only takes effect once herbascan-api is actually running (--profile
+    # herbascan) -- HerbascanService still falls back to .env's real LAN IP
+    # until then, same as any other unreachable internal name.
+    HERBASCAN_SERVICE_URL: http://herbascan-api:9000
   volumes:
     # Bind-mounted, not named volumes -- storage/app holds real, DB-linked
     # specimen images (herbarium-sheets/originals + thumbnails, see
@@ -317,6 +351,77 @@ services:
     networks:
       - herbarium
     restart: unless-stopped
+
+  # HerbaScan (ruler/leaf measurement pipeline) -- sibling repo at ../HerbaScan,
+  # not part of this monorepo. Gated behind --profile herbascan, same reasoning
+  # as --profile id/dig above: GPU-reserved and a from-source build compiles
+  # detectron2's CUDA ops, so it shouldn't start on a plain `docker compose up`.
+  # Mirrors ../HerbaScan/docker/docker-compose.yml's own service definitions,
+  # just relocated onto this stack's shared `herbarium` network instead of its
+  # own standalone one.
+  herbascan-api:
+    profiles: ['herbascan']
+    image: herbascan:latest
+    build:
+      context: ../HerbaScan
+      dockerfile: docker/Dockerfile
+    # Optional: not required to exist (required: false) -- real file doesn't exist
+    # on this machine yet (only herbascan/api/.env.example does). Exists so
+    # docker-compose.decoupled.yml has something real to fall back to once it does.
+    env_file:
+      - path: ../HerbaScan/herbascan/api/.env
+        required: false
+    ports:
+      - '9000:9000'
+    environment:
+      - PORT=9000
+      - HERBASCAN_UPLOAD_DIR=/data/images
+      - HERBASCAN_OUTPUT_DIR=/data/output
+      # Job-completion + resegment-completion callbacks (HerbascanService::submitJob/
+      # resegment are both async -- see routes/api.php's internal/herbascan/jobs group).
+      # Token must match herbarium_digitisation/.env's HERBASCAN_CALLBACK_TOKEN exactly
+      # -- sourced from this project's root .env (gitignored; see .env.example), not
+      # herbarium_digitisation's, since compose variable substitution can't reach into
+      # another service's env_file.
+      - LARAVEL_CALLBACK_URL=http://app:8000/api/internal/herbascan/jobs
+      - LARAVEL_CALLBACK_TOKEN=${HERBASCAN_CALLBACK_TOKEN}
+    volumes:
+      - ../HerbaScan/weights:/app/weights
+      - ../HerbaScan/data/images:/data/images
+      - ../HerbaScan/data/output:/data/output
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    networks:
+      - herbarium
+    restart: unless-stopped
+
+  # One-shot batch run instead of the API: docker compose --profile herbascan run --rm herbascan-cli
+  herbascan-cli:
+    profiles: ['herbascan']
+    image: herbascan:latest
+    build:
+      context: ../HerbaScan
+      dockerfile: docker/Dockerfile
+    entrypoint: ['python', 'herbascan.py']
+    command: ['--images', '/data/images', '--output', '/data/output']
+    volumes:
+      - ../HerbaScan/weights:/app/weights
+      - ../HerbaScan/data/images:/data/images
+      - ../HerbaScan/data/output:/data/output
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    networks:
+      - herbarium
 
 networks:
   herbarium:

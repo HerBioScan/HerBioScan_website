@@ -1,0 +1,63 @@
+# Decoupled network mode -- load together with docker-compose.yml, never alone:
+#   docker compose -f docker-compose.yml -f docker-compose.decoupled.yml up -d
+# or set once per session: $env:COMPOSE_FILE = 'docker-compose.yml:docker-compose.decoupled.yml'
+#
+# Plain YAML merge only ADDS/overwrites keys in a mapping -- it can't make a
+# key disappear so env_file's value shows through instead (confirmed: a plain
+# `KEY: null` here still wins over env_file, it doesn't fall through to it).
+# The `!override` tag is the one that bypasses merge and REPLACES the whole
+# `environment:` mapping outright, so each block below re-lists only the keys
+# that should stay Docker-internal even when decoupled (none, for most
+# services) and simply omits the swappable ones -- once a key isn't mentioned
+# in `environment:` at all, Compose falls through to env_file, i.e. each
+# service's own real .env with its real LAN IP. This mimics update-ip.ps1's
+# flow exactly, just patched into separate Docker hosts instead of separate
+# native processes. --profile id/dig/herbascan are unaffected -- this file
+# never touches `profiles:`, so the same flags pick the same services
+# regardless of which network mode is loaded alongside them.
+#
+# DB_HOST/DB_PORT/SEAWEED_FILER_URL and digitisation-pipeline's LLM_URL are
+# deliberately kept (re-listed below, not dropped) -- pgsql/seaweedfs/ollama
+# are always co-located with whichever host runs their dependent service in
+# this project, never independently relocated per teammate, so there's
+# nothing to decouple there. SEAWEED_FILER_URL in particular has no .env
+# fallback at all (it's a Docker-only addition, never managed by
+# update-ip.ps1) -- dropping it would leave the var completely unset, not
+# fall through to a real IP, so it must stay in both modes.
+services:
+  migrate: &laravel-decoupled
+    environment: !override
+      DB_HOST: pgsql
+      DB_PORT: '5432'
+      SEAWEED_FILER_URL: http://seaweedfs:8888
+
+  app:
+    <<: *laravel-decoupled
+
+  queue-default:
+    <<: *laravel-decoupled
+
+  queue-identification:
+    <<: *laravel-decoupled
+
+  reverb:
+    <<: *laravel-decoupled
+
+  scheduler:
+    <<: *laravel-decoupled
+
+  iqc:
+    environment: !override {}
+
+  cc:
+    environment: !override {}
+
+  digitisation-pipeline:
+    environment: !override
+      LLM_URL: http://ollama:11434/api/generate
+
+  herbascan-api:
+    environment: !override
+      - PORT=9000
+      - HERBASCAN_UPLOAD_DIR=/data/images
+      - HERBASCAN_OUTPUT_DIR=/data/output
