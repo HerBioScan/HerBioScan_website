@@ -5,9 +5,8 @@
 name: security
 
 on:
-  push:
-    branches: [dev-branch, main]
   pull_request:
+    branches: [ dev-branch, main ]
   schedule:
     - cron: '0 18 * * 0' # weekly, catches new CVEs in unchanged dependencies
   workflow_dispatch:
