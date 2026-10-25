@@ -1,0 +1,149 @@
+# Security scanning for the whole repo. See docs/SECURITY_TESTING_PLAN.md (Section 3).
+# Blocking: dependency CVEs (high+), committed secrets, and NEW Semgrep errors introduced by a PR.
+# Non-blocking for now: existing Semgrep findings, Bandit, Trivy misconfig, and the Pest
+# `security-findings` group, which stays red until the documented findings are fixed.
+name: security
+
+on:
+  push:
+    branches: [dev-branch, main]
+  pull_request:
+  schedule:
+    - cron: '0 18 * * 0' # weekly, catches new CVEs in unchanged dependencies
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sca-php:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', tools: composer:v2, coverage: none }
+      - name: composer audit (app)
+        working-directory: herbarium_digitisation
+        run: composer audit --locked --abandoned=report
+      - name: composer audit (root)
+        run: composer audit --locked --abandoned=report
+
+  sca-node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: npm audit (production deps)
+        working-directory: herbarium_digitisation
+        run: npm audit --omit=dev --audit-level=high
+
+  sca-python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        requirements:
+          - image_quality_check/requirements.txt
+          - colour_correction/requirements.txt
+          - ai_service_identification/requirements.txt
+          - ai_service_identification/docker/requirements-cpu.txt
+          - ai_service_identification/docker/requirements-gpu.txt
+          - digitisation_pipeline/requirements.txt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install pip-audit==2.7.3
+      # --no-deps/--disable-pip audits the pinned list as written, without installing torch & co.
+      - run: pip-audit --no-deps --disable-pip --progress-spinner off -r "${{ matrix.requirements }}"
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: gitleaks (full history)
+        run: >-
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2
+          detect --source /repo --redact --no-banner --exit-code 1
+
+  semgrep:
+    runs-on: ubuntu-latest
+    container: semgrep/semgrep:1.100.0
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Report all findings
+        run: >-
+          semgrep scan --metrics=off
+          --config .semgrep/herbarium.yml
+          --config p/php --config p/react --config p/typescript --config p/python --config p/secrets
+          --sarif --output semgrep.sarif || true
+      - name: Fail on new errors (pull requests)
+        if: github.event_name == 'pull_request'
+        run: >-
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" &&
+          semgrep scan --metrics=off --config .semgrep/herbarium.yml
+          --severity ERROR --error
+          --baseline-commit "origin/${{ github.base_ref }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: semgrep-sarif, path: semgrep.sarif }
+
+  bandit:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install bandit==1.7.10
+      - run: >-
+          bandit -ll -r
+          image_quality_check/app colour_correction/app ai_service_identification/app
+          digitisation_pipeline/app
+
+  trivy-config:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trivy misconfiguration scan (Dockerfiles, compose)
+        run: >-
+          docker run --rm -v "$PWD:/src" aquasec/trivy:0.58.1
+          fs --scanners misconfig --severity HIGH,CRITICAL --exit-code 1 /src
+
+  authz-findings:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: testing
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+    defaults:
+      run:
+        working-directory: herbarium_digitisation
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', tools: composer:v2, extensions: pdo_pgsql, pgsql, gd, zip, coverage: none }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: composer install --no-interaction --prefer-dist
+      - run: npm ci && npm run build
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Security findings (expected to fail until fixed)
+        run: ./vendor/bin/pest --group=security-findings
