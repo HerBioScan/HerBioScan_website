@@ -1,5 +1,5 @@
 # PHP + Node frontend build
-FROM php:8.2-cli AS frontend
+FROM php:8.2.35-cli AS frontend
 
 RUN apt-get update && apt-get install -y \
     curl \
@@ -38,7 +38,7 @@ RUN npm run build
 
 
 # Laravel application
-FROM php:8.2-cli
+FROM php:8.2.35-cli
 
 # No git/curl/composer here -- nothing at runtime shells out to them;
 # vendor/ is already fully resolved via composer.lock in the frontend stage.

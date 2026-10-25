@@ -192,10 +192,10 @@ restart: unless-stopped
   this stack's scale).
 - **Build** ([`herbarium_digitisation/docker/app/Dockerfile`](../herbarium_digitisation/docker/app/Dockerfile)):
   two-stage.
-  - Stage `frontend` (`php:8.2-cli` + Node 20): `composer install --no-dev`,
+  - Stage `frontend` (`php:8.2.35-cli` + Node 20): `composer install --no-dev`,
     `npm ci`, `npm run build`. Exists only to produce `vendor/` and
     `public/build/`, then discarded.
-  - Final stage (`php:8.2-cli`): copies app source + `vendor/` + `public/build`
+  - Final stage (`php:8.2.35-cli`): copies app source + `vendor/` + `public/build`
     from the frontend stage, installs runtime PHP extensions (`pdo`,
     `pdo_pgsql`, **`pgsql`** — the native extension, not just PDO, needed by
     `GeonamesSeeder`'s raw `pg_copy_from` bulk import — `zip`, `gd` with
@@ -275,7 +275,7 @@ image: chrislusf/seaweedfs:4.40
 user: "0:0"
 entrypoint: [/bin/sh, /docker-entrypoint.d/seaweedfs-entrypoint.sh]
 env_file: [./herbarium_digitisation/.env]
-ports: ['8333:8333', '8888:8888']
+ports: ['8333:8333', '127.0.0.1:8888:8888']
 volumes: [seaweed-data:/data, ./docker/seaweedfs/entrypoint.sh:...:ro]
 ```
 
@@ -284,7 +284,9 @@ volumes: [seaweed-data:/data, ./docker/seaweedfs/entrypoint.sh:...:ro]
   (`AWS_ENDPOINT=http://seaweedfs:8333` in the shared anchor); port **8888**
   is SeaweedFS's own native filer HTTP API/UI, not something the app calls
   directly — both ports are served by the same one process/container
-  either way.
+  either way. The filer has no authentication, so 8888 is published on
+  `127.0.0.1` only; 8333 stays LAN-reachable because browsers fetch
+  presigned URLs from it directly.
 - **Custom entrypoint** ([`docker/seaweedfs/entrypoint.sh`](../docker/seaweedfs/entrypoint.sh)),
   three jobs:
   1. Writes `/etc/seaweedfs/s3.json` at boot from `AWS_ACCESS_KEY_ID`/

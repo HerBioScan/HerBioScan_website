@@ -1,4 +1,4 @@
-# Security scanning for the whole repo. See docs/SECURITY_TESTING_PLAN.md (Section 3).
+# Security scanning for the whole repo.
 # Blocking: dependency CVEs (high+), committed secrets, and NEW Semgrep errors introduced by a PR.
 # Non-blocking for now: existing Semgrep findings, Bandit, Trivy misconfig, and the Pest
 # `security-findings` group, which stays red until the documented findings are fixed.

@@ -67,3 +67,6 @@ node_modules/
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
 /.claude
+
+# Local-only documentation, not published to GitHub
+docs/
