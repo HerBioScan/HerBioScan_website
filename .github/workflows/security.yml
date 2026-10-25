@@ -56,7 +56,15 @@ jobs:
         with: { python-version: '3.11' }
       - run: pip install pip-audit==2.7.3
       # --no-deps/--disable-pip audits the pinned list as written, without installing torch & co.
-      - run: pip-audit --no-deps --disable-pip --progress-spinner off -r "${{ matrix.requirements }}"
+      # Ignored advisories have no fixed release yet and don't apply to how digitisation_pipeline
+      # uses the package; drop each ignore once a fix ships:
+      #   PYSEC-2026-3804 accelerate: path traversal via untrusted sharded checkpoints (models load local_files_only).
+      #   PYSEC-2026-311/3813/3814/3815 chromadb: server auth/RBAC/code-injection (we only use the embedded PersistentClient).
+      - run: >-
+          pip-audit --no-deps --disable-pip --progress-spinner off -r "${{ matrix.requirements }}"
+          --ignore-vuln PYSEC-2026-3804
+          --ignore-vuln PYSEC-2026-311 --ignore-vuln PYSEC-2026-3813
+          --ignore-vuln PYSEC-2026-3814 --ignore-vuln PYSEC-2026-3815
 
   secrets:
     runs-on: ubuntu-latest
