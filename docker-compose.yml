@@ -124,6 +124,11 @@ services:
       args:
         RUNTIME: ${RUNTIME:-cpu}
     image: ai-service-identification:${RUNTIME:-cpu}
+    # Holds IDENTIFICATION_API_KEY (must match herbarium_digitisation/.env).
+    # Optional so a stack without it still starts, with auth disabled.
+    env_file:
+      - path: ./ai_service_identification/.env
+        required: false
     environment:
       - STAGE_A_THRESHOLD=${STAGE_A_THRESHOLD:-0.7}
     ports:
