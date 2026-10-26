@@ -34,6 +34,12 @@ RUN composer install --optimize-autoloader --no-dev
 RUN npm ci
 
 # Build frontend
+# .env is not in the build context (.dockerignore), so the browser's Reverb key has to
+# come in as a build arg or Echo is disabled ("Realtime disabled" in the console).
+# Only the key: host/port/scheme default to the page's own hostname, 8080 and http.
+# The key is Reverb's public key (the browser sends it), not REVERB_APP_SECRET.
+ARG VITE_REVERB_APP_KEY=
+ENV VITE_REVERB_APP_KEY=${VITE_REVERB_APP_KEY}
 RUN npm run build
 
 
@@ -78,6 +84,10 @@ COPY --from=frontend /var/www/html/public/build ./public/build
 # actual --no-dev vendor so it doesn't reference packages that were
 # never installed here.
 RUN php artisan package:discover --ansi
+
+# PHP defaults (2M upload / 8M post) reject real sheet scans; docker/app/uploads.ini
+# raises them. It was in the repo but never installed.
+RUN cp docker/app/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
 
 # Make entrypoint executable
 RUN chmod +x docker/app/entrypoint.sh
