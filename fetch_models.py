@@ -14,8 +14,9 @@ Usage:
     python fetch_models.py --check-only   # report what's missing, download nothing
     python fetch_models.py --images       # also the seeded sheet/field images (~2.1 GB)
     python fetch_models.py --sdm          # also the SDM outputs (~13.6 GB zip, ~14.7 GB extracted)
+    python fetch_models.py --wfo          # also the WFO plant list (~600 MB, species-name checks)
 
---images/--sdm are opt-in: they are data, not weights, and --sdm is large. Each zip is
+--images/--sdm/--wfo are opt-in: they are data, not weights, and --sdm is large. Each zip is
 downloaded into the Hugging Face cache and then extracted, so budget about twice the
 zip size in free disk while it runs.
 """
@@ -221,6 +222,20 @@ ZIP_MANIFEST = [
 ]
 
 
+# WFO plant list (README_MASTER.md 7.1b), fetched only with --wfo. Only the three TSVs
+# `wfo:import` reads (plus metadata.json); reference.tsv and typematerial.tsv are skipped.
+# Lands in storage/app, which is bind-mounted into the Laravel containers as
+# /var/www/html/storage/app, so the admin page or `php artisan wfo:import
+# storage/app/wfo_plantlist_2026-06` can read it from inside Docker.
+WFO_MANIFEST = [
+    {
+        "repo_path": f"wfo_plantlist_2026-06/{name}",
+        "local_path": f"herbarium_digitisation/storage/app/wfo_plantlist_2026-06/{name}",
+    }
+    for name in ("name.tsv", "taxon.tsv", "synonym.tsv", "metadata.json")
+]
+
+
 def fetch_zip(entry: dict, check_only: bool) -> None:
     check_dir = ROOT / entry["check_dir"]
     present = check_dir.is_dir() and any(check_dir.iterdir())
@@ -279,6 +294,7 @@ def main() -> None:
     parser.add_argument("--check-only", action="store_true", help="Report what's missing, download nothing.")
     parser.add_argument("--images", action="store_true", help="Also fetch the seeded sheet/field images (~2.1 GB).")
     parser.add_argument("--sdm", action="store_true", help="Also fetch the SDM outputs (~13.6 GB zip).")
+    parser.add_argument("--wfo", action="store_true", help="Also fetch the WFO plant list (~600 MB).")
     args = parser.parse_args()
 
     for entry in MANIFEST:
@@ -290,6 +306,9 @@ def main() -> None:
         # --check-only reports every zip so a missing one is visible without the flag.
         if args.check_only or entry["group"] in groups:
             fetch_zip(entry, args.check_only)
+    if args.check_only or args.wfo:
+        for entry in WFO_MANIFEST:
+            fetch(entry, args.check_only)
 
 
 if __name__ == "__main__":

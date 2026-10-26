@@ -319,7 +319,7 @@ php artisan queue:work identification_database --queue=identification
 
 ### 7.1b Species name cross-checking  
 
-We are using WFO open source data. Go to [here](https://zenodo.org/records/20782718) , download `wfo_plantlist_2026-06.zip`. Log in via admin account and paste the absolute file path pointing to where you saved the extracted files.   
+We are using WFO open source data. Run `python fetch_models.py --wfo` to download `name.tsv`, `taxon.tsv`, `synonym.tsv` and `metadata.json` (~600 MB) into `herbarium_digitisation/storage/app/wfo_plantlist_2026-06/` (inside Docker that folder is `/var/www/html/storage/app/wfo_plantlist_2026-06`), or go to [here](https://zenodo.org/records/20782718) and download `wfo_plantlist_2026-06.zip`. Log in via admin account and paste the absolute file path pointing to where you saved the extracted files.   
 (e.g., C:\Users\Admin\Documents\wfo_plantlist_2025-12\)  
 
 ```bash
