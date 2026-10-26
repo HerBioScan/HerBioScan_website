@@ -15,9 +15,10 @@ Usage:
 """
 import argparse
 import shutil
+import tempfile
 from pathlib import Path
 
-from huggingface_hub import hf_hub_download
+from huggingface_hub import hf_hub_download, snapshot_download
 
 ROOT = Path(__file__).resolve().parent
 HF_REPO_ID = "BlueSR/HerbaScan_Weights"
@@ -96,8 +97,26 @@ MANIFEST = [
     # this script to be the one single place every weight comes through.
 
     # HerbaScan's own measurement pipeline (sibling repo, lives at ../HerbaScan
-    # relative to this project root -- flattened, no more nested HerbaScan/HerbaScan).
-    # Uploaded under the measurement_pipeline/ prefix on the same HF repo.
+    # relative to this project root). Uploaded under the measurement_pipeline/ prefix
+    # on the same HF repo. This is the full inference set (the same files as
+    # HerbaScan's herbascan/io/model_manager.py weight sets); the training .pt
+    # checkpoints next to the ONNX files and everything under archive/ are skipped.
+    {
+        "repo_path": "measurement_pipeline/acd/best.onnx",
+        "local_path": "../HerbaScan/weights/acd/best.onnx",
+    },
+    {
+        "repo_path": "measurement_pipeline/pcd/best.onnx",
+        "local_path": "../HerbaScan/weights/pcd/best.onnx",
+    },
+    {
+        "repo_path": "measurement_pipeline/pcd/LeafPriority.onnx",
+        "local_path": "../HerbaScan/weights/pcd/LeafPriority.onnx",
+    },
+    {
+        "repo_path": "measurement_pipeline/landmarks/best.onnx",
+        "local_path": "../HerbaScan/weights/landmarks/best.onnx",
+    },
     {
         "repo_path": "measurement_pipeline/ruler_classifier/ruler_classifier_38classes_v-1.pt",
         "local_path": "../HerbaScan/weights/ruler_classifier/ruler_classifier_38classes_v-1.pt",
@@ -111,6 +130,10 @@ MANIFEST = [
         "local_path": "../HerbaScan/weights/ruler_classifier/binary_classes.txt",
     },
     {
+        "repo_path": "measurement_pipeline/binarizer/small_256_8__epoch-10.pt",
+        "local_path": "../HerbaScan/weights/binarizer/small_256_8__epoch-10.pt",
+    },
+    {
         "repo_path": "measurement_pipeline/segmentation/model_final.pth",
         "local_path": "../HerbaScan/weights/segmentation/model_final.pth",
     },
@@ -118,7 +141,67 @@ MANIFEST = [
         "repo_path": "measurement_pipeline/segmentation/config.yaml",
         "local_path": "../HerbaScan/weights/segmentation/config.yaml",
     },
+    {
+        "repo_path": "measurement_pipeline/segmentation/metadata.json",
+        "local_path": "../HerbaScan/weights/segmentation/metadata.json",
+    },
+    {
+        "repo_path": "measurement_pipeline/samhq/sam_hq_vit_l.pth",
+        "local_path": "../HerbaScan/weights/samhq/sam_hq_vit_l.pth",
+    },
+    {
+        "repo_path": "measurement_pipeline/herbarium_rulers/clip/clip_image_features.h5",
+        "local_path": "../HerbaScan/weights/herbarium_rulers/clip/clip_image_features.h5",
+    },
+    {
+        "repo_path": "measurement_pipeline/herbarium_rulers/clip/open_clip_model.safetensors",
+        "local_path": "../HerbaScan/weights/herbarium_rulers/clip/open_clip_model.safetensors",
+    },
+    {
+        "repo_path": "measurement_pipeline/herbarium_rulers/lightglue/superpoint_v1.pth",
+        "local_path": "../HerbaScan/weights/herbarium_rulers/lightglue/superpoint_v1.pth",
+    },
+    {
+        "repo_path": "measurement_pipeline/herbarium_rulers/lightglue/superpoint_lightglue_v0-1_arxiv.pth",
+        "local_path": "../HerbaScan/weights/herbarium_rulers/lightglue/superpoint_lightglue_v0-1_arxiv.pth",
+    },
+    {
+        "repo_path": "measurement_pipeline/poly_regressor.joblib",
+        "local_path": "../HerbaScan/weights/poly_regressor.joblib",
+    },
+    {
+        "repo_path": "measurement_pipeline/rf_classifier.joblib",
+        "local_path": "../HerbaScan/weights/rf_classifier.joblib",
+    },
 ]
+
+# Whole directories (too many files to list one by one). Fetched with snapshot_download;
+# "present" means the local directory exists and is non-empty.
+DIR_MANIFEST = [
+    {
+        # ~980 reference crops the HerbaScan ruler matcher compares against.
+        "repo_dir": "measurement_pipeline/herbarium_rulers/ruler_crops_normalized",
+        "local_dir": "../HerbaScan/weights/herbarium_rulers/ruler_crops_normalized",
+    },
+]
+
+
+def fetch_dir(entry: dict, check_only: bool) -> None:
+    local_dir = ROOT / entry["local_dir"]
+    present = local_dir.is_dir() and any(local_dir.iterdir())
+
+    if check_only:
+        print(f"[{'OK' if present else 'MISSING'}] {entry['local_dir']}/")
+        return
+
+    if present:
+        print(f"[skip] {entry['local_dir']}/ already present")
+        return
+
+    print(f"[fetch] {entry['repo_dir']}/ -> {entry['local_dir']}/")
+    with tempfile.TemporaryDirectory() as tmp:
+        snapshot_download(repo_id=HF_REPO_ID, allow_patterns=[f"{entry['repo_dir']}/*"], local_dir=tmp)
+        shutil.copytree(Path(tmp) / entry["repo_dir"], local_dir, dirs_exist_ok=True)
 
 
 def fetch(entry: dict, check_only: bool) -> None:
@@ -145,6 +228,8 @@ def main() -> None:
 
     for entry in MANIFEST:
         fetch(entry, args.check_only)
+    for entry in DIR_MANIFEST:
+        fetch_dir(entry, args.check_only)
 
 
 if __name__ == "__main__":
