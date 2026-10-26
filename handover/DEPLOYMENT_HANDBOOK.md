@@ -462,6 +462,8 @@ Two links, both async (confirmed via reading `HerbascanService.php` and `routes/
 
 **Decoupled mode's HerbaScan callback specifically needs one more thing to exist**: `herbascan-api`'s `env_file` now optionally points at `../HerbaScan/herbascan/api/.env` (`required: false`, since it genuinely doesn't exist yet — only `.env.example` does). Until someone creates that real file with `LARAVEL_CALLBACK_URL`/`LARAVEL_CALLBACK_TOKEN` filled in (mirroring `update-ip.ps1`'s own existing-but-stale reference to `D:\Github\Herbascan\herbascan\api\.env` — same file, just at this project's current path), decoupled mode leaves those two vars completely unset for `herbascan-api`, i.e. callbacks silently disabled, same as running it with no env at all today.
 
+**AI identification uses an inbound key, not a callback token.** Identification is synchronous (Laravel waits on `/predict` + `/heatmap`), so `ProcessIdentificationJob` sends `X-Service-Token` from `services.identification_pipeline.api_key` ← `IDENTIFICATION_API_KEY` in `herbarium_digitisation/.env`, and `ai-identification` checks it against `IDENTIFICATION_API_KEY` in its own `ai_service_identification/.env` (compose `env_file`, `required: false`; `load_dotenv()` when run outside Docker) — same pattern as IQC/CC/OCR, no root `.env` involved. A mismatch shows up as identification jobs failing with `Prediction failed: {"detail":"Invalid or missing service token."}`.
+
 ## Docker disk space
 
 `docker system df` / `docker system df -v` (verbose, per-image/volume/cache-entry breakdown) are the commands to check this. Found and addressed this session:

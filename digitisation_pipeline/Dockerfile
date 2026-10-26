@@ -34,9 +34,21 @@ RUN pip install --no-cache-dir --timeout 100 --retries 5 -r requirements.txt \
     && find /usr/local/lib/python3.11/site-packages -type d \( -name "tests" -o -name "test" \) -exec rm -rf {} + \
     && find /usr/local/lib/python3.11/site-packages -type f -name "*.pyc" -delete
 
-COPY app/ ./app/
-COPY resources/ ./resources/
-COPY weights/best_text_detection.pt ./weights/best_text_detection.pt
+# Run as non-root appuser. build_guide_index.py below writes the Chroma DB and
+# hf_cache/ under /app, and Chroma's PersistentClient opens its sqlite file for
+# writing at runtime too -- so appuser owns /app and builds the index itself,
+# rather than a later chown -R duplicating the ~400MB hf_cache layer.
+# app.py's UPLOAD_DIR resolves to /herbarium_digitisation/uploads in the image
+# (PROJECT_ROOT is /), so it's pre-created for appuser.
+RUN useradd --system --create-home --uid 10001 appuser && chown appuser:appuser /app \
+    && mkdir -p /herbarium_digitisation/uploads \
+    && chown -R appuser:appuser /herbarium_digitisation
+
+COPY --chown=appuser:appuser app/ ./app/
+COPY --chown=appuser:appuser resources/ ./resources/
+COPY --chown=appuser:appuser weights/best_text_detection.pt ./weights/best_text_detection.pt
+
+USER appuser
 
 # models/ (GLM-OCR + adapter, ~2.1GB) is intentionally NOT copied -- bind-mounted
 # at runtime (see docker-compose.yml), same pattern as ai_service_identification.

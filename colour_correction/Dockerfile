@@ -26,8 +26,12 @@ COPY app ./app
 # into the image -- mount it, along with CC_OUTPUT_DIR, as volumes.
 # load_detector() clones ultralytics/yolov5 into ~/.cache/torch/hub on first
 # startup (needs GitHub access) -- mount that dir as a volume too so it
-# survives container recreation instead of re-cloning every time.
-RUN mkdir -p /app/weights /app/corrected_output
+# survives container recreation instead of re-cloning every time. Runs as
+# non-root appuser, so that's /home/appuser/.cache/torch/hub.
+RUN useradd --system --create-home --uid 10001 appuser \
+    && mkdir -p /app/weights /app/corrected_output /home/appuser/.cache/torch/hub \
+    && chown -R appuser:appuser /app/corrected_output /home/appuser/.cache
+USER appuser
 
 EXPOSE 9002
 

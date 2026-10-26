@@ -133,7 +133,7 @@ services:
     volumes:
       - ./colour_correction/weights:/app/weights:ro
       - ./colour_correction/corrected_output:/app/corrected_output
-      - cc-torch-cache:/root/.cache/torch/hub
+      - cc-torch-cache:/home/appuser/.cache/torch/hub
     networks:
       - herbarium
     restart: unless-stopped
@@ -147,6 +147,11 @@ services:
       args:
         RUNTIME: ${RUNTIME:-cpu}
     image: ai-service-identification:${RUNTIME:-cpu}
+    # Holds IDENTIFICATION_API_KEY (must match herbarium_digitisation/.env).
+    # Optional so a stack without it still starts, with auth disabled.
+    env_file:
+      - path: ./ai_service_identification/.env
+        required: true
     environment:
       - STAGE_A_THRESHOLD=${STAGE_A_THRESHOLD:-0.7}
     ports:
@@ -165,7 +170,7 @@ services:
       - ./herbarium_digitisation/.env
     ports:
       - '8333:8333' # S3 API
-      - '8888:8888' # filer UI
+      - '127.0.0.1:8888:8888' # filer UI -- no auth, so host-only (M-H3)
     volumes:
       - seaweed-data:/data
       - ./docker/seaweedfs/entrypoint.sh:/docker-entrypoint.d/seaweedfs-entrypoint.sh:ro

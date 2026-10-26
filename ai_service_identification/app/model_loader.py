@@ -29,7 +29,7 @@ else:
 def load_bioclip_state_dict(path, device):
     """Unwrap a training-checkpoint dict (model_state_dict/state_dict) or a raw
     state dict, stripping common wrapper prefixes."""
-    loaded = torch.load(path, map_location=device)
+    loaded = torch.load(path, map_location=device, weights_only=True)
 
     if isinstance(loaded, dict):
         state_dict = loaded.get("model_state_dict") or loaded.get("state_dict") or loaded
@@ -54,12 +54,7 @@ def load_stage_a_model():
         return None
 
     try:
-        loaded = torch.load(STAGE_A_MODEL_PATH, map_location=device)
-
-        if not isinstance(loaded, dict):
-            loaded.to(device).eval()
-            print("Stage A model loaded successfully.")
-            return loaded
+        loaded = torch.load(STAGE_A_MODEL_PATH, map_location=device, weights_only=True)
 
         state_dict = loaded.get("model_state_dict") or loaded.get("state_dict") or loaded
 
@@ -107,7 +102,7 @@ def load_everything():
     model = model.to(device)
     model.eval()
 
-    data = torch.load(TEXT_FEATURES_PATH, map_location=device, weights_only=False)
+    data = torch.load(TEXT_FEATURES_PATH, map_location=device, weights_only=True)
     class_text_features = data["text_features"].to(device)
 
     meta_map = get_metadata_map(SPECIES_CSV, CLASS_METADATA_CSV)

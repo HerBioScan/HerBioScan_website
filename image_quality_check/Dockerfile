@@ -13,6 +13,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 
+# Run as non-root -- the service only reads its code and processes images
+# in memory, so it needs no write access to /app.
+RUN useradd --system --no-create-home --uid 10001 appuser
+USER appuser
+
 # Config comes entirely from env vars injected by `docker run -e` / compose
 # `env_file:` -- no .env is baked into the image (see IQC_* in .env.example).
 EXPOSE 9001

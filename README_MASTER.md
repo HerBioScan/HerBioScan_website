@@ -590,7 +590,7 @@ Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/colour-correc
 
 1. **Generate** (run once, keep the output):
    ```powershell
-   php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32))]);"
+   php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32))]);"
    ```
 2. **`herbarium_digitisation/.env`**:
    ```
@@ -598,11 +598,15 @@ Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/colour-correc
    IQC_CALLBACK_TOKEN=<generated>
    CC_CALLBACK_TOKEN=<generated>
    OCR_CALLBACK_TOKEN=<generated>
+   IDENTIFICATION_API_KEY=<generated>
    ```
 3. **`image_quality_check/.env`**: `IQC_CALLBACK_TOKEN=<same value>`
 4. **`colour_correction/.env`**: `CC_CALLBACK_TOKEN=<same value>`
 5. **`digitisation_pipeline/.env`**: `OCR_CALLBACK_TOKEN=<same value>`
 6. **Herbascan `.env`**: `HERBASCAN_CALLBACK_TOKEN=<same value>`
+7. **`ai_service_identification/.env`**: `IDENTIFICATION_API_KEY=<same value>`
+
+AI identification is synchronous (no callback), so its key guards the opposite direction: Laravel sends it as `X-Service-Token` on `/predict` and `/heatmap`, and the service returns 401 without it (`/health` stays open). Empty on both sides = check disabled with a startup warning; `SERVICE_AUTH_REQUIRED=true` makes the service refuse to start without a key.
 
 ---
 

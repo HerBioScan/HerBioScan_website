@@ -20,12 +20,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY docker/requirements-cpu.txt docker/requirements-gpu.txt ./docker/
-RUN pip install --no-cache-dir --timeout 100 --retries 5 -r docker/requirements-${RUNTIME}.txt
+RUN pip install --no-cache-dir --timeout 10000 --retries 5 -r docker/requirements-${RUNTIME}.txt
 
 COPY app/ ./app/
 COPY data/ ./data/
 
 # models/ is intentionally NOT copied — bind-mounted at runtime (see docker-compose.yml)
+
+# Run as non-root -- the service only reads app/, data/ and the :ro models/
+# mount, so it needs no write access to /app.
+RUN useradd --system --no-create-home --uid 10001 appuser
+USER appuser
 
 EXPOSE 8001
 

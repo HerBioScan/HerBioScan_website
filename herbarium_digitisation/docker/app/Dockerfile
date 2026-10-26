@@ -1,7 +1,8 @@
 # PHP + Node frontend build
-FROM php:8.2-cli AS frontend
+FROM php:8.2.35-cli AS frontend
 
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
     curl \
     git \
     unzip \
@@ -16,7 +17,7 @@ RUN apt-get update && apt-get install -y \
         gd \
         mbstring \
     && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
-    && apt-get install -y nodejs \
+    && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Composer
@@ -44,7 +45,7 @@ RUN npm run build
 
 
 # Laravel application
-FROM php:8.2-cli
+FROM php:8.2.35-cli
 
 # No git/curl/composer here -- nothing at runtime shells out to them;
 # vendor/ is already fully resolved via composer.lock in the frontend stage.
@@ -91,6 +92,14 @@ RUN cp docker/app/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
 
 # Make entrypoint executable
 RUN chmod +x docker/app/entrypoint.sh
+
+# Run as www-data (non-root). It needs write access to storage/ (logs,
+# framework cache, bind-mounted storage/app), bootstrap/cache, and public/
+# (entrypoint's storage:link creates public/storage).
+RUN mkdir -p uploads \
+    && chown -R www-data:www-data storage bootstrap/cache public uploads
+
+USER www-data
 
 EXPOSE 8000
 

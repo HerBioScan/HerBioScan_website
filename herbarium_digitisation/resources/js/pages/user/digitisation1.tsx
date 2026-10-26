@@ -100,6 +100,8 @@ type PersistedMeasurement = {
 type SegmentationArtifact = {
     // Detector class (leaf_whole / leaf_partial / leaflet / ...) resolved by the server
     component_class?: string | null;
+    // leaf_name of the component this crop was cut from; matches a measurement's component_name
+    component_name?: string | null;
     artifact_id: number;
     source_path: string;
     kind: string | null;
@@ -2022,6 +2024,14 @@ function linkMeasurementToArtifact(
             .toLowerCase() ?? '';
     const artifactKey = parseCropKey(basename);
 
+    // Server-resolved link: the crop's mask box never equals the measurement's detector box.
+    if (artifact.component_name) {
+        const linked = measurements.find(
+            (m) => m.component_name === artifact.component_name,
+        );
+        if (linked) return linked;
+    }
+
     return (
         measurements.find((m) => {
             if (!m.component_name) return false;
@@ -2153,7 +2163,16 @@ export default function Digitisation1() {
         return text === key ? status : text;
     };
 
+    // Detector class (seed_fruit_one, ...) -> readable label; null when not a known class.
+    const translateClassName = (value: string | null | undefined): string | null => {
+        const key = `ocrResults.classNames.${(value ?? '').trim().toLowerCase()}`;
+        const text = t(key as TranslationKey);
+        return text === key ? null : text;
+    };
+
     const translateMeasurementType = (value: string | null | undefined): string => {
+        const className = translateClassName(value);
+        if (className) return className;
         const organKey = stripTrailingClassIndex(value ?? '')
             .toLowerCase()
             .replace(/[\s-]+/g, '_');
@@ -3680,7 +3699,8 @@ export default function Digitisation1() {
                                                                                 .split(
                                                                                     '/',
                                                                                 )
-                                                                                .pop() ??
+                                                                                .pop()
+                                                                                ?.replace(/\.[^.]+$/, '') ??
                                                                             t('ocrResults.leafComponent'),
                                                                     )}
                                                                 </LeafDetailTitle>
@@ -3782,7 +3802,7 @@ export default function Digitisation1() {
                                             <SegmentationGroupCard key={group.key}>
                                                 <SegmentationGroupHeader>
                                                     <SegmentationGroupTitle>
-                                                        {group.title}
+                                                        {translateClassName(group.key) ?? group.title}
                                                     </SegmentationGroupTitle>
                                                     <SegmentationGroupCount>
                                                         {t(
