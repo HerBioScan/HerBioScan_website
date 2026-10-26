@@ -19,7 +19,8 @@ def load_yolo():
 
 def load_glm():
     """Base GLM-OCR (4-bit on GPU) with the LoRA adapter applied when GLM_ADAPTER_PATH is set."""
-    processor = AutoProcessor.from_pretrained(config.GLM_MODEL_PATH, local_files_only=True)
+    # local_files_only: loads from a local path, never downloads from the Hub.
+    processor = AutoProcessor.from_pretrained(config.GLM_MODEL_PATH, local_files_only=True)  # nosec B615
 
     gpu = torch.cuda.is_available()
     mode = config.GLM_DEVICE_MODE
@@ -39,7 +40,7 @@ def load_glm():
             load_in_4bit=True, bnb_4bit_compute_dtype=torch.bfloat16
         )
 
-    model = AutoModelForImageTextToText.from_pretrained(
+    model = AutoModelForImageTextToText.from_pretrained(  # nosec B615
         config.GLM_MODEL_PATH, local_files_only=True, **kwargs
     )
 
