@@ -20,8 +20,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-# requirements.txt already pins torch==2.5.1+cu121 via --extra-index-url (correct,
+# requirements.txt already pins torch==2.8.0+cu128 via --extra-index-url (correct,
 # unlike cc/ai_service_identification's CPU-wheel bug -- nothing to fix here).
+# cu128 (not cu121) because the RTX 50-series (sm_120) has no kernels in cu121 builds;
+# keep torch >= 2.8, since transformers 5.10 breaks on 2.7.x (missing hf_storage).
 #
 # The cleanup has to run in this same layer, not a later RUN -- layers are
 # append-only, so deleting files in a separate step would hide them from the
