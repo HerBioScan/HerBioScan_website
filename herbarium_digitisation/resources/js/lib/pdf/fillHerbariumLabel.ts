@@ -42,7 +42,9 @@ export async function fillHerbariumLabel({
     // back in or text silently lands offset from the printed labels.
     const mediaBox = templatePage.getMediaBox();
 
-    const outputDoc = await PDFDocument.create();
+    // pdf-lib stamps Producer/Creator ("pdf-lib (https://github.com/...)") and
+    // dates into the Info dict by default, which fingerprints the stack.
+    const outputDoc = await PDFDocument.create({ updateMetadata: false });
     const embeddedTemplate = await outputDoc.embedPage(templatePage);
     const outputPage = outputDoc.addPage([outputSizePt.width, outputSizePt.height]);
 
