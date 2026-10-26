@@ -44,19 +44,31 @@
 # mode is about WHERE a running service looks for its neighbours, not WHICH
 # services this particular machine runs.
 #
-# APP_URL/REVERB_HOST/VITE_REVERB_HOST/AWS_TEMPORARY_URL are deliberately never
+# APP_URL/VITE_REVERB_HOST/AWS_TEMPORARY_URL are deliberately never
 # overridden in either mode -- the browser talks to these directly, so they
 # always need a real reachable address regardless of network mode.
+# (REVERB_HOST, the server-side broadcast target, and AWS_PUBLIC_ENDPOINT, the
+# browser-facing storage address, are set in local mode only.)
 x-laravel-app: &laravel-app
   build:
     context: ./herbarium_digitisation
     dockerfile: docker/app/Dockerfile
+    args:
+      # Baked into the frontend bundle so the browser connects to Reverb (see the
+      # ARG in the Dockerfile). Set in the root .env; empty leaves realtime off.
+      VITE_REVERB_APP_KEY: ${VITE_REVERB_APP_KEY:-}
   env_file:
     - ./herbarium_digitisation/.env
   environment:
     DB_HOST: pgsql
     DB_PORT: '5432'
     AWS_ENDPOINT: http://seaweedfs:8333
+    # Address the BROWSER uses for signed image links (thumbnails, previews); the
+    # app signs them for this host (see PublicSigningS3Adapter). Without it .env's
+    # AWS_TEMPORARY_URL (a LAN IP) is used and the images do not load. localhost
+    # works when the browser is on this machine; when other devices open the site,
+    # set AWS_PUBLIC_ENDPOINT=http://<this-machine's-LAN-IP>:8333 in the root .env.
+    AWS_PUBLIC_ENDPOINT: ${AWS_PUBLIC_ENDPOINT:-http://localhost:8333}
     SEAWEED_FILER_URL: http://seaweedfs:8888
     IQC_SERVICE_URL: http://iqc:9001
     IDENTIFICATION_API_URL: http://ai-identification:8001
@@ -65,6 +77,17 @@ x-laravel-app: &laravel-app
     # status dashboard) uses .env's stale LAN IP and can't reach the
     # digitisation-pipeline container at all.
     OCR_PIPELINE_URL: http://digitisation-pipeline:8002
+    # Without this Laravel sends the OCR service a callback URL built from the
+    # browser's address (http://localhost:8000), which inside the OCR container
+    # is itself -- so OCR results never reach the app.
+    OCR_CALLBACK_BASE_URL: http://app:8000/api/internal/ocr/jobs
+    # Server-side broadcasting (app/queue -> reverb). .env's REVERB_HOST is a LAN
+    # IP, which these containers can't reach, so every status broadcast timed out
+    # after 10 s and held the queue worker. The browser does not read these: its
+    # host/port are the VITE_REVERB_* values baked in at frontend build time.
+    REVERB_HOST: reverb
+    REVERB_PORT: '8080'
+    REVERB_SCHEME: http
     # Only takes effect once herbascan-api is actually running (--profile
     # herbascan) -- HerbascanService still falls back to .env's real LAN IP
     # until then, same as any other unreachable internal name.
