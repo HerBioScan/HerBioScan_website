@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\PlantMeasurement;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class PlantMeasurementAggregationService
@@ -59,6 +60,13 @@ class PlantMeasurementAggregationService
      * @return array<string, array{avg_perimeter: array{min:float,max:float}, avg_area: array{min:float,max:float}, avg_aspect_ratio: array{min:float,max:float}}>
      */
     public function globalBoundsByComponentType(): array
+    {
+        return Cache::remember('species-gallery:measurement-bounds', now()->addMinutes(5), function () {
+            return $this->computeGlobalBoundsByComponentType();
+        });
+    }
+
+    private function computeGlobalBoundsByComponentType(): array
     {
         $perPlantAverages = DB::table('plant_measurements as pm')
             ->joinSub(

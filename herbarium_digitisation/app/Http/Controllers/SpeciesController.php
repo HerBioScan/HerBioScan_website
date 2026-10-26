@@ -99,9 +99,13 @@ class SpeciesController extends Controller
         $candidates = $query->orderBy('scientific_name')
             ->get(['plant_id', 'scientific_name', 'sample_sheet_image_path', 'sample_field_photo_path']);
 
-        $measurementAverages = $this->measurements->averagesByPlantIds($candidates->pluck('plant_id')->all());
-
+        // A range filter needs every candidate's averages to decide who
+        // qualifies before pagination can be computed. Without one, only the
+        // page actually being displayed needs averages, so that lookup is
+        // deferred past the forPage() slice below.
         if (!empty($ranges)) {
+            $measurementAverages = $this->measurements->averagesByPlantIds($candidates->pluck('plant_id')->all());
+
             $candidates = $candidates->filter(function ($plant) use ($ranges, $measurementAverages) {
                 $averages = $measurementAverages[$plant->plant_id] ?? [];
 
@@ -118,6 +122,10 @@ class SpeciesController extends Controller
 
         $total = $candidates->count();
         $pageItems = $candidates->forPage($page, $perPage)->values();
+
+        if (empty($ranges)) {
+            $measurementAverages = $this->measurements->averagesByPlantIds($pageItems->pluck('plant_id')->all());
+        }
 
         // Same fallback as show(): prefer the generated thumbnail, but fall
         // back to the sheet's original/full image when no thumbnail was
