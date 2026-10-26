@@ -215,7 +215,7 @@ All media (herbarium sheet images, thumbnails, uploads, heatmaps, profile photos
 
 The homepage gallery, plant detail pages, and map need real specimen images — **not committed to the repo**, set up manually.
 
-1. **Get the originals** from a teammate, or from the [`BlueSR/HerbaScan_Weights`](https://huggingface.co/BlueSR/HerbaScan_Weights/tree/main) HF repo root (`herbarium-sheets.zip`, `field-photos.zip`, `seeder_image_mapping.csv`) — extract the zips into `herbarium-sheets/originals/` and `field-photos/originals/` folders, place at:
+1. **Get the originals** with `python fetch_models.py --images` (needs `pip install huggingface_hub`; downloads and extracts both zips into the folders below, skipping any that already exist), or from a teammate, or from the [`BlueSR/HerbaScan_Weights`](https://huggingface.co/BlueSR/HerbaScan_Weights/tree/main) HF repo root (`herbarium-sheets.zip`, `field-photos.zip`, `seeder_image_mapping.csv`) — extract the zips into `herbarium-sheets/originals/` and `field-photos/originals/` folders, place at:
 
    ```
    herbarium_digitisation/storage/app/public/herbarium-sheets/originals/
@@ -319,7 +319,7 @@ php artisan queue:work identification_database --queue=identification
 
 ### 7.1b Species name cross-checking  
 
-We are using WFO open source data. Go to [here](https://zenodo.org/records/20782718) , download `wfo_plantlist_2026-06.zip`. Log in via admin account and paste the absolute file path pointing to where you saved the extracted files.   
+We are using WFO open source data. Run `python fetch_models.py --wfo` to download `name.tsv`, `taxon.tsv`, `synonym.tsv` and `metadata.json` (~600 MB) into `herbarium_digitisation/storage/app/wfo_plantlist_2026-06/` (inside Docker that folder is `/var/www/html/storage/app/wfo_plantlist_2026-06`), or go to [here](https://zenodo.org/records/20782718) and download `wfo_plantlist_2026-06.zip`. Log in via admin account and paste the absolute file path pointing to where you saved the extracted files.   
 (e.g., C:\Users\Admin\Documents\wfo_plantlist_2025-12\)  
 
 ```bash
@@ -614,7 +614,7 @@ AI identification is synchronous (no callback), so its key guards the opposite d
 
 The `/species-distribution` page, specimen-detail map inset, and `/map` range-overlay toggle display suitability rasters produced offline by `sdm_pipeline/` (a separate R pipeline — never talks to Laravel directly). A Laravel command publishes a finished run's outputs into the app.
 
-`sdm_pipeline/outputs/` (~200MB+) is **not committed** — generated data.
+`sdm_pipeline/outputs/` (~200MB+) is **not committed** — generated data. `python fetch_models.py --sdm` downloads it from the HF repo (`outputs.zip`, 13.6 GB, about 14.7 GB extracted) into `sdm_pipeline/outputs/`.
 
 1. **Get the outputs** from a teammate, place as a sibling of `herbarium_digitisation/`:
 

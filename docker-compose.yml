@@ -99,6 +99,11 @@ x-laravel-app: &laravel-app
     # fresh named volume would start empty and hide all of it.
     - ./herbarium_digitisation/storage/app:/var/www/html/storage/app
     - ./herbarium_digitisation/uploads:/var/www/html/uploads
+    # SDM pipeline outputs for `php artisan sdm:publish`. .env's default
+    # SDM_PIPELINE_OUTPUT_PATH=../sdm_pipeline/outputs resolves to this path
+    # inside the container (base_path('..') is /var/www). Read-only: publish only
+    # reads it. Fill it with `python fetch_models.py --sdm`.
+    - ./sdm_pipeline/outputs:/var/www/sdm_pipeline/outputs:ro
   networks:
     - herbarium
   depends_on:

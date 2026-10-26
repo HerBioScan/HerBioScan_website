@@ -12,10 +12,18 @@ Usage:
     pip install huggingface_hub
     python fetch_models.py                # download everything missing
     python fetch_models.py --check-only   # report what's missing, download nothing
+    python fetch_models.py --images       # also the seeded sheet/field images (~2.1 GB)
+    python fetch_models.py --sdm          # also the SDM outputs (~13.6 GB zip, ~14.7 GB extracted)
+    python fetch_models.py --wfo          # also the WFO plant list (~600 MB, species-name checks)
+
+--images/--sdm/--wfo are opt-in: they are data, not weights, and --sdm is large. Each zip is
+downloaded into the Hugging Face cache and then extracted, so budget about twice the
+zip size in free disk while it runs.
 """
 import argparse
 import shutil
 import tempfile
+import zipfile
 from pathlib import Path
 
 from huggingface_hub import hf_hub_download, snapshot_download
@@ -185,6 +193,66 @@ DIR_MANIFEST = [
     },
 ]
 
+# Zip archives of data (not weights), fetched only with --images / --sdm. The zip is
+# extracted into local_dir; "present" means check_dir exists and is non-empty.
+ZIP_MANIFEST = [
+    {
+        # Seeded sheet/field images (README_MASTER.md section 5). The zips already
+        # contain herbarium-sheets/originals/ and field-photos/originals/.
+        "group": "images",
+        "repo_path": "herbarium-sheets.zip",
+        "local_dir": "herbarium_digitisation/storage/app/public",
+        "check_dir": "herbarium_digitisation/storage/app/public/herbarium-sheets/originals",
+    },
+    {
+        "group": "images",
+        "repo_path": "field-photos.zip",
+        "local_dir": "herbarium_digitisation/storage/app/public",
+        "check_dir": "herbarium_digitisation/storage/app/public/field-photos/originals",
+    },
+    {
+        # SDM pipeline outputs (README.md "Species Distribution Models"). The zip holds
+        # one folder per species at its root, so it goes straight into outputs/.
+        # Afterwards run `php artisan sdm:publish` to load it into storage and the DB.
+        "group": "sdm",
+        "repo_path": "outputs.zip",
+        "local_dir": "sdm_pipeline/outputs",
+        "check_dir": "sdm_pipeline/outputs",
+    },
+]
+
+
+# WFO plant list (README_MASTER.md 7.1b), fetched only with --wfo. Only the three TSVs
+# `wfo:import` reads (plus metadata.json); reference.tsv and typematerial.tsv are skipped.
+# Lands in storage/app, which is bind-mounted into the Laravel containers as
+# /var/www/html/storage/app, so the admin page or `php artisan wfo:import
+# storage/app/wfo_plantlist_2026-06` can read it from inside Docker.
+WFO_MANIFEST = [
+    {
+        "repo_path": f"wfo_plantlist_2026-06/{name}",
+        "local_path": f"herbarium_digitisation/storage/app/wfo_plantlist_2026-06/{name}",
+    }
+    for name in ("name.tsv", "taxon.tsv", "synonym.tsv", "metadata.json")
+]
+
+
+def fetch_zip(entry: dict, check_only: bool) -> None:
+    check_dir = ROOT / entry["check_dir"]
+    present = check_dir.is_dir() and any(check_dir.iterdir())
+
+    if check_only:
+        print(f"[{'OK' if present else 'MISSING'}] {entry['check_dir']}/ (from {entry['repo_path']})")
+        return
+
+    if present:
+        print(f"[skip] {entry['check_dir']}/ already present")
+        return
+
+    print(f"[fetch] {entry['repo_path']} -> {entry['local_dir']}/")
+    downloaded = hf_hub_download(repo_id=HF_REPO_ID, filename=entry["repo_path"])
+    with zipfile.ZipFile(downloaded) as z:
+        z.extractall(ROOT / entry["local_dir"])
+
 
 def fetch_dir(entry: dict, check_only: bool) -> None:
     local_dir = ROOT / entry["local_dir"]
@@ -224,12 +292,23 @@ def fetch(entry: dict, check_only: bool) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check-only", action="store_true", help="Report what's missing, download nothing.")
+    parser.add_argument("--images", action="store_true", help="Also fetch the seeded sheet/field images (~2.1 GB).")
+    parser.add_argument("--sdm", action="store_true", help="Also fetch the SDM outputs (~13.6 GB zip).")
+    parser.add_argument("--wfo", action="store_true", help="Also fetch the WFO plant list (~600 MB).")
     args = parser.parse_args()
 
     for entry in MANIFEST:
         fetch(entry, args.check_only)
     for entry in DIR_MANIFEST:
         fetch_dir(entry, args.check_only)
+    groups = {g for g, on in (("images", args.images), ("sdm", args.sdm)) if on}
+    for entry in ZIP_MANIFEST:
+        # --check-only reports every zip so a missing one is visible without the flag.
+        if args.check_only or entry["group"] in groups:
+            fetch_zip(entry, args.check_only)
+    if args.check_only or args.wfo:
+        for entry in WFO_MANIFEST:
+            fetch(entry, args.check_only)
 
 
 if __name__ == "__main__":
