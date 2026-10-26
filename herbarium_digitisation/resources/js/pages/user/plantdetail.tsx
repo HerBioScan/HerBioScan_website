@@ -26,7 +26,10 @@ import {
 import { Link, usePage } from '@inertiajs/react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
-import SuitabilityMapLayer, { SuitabilityLegend } from '@/components/SuitabilityMapLayer';
+import SuitabilityMapLayer, {
+    OccurrencePointsLayer,
+    SuitabilityLegend,
+} from '@/components/SuitabilityMapLayer';
 import {
     PageContainer,
     MainContent,
@@ -1105,6 +1108,9 @@ export default function PlantDetails() {
                                     resetSignal={distResetSignal}
                                 />
                                 <SuitabilityMapLayer distribution={distributionModel} />
+                                {distributionModel.occurrencePoints && (
+                                    <OccurrencePointsLayer points={distributionModel.occurrencePoints} />
+                                )}
                             </MapContainer>
                             <DistMapToolbar>
                                 <DistToolbarBtn onClick={() => setDistResetSignal((v) => v + 1)}>

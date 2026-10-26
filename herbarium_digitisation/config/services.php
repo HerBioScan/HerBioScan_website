@@ -107,9 +107,15 @@ return [
     |--------------------------------------------------------------------------
     | Identification Pipeline Microservice
     |--------------------------------------------------------------------------
+    |
+    | Synchronous /predict + /heatmap calls (no callbacks). IDENTIFICATION_API_KEY
+    | is sent as X-Service-Token and must match the service's own
+    | IDENTIFICATION_API_KEY; leave both empty to disable the check in dev.
+    |
     */
     'identification_pipeline' => [
-        'url' => env('IDENTIFICATION_API_URL', 'http://127.0.0.1:8001'),
+        'url'     => env('IDENTIFICATION_API_URL', 'http://127.0.0.1:8001'),
+        'api_key' => env('IDENTIFICATION_API_KEY'),
     ],
 
     /*

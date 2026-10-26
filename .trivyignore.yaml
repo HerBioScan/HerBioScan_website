@@ -1,0 +1,9 @@
+# Accepted Trivy findings. Paths are relative to the scan root (repo root).
+misconfigurations:
+  - id: AVD-DS-0002
+    paths:
+      - "docker/ollama/Dockerfile"
+    statement: >-
+      Upstream ollama/ollama runs as root and keeps its ~4.7GB model in the
+      root-owned ollama-data volume (/root/.ollama). Internal-only service with
+      no published ports; revisit if ollama ships a non-root image.

@@ -3,12 +3,18 @@
 import asyncio
 import os
 
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from dotenv import load_dotenv
+
+# Before the app imports below: model_loader reads env vars at import time.
+load_dotenv()
+
+from fastapi import Depends, FastAPI, HTTPException, UploadFile, File
 from fastapi.concurrency import run_in_threadpool
 from PIL import Image
 import io
 from .model_loader import load_everything, STAGE_A_THRESHOLD
 from .inference import topk_species_predictions, generate_attention_heatmap, run_stage_a
+from .service_auth import check_startup, require_service_token
 
 app = FastAPI()
 
@@ -42,6 +48,9 @@ async def _load_image(file: UploadFile) -> Image.Image:
     except Exception:
         raise HTTPException(status_code=422, detail="Image cannot be decoded")
 
+# Fail fast on a missing shared secret before the (slow) model load.
+check_startup()
+
 # Load everything
 model, preprocess, class_text_features, unique_labels, meta_map, stage_a_model = load_everything()
 
@@ -49,7 +58,7 @@ model, preprocess, class_text_features, unique_labels, meta_map, stage_a_model =
 async def health():
     return {"status": "ok"}
 
-@app.post("/predict")
+@app.post("/predict", dependencies=[Depends(require_service_token)])
 async def predict(file: UploadFile = File(...)):
     image = await _load_image(file)
     async with _inference_slots:
@@ -83,7 +92,7 @@ def _predict_sync(image: Image.Image) -> dict:
         "predictions": predictions,
     }
 
-@app.post("/heatmap")
+@app.post("/heatmap", dependencies=[Depends(require_service_token)])
 async def heatmap(file: UploadFile = File(...)):
     image = await _load_image(file)
     async with _inference_slots:
