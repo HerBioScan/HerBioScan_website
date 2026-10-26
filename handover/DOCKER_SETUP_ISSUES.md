@@ -53,6 +53,7 @@ Everything that was changed or created on this machine, in order. Paths are rela
 | 4a | `HerbaScan/weights/` (about 8.4 GB added) | `acd/`, `pcd/`, `landmarks/`, `samhq/`, `herbarium_rulers/` downloaded from Hugging Face (`BlueSR/HerbaScan_Weights`) | Issue 9. These were missing; the folder is gitignored. |
 | 4b | Scratch files in the Claude scratchpad (outside the repo) | A Playwright install (`e2e_walk/`), `walk.js` (the E2E walkthrough), `dbg.js` (a debug script), `monitor.sh` (samples VM RAM, per-container RAM and VRAM every ~3 s into `usage.csv`) and the run logs `walk*.log` | Issues 8, 10, 11. Throwaway; nothing was added to the repo or to `node_modules` there. Safe to delete. |
 | 4c | `C:\Users\User\.wslconfig` (outside the repo) | `[wsl2]` with `memory=24GB` and `swap=8GB` | Issue 11. **Written by the user.** It is a per-machine file that is not in the repo, so anyone running this stack with full-size scans has to create it themselves (see issue 11, 'Setup requirement'). Raises the Docker VM from 15.9 GB RAM / 4 GB swap (the WSL2 default of half the host's 31.8 GB) to 24 GB / 8 GB. |
+| 4d | Root `HerbaScan_App/.env` (gitignored, local only) | Added `AWS_PUBLIC_ENDPOINT=http://100.98.254.14:8333` (this machine's Tailscale address) | Issue 13, 'Tailscale'. Per-machine: anyone opening the site from another device must set this to an address that device can reach. Delete the line to go back to `localhost:8333`. |
 
 ### Docker images built or loaded
 
@@ -88,6 +89,7 @@ Everything that was changed or created on this machine, in order. Paths are rela
 | 26 | Fourth E2E walkthrough with usage logging | Same 101 MP sheet, to check that broadcasts stop failing and the crops appear without the delay. Result: see the fourth walkthrough at the bottom. |
 | 27 | Rebuilt the `app` image with the Reverb key in the frontend bundle | `docker compose build app` (runs `npm run build` again). The queue, reverb, scheduler and migrate services share this image. Result: see issue 12 (verified in a headless browser). |
 | 28 | Recreated the Laravel services for the thumbnail fix | `docker compose up -d` after edit 2j. Verified: a signed link generated inside `app` now has the host `localhost:8333`. Result: see issue 13. |
+| 29 | Recreated the Laravel services for the Tailscale address | `docker compose up -d` after edit 4d. Verified: a signed link generated inside `app` now starts with `http://100.98.254.14:8333/herbarium/`; ports 8000, 8080 and 8333 answer on that address from this machine. Not tested from a second device. |
 
 ### Deliberately not changed
 
