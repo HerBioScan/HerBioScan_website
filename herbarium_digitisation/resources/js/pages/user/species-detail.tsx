@@ -4,6 +4,7 @@ import React from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { Pagination } from '@/components/pagination';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
@@ -26,6 +27,10 @@ import {
 type ComponentType = 'whole_leaf' | 'blade' | 'petiole';
 
 const COMPONENT_TYPES: ComponentType[] = ['whole_leaf', 'blade', 'petiole'];
+
+// 12 divides evenly into the 1–4 columns SectionGrid's minmax(300px) produces,
+// so a full page never leaves a lone card on its last row.
+const PAGE_SIZE = 8;
 
 type TranslateFn = ReturnType<typeof useTranslation>['t'];
 
@@ -363,6 +368,10 @@ export default function SpeciesDetailPage() {
     const { t } = useTranslation();
     const { species, referenceImages = [], herbariumSheets, identificationRequests, synonyms, measurementAverages } =
         usePage().props as unknown as SpeciesDetailPageProps;
+    // Both lists arrive whole (the request list is filtered by binomial in PHP,
+    // so it can't be paged in SQL), so each section pages client-side.
+    const [sheetPage, setSheetPage] = React.useState(1);
+    const [requestPage, setRequestPage] = React.useState(1);
 
     if (!species) {
         return (
@@ -386,6 +395,11 @@ export default function SpeciesDetailPage() {
     const isSynonym = wfoMatch?.status === 'SYNONYM' && !!wfoMatch.accepted_name?.length;
     const siblingSynonyms = wfoMatch?.synonyms ?? [];
     const hasSynonymData = isSynonym || siblingSynonyms.length > 0;
+
+    const sheetTotalPages = Math.max(1, Math.ceil(herbariumSheets.length / PAGE_SIZE));
+    const visibleSheets = herbariumSheets.slice((sheetPage - 1) * PAGE_SIZE, sheetPage * PAGE_SIZE);
+    const requestTotalPages = Math.max(1, Math.ceil(identificationRequests.length / PAGE_SIZE));
+    const visibleRequests = identificationRequests.slice((requestPage - 1) * PAGE_SIZE, requestPage * PAGE_SIZE);
 
     return (
         <PageContainer>
@@ -546,8 +560,9 @@ export default function SpeciesDetailPage() {
                             {t('speciesDetail.noSheets')}
                         </EmptyStateText>
                     ) : (
+                        <>
                         <SectionGrid>
-                            {herbariumSheets.map((sheet) => (
+                            {visibleSheets.map((sheet) => (
                                 <Link
                                     key={sheet.sheet_id}
                                     href={`/plant-details?sheet_id=${sheet.sheet_id}`}
@@ -617,6 +632,8 @@ export default function SpeciesDetailPage() {
                                 </Link>
                             ))}
                         </SectionGrid>
+                        <Pagination page={sheetPage} totalPages={sheetTotalPages} onChange={setSheetPage} />
+                        </>
                     )}
                 </SectionBlock>
 
@@ -630,8 +647,9 @@ export default function SpeciesDetailPage() {
                             {t('speciesDetail.noRequests')}
                         </EmptyStateText>
                     ) : (
+                        <>
                         <SectionGrid>
-                            {identificationRequests.map((req) => {
+                            {visibleRequests.map((req) => {
                                 const displaySpecies = req.corrected_species ?? req.predicted_species;
                                 const confidence = req.is_corrected ? 100 : Number(req.confidence || 0);
                                 return (
@@ -688,6 +706,8 @@ export default function SpeciesDetailPage() {
                                 );
                             })}
                         </SectionGrid>
+                        <Pagination page={requestPage} totalPages={requestTotalPages} onChange={setRequestPage} />
+                        </>
                     )}
                 </SectionBlock>
 
