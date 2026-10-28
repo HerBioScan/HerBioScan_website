@@ -2,6 +2,64 @@
 
 Handover notes for the Dockerisation effort. Goal: containerise every service for a foolproof client-PC setup, starting from a native (`start-dev.ps1`) dev environment spread across teammates' machines by LAN IP.
 
+**For the copy-paste first-time setup steps, see [`QUICKSTART.md`](QUICKSTART.md).** Everything below is the reference documentation: why each step works the way it does, what's in each volume, env-file/profile requirements, and the historical record of how the Dockerisation effort got here. The "Detailed Setup Guide" section immediately below was verified live (2026-10-28) against this repo's actual `docker-compose.yml` and `.env.example` files, including a clean run against a brand-new, fully isolated Postgres volume to simulate a true first-time clone.
+
+## Detailed Setup Guide
+
+### Why the base stack needs no native installs at all
+
+The root `docker-compose.yml` ships its own Postgres (`pgsql`) and SeaweedFS (`seaweedfs`) containers — unlike the older, superseded `herbarium_digitisation/docker-compose.app.yml` (just the Laravel app, assuming a Postgres/SeaweedFS already running natively on the host). The root compose file is the one to use now; `docker-compose.app.yml`/`compose.yaml` still exist but are dev-only bind-mount setups, not the recommended path (see "Remaining plan" item 2 further below).
+
+### Postgres credentials — fully decoupled from `herbarium_digitisation/.env` (fixed 2026-10-28)
+
+`herbarium_digitisation/.env`'s `DB_*` values are for a **native** Postgres install (README Master §3) and will usually hold a different password than whatever you'd want for a throwaway Docker container. Rather than requiring the two to be kept in sync by hand (the earlier, since-superseded fix — see `DOCKER_SETUP_ISSUES.md` issue 2), `docker-compose.yml`'s `x-laravel-app` environment block now overrides `DB_DATABASE`/`DB_USERNAME`/`DB_PASSWORD` (not just `DB_HOST`/`DB_PORT` as before) for every Laravel container, and both `pgsql`'s `POSTGRES_PASSWORD` and `digitisation-pipeline`'s `PG_DSN` (used by Pass 1's `TAXONOMY_SOURCE=postgres` taxonomy cross-check) read the same `DOCKER_DB_PASSWORD` root-`.env` variable (default `postgres` if unset). Docker's Postgres credentials are now self-contained and never read from `herbarium_digitisation/.env` at all.
+
+**Caveat, confirmed live**: this only controls what a *brand-new* `herbarium-pgdata` volume gets initialized with. `POSTGRES_PASSWORD` (and by extension `DOCKER_DB_PASSWORD`) is a no-op against an *existing* volume — Postgres only applies it once, at first initialization. If you inherit a volume from before this fix (or from a session that used a different `DOCKER_DB_PASSWORD`), `migrate` will fail with "password authentication failed" regardless of what the variable says now. Fix: either recall/set `DOCKER_DB_PASSWORD` to whatever that volume was actually initialized with, or accept the reset (confirmed safe — nothing in any of the Docker-stack volumes is unrecoverable, see the table below) and recreate it:
+
+```powershell
+docker compose stop pgsql
+docker compose rm -f pgsql
+docker volume rm cos40005_computing_technology_project_a_herbarium-pgdata   # wipes seeded DB rows only
+docker compose up -d pgsql
+docker compose up migrate                                                  # re-migrates the fresh volume
+```
+
+### What's in each named volume, and what it costs to lose
+
+| Volume               | Holds                                                                                                              | Cost to rebuild                                                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `herbarium-pgdata` | The Docker stack's Postgres data — users, herbarium sheet/species rows, WFO taxonomy import, published SDM models | `migrate --seed` is fast; a full WFO re-import + SDM re-publish means re-downloading ~13.6GB (SDM zip) + ~600MB (WFO) via `fetch_models.py --sdm --wfo` |
+| `seaweed-data`     | SeaweedFS's actual object storage — every specimen image/thumbnail the Docker app has stored                      | `fetch_models.py --images` (~2GB) + `storage:migrate-to-s3` + thumbnail generation                                                                      |
+| `ollama-data`      | Cached Ollama GGUF model (~4.7GB)                                                                                  | Re-downloads automatically on next boot                                                                                                                     |
+| `cc-torch-cache`   | yolov5 detector's torch hub cache                                                                                  | Re-downloads automatically on next boot                                                                                                                     |
+
+Nothing in any of these is permanently unrecoverable — everything is re-derivable from `fetch_models.py` plus the seeders/publish commands. The only real cost is bandwidth/time, not data loss.
+
+### Env files — what's actually required, confirmed via `docker compose config`
+
+Compose validates an `env_file:` only for services actually in the resolved service set — a profile-gated service's `.env` requirement is invisible until that profile is activated. Confirmed live: `docker compose config` with no `--profile` flags succeeds even with `ai_service_identification/.env` missing; adding `--profile id` immediately fails with "env file ... not found" until it's created. So:
+
+- **Always required** (default profile, no flags): `herbarium_digitisation/.env`, `image_quality_check/.env`, `colour_correction/.env`.
+- **Required only once that profile is used**: `ai_service_identification/.env` (`--profile id`), `digitisation_pipeline/.env` (`--profile dig`).
+- **Optional, defaults exist either way**: root `.env` (`HERBASCAN_CALLBACK_TOKEN`, `VITE_REVERB_APP_KEY`, `AWS_PUBLIC_ENDPOINT`, `DOCKER_DB_PASSWORD` all fall back harmlessly if unset — though `HERBASCAN_CALLBACK_TOKEN` and `VITE_REVERB_APP_KEY` only matter once `--profile herbascan`/realtime are actually exercised), `../HerbaScan/herbascan/api/.env` (`required: false`, only matters for `--profile herbascan`).
+
+### Token/key generation inside Docker — why `--show` is required
+
+Every `php artisan` command that writes back to a `.env` file (plain `key:generate`, or anything else that calls Laravel's `setKeyInEnvironmentFile()`-style helpers) assumes a `.env` file exists at the app's base path. Inside a container there isn't one — `env_file:` only injects variables into the process environment, it never copies the file itself into the image or a volume. So those commands error with a missing-file exception inside Docker. `key:generate --show` and `tinker --execute="echo ...` both only print, never write, so they work identically inside a container — confirmed live, including the full Laravel bootstrap (DB wait, `storage:link`) that runs before any command via `entrypoint.sh`. Generate, then paste the result into the real `.env` file on the host by hand.
+
+Note the container's `entrypoint.sh` waits for Postgres before running *anything*, including a one-off `docker compose run --no-deps` command — so `pgsql` must already be up even just to generate a key, regardless of `--no-deps`.
+
+### Model weights (`fetch_models.py`)
+
+Run on the **host** (needs `pip install huggingface_hub`; there's no in-container equivalent set up). A plain `python fetch_models.py` fetches everything in the base manifest: `ai_service_identification`'s 4 weight files (~3.2GB), GLM-OCR + adapter (~2.1GB), colour_correction's `herbarium_region.pt` (~270MB, path fixed 2026-10-28 — see `DOCKER_SETUP_ISSUES.md`), and the sibling HerbaScan repo's `measurement_pipeline` weight sets under `../HerbaScan/weights/...`. That last group runs unconditionally even if you don't have `../HerbaScan` cloned or don't use `--profile herbascan` — harmless (it just creates the folder structure), but a known rough edge (install report finding F-12) if you don't want it. `--images`/`--sdm`/`--wfo` are separate opt-in flags for demo data, not weights (2.1GB/13.6GB/600MB respectively) — only fetch what you'll actually seed/publish.
+
+### Networking: local vs. decoupled mode, and profiles
+
+Two independent switches — see `docker-compose.yml`'s own header comment for the authoritative, always-current version of this:
+
+- **Profiles** (`--profile id`/`dig`/`herbascan`) control *which* services this machine runs. Turning one off after it's been up needs an explicit `docker compose stop <service>` — `docker compose up -d` alone won't stop an already-running profile service.
+- **Network mode** controls *where* a running service looks for its neighbours: local (default, Docker service names like `http://iqc:9001`) vs. decoupled (`docker compose -f docker-compose.yml -f docker-compose.decoupled.yml up -d`, every backend-to-backend link falls back to each service's own `.env` LAN IP — for splitting the stack across multiple machines, same flow as native `update-ip.ps1`). See "Running the stack" further below for the full writeup, including the `COMPOSE_FILE`/`COMPOSE_PROFILES` env-var shortcuts.
+
 ## What we did
 
 ### Containerised and running (under root `docker-compose.yml`, shared `herbarium` network)
