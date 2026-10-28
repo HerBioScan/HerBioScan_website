@@ -753,14 +753,14 @@ export function AppSidebar() {
                     label: t('nav.speciesDistribution'),
                     icon: Trees,
                 },
+                { href: '/stats', label: t('nav.statistics'), icon: PieChart },
             ],
         },
     ];
 
-    // Shared so the Identification/Digitisation groups can render before the
-    // Species Catalog link and the Analytics group after it, matching the
-    // homepage pipeline flowchart order (Identify -> Digitise -> Catalog ->
-    // Explore -> Stats), without duplicating this JSX at both call sites.
+    // Shared so the groups can render on either side of the Species Catalogue
+    // link, matching the system workflow order (Digitise -> Catalogue ->
+    // Identify -> Explore/Stats), without duplicating this JSX.
     const renderGroup = (group: (typeof navGroups)[number]) => {
         const GroupIcon = group.icon;
         const isItemActive = (item: { href: string; alsoActiveOn?: string[] }) =>
@@ -1005,8 +1005,8 @@ export function AppSidebar() {
                     {!isAdmin && (
                         <>
                             {/* Pipeline order from the homepage flowchart:
-                                Identify -> Digitise -> Catalog -> Explore -> Stats. */}
-                            {navGroups.slice(0, 2).map(renderGroup)}
+                                Digitise -> Catalogue -> Identify -> Explore (incl. Stats). */}
+                            {renderGroup(navGroups.find((g) => g.id === 'digitisation')!)}
 
                             <NavLink
                                 href="/species"
@@ -1025,19 +1025,8 @@ export function AppSidebar() {
                                 </LinkText>
                             </NavLink>
 
-                            {navGroups.slice(2).map(renderGroup)}
-
-                            <NavLink
-                                href="/stats"
-                                title={t('nav.statistics')}
-                                className={path === '/stats' ? 'active' : ''}
-                                $isCollapsed={isVisuallyCollapsed}
-                            >
-                                <PieChart size={18} />
-                                <LinkText $isCollapsed={isVisuallyCollapsed}>
-                                    {t('nav.statistics')}
-                                </LinkText>
-                            </NavLink>
+                            {renderGroup(navGroups.find((g) => g.id === 'identification')!)}
+                            {renderGroup(navGroups.find((g) => g.id === 'analytics')!)}
                         </>
                     )}
                 </Nav>

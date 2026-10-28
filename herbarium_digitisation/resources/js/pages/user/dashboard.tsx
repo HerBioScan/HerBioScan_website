@@ -631,18 +631,6 @@ const workflowStages = [
 
 const pipelineSteps = [
     {
-        key: 'identify',
-        titleKey: 'dashboard.pipeline.identify.title' as const,
-        pages: [
-            {
-                nameKey: 'nav.identification' as const,
-                descKey: 'dashboard.pipeline.identify.pageDesc' as const,
-            },
-        ],
-        icon: <Microscope size={24} />,
-        href: '/identification',
-    },
-    {
         key: 'digitise',
         titleKey: 'dashboard.pipeline.digitise.title' as const,
         pages: [
@@ -665,6 +653,18 @@ const pipelineSteps = [
         ],
         icon: <Sprout size={24} />,
         href: '/species',
+    },
+    {
+        key: 'identify',
+        titleKey: 'dashboard.pipeline.identify.title' as const,
+        pages: [
+            {
+                nameKey: 'nav.identification' as const,
+                descKey: 'dashboard.pipeline.identify.pageDesc' as const,
+            },
+        ],
+        icon: <Microscope size={24} />,
+        href: '/identification',
     },
     {
         key: 'explore',
