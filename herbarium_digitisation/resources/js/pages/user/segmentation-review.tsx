@@ -29,6 +29,7 @@ import {
     PageContainer,
     PageHeader as Header,
     ZoomButton,
+    selectChevron,
 } from '@/styles/shared';
 
 // What HerbaScan segmented on each sheet, and (for the job's owner or an admin) the tools to correct
@@ -619,6 +620,7 @@ const Select = styled.select`
     color: ${(p) => p.theme.text};
     background: ${(p) => p.theme.cardBg};
     border: 1px solid ${(p) => p.theme.mutedText}40;
+    ${selectChevron}
 `;
 
 const Toolbar = styled.div`

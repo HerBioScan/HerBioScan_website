@@ -23,6 +23,7 @@ import {
   PrimaryButton,
   StatusBadge,
   typography,
+    selectChevron,
 } from '@/styles/shared';
 
 type EditableUser = {
@@ -260,6 +261,7 @@ const Select = styled.select`
     outline: none;
     border-color: ${(props) => props.theme.accent};
   }
+    ${selectChevron}
 `;
 
 const FieldError = styled.span`

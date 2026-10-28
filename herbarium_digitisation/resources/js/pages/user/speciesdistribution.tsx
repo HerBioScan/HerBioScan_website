@@ -16,7 +16,6 @@ import worldCountries from 'world-atlas/countries-50m.json';
 import axios from 'axios';
 import { landGeoJSON } from '@/lib/leafletLandMask';
 import {
-    ChevronDown,
     Info,
     MapPin,
     MoveHorizontal,
@@ -25,7 +24,7 @@ import {
 } from 'lucide-react';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppFooter } from '@/components/app-footer';
-import { PageContainer, typography } from '@/styles/shared';
+import { PageContainer, selectChevron, typography } from '@/styles/shared';
 import {
     ChangeMapLayer,
     SwipeCompareLayer,
@@ -204,15 +203,7 @@ const Select = styled.select`
     border-radius: 10px;
     padding: 0.65rem 0.75rem;
     font-size: ${typography.sizes.small};
-`;
-
-const SelectChevron = styled(ChevronDown)`
-    position: absolute;
-    top: 50%;
-    right: 0.5rem;
-    transform: translateY(-50%);
-    pointer-events: none;
-    color: ${(props) => props.theme.mutedText};
+    ${selectChevron}
 `;
 
 const ScenarioBadge = styled.div<{ $accent: string }>`
@@ -1010,7 +1001,6 @@ export default function SpeciesDistribution() {
                                         </option>
                                     ))}
                                 </Select>
-                                <SelectChevron size={16} />
                             </SelectWrapper>
                             {species.length === 0 && !loading && (
                                 <EmptyState>
@@ -1184,7 +1174,6 @@ export default function SpeciesDistribution() {
                                                     </option>
                                                 ))}
                                             </Select>
-                                            <SelectChevron size={16} />
                                         </SelectWrapper>
                                         <HelperText>
                                             {GCM_KEY[effGcm]

@@ -7,7 +7,7 @@ import {
     parseCollectionDate,
 } from '@/lib/collectionDate';
 import { useTranslation } from '@/lib/i18n';
-import { typography } from '@/styles/shared';
+import { selectChevron, typography } from '@/styles/shared';
 
 // Herbarium labels routinely show just a year or "Month Year" (see
 // digitisation_pipeline's resources/categorization_guide/rules/
@@ -42,10 +42,10 @@ const ColumnLabel = styled.span`
 
 const DateSelect = styled.select`
     width: 100%;
-    padding: 0.6rem 0.5rem;
+    padding: 0.6rem 2rem 0.6rem 0.5rem;
     border-radius: 0.6rem;
     border: 1.5px solid ${(p) => p.theme.mutedText}40;
-    background: ${(p) => p.theme.cardBg};
+    background-color: ${(p) => p.theme.cardBg};
     color: ${(p) => p.theme.text};
     font-size: ${typography.sizes.small};
     outline: none;
@@ -59,6 +59,7 @@ const DateSelect = styled.select`
         opacity: 0.5;
         cursor: not-allowed;
     }
+    ${selectChevron}
 `;
 
 const LegacyNotice = styled.p`
@@ -90,11 +91,19 @@ export function CollectionDatePicker({
 
     const currentYear = new Date().getFullYear();
     const years = useMemo(
-        () => Array.from({ length: currentYear - MIN_YEAR + 1 }, (_, i) => currentYear - i),
+        () =>
+            Array.from(
+                { length: currentYear - MIN_YEAR + 1 },
+                (_, i) => currentYear - i,
+            ),
         [currentYear],
     );
-    const dayCount = year !== null && month !== null ? daysInMonth(year, month) : 31;
-    const days = useMemo(() => Array.from({ length: dayCount }, (_, i) => i + 1), [dayCount]);
+    const dayCount =
+        year !== null && month !== null ? daysInMonth(year, month) : 31;
+    const days = useMemo(
+        () => Array.from({ length: dayCount }, (_, i) => i + 1),
+        [dayCount],
+    );
 
     const handleYearChange = (raw: string) => {
         if (raw === '') {
@@ -105,7 +114,9 @@ export function CollectionDatePicker({
         // no longer exists in that year's month (29 Feb on a non-leap year).
         const nextYear = Number(raw);
         const clampedDay =
-            day !== null && month !== null ? Math.min(day, daysInMonth(nextYear, month)) : day;
+            day !== null && month !== null
+                ? Math.min(day, daysInMonth(nextYear, month))
+                : day;
         onChange(formatCollectionDate(nextYear, month, clampedDay));
     };
 
@@ -116,27 +127,34 @@ export function CollectionDatePicker({
             return;
         }
         const nextMonth = Number(raw);
-        const clampedDay = day !== null ? Math.min(day, daysInMonth(year, nextMonth)) : null;
+        const clampedDay =
+            day !== null ? Math.min(day, daysInMonth(year, nextMonth)) : null;
         onChange(formatCollectionDate(year, nextMonth, clampedDay));
     };
 
     const handleDayChange = (raw: string) => {
         if (year === null || month === null) return;
-        onChange(formatCollectionDate(year, month, raw === '' ? null : Number(raw)));
+        onChange(
+            formatCollectionDate(year, month, raw === '' ? null : Number(raw)),
+        );
     };
 
     return (
         <div>
             <Columns>
                 <Column>
-                    <ColumnLabel>{t('annotate.fields.collectionDateYear')}</ColumnLabel>
+                    <ColumnLabel>
+                        {t('annotate.fields.collectionDateYear')}
+                    </ColumnLabel>
                     <DateSelect
                         id={idPrefix}
                         value={year ?? ''}
                         onChange={(e) => handleYearChange(e.target.value)}
                         disabled={disabled}
                     >
-                        <option value="">{t('annotate.fields.collectionDateUnset')}</option>
+                        <option value="">
+                            {t('annotate.fields.collectionDateUnset')}
+                        </option>
                         {years.map((y) => (
                             <option key={y} value={y}>
                                 {y}
@@ -146,13 +164,17 @@ export function CollectionDatePicker({
                 </Column>
 
                 <Column>
-                    <ColumnLabel>{t('annotate.fields.collectionDateMonth')}</ColumnLabel>
+                    <ColumnLabel>
+                        {t('annotate.fields.collectionDateMonth')}
+                    </ColumnLabel>
                     <DateSelect
                         value={month ?? ''}
                         onChange={(e) => handleMonthChange(e.target.value)}
                         disabled={disabled || year === null}
                     >
-                        <option value="">{t('annotate.fields.collectionDateUnknown')}</option>
+                        <option value="">
+                            {t('annotate.fields.collectionDateUnknown')}
+                        </option>
                         {MONTH_LABELS.map((label, i) => (
                             <option key={label} value={i + 1}>
                                 {label}
@@ -162,13 +184,17 @@ export function CollectionDatePicker({
                 </Column>
 
                 <Column>
-                    <ColumnLabel>{t('annotate.fields.collectionDateDay')}</ColumnLabel>
+                    <ColumnLabel>
+                        {t('annotate.fields.collectionDateDay')}
+                    </ColumnLabel>
                     <DateSelect
                         value={day ?? ''}
                         onChange={(e) => handleDayChange(e.target.value)}
                         disabled={disabled || year === null || month === null}
                     >
-                        <option value="">{t('annotate.fields.collectionDateUnknown')}</option>
+                        <option value="">
+                            {t('annotate.fields.collectionDateUnknown')}
+                        </option>
                         {days.map((d) => (
                             <option key={d} value={d}>
                                 {d}

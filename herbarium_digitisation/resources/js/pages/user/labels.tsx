@@ -1,17 +1,13 @@
 import { usePage } from '@inertiajs/react';
-import { Download, FileWarning, Search } from 'lucide-react';
+import { Download, FileWarning, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import styled from 'styled-components';
+import styled, { css } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { SheetFieldsForm } from '@/components/SheetFieldsForm';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { formatCollectionDateForDisplay } from '@/lib/collectionDate';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { emptyFields, mmToPt } from '@/lib/herbariumFields';
@@ -24,10 +20,13 @@ import {
     Card,
     CardTitle,
     EmptyStateText,
+    FilterBar,
+    FilterPill,
     MainContent,
     PageContainer,
     PageHeader as Header,
     PrimaryButton,
+    selectChevron,
     typography,
 } from '@/styles/shared';
 
@@ -43,9 +42,137 @@ const SpecimenRow = styled.div`
     justify-content: space-between;
     align-items: center;
     gap: 1rem;
-    padding: 0.6rem 0.9rem;
+    padding: 0.75rem 1rem;
+    border-radius: 1rem;
+    border: 1px solid ${(p) => p.theme.mutedText}30;
+    background: ${(p) => p.theme.background};
+`;
+
+// Same look as the buttons used across the site: green for the main action,
+// a white outlined one for secondary actions.
+// FilterPill's idle border is the page background colour, which vanishes on a
+// white card, so pills placed inside a card get a visible outline.
+const CardPill = styled(FilterPill)`
+    ${(p) =>
+        !p.$active &&
+        css`
+            border-color: ${p.theme.mutedText}50;
+        `}
+`;
+
+// Native <select> (same look as the collection-date dropdowns): the browser
+// lists every option in full and flips upward near the bottom of the screen,
+// which the custom Radix dropdown didn't do for a field this low on the page.
+const SizeSelect = styled.select`
+    width: 16rem;
+    max-width: 100%;
+    padding: 0.6rem 2rem 0.6rem 0.75rem;
     border-radius: 0.6rem;
     border: 1.5px solid ${(p) => p.theme.mutedText}40;
+    background-color: ${(p) => p.theme.cardBg};
+    color: ${(p) => p.theme.text};
+    font-size: ${typography.sizes.small};
+    outline: none;
+    box-sizing: border-box;
+    cursor: pointer;
+
+    &:focus {
+        border-color: ${(p) => p.theme.accent};
+    }
+    ${selectChevron}
+`;
+
+const SmallPrimaryButton = styled(PrimaryButton)`
+    padding: 0.5rem 1rem;
+    font-size: ${typography.sizes.small};
+    white-space: nowrap;
+`;
+
+const SecondaryButton = styled.button`
+    padding: 0.5rem 1rem;
+    border-radius: 10px;
+    border: 1px solid ${(p) => p.theme.mutedText}40;
+    background: ${(p) => p.theme.cardBg};
+    color: ${(p) => p.theme.text};
+    font-size: ${typography.sizes.small};
+    font-weight: ${typography.weights.bold};
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.18s ease;
+
+    &:hover {
+        border-color: ${(p) => p.theme.accent};
+        color: ${(p) => p.theme.accent};
+    }
+`;
+
+const ModalOverlay = styled.div`
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+`;
+
+const ModalContent = styled.div`
+    background: ${(p) => p.theme.cardBg};
+    padding: 2rem;
+    border-radius: 2rem;
+    width: 90%;
+    max-width: 48rem;
+    position: relative;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+`;
+
+const ModalClose = styled.button`
+    position: absolute;
+    top: 1.25rem;
+    right: 1.25rem;
+    background: ${(p) => p.theme.background};
+    border: none;
+    border-radius: 50%;
+    padding: 0.5rem;
+    cursor: pointer;
+    color: ${(p) => p.theme.mutedText};
+    transition: color 0.2s;
+
+    &:hover {
+        color: ${(p) => p.theme.text};
+    }
+`;
+
+const SearchField = styled.div`
+    position: relative;
+    display: flex;
+    align-items: center;
+
+    svg {
+        position: absolute;
+        left: 0.9rem;
+        color: ${(p) => p.theme.mutedText};
+    }
+
+    input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 0.65rem 1rem 0.65rem 2.5rem;
+        border-radius: 0.75rem;
+        border: 1px solid ${(p) => p.theme.mutedText}30;
+        background: ${(p) => p.theme.cardBg};
+        color: ${(p) => p.theme.text};
+        font-size: ${typography.sizes.medium};
+    }
+
+    input:focus {
+        outline: none;
+        border-color: ${(p) => p.theme.accent};
+    }
 `;
 
 const PreviewFrame = styled.iframe`
@@ -71,6 +198,8 @@ const GenerateLayout = styled.div`
     grid-template-columns: 1fr;
     align-items: stretch;
     gap: 1.5rem;
+
+    margin-bottom: 1.5rem;
 
     @media (min-width: 1024px) {
         grid-template-columns: 1fr 1fr;
@@ -238,6 +367,15 @@ export default function LabelsPage() {
             cancelled = true;
         };
     }, [view]);
+
+    useEffect(() => {
+        if (!isPickerOpen) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setIsPickerOpen(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isPickerOpen]);
 
     const visibleSpecimens = useMemo(() => {
         const normalized = query.trim().toLowerCase();
@@ -415,16 +553,14 @@ export default function LabelsPage() {
                     <p>{t('labels.pageSubtitle')}</p>
                 </Header>
 
-                <ToggleGroup
-                    type="single"
-                    variant="outline"
-                    value={view}
-                    onValueChange={(v) => v && setView(v as View)}
-                    style={{ marginBottom: '1.5rem' }}
-                >
-                    <ToggleGroupItem value="generate">{t('labels.viewGenerate')}</ToggleGroupItem>
-                    <ToggleGroupItem value="history">{t('labels.viewHistory')}</ToggleGroupItem>
-                </ToggleGroup>
+                <FilterBar style={{ marginBottom: '1.5rem' }}>
+                    <FilterPill $active={view === 'generate'} onClick={() => setView('generate')}>
+                        {t('labels.viewGenerate')}
+                    </FilterPill>
+                    <FilterPill $active={view === 'history'} onClick={() => setView('history')}>
+                        {t('labels.viewHistory')}
+                    </FilterPill>
+                </FilterBar>
 
                 {view === 'generate' && (
                 <>
@@ -438,16 +574,15 @@ export default function LabelsPage() {
 
                 <GenerateLayout>
                 <FormColumn>
-                <Card $isColumn $gap="1.5rem" $surface="sidebar" style={{ flex: 1 }}>
-                    <ToggleGroup
-                        type="single"
-                        variant="outline"
-                        value={mode}
-                        onValueChange={(v) => v && handleModeChange(v)}
-                    >
-                        <ToggleGroupItem value="existing">{t('labels.modeExisting')}</ToggleGroupItem>
-                        <ToggleGroupItem value="manual">{t('labels.modeManual')}</ToggleGroupItem>
-                    </ToggleGroup>
+                <Card $isColumn $gap="1.5rem" style={{ flex: 1 }}>
+                    <FilterBar style={{ marginBottom: 0 }}>
+                        <CardPill $active={mode === 'existing'} onClick={() => handleModeChange('existing')}>
+                            {t('labels.modeExisting')}
+                        </CardPill>
+                        <CardPill $active={mode === 'manual'} onClick={() => handleModeChange('manual')}>
+                            {t('labels.modeManual')}
+                        </CardPill>
+                    </FilterBar>
 
                     {mode === 'existing' && (
                         <SpecimenRow>
@@ -463,9 +598,9 @@ export default function LabelsPage() {
                                     </div>
                                 </div>
                             )}
-                            <Button type="button" variant="outline" size="sm" onClick={() => setIsPickerOpen(true)}>
+                            <SecondaryButton type="button" onClick={() => setIsPickerOpen(true)}>
                                 {selectedSheetId === null ? t('labels.chooseSpecimen') : t('labels.changeSelection')}
-                            </Button>
+                            </SecondaryButton>
                         </SpecimenRow>
                     )}
 
@@ -503,16 +638,15 @@ export default function LabelsPage() {
 
                     <CardTitle $tone="accent">{t('labels.sizeTitle')}</CardTitle>
 
-                    <Select value={sizePreset} onValueChange={(v) => setSizePreset(v as SizePreset)}>
-                        <SelectTrigger style={{ width: '16rem' }}>
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="a6">{t('labels.sizePresetA6')}</SelectItem>
-                            <SelectItem value="4x6in">{t('labels.sizePreset4x6')}</SelectItem>
-                            <SelectItem value="custom">{t('labels.sizePresetCustom')}</SelectItem>
-                        </SelectContent>
-                    </Select>
+                    <SizeSelect
+                        aria-label={t('labels.sizeTitle')}
+                        value={sizePreset}
+                        onChange={(e) => setSizePreset(e.target.value as SizePreset)}
+                    >
+                        <option value="a6">{t('labels.sizePresetA6')}</option>
+                        <option value="4x6in">{t('labels.sizePreset4x6')}</option>
+                        <option value="custom">{t('labels.sizePresetCustom')}</option>
+                    </SizeSelect>
 
                     {sizePreset === 'custom' && (
                         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
@@ -542,22 +676,21 @@ export default function LabelsPage() {
                                     className="dark:border-white/25 dark:bg-white/5"
                                 />
                             </div>
-                            <ToggleGroup
-                                type="single"
-                                variant="outline"
-                                value={unit}
-                                onValueChange={(v) => v && setUnit(v as Unit)}
-                            >
-                                <ToggleGroupItem value="mm">{t('labels.unitMm')}</ToggleGroupItem>
-                                <ToggleGroupItem value="in">{t('labels.unitIn')}</ToggleGroupItem>
-                            </ToggleGroup>
+                            <FilterBar style={{ marginBottom: 0 }}>
+                                <CardPill $active={unit === 'mm'} onClick={() => setUnit('mm')}>
+                                    {t('labels.unitMm')}
+                                </CardPill>
+                                <CardPill $active={unit === 'in'} onClick={() => setUnit('in')}>
+                                    {t('labels.unitIn')}
+                                </CardPill>
+                            </FilterBar>
                         </div>
                     )}
                 </Card>
                 </FormColumn>
 
                 <PreviewColumn>
-                <Card $isColumn $gap="0.75rem" $surface="sidebar" style={{ marginBottom: '1.5rem', flex: 1 }}>
+                <Card $isColumn $gap="0.75rem" style={{ flex: 1 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
                         <CardTitle $tone="accent">{t('labels.previewTitle')}</CardTitle>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -605,22 +738,29 @@ export default function LabelsPage() {
                 </PreviewColumn>
                 </GenerateLayout>
 
-                <Dialog open={isPickerOpen} onOpenChange={setIsPickerOpen}>
-                    <DialogContent className="sm:max-w-3xl">
-                        <DialogHeader>
-                            <DialogTitle>{t('labels.chooseSpecimenTitle')}</DialogTitle>
-                        </DialogHeader>
+                {isPickerOpen && (
+                    <ModalOverlay onClick={() => setIsPickerOpen(false)}>
+                        <ModalContent
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label={t('labels.chooseSpecimenTitle')}
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <ModalClose type="button" aria-label="Close" onClick={() => setIsPickerOpen(false)}>
+                                <X size={20} />
+                            </ModalClose>
+                            <CardTitle $tone="accent">{t('labels.chooseSpecimenTitle')}</CardTitle>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <Search size={16} />
-                            <Input
-                                type="text"
-                                placeholder={t('labels.searchPlaceholder')}
-                                value={query}
-                                onChange={(e) => setQuery(e.target.value)}
-                                className="dark:border-white/25 dark:bg-white/5"
-                            />
-                        </div>
+                            <SearchField>
+                                <Search size={16} />
+                                <input
+                                    type="text"
+                                    autoFocus
+                                    placeholder={t('labels.searchPlaceholder')}
+                                    value={query}
+                                    onChange={(e) => setQuery(e.target.value)}
+                                />
+                            </SearchField>
 
                         {visibleSpecimens.length === 0 ? (
                             <EmptyStateText>{t('labels.noResults')}</EmptyStateText>
@@ -637,20 +777,21 @@ export default function LabelsPage() {
                                                     : ''}
                                             </div>
                                         </div>
-                                        <Button type="button" size="sm" onClick={() => handleSelectSpecimen(s.sheet_id)}>
+                                        <SmallPrimaryButton type="button" onClick={() => handleSelectSpecimen(s.sheet_id)}>
                                             {t('labels.useSpecimen')}
-                                        </Button>
+                                        </SmallPrimaryButton>
                                     </SpecimenRow>
                                 ))}
                             </div>
                         )}
-                    </DialogContent>
-                </Dialog>
+                        </ModalContent>
+                    </ModalOverlay>
+                )}
                 </>
                 )}
 
                 {view === 'history' && (
-                    <Card $isColumn $gap="1rem" $surface="sidebar" style={{ marginBottom: '1.5rem' }}>
+                    <Card $isColumn $gap="1rem" style={{ marginBottom: '1.5rem' }}>
                         <CardTitle $tone="accent">{t('labels.historyTitle')}</CardTitle>
 
                         {isHistoryLoading ? (

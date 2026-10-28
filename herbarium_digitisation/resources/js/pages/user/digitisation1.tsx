@@ -32,6 +32,7 @@ import {
     ResetZoomButton,
     ZoomButton,
     typography,
+    selectChevron,
 } from '@/styles/shared';
 
 // Lazy: CoordinatePicker pulls in leaflet + the bundled world-atlas basemap
@@ -581,6 +582,7 @@ const SelectWrap = styled.div`
         font-size: ${typography.sizes.small};
         color: ${(props) => props.theme.text};
         background: ${(props) => props.theme.background};
+        ${selectChevron}
     }
 `;
 

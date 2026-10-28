@@ -14,6 +14,7 @@ import {
   PageTitle,
   PrimaryButton,
   typography,
+    selectChevron,
 } from '@/styles/shared';
 
 const ContentArea = styled.div`
@@ -96,6 +97,7 @@ const Select = styled.select`
     outline: none;
     border-color: ${(props) => props.theme.accent};
   }
+    ${selectChevron}
 `;
 
 const FieldError = styled.span`

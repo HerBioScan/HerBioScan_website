@@ -30,6 +30,7 @@ import {
     PageContainer,
     PageHeader,
     typography,
+    selectChevron,
 } from '@/styles/shared';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
@@ -237,6 +238,7 @@ const FilterSelect = styled.select`
     &:focus {
         border-color: ${(p) => p.theme.accent};
     }
+    ${selectChevron}
 `;
 
 const ToggleGroup = styled.div`
