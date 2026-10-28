@@ -4,13 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Storage;
 
 class EnvironmentalConditionController extends Controller
 {
     /**
-     * Labels/units for the 9 variables predictors_selected.tif actually carries
-     * (the survivors of 04_variable_selection.R's correlation filter) -- keeps
+     * Labels/units for the 9 variables the lookup grid carries (the
+     * survivors of 04_variable_selection.R's correlation filter) -- keeps
      * the raw R variable codes from being shown unexplained to the user.
      */
     private const VARIABLE_META = [
@@ -25,6 +25,17 @@ class EnvironmentalConditionController extends Controller
         'nitrogen' => ['label' => 'Nitrogen Content', 'unit' => ''],
     ];
 
+    /**
+     * Previously shelled out to `Rscript R/query_env_point.R <lng> <lat>`
+     * on every request -- replaced with a lookup against a precomputed
+     * grid (scripts/export_env_lookup.py's output, published by
+     * `sdm:publish`) for the same reason SuitabilityMapLayer.tsx's rasters
+     * were downsampled offline rather than processed live: R/terra isn't
+     * installed in the app's Docker image, sdm_pipeline isn't mounted into
+     * it, and the live script's own source raster (data/env/
+     * predictors_full.tif) isn't even distributed to most machines. See
+     * scripts/export_env_lookup.py's docstring for the full reasoning.
+     */
     public function show(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -32,47 +43,22 @@ class EnvironmentalConditionController extends Controller
             'lng' => 'required|numeric|between:-180,180',
         ]);
 
-        $root = $this->resolvePipelineRoot();
-        if ($root === null) {
+        $lookup = $this->cachedLookupFiles();
+        if ($lookup === null) {
             return response()->json([
-                'error' => 'sdm_pipeline is not available on this machine (SDM_PIPELINE_ROOT does not point to an existing directory).',
+                'error' => 'Environmental data is not published yet (run scripts/export_env_lookup.py then sdm:publish in sdm_pipeline).',
             ], 500);
         }
 
-        if (! file_exists($root.'/R/query_env_point.R')) {
-            return response()->json(['error' => 'query_env_point.R not found in sdm_pipeline.'], 500);
-        }
+        [$binPath, $sidecar] = $lookup;
 
-        $rscript = env('RSCRIPT_PATH', 'Rscript');
-
-        // R_LIBS_USER is only set when the web server process doesn't inherit
-        // the same environment as an interactive terminal (see .env.example)
-        // -- without it, R can silently fail to find packages like terra
-        // that are actually installed and work fine from a normal shell.
-        $env = [];
-        if ($libs = env('R_LIBS_USER')) {
-            $env['R_LIBS_USER'] = $libs;
-        }
-
-        $result = Process::path($root)
-            ->timeout(30)
-            ->env($env)
-            ->run([$rscript, 'R/query_env_point.R', (string) $validated['lng'], (string) $validated['lat']]);
-
-        if (! $result->successful()) {
-            return response()->json(['error' => 'Failed to read environmental data.'], 500);
-        }
-
-        $data = json_decode($result->output(), true);
-        if (! is_array($data)) {
-            return response()->json(['error' => 'Environmental data script returned an unreadable response.'], 500);
-        }
-        if (isset($data['error'])) {
-            return response()->json(['error' => $data['error']], 422);
+        $values = $this->readCell($binPath, $sidecar, (float) $validated['lat'], (float) $validated['lng']);
+        if ($values === null) {
+            return response()->json(['error' => 'No environmental data at this location (outside the study area).'], 422);
         }
 
         $variables = [];
-        foreach ($data as $code => $value) {
+        foreach ($values as $code => $value) {
             $meta = self::VARIABLE_META[$code] ?? ['label' => $code, 'unit' => ''];
             $variables[] = [
                 'code' => $code,
@@ -86,19 +72,107 @@ class EnvironmentalConditionController extends Controller
     }
 
     /**
-     * Mirrors PublishSdmOutputs::resolveOutputsPath()'s path-resolution
-     * convention, pointed at the sdm_pipeline directory itself rather than
-     * just outputs/.
+     * Reads the 9 band values for whichever grid cell (lat, lng) falls
+     * into -- a single fseek()+fread() since export_env_lookup.py writes
+     * the grid pixel-interleaved specifically so one cell's values are
+     * contiguous. Returns null for a point outside the grid's bounds, or
+     * where every band is nodata (e.g. open ocean) -- same two "no data
+     * here" cases R/query_env_point.R's fail() used to cover.
+     *
+     * @return array<string, float>|null
      */
-    private function resolvePipelineRoot(): ?string
+    private function readCell(string $binPath, array $sidecar, float $lat, float $lng): ?array
     {
-        $configured = env('SDM_PIPELINE_ROOT', '../sdm_pipeline');
-        $resolved = str_starts_with($configured, '/') || preg_match('/^[A-Za-z]:[\\\\\/]/', $configured)
-            ? $configured
-            : base_path($configured);
+        $width = $sidecar['width'];
+        $height = $sidecar['height'];
+        $bands = $sidecar['bands'];
+        $transform = $sidecar['transform'];
 
-        $real = realpath($resolved);
+        $col = (int) floor(($lng - $transform['origin_x']) / $transform['pixel_width']);
+        $row = (int) floor(($lat - $transform['origin_y']) / $transform['pixel_height']);
 
-        return ($real !== false && is_dir($real)) ? $real : null;
+        if ($col < 0 || $col >= $width || $row < 0 || $row >= $height) {
+            return null;
+        }
+
+        $bandCount = count($bands);
+        $byteOffset = ($row * $width + $col) * $bandCount * 4;
+
+        $handle = fopen($binPath, 'rb');
+        if ($handle === false) {
+            return null;
+        }
+        fseek($handle, $byteOffset);
+        $raw = fread($handle, $bandCount * 4);
+        fclose($handle);
+
+        if ($raw === false || strlen($raw) !== $bandCount * 4) {
+            return null;
+        }
+
+        $floats = array_values(unpack('g*', $raw));
+
+        $result = [];
+        $allNaN = true;
+        foreach ($bands as $i => $code) {
+            $value = $floats[$i];
+            if (! is_nan($value)) {
+                $allNaN = false;
+            }
+            $result[$code] = $value;
+        }
+
+        if ($allNaN) {
+            return null;
+        }
+
+        // NaN bands (partial nodata, e.g. soil data missing but climate
+        // present) are dropped from the response rather than sent as NaN,
+        // which isn't valid JSON.
+        return array_filter($result, fn ($v) => ! is_nan($v));
+    }
+
+    /**
+     * Downloads scripts/export_env_lookup.py's two output files from the
+     * same SDM_OUTPUTS_DISK/SDM_OUTPUTS_PREFIX the suitability rasters use
+     * and caches them on local disk (not a Cache::remember of their
+     * contents -- readCell() needs real fseek() random access, which
+     * means an actual file). Cached indefinitely: these only change when
+     * sdm:publish re-runs export_env_lookup.py's output, which isn't a
+     * per-request concern.
+     *
+     * @return array{0: string, 1: array}|null [local .bin path, decoded sidecar JSON]
+     */
+    private function cachedLookupFiles(): ?array
+    {
+        $disk = env('SDM_OUTPUTS_DISK', 'local');
+        $prefix = trim(env('SDM_OUTPUTS_PREFIX', 'sdm'), '/');
+
+        $localDir = storage_path('app/sdm-env-lookup');
+        $binLocal = "{$localDir}/predictors_lookup.bin";
+        $jsonLocal = "{$localDir}/predictors_lookup.json";
+
+        if (! file_exists($binLocal) || ! file_exists($jsonLocal)) {
+            $binRemote = "{$prefix}/env_lookup/predictors_lookup.bin";
+            $jsonRemote = "{$prefix}/env_lookup/predictors_lookup.json";
+
+            if (! Storage::disk($disk)->exists($binRemote) || ! Storage::disk($disk)->exists($jsonRemote)) {
+                return null;
+            }
+
+            if (! is_dir($localDir)) {
+                mkdir($localDir, 0755, true);
+            }
+
+            file_put_contents($binLocal, Storage::disk($disk)->get($binRemote));
+            file_put_contents($jsonLocal, Storage::disk($disk)->get($jsonRemote));
+        }
+
+        $sidecar = json_decode((string) file_get_contents($jsonLocal), true);
+        if (! is_array($sidecar)) {
+            return null;
+        }
+
+        return [$binLocal, $sidecar];
     }
 }

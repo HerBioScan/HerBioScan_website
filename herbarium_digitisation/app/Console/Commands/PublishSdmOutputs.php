@@ -78,6 +78,8 @@ class PublishSdmOutputs extends Command
             }
         }
 
+        $envLookupPublished = $this->publishEnvLookup($outputsPath, $disk, $prefix, $dryRun, $force);
+
         $this->newLine();
         $this->table(
             ['Metric', 'Count'],
@@ -86,6 +88,7 @@ class PublishSdmOutputs extends Command
                 [$dryRun ? 'Would publish' : 'Published', $published],
                 ['Unmatched to plant_species', $unmatched],
                 ['Failed', $failed],
+                ['Env lookup published', $envLookupPublished ? 'yes' : 'no (not generated locally)'],
             ]
         );
 
@@ -128,11 +131,10 @@ class PublishSdmOutputs extends Command
         $tifPaths = [];
 
         foreach (self::RASTER_LAYERS as $layer => $suffix) {
-            $relativePath = "Projections/{$dotname}.{$suffix}.tif";
-            $localTif = "{$speciesDir}/{$relativePath}";
-            if (file_exists($localTif)) {
-                $destPath = "{$prefix}/{$slug}/{$relativePath}";
-                $this->uploadFile($localTif, $destPath, $disk, $dryRun, $force);
+            $resolved = $this->resolveLocalTif($speciesDir, $dotname, $suffix);
+            if ($resolved !== null) {
+                $destPath = "{$prefix}/{$slug}/{$resolved['relative']}";
+                $this->uploadFile($resolved['local'], $destPath, $disk, $dryRun, $force);
                 $tifPaths[$layer] = $destPath;
             }
         }
@@ -140,11 +142,10 @@ class PublishSdmOutputs extends Command
         $scenarioTifPaths = [];
 
         foreach ($futureScenarios as $scenario) {
-            $relativePath = "Projections/{$dotname}.{$scenario['scenario_name']}.tif";
-            $localTif = "{$speciesDir}/{$relativePath}";
-            if (file_exists($localTif)) {
-                $destPath = "{$prefix}/{$slug}/{$relativePath}";
-                $this->uploadFile($localTif, $destPath, $disk, $dryRun, $force);
+            $resolved = $this->resolveLocalTif($speciesDir, $dotname, $scenario['scenario_name']);
+            if ($resolved !== null) {
+                $destPath = "{$prefix}/{$slug}/{$resolved['relative']}";
+                $this->uploadFile($resolved['local'], $destPath, $disk, $dryRun, $force);
                 $scenarioTifPaths[$scenario['scenario_name']] = $destPath;
             }
         }
@@ -189,6 +190,61 @@ class PublishSdmOutputs extends Command
         }
 
         return ['matched' => $plant !== null];
+    }
+
+    /**
+     * Prefers the downsampled/compressed copy that
+     * scripts/export_web_rasters.py writes to web/<dotname>.<suffix>.web.tif
+     * (see RASTER_WEB_OPTIMIZATION_REPORT.md) -- falls back to the raw
+     * analytical Projections/<dotname>.<suffix>.tif when that script
+     * hasn't been run yet for this species, so publish keeps working
+     * during the transition instead of silently skipping the layer.
+     *
+     * @return array{local: string, relative: string}|null
+     */
+    private function resolveLocalTif(string $speciesDir, string $dotname, string $suffix): ?array
+    {
+        $webRelative = "web/{$dotname}.{$suffix}.web.tif";
+        if (file_exists("{$speciesDir}/{$webRelative}")) {
+            return ['local' => "{$speciesDir}/{$webRelative}", 'relative' => $webRelative];
+        }
+
+        $rawRelative = "Projections/{$dotname}.{$suffix}.tif";
+        if (file_exists("{$speciesDir}/{$rawRelative}")) {
+            return ['local' => "{$speciesDir}/{$rawRelative}", 'relative' => $rawRelative];
+        }
+
+        return null;
+    }
+
+    /**
+     * Publishes the global (not per-species) environmental-conditions
+     * lookup grid that scripts/export_env_lookup.py writes to
+     * outputs/env_lookup/ -- EnvironmentalConditionController reads it
+     * instead of shelling out to R's query_env_point.R (see that script's
+     * docstring for why). Unlike the per-species loop above, this has
+     * nothing to match against plant_species, so it's just two file
+     * uploads to a fixed path. Silently skipped (not an error) when the
+     * local files don't exist -- export_env_lookup.py needs
+     * data/env/predictors_full.tif, which most machines won't have (see
+     * that script's docstring); the controller already handles "lookup
+     * not published yet" as a normal unavailable-feature response.
+     */
+    private function publishEnvLookup(string $outputsPath, string $disk, string $prefix, bool $dryRun, bool $force): bool
+    {
+        $localDir = "{$outputsPath}/env_lookup";
+        $binLocal = "{$localDir}/predictors_lookup.bin";
+        $jsonLocal = "{$localDir}/predictors_lookup.json";
+
+        if (! file_exists($binLocal) || ! file_exists($jsonLocal)) {
+            return false;
+        }
+
+        $this->line('  env_lookup (global environmental-conditions grid)');
+        $this->uploadFile($binLocal, "{$prefix}/env_lookup/predictors_lookup.bin", $disk, $dryRun, $force);
+        $this->uploadFile($jsonLocal, "{$prefix}/env_lookup/predictors_lookup.json", $disk, $dryRun, $force);
+
+        return true;
     }
 
     private function uploadFile(string $localPath, string $destPath, string $disk, bool $dryRun, bool $force): void
