@@ -25,7 +25,7 @@ export const en = {
         dashboard: 'Dashboard',
         map: 'Species Occurrence',
         speciesDistribution: 'Species Distribution',
-        species: 'Species Catalog',
+        species: 'Species Catalogue',
         statistics: 'Herbarium Statistics',
         identification: 'Identification',
         history: 'History',
@@ -112,7 +112,7 @@ export const en = {
                 pageDesc: 'Matches a field photo against known species and shows similarity scores.',
             },
             catalog: {
-                title: 'Browse the Species Catalog',
+                title: 'Browse the Species Catalogue',
                 pageDesc: 'Lists every digitised species, with specimen counts and detail pages.',
             },
             explore: {
@@ -141,7 +141,7 @@ export const en = {
             },
             initiative: {
                 title: 'About the Initiative',
-                body1: 'The platform integrates custom-trained Optical Character Recognition (OCR) systems and automated parsing workflows to handle dense labels smoothly. Backed by cutting-edge cross-domain computer vision modeling, it links contemporary field research directly with cataloged herbarium sheets to streamline biodiversity workflows.',
+                body1: 'The platform integrates custom-trained Optical Character Recognition (OCR) systems and automated parsing workflows to handle dense labels smoothly. Backed by cutting-edge cross-domain computer vision modeling, it links contemporary field research directly with catalogued herbarium sheets to streamline biodiversity workflows.',
                 body2: 'By rendering legacy collections fully open and searchable, the system accelerates scientific output for global taxonomists, regional conservation groups, and ecological educators dedicated to mapping and tracking critical forest distributions.',
             },
             metadata: {
@@ -240,7 +240,7 @@ export const en = {
         },
     },
     species: {
-        title: 'Species Catalog',
+        title: 'Species Catalogue',
         showingRange: 'Showing {{from}}–{{to}} of {{total}} species',
         showingAll: 'Showing all {{shown}} of {{total}} species',
         showingRangeSpecimens: 'Showing {{from}}–{{to}} of {{total}} specimens',
@@ -253,7 +253,7 @@ export const en = {
         activeFilters: '{{n}} active filter(s)',
         attributesTitle: 'Morphological attributes',
         filter: 'Filter',
-        filterPanelTitle: 'Species Catalog',
+        filterPanelTitle: 'Species Catalogue',
         measurementsTitle: 'Measurements',
         target: 'Target',
         applyFilters: 'Apply filters',
