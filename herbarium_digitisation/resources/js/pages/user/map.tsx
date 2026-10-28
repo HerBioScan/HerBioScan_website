@@ -710,6 +710,116 @@ function HeatmapLayer({ markers }: { markers: any[] }) {
     return null;
 }
 
+// Pixel radius (at the map's current zoom) within which nearby pins merge
+// into one cluster. Zoomed all the way out, two specimens on opposite sides
+// of a country can land within this many screen pixels of each other and
+// fully aggregate into a single pin; zooming in grows the pixel distance
+// between their (fixed) geographic coordinates until they pass this radius
+// and the cluster splits back apart.
+const CLUSTER_PIXEL_RADIUS = 20;
+
+// Greedily merges location-groups (specimens already deduped to distinct
+// coordinates) into clusters by projected pixel distance at the given zoom.
+// `map.project` maps a lat/lng to a pixel coordinate on the zoom's own
+// infinite plane -- unlike `latLngToContainerPoint` it doesn't depend on the
+// current pan/viewport, so clusters only need recomputing when zoom changes.
+// Greedy nearest-cluster assignment (rather than a fixed pixel grid) avoids
+// grid-boundary artifacts where two nearby points land in adjacent cells and
+// fail to merge.
+function clusterGroups(
+    groups: any[][],
+    map: L.Map,
+    zoom: number,
+): { position: [number, number]; specimens: any[] }[] {
+    type Cluster = {
+        point: L.Point;
+        sumLat: number;
+        sumLng: number;
+        count: number;
+        specimens: any[];
+    };
+    const clusters: Cluster[] = [];
+
+    for (const group of groups) {
+        const [lat, lng] = group[0].coords as [number, number];
+        const pt = map.project([lat, lng], zoom);
+
+        let best: Cluster | null = null;
+        let bestDist = Infinity;
+        for (const cluster of clusters) {
+            const dist = pt.distanceTo(cluster.point);
+            if (dist <= CLUSTER_PIXEL_RADIUS && dist < bestDist) {
+                best = cluster;
+                bestDist = dist;
+            }
+        }
+
+        if (best) {
+            best.specimens.push(...group);
+            best.sumLat += lat * group.length;
+            best.sumLng += lng * group.length;
+            best.count += group.length;
+            best.point = map.project(
+                [best.sumLat / best.count, best.sumLng / best.count],
+                zoom,
+            );
+        } else {
+            clusters.push({
+                point: pt,
+                sumLat: lat * group.length,
+                sumLng: lng * group.length,
+                count: group.length,
+                specimens: [...group],
+            });
+        }
+    }
+
+    return clusters.map((cluster) => ({
+        position: [cluster.sumLat / cluster.count, cluster.sumLng / cluster.count],
+        specimens: cluster.specimens,
+    }));
+}
+
+function ClusteredMarkers({
+    groups,
+    onSingleClick,
+    onGroupClick,
+}: {
+    groups: any[][];
+    onSingleClick: (rep: any) => void;
+    onGroupClick: (group: any[]) => void;
+}) {
+    const map = useMap();
+    const [zoom, setZoom] = useState(map.getZoom());
+
+    useEffect(() => {
+        const update = () => setZoom(map.getZoom());
+        map.on('zoomend', update);
+        return () => {
+            map.off('zoomend', update);
+        };
+    }, [map]);
+
+    const clusters = useMemo(
+        () => clusterGroups(groups, map, zoom),
+        [groups, map, zoom],
+    );
+
+    return (
+        <>
+            {clusters.map((cluster, i) => (
+                <SmartMarker
+                    key={`cluster-${zoom}-${i}`}
+                    group={cluster.specimens}
+                    position={cluster.position}
+                    onSingleClick={onSingleClick}
+                    onGroupClick={onGroupClick}
+                />
+            ))}
+        </>
+    );
+}
+
 function MapRecenter({ markers, reset }: { markers: any[]; reset?: boolean }) {
     const map = useMap();
     const prevResetRef = useRef(false);
@@ -922,24 +1032,21 @@ export default function PlantDetails() {
                             {showHeatmap ? (
                                 <HeatmapLayer markers={allSpecies} />
                             ) : (
-                                groupedMarkers.map((group) => (
-                                    <SmartMarker
-                                        key={`${group[0].coords[0]},${group[0].coords[1]}`}
-                                        group={group}
-                                        onSingleClick={(rep) => {
-                                            setSelectedGroup(null);
-                                            setSelectedSpecimen(null);
-                                            setTimeout(
-                                                () => setSelectedSpecimen(rep),
-                                                10,
-                                            );
-                                        }}
-                                        onGroupClick={(g) => {
-                                            setSelectedSpecimen(null);
-                                            setSelectedGroup(g);
-                                        }}
-                                    />
-                                ))
+                                <ClusteredMarkers
+                                    groups={groupedMarkers}
+                                    onSingleClick={(rep) => {
+                                        setSelectedGroup(null);
+                                        setSelectedSpecimen(null);
+                                        setTimeout(
+                                            () => setSelectedSpecimen(rep),
+                                            10,
+                                        );
+                                    }}
+                                    onGroupClick={(g) => {
+                                        setSelectedSpecimen(null);
+                                        setSelectedGroup(g);
+                                    }}
+                                />
                             )}
                         </MapContainer>
                         <MapToolbar $align="left">

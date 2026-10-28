@@ -43,6 +43,11 @@ interface SmartMarkerProps {
     group: any[];
     onSingleClick: (rep: any) => void;
     onGroupClick: (group: any[]) => void;
+    // Overrides where the pin is placed -- used when `group` is a spatial
+    // cluster of specimens from several nearby (but not identical)
+    // coordinates, so the pin sits at the cluster's centroid rather than on
+    // any one specimen. Defaults to the first specimen's own coordinates.
+    position?: [number, number];
 }
 
 // Groups specimens at the same coordinates into one pin (badge shows count),
@@ -53,11 +58,13 @@ export function SmartMarker({
     group,
     onSingleClick,
     onGroupClick,
+    position,
 }: SmartMarkerProps) {
     const map = useMap();
     const { t } = useTranslation();
     const rep = group[0];
     const count = group.length;
+    const pinPosition = position ?? (rep.coords as [number, number]);
     const markerRef = useRef<L.Marker>(null);
     const isHoveredRef = useRef(false);
     const [direction, setDirection] = useState<
@@ -70,7 +77,7 @@ export function SmartMarker({
         | 'left'
         | 'right' => {
         const size = map.getSize();
-        const pt = map.latLngToContainerPoint(rep.coords as [number, number]);
+        const pt = map.latLngToContainerPoint(pinPosition);
         const nearTop = pt.y < 300;
         const nearLeft = pt.x < 120;
         const nearRight = pt.x > size.x - 120;
@@ -82,7 +89,7 @@ export function SmartMarker({
         if (nearLeft) return 'right';
         if (nearRight) return 'left';
         return 'top';
-    }, [map, rep.coords]);
+    }, [map, pinPosition]);
 
     // Keep direction current after map pan/zoom
     useEffect(() => {
@@ -103,7 +110,7 @@ export function SmartMarker({
     return (
         <Marker
             ref={markerRef}
-            position={rep.coords as [number, number]}
+            position={pinPosition}
             icon={createLeafIcon(count)}
             eventHandlers={{
                 mouseover: () => {
