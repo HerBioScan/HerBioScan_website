@@ -407,7 +407,8 @@ const WorkflowStages = styled.div`
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 0.75rem;
-    margin-top: 1rem;
+    /* Clears the frame's 28px-blur drop shadow above. */
+    margin-top: 2.5rem;
     text-align: left;
 
     @media (max-width: 1024px) {
