@@ -113,13 +113,13 @@ Everything that was changed or created on this machine, in order. Paths are rela
 - **Fix applied:** both stages of that Dockerfile changed from `php:8.2-cli` to `php:8.4-cli`.
 - **Follow-up (resolved):** I did not commit the 8.4 change. Upstream commit `52d792f` ("align composer lock with patched PHP 8.2.35") fixed the cause, and the merged `herbarium_digitisation/docker/app/Dockerfile` uses `php:8.2.35-cli`. The app image built and ran with it.
 
-## 2. `migrate` failed: Postgres password mismatch — FIXED (workaround)
+## 2. `migrate` failed: Postgres password mismatch — FIXED PROPERLY (2026-10-28, superseding the earlier workaround)
 
 - **Symptom:** `SQLSTATE[08006] ... FATAL: password authentication failed for user "postgres"`.
-- **Cause:** `docker-compose.yml` hardcodes `POSTGRES_PASSWORD: postgres` for the `pgsql` service (compose notes it must match `.env`). `herbarium_digitisation/.env` had a different `DB_PASSWORD`.
-- **Fix applied:** set `DB_PASSWORD=postgres` in `herbarium_digitisation/.env`. The previous file was saved to the Claude scratchpad as `herbarium_digitisation.env.bak`.
-- **Side effect:** a native (non-Docker) Postgres now needs the same password, or the old `.env` restored.
-- **Cleaner alternative (not done):** change compose to `POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}` and put the real password in the gitignored root `.env`.
+- **Cause:** `docker-compose.yml` hardcoded `POSTGRES_PASSWORD: postgres` for the `pgsql` service, while `herbarium_digitisation/.env`'s `DB_PASSWORD` is scoped to a *native* Postgres install and will usually hold a different password — one shared `.env` file, two different real passwords depending on which mode (native vs. Docker) is running.
+- **Original fix (workaround, since superseded):** set `DB_PASSWORD=postgres` in `herbarium_digitisation/.env` to match the hardcoded container password. Side effect: broke native (non-Docker) Postgres unless it also used `postgres` as its password, or the `.env` had to be flipped back and forth between modes.
+- **Proper fix now applied**, following the "cleaner alternative" sketched above but not done at the time: `docker-compose.yml`'s `x-laravel-app` environment block now overrides `DB_DATABASE`/`DB_USERNAME`/`DB_PASSWORD` (not just `DB_HOST`/`DB_PORT` as before) for every Laravel container, and both `pgsql`'s `POSTGRES_PASSWORD` and `digitisation-pipeline`'s `PG_DSN` read the same `DOCKER_DB_PASSWORD` variable (root `.env`, defaults to `postgres` if unset). Docker's Postgres credentials are now fully self-contained and never read from `herbarium_digitisation/.env` at all — that file's `DB_*` values are free to hold your native Postgres password without affecting the Docker stack, and vice versa. Verified via `docker compose config` (and `docker compose --profile dig config` for `PG_DSN`): both resolve to the container's real credentials regardless of what `herbarium_digitisation/.env`'s own `DB_PASSWORD` says.
+- **Setup note:** only change `DOCKER_DB_PASSWORD` in the root `.env` if you want a non-default password for the Docker Postgres container; leaving it unset is fine (defaults to `postgres`).
 
 ## 3. Ollama restart loop: truncated model download — FIXED
 
