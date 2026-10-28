@@ -150,6 +150,37 @@ const LeftPanelLogos = styled.div`
     }
 `;
 
+// The Neuon AI logo is blue on a transparent background, which nearly vanishes
+// on the green panel, so it sits on a white chip (Swinburne's already has its
+// own background). The PNG is a 500x500 canvas with the artwork in the middle
+// (x 133-384, y 61-439), so the inner box crops to that to let the logo fill
+// the chip.
+const NeuonChip = styled.div`
+    display: flex;
+    align-items: center;
+    height: 55px;
+    box-sizing: border-box;
+    padding: 5px 9px;
+    border-radius: 0.5rem;
+    background: #ffffff;
+
+    .crop {
+        position: relative;
+        height: 100%;
+        aspect-ratio: 251 / 378;
+        overflow: hidden;
+    }
+
+    .crop img {
+        position: absolute;
+        height: 132.28%;
+        width: auto;
+        left: -52.99%;
+        top: -16.14%;
+        max-width: none;
+    }
+`;
+
 const Form = styled.form`
     display: flex;
     flex-direction: column;
@@ -271,7 +302,9 @@ export default function Login() {
         }
         const domain = email.slice(atIdx + 1);
         const suggestion = suggestedDomain(domain);
-        setEmailError(suggestion ? t('auth.didYouMean', { domain: suggestion }) : null);
+        setEmailError(
+            suggestion ? t('auth.didYouMean', { domain: suggestion }) : null,
+        );
     };
 
     const submit = (e: FormEvent) => {
@@ -288,8 +321,12 @@ export default function Login() {
                 {/* LEFT SIDE PANEL */}
                 <InfoPanelContainer>
                     <LeftPanelLogos>
-                        <img src="/Swinburne1.png" alt="HerbaScan logo" />
-                        <img src="/NeuonAi1.png" alt="Neuon AI logo" />
+                        <img src="/Swinburne.png" alt="Swinburne logo" />
+                        <NeuonChip>
+                            <div className="crop">
+                                <img src="/NeuonAI.png" alt="Neuon AI logo" />
+                            </div>
+                        </NeuonChip>
                     </LeftPanelLogos>
                     <DotPattern>
                         {Array.from({ length: 24 }).map((_, i) => (
@@ -304,10 +341,15 @@ export default function Login() {
                     </WebsiteDescription>
 
                     <Circle>
-                        <img src="/auth_img/herbarium.avif" alt={t('auth.plantAlt')} />
+                        <img
+                            src="/auth_img/herbarium.avif"
+                            alt={t('auth.plantAlt')}
+                        />
                     </Circle>
                     <PanelCopyright>
-                        {t('auth.copyright', { year: new Date().getFullYear() })}
+                        {t('auth.copyright', {
+                            year: new Date().getFullYear(),
+                        })}
                     </PanelCopyright>
                 </InfoPanelContainer>
 
@@ -321,9 +363,7 @@ export default function Login() {
 
                         <FormTitle>{t('auth.loginTitle')}</FormTitle>
 
-                        <FormSubtitle>
-                            {t('auth.loginSubtitle')}
-                        </FormSubtitle>
+                        <FormSubtitle>{t('auth.loginSubtitle')}</FormSubtitle>
 
                         {flash?.success && (
                             <SuccessBanner>{flash.success}</SuccessBanner>
@@ -368,7 +408,9 @@ export default function Login() {
                                         type={
                                             showPassword ? 'text' : 'password'
                                         }
-                                        placeholder={t('auth.passwordPlaceholder')}
+                                        placeholder={t(
+                                            'auth.passwordPlaceholder',
+                                        )}
                                         maxLength={72}
                                         value={data.password}
                                         $hasError={!!errors.password}
@@ -406,17 +448,23 @@ export default function Login() {
                             </FormGroup>
 
                             <ForgotPassword>
-                                <a href="/forgot-password">{t('auth.forgotPassword')}</a>
+                                <a href="/forgot-password">
+                                    {t('auth.forgotPassword')}
+                                </a>
                             </ForgotPassword>
 
                             <SubmitButton type="submit" disabled={processing}>
-                                {processing ? t('auth.signingIn') : t('auth.login')}
+                                {processing
+                                    ? t('auth.signingIn')
+                                    : t('auth.login')}
                             </SubmitButton>
                         </Form>
 
                         <BottomText>
                             {t('auth.noAccount')}{' '}
-                            <Link href="/register">{t('auth.createAccount')}</Link>
+                            <Link href="/register">
+                                {t('auth.createAccount')}
+                            </Link>
                         </BottomText>
                     </FormInner>
                 </FormPanelContainer>
