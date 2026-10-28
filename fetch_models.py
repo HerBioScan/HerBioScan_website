@@ -12,16 +12,24 @@ Usage:
     pip install huggingface_hub
     python fetch_models.py                # download everything missing
     python fetch_models.py --check-only   # report what's missing, download nothing
-    python fetch_models.py --images       # also the seeded sheet/field images (~2.1 GB)
-    python fetch_models.py --sdm          # also the SDM outputs (~13.6 GB zip, ~14.7 GB extracted)
+    python fetch_models.py --images       # also the seeded sheet/field images (~2.1 GB, two zips)
+    python fetch_models.py --sdm          # also the SDM outputs + env predictor raster (~16.5 GB)
     python fetch_models.py --wfo          # also the WFO plant list (~600 MB, species-name checks)
+    python fetch_models.py --herbascan    # also the sibling HerbaScan repo's weights (~18 GB)
 
---images/--sdm/--wfo are opt-in: they are data, not weights, and --sdm is large. Each zip is
-downloaded into the Hugging Face cache and then extracted, so budget about twice the
-zip size in free disk while it runs.
+--images/--sdm/--wfo/--herbascan are opt-in: they are either data (not weights) or belong to
+a separate sibling project, and --sdm/--herbascan are both large. --images' zips are each
+downloaded into the Hugging Face cache and then extracted, so budget about twice their size
+in free disk while that runs; --sdm/--herbascan/--wfo fetch directly into place (no zip step,
+no extra transient disk usage).
+
+One entry failing (404, network drop, disk full, ...) does not stop the rest -- every fetch
+is independent, failures are collected and reported at the end, and the process exits
+non-zero only if a real fetch (not --check-only) actually failed.
 """
 import argparse
 import shutil
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
@@ -90,12 +98,11 @@ MANIFEST = [
         "local_path": "digitisation_pipeline/models/glm-ocr-adapter/adapter_model.safetensors",
     },
 
-    # Mirrors the ai_service_identification entries above (same repo_path/local_path
-    # convention). NOT YET uploaded as of this writing (confirmed via list_repo_files --
-    # no colour_correction/ prefix exists on the HF repo yet) -- will 404 until it's
-    # pushed there under this same path.
+    # Lives at colour_correction/herbarium_region.pt on the HF repo (no "weights/"
+    # segment in the repo path -- confirmed via the tree API, 281,439,845 bytes).
+    # local_path keeps "weights/" since that's where CC_WEIGHTS_PATH expects it.
     {
-        "repo_path": "colour_correction/weights/herbarium_region.pt",
+        "repo_path": "colour_correction/herbarium_region.pt",
         "local_path": "colour_correction/weights/herbarium_region.pt",
     },
 
@@ -103,12 +110,17 @@ MANIFEST = [
     # container pulls its own Modelfile + Q4_K_M GGUF straight from the same HF
     # repo at boot (see docker/ollama/entrypoint.sh). Revisit later if we want
     # this script to be the one single place every weight comes through.
+]
 
-    # HerbaScan's own measurement pipeline (sibling repo, lives at ../HerbaScan
-    # relative to this project root). Uploaded under the measurement_pipeline/ prefix
-    # on the same HF repo. This is the full inference set (the same files as
-    # HerbaScan's herbascan/io/model_manager.py weight sets); the training .pt
-    # checkpoints next to the ONNX files and everything under archive/ are skipped.
+# HerbaScan's own measurement pipeline -- a sibling repo that always lives at
+# ../HerbaScan relative to this project root (the two repos are developed side by
+# side on purpose). Opt-in via --herbascan: unlike MANIFEST above, these weights
+# belong to a different project entirely, so they shouldn't download by default on
+# every plain `python fetch_models.py` run. Uploaded under the measurement_pipeline/
+# prefix on the same HF repo. This is the full inference set (the same files as
+# HerbaScan's herbascan/io/model_manager.py weight sets); the training .pt
+# checkpoints next to the ONNX files and everything under archive/ are skipped.
+HERBASCAN_MANIFEST = [
     {
         "repo_path": "measurement_pipeline/acd/best.onnx",
         "local_path": "../HerbaScan/weights/acd/best.onnx",
@@ -184,8 +196,9 @@ MANIFEST = [
 ]
 
 # Whole directories (too many files to list one by one). Fetched with snapshot_download;
-# "present" means the local directory exists and is non-empty.
-DIR_MANIFEST = [
+# "present" means the local directory exists and is non-empty. Also HerbaScan-only,
+# opt-in via --herbascan, same reasoning as HERBASCAN_MANIFEST above.
+HERBASCAN_DIR_MANIFEST = [
     {
         # ~980 reference crops the HerbaScan ruler matcher compares against.
         "repo_dir": "measurement_pipeline/herbarium_rulers/ruler_crops_normalized",
@@ -193,7 +206,7 @@ DIR_MANIFEST = [
     },
 ]
 
-# Zip archives of data (not weights), fetched only with --images / --sdm. The zip is
+# Zip archives of data (not weights), fetched only with --images. The zip is
 # extracted into local_dir; "present" means check_dir exists and is non-empty.
 ZIP_MANIFEST = [
     {
@@ -210,14 +223,37 @@ ZIP_MANIFEST = [
         "local_dir": "herbarium_digitisation/storage/app/public",
         "check_dir": "herbarium_digitisation/storage/app/public/field-photos/originals",
     },
+]
+
+# Directories of data (not weights), fetched only with --sdm. Unlike ZIP_MANIFEST,
+# these are plain directory trees on the HF repo (snapshot_download, not a zip to
+# extract) -- "present" means local_dir exists and is non-empty.
+DATA_DIR_MANIFEST = [
     {
-        # SDM pipeline outputs (README.md "Species Distribution Models"). The zip holds
-        # one folder per species at its root, so it goes straight into outputs/.
-        # Afterwards run `php artisan sdm:publish` to load it into storage and the DB.
+        # SDM pipeline outputs (README.md "Species Distribution Models"), one folder
+        # per species. Used to be a single outputs.zip -- that file no longer exists
+        # on the HF repo (confirmed via the tree API 2026-10-28); it's now uploaded as
+        # a real directory tree at this same repo_dir, same ~14.7GB/459 files as
+        # before, just not zipped. Afterwards run `php artisan sdm:publish` to load it
+        # into storage and the DB. local_dir is created automatically if missing
+        # (sdm_pipeline/outputs is gitignored, so it won't exist on a fresh clone).
         "group": "sdm",
-        "repo_path": "outputs.zip",
+        "repo_dir": "sdm_pipeline/outputs",
         "local_dir": "sdm_pipeline/outputs",
-        "check_dir": "sdm_pipeline/outputs",
+    },
+]
+
+# Environmental predictor raster stack (sdm_pipeline/README.md), fetched only with
+# --sdm alongside the outputs above. Produced once by stage 03
+# (R/03_fetch_environmental_data.R) and then reused read-only by 03b/04/05,
+# query_env_point.R (the /species-distribution map-click feature), and the web-export
+# scripts -- regenerating it from scratch means re-running stage 03 against external
+# data sources, so shipping the finished file is much faster for anyone who doesn't
+# need to redo the environmental-data fetch itself.
+SDM_DATA_MANIFEST = [
+    {
+        "repo_path": "sdm_pipeline/data/env/predictors_full.tif",
+        "local_path": "sdm_pipeline/data/env/predictors_full.tif",
     },
 ]
 
@@ -236,57 +272,72 @@ WFO_MANIFEST = [
 ]
 
 
-def fetch_zip(entry: dict, check_only: bool) -> None:
+# Each fetch_* function returns one of "ok" / "missing" (--check-only only),
+# "skip" (already present), "fetch" (newly downloaded) -- never raises for an
+# expected "not present yet" case, only for a genuine error (network, 404, disk
+# full, ...). main() is responsible for catching those and continuing.
+#
+# `progress` is just an "[i/N] " counter prefix so a long run (dozens of entries,
+# some multi-GB) shows overall position at a glance -- per-file byte progress
+# (percent, speed, ETA) comes for free from huggingface_hub's own tqdm bars below
+# each line, as long as they aren't disabled (HF_HUB_DISABLE_PROGRESS_BARS unset).
+
+def fetch_zip(entry: dict, check_only: bool, progress: str = "") -> str:
     check_dir = ROOT / entry["check_dir"]
     present = check_dir.is_dir() and any(check_dir.iterdir())
 
     if check_only:
-        print(f"[{'OK' if present else 'MISSING'}] {entry['check_dir']}/ (from {entry['repo_path']})")
-        return
+        print(f"{progress}[{'OK' if present else 'MISSING'}] {entry['check_dir']}/ (from {entry['repo_path']})")
+        return "ok" if present else "missing"
 
     if present:
-        print(f"[skip] {entry['check_dir']}/ already present")
-        return
+        print(f"{progress}[skip] {entry['check_dir']}/ already present")
+        return "skip"
 
-    print(f"[fetch] {entry['repo_path']} -> {entry['local_dir']}/")
+    print(f"{progress}[fetch] {entry['repo_path']} -> {entry['local_dir']}/ (downloading, then extracting...)")
     downloaded = hf_hub_download(repo_id=HF_REPO_ID, filename=entry["repo_path"])
+    print(f"{progress}[extract] {entry['repo_path']} -> {entry['local_dir']}/")
     with zipfile.ZipFile(downloaded) as z:
         z.extractall(ROOT / entry["local_dir"])
+    return "fetch"
 
 
-def fetch_dir(entry: dict, check_only: bool) -> None:
+def fetch_dir(entry: dict, check_only: bool, progress: str = "") -> str:
     local_dir = ROOT / entry["local_dir"]
     present = local_dir.is_dir() and any(local_dir.iterdir())
 
     if check_only:
-        print(f"[{'OK' if present else 'MISSING'}] {entry['local_dir']}/")
-        return
+        print(f"{progress}[{'OK' if present else 'MISSING'}] {entry['local_dir']}/")
+        return "ok" if present else "missing"
 
     if present:
-        print(f"[skip] {entry['local_dir']}/ already present")
-        return
+        print(f"{progress}[skip] {entry['local_dir']}/ already present")
+        return "skip"
 
-    print(f"[fetch] {entry['repo_dir']}/ -> {entry['local_dir']}/")
+    print(f"{progress}[fetch] {entry['repo_dir']}/ -> {entry['local_dir']}/ "
+          f"(many files -- huggingface_hub will report each one below)")
     with tempfile.TemporaryDirectory() as tmp:
         snapshot_download(repo_id=HF_REPO_ID, allow_patterns=[f"{entry['repo_dir']}/*"], local_dir=tmp)
         shutil.copytree(Path(tmp) / entry["repo_dir"], local_dir, dirs_exist_ok=True)
+    return "fetch"
 
 
-def fetch(entry: dict, check_only: bool) -> None:
+def fetch(entry: dict, check_only: bool, progress: str = "") -> str:
     local_path = ROOT / entry["local_path"]
 
     if check_only:
-        print(f"[{'OK' if local_path.exists() else 'MISSING'}] {entry['local_path']}")
-        return
+        print(f"{progress}[{'OK' if local_path.exists() else 'MISSING'}] {entry['local_path']}")
+        return "ok" if local_path.exists() else "missing"
 
     if local_path.exists():
-        print(f"[skip] {entry['local_path']} already present")
-        return
+        print(f"{progress}[skip] {entry['local_path']} already present")
+        return "skip"
 
-    print(f"[fetch] {entry['repo_path']} -> {entry['local_path']}")
+    print(f"{progress}[fetch] {entry['repo_path']} -> {entry['local_path']}")
     downloaded = hf_hub_download(repo_id=HF_REPO_ID, filename=entry["repo_path"])
     local_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(downloaded, local_path)
+    return "fetch"
 
 
 def main() -> None:
@@ -295,20 +346,55 @@ def main() -> None:
     parser.add_argument("--images", action="store_true", help="Also fetch the seeded sheet/field images (~2.1 GB).")
     parser.add_argument("--sdm", action="store_true", help="Also fetch the SDM outputs (~13.6 GB zip).")
     parser.add_argument("--wfo", action="store_true", help="Also fetch the WFO plant list (~600 MB).")
+    parser.add_argument("--herbascan", action="store_true", help="Also fetch the sibling HerbaScan repo's weights (~18 GB).")
     args = parser.parse_args()
 
-    for entry in MANIFEST:
-        fetch(entry, args.check_only)
-    for entry in DIR_MANIFEST:
-        fetch_dir(entry, args.check_only)
+    counts = {"ok": 0, "missing": 0, "skip": 0, "fetch": 0, "fail": 0}
+
+    # Build the full job list up front (nothing is fetched yet) so the total count
+    # is known before the first download starts, for an "[i/N]" progress prefix.
+    jobs: list[tuple[str, object, dict]] = [(e["local_path"], fetch, e) for e in MANIFEST]
+
+    # --herbascan group: a separate sibling repo, so unlike everything else here it
+    # does NOT run on a plain `python fetch_models.py` -- only --check-only (to
+    # report it) or --herbascan (to actually fetch it) trigger it.
+    if args.check_only or args.herbascan:
+        jobs += [(e["local_path"], fetch, e) for e in HERBASCAN_MANIFEST]
+        jobs += [(e["local_dir"], fetch_dir, e) for e in HERBASCAN_DIR_MANIFEST]
+
     groups = {g for g, on in (("images", args.images), ("sdm", args.sdm)) if on}
-    for entry in ZIP_MANIFEST:
-        # --check-only reports every zip so a missing one is visible without the flag.
-        if args.check_only or entry["group"] in groups:
-            fetch_zip(entry, args.check_only)
+    # --check-only reports every zip/data-dir so a missing one is visible without the flag.
+    jobs += [(e["check_dir"], fetch_zip, e) for e in ZIP_MANIFEST
+             if args.check_only or e["group"] in groups]
+    jobs += [(e["local_dir"], fetch_dir, e) for e in DATA_DIR_MANIFEST
+             if args.check_only or e["group"] in groups]
+    if args.check_only or args.sdm:
+        jobs += [(e["local_path"], fetch, e) for e in SDM_DATA_MANIFEST]
     if args.check_only or args.wfo:
-        for entry in WFO_MANIFEST:
-            fetch(entry, args.check_only)
+        jobs += [(e["local_path"], fetch, e) for e in WFO_MANIFEST]
+
+    total = len(jobs)
+    for i, (label, fn, entry) in enumerate(jobs, start=1):
+        progress = f"[{i}/{total}] "
+        try:
+            status = fn(entry, args.check_only, progress)
+        except Exception as exc:  # one bad entry must never stop the rest
+            print(f"{progress}[FAIL] {label}: {exc}")
+            counts["fail"] += 1
+            continue
+        counts[status] += 1
+
+    if args.check_only:
+        print(f"\nChecked: {counts['ok']} OK, {counts['missing']} MISSING, {counts['fail']} error(s)")
+    else:
+        print(
+            f"\nDone: {counts['fetch']} fetched, {counts['skip']} already present, "
+            f"{counts['fail']} failed"
+        )
+        if counts["fail"]:
+            print("Some entries failed -- re-run the same command to retry just those "
+                  "(already-fetched files are skipped).")
+            sys.exit(1)
 
 
 if __name__ == "__main__":

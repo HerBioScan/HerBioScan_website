@@ -62,6 +62,16 @@ x-laravel-app: &laravel-app
   environment:
     DB_HOST: pgsql
     DB_PORT: '5432'
+    # Fully self-contained: the pgsql container below always uses these same
+    # three values (DB_DATABASE/DB_USERNAME hardcoded, DB_PASSWORD from the
+    # same DOCKER_DB_PASSWORD var), so Docker's DB connection never depends on
+    # whatever DB_PASSWORD happens to be in herbarium_digitisation/.env (which
+    # is for a *native* Postgres install, and will usually have a different
+    # password). Change DOCKER_DB_PASSWORD in the root .env if you want a
+    # non-default password for the Docker Postgres container.
+    DB_DATABASE: herbarium_db
+    DB_USERNAME: postgres
+    DB_PASSWORD: ${DOCKER_DB_PASSWORD:-postgres}
     AWS_ENDPOINT: http://seaweedfs:8333
     # Address the BROWSER uses for signed image links (thumbnails, previews); the
     # app signs them for this host (see PublicSigningS3Adapter). Without it .env's
@@ -222,7 +232,7 @@ services:
       # that .env file via env_file the way the app containers do.
       POSTGRES_DB: herbarium_db
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${DOCKER_DB_PASSWORD:-postgres}
     volumes:
       - herbarium-pgdata:/var/lib/postgresql/data
     networks:
@@ -361,6 +371,10 @@ services:
       # x-laravel-app's *_SERVICE_URL overrides above.
       LLM_URL: http://ollama:11434/api/generate
       OCR_CALLBACK_URL: http://app:8000/api/internal/ocr/jobs
+      # Overrides .env's native-dev default (127.0.0.1) so the Pass 1 taxonomy
+      # cross-check (TAXONOMY_SOURCE=postgres) can reach the pgsql container.
+      # Password comes from the same DOCKER_DB_PASSWORD var as pgsql/x-laravel-app.
+      PG_DSN: postgresql://postgres:${DOCKER_DB_PASSWORD:-postgres}@pgsql:5432/herbarium_db
     ports:
       - '8002:8002'
     volumes:
