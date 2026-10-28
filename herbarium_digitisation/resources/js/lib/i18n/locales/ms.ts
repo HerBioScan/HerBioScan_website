@@ -81,27 +81,19 @@ export const ms: Dictionary = {
             workflow: {
                 title: 'Aliran Kerja Sistem',
                 intro: 'Daripada spesimen fizikal kepada pandangan biodiversiti: bagaimana data bergerak dalam platform.',
-                alt: 'Rajah aliran kerja sistem: input, proses, modul AI, pangkalan data dan output',
+                alt: 'Rajah aliran kerja sistem: Lapisan Pengekstrakan Data, Lapisan Maklumat dan Lapisan Pengetahuan',
                 stages: {
-                    input: {
-                        title: 'Input',
-                        desc: 'Spesimen herbarium dan foto lapangan dimasukkan ke dalam platform.',
+                    extraction: {
+                        title: 'Lapisan Pengekstrakan Data',
+                        desc: 'Spesimen diimbas dalam kotak kawalan silau. OCR + LLM mengekstrak metadata label, dan pembelajaran mendalam menyegmen serta mengukur daun. Hasil disimpan dalam pangkalan data spatial-relasi pusat.',
                     },
-                    process: {
-                        title: 'Proses',
-                        desc: 'Helaian difoto dan didigitalkan secara automatik.',
+                    information: {
+                        title: 'Lapisan Maklumat',
+                        desc: 'Rekod pangkalan data melatih model pengecaman spesies. Digabungkan dengan data CHELSA, ISRIC dan GBIF, ia menggerakkan pemodelan taburan spesies dan unjuran masa depan.',
                     },
-                    ai: {
-                        title: 'Modul AI',
-                        desc: 'OCR dan LLM membaca label, organ disegmen dan diukur, spesies dikenal pasti dan taburannya dimodelkan.',
-                    },
-                    database: {
-                        title: 'Pangkalan Data',
-                        desc: 'Keputusan disimpan sebagai rekod digital, digabungkan dengan data persekitaran dan disalurkan semula untuk melatih semula model.',
-                    },
-                    output: {
-                        title: 'Output',
-                        desc: 'Analitik biodiversiti untuk penyelidikan dan pemuliharaan.',
+                    knowledge: {
+                        title: 'Lapisan Pengetahuan',
+                        desc: 'Pengecaman spesies, data ciri dan peta taburan menyokong perancangan pemuliharaan, pemantauan biodiversiti dan analitik impak iklim.',
                     },
                 },
             },

@@ -81,27 +81,19 @@ export const zh: Dictionary = {
             workflow: {
                 title: '系统工作流程',
                 intro: '从实体标本到生物多样性洞察：数据如何在平台中流转。',
-                alt: '系统工作流程图：输入、处理、AI 模块、数据库与输出',
+                alt: '系统工作流程图：数据提取层、信息层与知识层',
                 stages: {
-                    input: {
-                        title: '输入',
-                        desc: '标本馆标本与野外照片进入平台。',
+                    extraction: {
+                        title: '数据提取层',
+                        desc: '标本在防眩光扫描箱中拍摄。OCR + LLM 提取标签元数据，深度学习对叶片进行分割与测量，结果存入中央空间关系数据库。',
                     },
-                    process: {
-                        title: '处理',
-                        desc: '标本图像自动拍摄并数字化。',
+                    information: {
+                        title: '信息层',
+                        desc: '数据库记录用于训练物种识别模型，并结合 CHELSA、ISRIC 与 GBIF 数据，进行物种分布建模与未来预测。',
                     },
-                    ai: {
-                        title: 'AI 模块',
-                        desc: 'OCR 与 LLM 读取标签，对器官进行分割与测量，识别物种并建模其分布。',
-                    },
-                    database: {
-                        title: '数据库',
-                        desc: '结果以数字记录存储，结合环境数据，并回馈用于重新训练模型。',
-                    },
-                    output: {
-                        title: '输出',
-                        desc: '为研究与保育提供生物多样性分析。',
+                    knowledge: {
+                        title: '知识层',
+                        desc: '物种识别、性状数据与分布图，为保育规划、生物多样性监测和气候影响分析提供支持。',
                     },
                 },
             },

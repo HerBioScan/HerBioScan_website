@@ -376,7 +376,7 @@ const WorkflowSection = styled(PipelineSection)`
 `;
 
 const WorkflowBlock = styled.div`
-    max-width: 760px;
+    max-width: 1200px;
     margin: 0 auto;
 `;
 
@@ -388,7 +388,7 @@ const WorkflowIntro = styled.p`
 `;
 
 const WorkflowFrame = styled.div`
-    max-width: 560px;
+    max-width: 1100px;
     margin: 0 auto;
     border-radius: 0.8rem;
     border: 1px solid ${(props) => props.theme.mutedText}30;
@@ -405,13 +405,13 @@ const WorkflowFrame = styled.div`
 
 const WorkflowStages = styled.div`
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 0.75rem;
     margin-top: 1rem;
     text-align: left;
 
     @media (max-width: 1024px) {
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: 1fr;
     }
 
     @media (max-width: 600px) {
@@ -613,29 +613,19 @@ const HeaderActions = styled.div`
 
 const workflowStages = [
     {
-        key: 'input',
-        titleKey: 'dashboard.pipeline.workflow.stages.input.title' as const,
-        descKey: 'dashboard.pipeline.workflow.stages.input.desc' as const,
+        key: 'extraction',
+        titleKey: 'dashboard.pipeline.workflow.stages.extraction.title' as const,
+        descKey: 'dashboard.pipeline.workflow.stages.extraction.desc' as const,
     },
     {
-        key: 'process',
-        titleKey: 'dashboard.pipeline.workflow.stages.process.title' as const,
-        descKey: 'dashboard.pipeline.workflow.stages.process.desc' as const,
+        key: 'information',
+        titleKey: 'dashboard.pipeline.workflow.stages.information.title' as const,
+        descKey: 'dashboard.pipeline.workflow.stages.information.desc' as const,
     },
     {
-        key: 'ai',
-        titleKey: 'dashboard.pipeline.workflow.stages.ai.title' as const,
-        descKey: 'dashboard.pipeline.workflow.stages.ai.desc' as const,
-    },
-    {
-        key: 'database',
-        titleKey: 'dashboard.pipeline.workflow.stages.database.title' as const,
-        descKey: 'dashboard.pipeline.workflow.stages.database.desc' as const,
-    },
-    {
-        key: 'output',
-        titleKey: 'dashboard.pipeline.workflow.stages.output.title' as const,
-        descKey: 'dashboard.pipeline.workflow.stages.output.desc' as const,
+        key: 'knowledge',
+        titleKey: 'dashboard.pipeline.workflow.stages.knowledge.title' as const,
+        descKey: 'dashboard.pipeline.workflow.stages.knowledge.desc' as const,
     },
 ];
 

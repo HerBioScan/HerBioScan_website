@@ -79,27 +79,19 @@ export const en = {
             workflow: {
                 title: 'System Workflow',
                 intro: 'From a physical specimen to biodiversity insight: how data moves through the platform.',
-                alt: 'System workflow diagram: input, process, AI module, database and output',
+                alt: 'System workflow diagram: Data Extraction Layer, Information Layer and Knowledge Layer',
                 stages: {
-                    input: {
-                        title: 'Input',
-                        desc: 'Herbarium specimens and field photos enter the platform.',
+                    extraction: {
+                        title: 'Data Extraction Layer',
+                        desc: "Specimens are scanned in a glare-controlled box. OCR + LLM extract label metadata, and specialized models segments and measures leaves. Results are stored in a central spatial-relational database.",
                     },
-                    process: {
-                        title: 'Process',
-                        desc: 'Sheets are photographed and digitised automatically.',
+                    information: {
+                        title: 'Information Layer',
+                        desc: "Database records train species identification models. Combined with CHELSA, ISRIC and GBIF data, they power species distribution modelling and future projections.",
                     },
-                    ai: {
-                        title: 'AI Module',
-                        desc: 'OCR and LLM read labels, organs are segmented and measured, species are identified and their distribution modelled.',
-                    },
-                    database: {
-                        title: 'Database',
-                        desc: 'Results are stored as digital records, combined with environmental data, and fed back to retrain the models.',
-                    },
-                    output: {
-                        title: 'Output',
-                        desc: 'Biodiversity analytics for research and conservation.',
+                    knowledge: {
+                        title: 'Knowledge Layer',
+                        desc: "Species identification, trait data and distribution maps support conservation planning, biodiversity monitoring and climate impact analytics.",
                     },
                 },
             },
