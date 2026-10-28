@@ -50,7 +50,7 @@ test('search with no match shows the empty state', async ({ page }) => {
 });
 
 test('manual entry shows the details form', async ({ page }) => {
-    await page.getByRole('radio', { name: 'Manual Entry' }).click();
+    await page.getByRole('button', { name: 'Manual Entry' }).click();
     await expect(page.getByText('Label Details')).toBeVisible();
 });
 
@@ -86,7 +86,7 @@ test('a generated label is logged and appears in History', async ({ page }) => {
 
 test('downloading a label produces a PDF and logs it', async ({ page }) => {
     test.skip(!hasTemplate, 'public/templates/herbarium_label_template.pdf not added');
-    await page.getByRole('radio', { name: 'Manual Entry' }).click();
+    await page.getByRole('button', { name: 'Manual Entry' }).click();
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download PDF' }).click();
     expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
