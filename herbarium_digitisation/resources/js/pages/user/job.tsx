@@ -807,7 +807,7 @@ function JobCard({
     else if (workflow.isFailed) badgeTone = 'failed';
 
     const statusText = workflow.isCompleted
-        ? t('job.status.ready')
+        ? t('job.status.completed')
         : workflow.isFailed
           ? t('job.status.failed')
           : t('job.status.processing');

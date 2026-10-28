@@ -612,7 +612,7 @@ export const en = {
             failed: 'Failed',
         },
         status: {
-            ready: 'Ready',
+            completed: 'Completed',
             failed: 'Failed',
             processing: 'Processing',
             pendingReview: 'Pending Review',

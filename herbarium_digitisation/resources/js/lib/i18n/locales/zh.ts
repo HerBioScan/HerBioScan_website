@@ -601,7 +601,7 @@ export const zh: Dictionary = {
             failed: '失败',
         },
         status: {
-            ready: '就绪',
+            completed: '已完成',
             failed: '失败',
             processing: '处理中',
             pendingReview: '待审核',

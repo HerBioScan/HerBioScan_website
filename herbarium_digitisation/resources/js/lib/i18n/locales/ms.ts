@@ -615,7 +615,7 @@ export const ms: Dictionary = {
             failed: 'Gagal',
         },
         status: {
-            ready: 'Sedia',
+            completed: 'Selesai',
             failed: 'Gagal',
             processing: 'Memproses',
             pendingReview: 'Menunggu Semakan',
