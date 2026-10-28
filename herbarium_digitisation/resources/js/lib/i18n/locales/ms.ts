@@ -472,7 +472,7 @@ export const ms: Dictionary = {
             low: 'Rendah',
             moderate: 'Sederhana',
             high: 'Tinggi',
-            occurrenceRecords: 'Rekod kejadian',
+            occurrenceRecords: 'Rekod kejadian yang diperhatikan (bukan unjuran)',
             lessSuitable: 'Kurang sesuai',
             moreSuitable: 'Lebih sesuai',
             thanToday: 'berbanding hari ini',

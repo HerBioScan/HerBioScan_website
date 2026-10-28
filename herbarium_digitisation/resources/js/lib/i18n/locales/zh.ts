@@ -467,7 +467,7 @@ export const zh: Dictionary = {
             low: '低',
             moderate: '中',
             high: '高',
-            occurrenceRecords: '分布记录',
+            occurrenceRecords: '实际观测分布记录（非预测）',
             lessSuitable: '更不适宜',
             moreSuitable: '更适宜',
             thanToday: '（相比现在）',

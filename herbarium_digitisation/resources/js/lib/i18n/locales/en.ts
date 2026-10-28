@@ -470,7 +470,7 @@ export const en = {
             low: 'Low',
             moderate: 'Moderate',
             high: 'High',
-            occurrenceRecords: 'Occurrence records',
+            occurrenceRecords: 'Observed occurrence records (not projected)',
             lessSuitable: 'Less suitable',
             moreSuitable: 'More suitable',
             thanToday: 'than today',
