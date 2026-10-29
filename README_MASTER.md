@@ -614,7 +614,11 @@ AI identification is synchronous (no callback), so its key guards the opposite d
 
 The `/species-distribution` page, specimen-detail map inset, and `/map` range-overlay toggle display suitability rasters produced offline by `sdm_pipeline/` (a separate R pipeline — never talks to Laravel directly). A Laravel command publishes a finished run's outputs into the app.
 
+<<<<<<< Updated upstream
 `sdm_pipeline/outputs/` (~200MB+) is **not committed** — generated data. `python fetch_models.py --sdm` downloads it from the HF repo (`outputs.zip`, 13.6 GB, about 14.7 GB extracted) into `sdm_pipeline/outputs/`. It also fetches `sdm_pipeline/data/env/predictors_full.tif` (1.82 GB), used only for step 5.
+=======
+`sdm_pipeline/outputs/` (~200MB+) is **not committed** — generated data. `python fetch_models.py --sdm` downloads it from the HF repo (~14.7 GB, a plain directory tree — no zip) into `sdm_pipeline/outputs/`.
+>>>>>>> Stashed changes
 
 1. **Get the outputs** from a teammate, place as a sibling of `herbarium_digitisation/`:
 
@@ -637,13 +641,25 @@ The `/species-distribution` page, specimen-detail map inset, and `/map` range-ov
    SDM_OUTPUTS_PREFIX=sdm
    ```
 3. **Seed the database** (skip if already run after placing outputs): `php artisan migrate:fresh --seed` — `plant_species` must contain matching species before publishing, or every species comes back unmatched.
-4. **Publish**:
+4. **Shrink the rasters for the web** (one-time per `outputs/` folder; skippable — site still works, just ~20s/species instead of ~1s). The pipeline's `.tif` rasters are full model-resolution (20-48MB, far more detail than the map can show); `scripts/export_web_rasters.py` writes a ~35-40x smaller compressed copy that `sdm:publish` prefers automatically. Details: [`sdm_pipeline/README.md`](sdm_pipeline/README.md#web-optimized-raster-export-run-after-this-pipeline-not-part-of-it).
+
+   ```bash
+   cd sdm_pipeline
+   py -m venv .venv
+   ./.venv/Scripts/python.exe -m pip install -r requirements.txt
+   ./.venv/Scripts/python.exe scripts/export_web_rasters.py
+   cd ../herbarium_digitisation
+   ```
+
+   Separately, the map-click "Environmental Conditions" feature needs its own precomputed lookup grid (`scripts/export_env_lookup.py`) built from `data/env/predictors_full.tif` — an early-pipeline file most machines won't have. Skippable like the step above; see [`sdm_pipeline/README.md`](sdm_pipeline/README.md#environmental-conditions-lookup-export-needs-dataenv-not-just-outputs) if you have that file.
+5. **Publish**:
 
    ```bash
    php artisan sdm:publish --dry-run   # preview: all species should be matched
    php artisan sdm:publish             # uploads .tif rasters + writes species_distribution_models rows
    php artisan sdm:publish --force     # re-upload files that already exist (e.g. after a pipeline rerun)
    ```
+<<<<<<< Updated upstream
 
    Docker: run it in the `app` container, e.g. `docker compose exec app php artisan sdm:publish` (`sdm_pipeline/outputs` is bind-mounted read-only). Publishing **copies** ~13.7 GB of rasters to `SDM_OUTPUTS_DISK`: `local` writes `storage/app/private/sdm` on the host, `s3` writes into SeaweedFS (inside Docker's virtual disk, which grows but never shrinks on its own). Both serve signed URLs (`Storage::disk('local')->temporaryUrl()` checked; see `sdm_pipeline/SETUP.md`). After editing `.env`, run `docker compose up -d` to recreate the containers. Once published, the app no longer reads `sdm_pipeline/outputs/`.
 5. **Map-click environmental lookup** (optional). Clicking the map shows nine climate and soil values for that point, read from a precomputed grid `outputs/env_lookup/` that is **not** in the downloaded outputs. Until it is published, clicks return "Environmental data is not published yet"; nothing else is affected.
@@ -658,6 +674,8 @@ The `/species-distribution` page, specimen-detail map inset, and `/map` range-ov
    ```
 
    The raster is only needed to generate the grid and can be deleted after publishing. The app caches the downloaded grid in `storage/app/sdm-env-lookup/` indefinitely; delete that folder after re-publishing a changed grid.
+=======
+>>>>>>> Stashed changes
 6. **View**: `/species-distribution` (switch Continuous / Binary TSS / Binary ROC / Uncertainty), the map inset on a specimen detail page, and the overlay toggle on `/map`.
 
 ### 10. SDM Pipeline — regenerating outputs from scratch

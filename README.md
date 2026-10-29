@@ -319,15 +319,30 @@ The `/species-distribution` page, the specimen-detail map inset, and the range-o
 
    `plant_species` must contain the matching species before publishing, or every species comes back unmatched.
 
-4. **Publish the pipeline outputs**:
+4. **Shrink the rasters for the web** (one-time per `outputs/` folder — skip this and the site still works, just loads each species' raster in ~20s instead of ~1s):
+
+   ```
+   cd sdm_pipeline
+   py -m venv .venv
+   ./.venv/Scripts/python.exe -m pip install -r requirements.txt
+   ./.venv/Scripts/python.exe scripts/export_web_rasters.py
+   cd ../herbarium_digitisation
+   ```
+
+   Why: the pipeline's rasters are its full-resolution model output (e.g. ~43M cells, 20-48MB each) — far more detail than `/species-distribution`'s map can ever show, and `SuitabilityMapLayer.tsx` downloads and decodes the whole thing client-side before rendering anything. This script writes a downsampled, compressed copy (`web/<dotname>.<suffix>.web.tif`, ~35-40x smaller, same value meaning) that `sdm:publish` below prefers automatically. See `sdm_pipeline/README.md`'s "Web-optimized raster export" section for details, and `sdm_pipeline/RASTER_WEB_OPTIMIZATION_REPORT.md` for the full investigation.
+
+   Separately, clicking the map's "Environmental Conditions" feature needs its own precomputed lookup grid (`scripts/export_env_lookup.py`) built from `data/env/predictors_full.tif` — an early-pipeline file most machines won't have (not part of `outputs/`, not fetched by `fetch_models.py --sdm`). Skippable like the step above; see `sdm_pipeline/README.md`'s "Environmental-conditions lookup export" section if you have that file.
+
+5. **Publish the pipeline outputs**:
 
    ```
    php artisan sdm:publish --dry-run   # preview: should list all species as matched, none "[unmatched]"
    php artisan sdm:publish             # uploads the .tif rasters + writes species_distribution_models rows
    ```
 
-   Re-run with `php artisan sdm:publish --force` to re-upload files that already exist on the target disk (e.g. after a pipeline rerun with updated rasters).
+   Re-run with `php artisan sdm:publish --force` to re-upload files that already exist on the target disk (e.g. after a pipeline rerun with updated rasters, or after running step 4 for the first time on an already-published `outputs/` folder).
 
+<<<<<<< Updated upstream
    Running the Docker stack? Run the same commands inside the `app` container, e.g. `docker compose exec app php artisan sdm:publish` (`sdm_pipeline/outputs` is bind-mounted into it read-only). After a successful publish the rasters are served from the target disk and the app no longer reads `sdm_pipeline/outputs/`.
 
 5. **Enable the map-click environmental lookup** (optional). Clicking the map on `/species-distribution` shows nine climate and soil values for that point (temperature and precipitation bioclim variables, soil carbon, sand, nitrogen). They come from a small precomputed grid, `outputs/env_lookup/`, which is **not** part of the downloaded outputs and has to be generated once. Until it is published, a click returns "Environmental data is not published yet"; everything else works.
@@ -344,6 +359,8 @@ The `/species-distribution` page, the specimen-detail map inset, and the range-o
 
    `predictors_full.tif` is only needed to generate the grid; once it is published the raster can be deleted. The app downloads the grid once to `storage/app/sdm-env-lookup/` and caches it there indefinitely, so if you re-publish a changed grid, delete that folder. Details: `sdm_pipeline/README.md`.
 
+=======
+>>>>>>> Stashed changes
 6. **View it** — visit `/species-distribution`, switch between the layer buttons (Continuous / Binary TSS / Binary ROC / Uncertainty), and check the map inset on a specimen detail page plus the overlay toggle on `/map` for a specimen belonging to a published species.
 
 ### Regenerating the pipeline outputs from scratch
