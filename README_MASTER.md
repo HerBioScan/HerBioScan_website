@@ -614,7 +614,7 @@ AI identification is synchronous (no callback), so its key guards the opposite d
 
 The `/species-distribution` page, specimen-detail map inset, and `/map` range-overlay toggle display suitability rasters produced offline by `sdm_pipeline/` (a separate R pipeline — never talks to Laravel directly). A Laravel command publishes a finished run's outputs into the app.
 
-`sdm_pipeline/outputs/` (~200MB+) is **not committed** — generated data. `python fetch_models.py --sdm` downloads it from the HF repo (`outputs.zip`, 13.6 GB, about 14.7 GB extracted) into `sdm_pipeline/outputs/`.
+`sdm_pipeline/outputs/` (~200MB+) is **not committed** — generated data. `python fetch_models.py --sdm` downloads it from the HF repo (`outputs.zip`, 13.6 GB, about 14.7 GB extracted) into `sdm_pipeline/outputs/`. It also fetches `sdm_pipeline/data/env/predictors_full.tif` (1.82 GB), used only for step 5.
 
 1. **Get the outputs** from a teammate, place as a sibling of `herbarium_digitisation/`:
 
@@ -644,7 +644,21 @@ The `/species-distribution` page, specimen-detail map inset, and `/map` range-ov
    php artisan sdm:publish             # uploads .tif rasters + writes species_distribution_models rows
    php artisan sdm:publish --force     # re-upload files that already exist (e.g. after a pipeline rerun)
    ```
-5. **View**: `/species-distribution` (switch Continuous / Binary TSS / Binary ROC / Uncertainty), the map inset on a specimen detail page, and the overlay toggle on `/map`.
+
+   Docker: run it in the `app` container, e.g. `docker compose exec app php artisan sdm:publish` (`sdm_pipeline/outputs` is bind-mounted read-only). Publishing **copies** ~13.7 GB of rasters to `SDM_OUTPUTS_DISK`: `local` writes `storage/app/private/sdm` on the host, `s3` writes into SeaweedFS (inside Docker's virtual disk, which grows but never shrinks on its own). Both serve signed URLs (`Storage::disk('local')->temporaryUrl()` checked; see `sdm_pipeline/SETUP.md`). After editing `.env`, run `docker compose up -d` to recreate the containers. Once published, the app no longer reads `sdm_pipeline/outputs/`.
+5. **Map-click environmental lookup** (optional). Clicking the map shows nine climate and soil values for that point, read from a precomputed grid `outputs/env_lookup/` that is **not** in the downloaded outputs. Until it is published, clicks return "Environmental data is not published yet"; nothing else is affected.
+
+   ```bash
+   python fetch_models.py --sdm        # also fetches sdm_pipeline/data/env/predictors_full.tif (~1.8 GB)
+   cd sdm_pipeline
+   py -m venv .venv
+   ./.venv/Scripts/python.exe -m pip install -r requirements.txt   # rasterio, numpy
+   ./.venv/Scripts/python.exe scripts/export_env_lookup.py          # writes outputs/env_lookup/
+   cd ../herbarium_digitisation && php artisan sdm:publish          # uploads it; published rasters are skipped
+   ```
+
+   The raster is only needed to generate the grid and can be deleted after publishing. The app caches the downloaded grid in `storage/app/sdm-env-lookup/` indefinitely; delete that folder after re-publishing a changed grid.
+6. **View**: `/species-distribution` (switch Continuous / Binary TSS / Binary ROC / Uncertainty), the map inset on a specimen detail page, and the overlay toggle on `/map`.
 
 ### 10. SDM Pipeline — regenerating outputs from scratch
 

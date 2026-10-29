@@ -1,30 +1,33 @@
 # SDM Setup — Gotchas
 
 Full setup steps are in the root `README.md` / `README_MASTER.md` ("Species
-Distribution Models (SDM)" section). This file only records two things those
-docs currently get wrong, confirmed directly against the Laravel code in
-`herbarium_digitisation/`.
+Distribution Models (SDM)" section). This file records gotchas confirmed
+directly against the Laravel code in `herbarium_digitisation/`.
 
-## `SDM_OUTPUTS_DISK=local` does not work
+## `SDM_OUTPUTS_DISK=local` — an earlier version of this note said it fails; it does not
 
-`README.md:305` and `README_MASTER.md` both document
-`SDM_OUTPUTS_DISK=local` as the working default, claiming "Laravel's local
-disk already serves short-lived signed URLs." It doesn't.
+An earlier version of this section claimed the `local` disk has no
+`getTemporaryUrl()` and that `/species-distribution` would throw
+`RuntimeException` with `SDM_OUTPUTS_DISK=local`. That was wrong for this app
+(Laravel 12.70, `config/filesystems.php`'s `local` disk has `'serve' => true`).
+Checked 2026-10-29 inside the running `app` container:
 
-- `config/filesystems.php`'s `local` disk is a plain Flysystem local
-  adapter — no `getTemporaryUrl()` method.
-- Nothing in the app registers a `Storage::buildTemporaryUrlsUsing()`
-  callback (checked the whole `app/` tree). Every other controller that
-  calls `temporaryUrl()` hardcodes the `s3` disk specifically — only
-  `SpeciesDistributionModel.php:88` uses the configurable `$disk`.
-- Result: with the documented default, `Storage::disk('local')->temporaryUrl(...)`
-  throws `RuntimeException` the moment `/species-distribution` or a
-  specimen detail page tries to render a published model.
+```
+Storage::disk('local')->temporaryUrl('sdm/x/y.tif', now()->addMinutes(15))
+// -> http://localhost:8000/storage/sdm/x/y.tif?expires=...&signature=...
+```
 
-**Fix:** set `SDM_OUTPUTS_DISK=s3` in `herbarium_digitisation/.env` (same
-SeaweedFS S3-compatible endpoint the rest of the app already uses —
-`AWS_ENDPOINT`/`AWS_BUCKET`). `sdm:publish` itself uploads fine to either
-disk; the failure is specifically at render time.
+**Not checked:** loading a published raster through that `/storage/...` URL in
+a browser. `SDM_OUTPUTS_DISK=s3` is the configuration that has been exercised
+end to end in the Docker stack (`sdm:publish` → 9 species, 405 future
+projections, 414 `.tif` objects in SeaweedFS), so use it if `local` misbehaves.
+
+Where the copy lands (publish **copies** ~13.7 GB, it does not move):
+
+- `local` → `herbarium_digitisation/storage/app/private/sdm/` on the host disk.
+- `s3` → the SeaweedFS bucket (`AWS_ENDPOINT`/`AWS_BUCKET`); in Docker that is
+  the `seaweed-data` volume inside Docker's virtual disk
+  (`docker_data.vhdx`), which grows but never shrinks on its own.
 
 ## `/species-distribution` loads slowly — fix shipped (downsample + compress)
 

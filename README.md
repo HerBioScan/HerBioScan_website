@@ -283,7 +283,7 @@ The `/species-distribution` page, the specimen-detail map inset, and the range-o
 
 ### First-time setup
 
-1. **Get the pipeline outputs** from a teammate (ask for the `sdm_pipeline/outputs/` folder) and place them as a sibling of `herbarium_digitisation/`:
+1. **Get the pipeline outputs** — run `python fetch_models.py --sdm` from the repo root (downloads them from the Hugging Face repo, ~13.6 GB, ~13.7 GB extracted), or ask a teammate for the `sdm_pipeline/outputs/` folder. Either way they live as a sibling of `herbarium_digitisation/`:
 
    ```
    COS40005_Computing_Technology_Project_A/
@@ -306,7 +306,9 @@ The `/species-distribution` page, the specimen-detail map inset, and the range-o
    SDM_OUTPUTS_PREFIX=sdm
    ```
 
-   `SDM_OUTPUTS_DISK=local` works out of the box — no SeaweedFS/S3 setup needed for this feature; Laravel's local disk already serves short-lived signed URLs.
+   `SDM_OUTPUTS_DISK=local` works out of the box — no SeaweedFS/S3 setup needed for this feature; Laravel's local disk already serves short-lived signed URLs (checked: `Storage::disk('local')->temporaryUrl()` returns a signed `/storage/...` URL; see `sdm_pipeline/SETUP.md`).
+
+   `SDM_OUTPUTS_DISK=s3` also works and puts the rasters in SeaweedFS instead of `storage/app/private/sdm`. Either way `sdm:publish` **copies** the rasters, so budget ~13.7 GB of extra disk for the published copy on top of `sdm_pipeline/outputs/`. In the Docker stack an `s3` copy lives inside Docker's virtual disk (`docker_data.vhdx`), which grows but never shrinks on its own. After editing `.env`, run `docker compose up -d` so the containers are recreated (`env_file` is only read when a container is created).
 
 3. **Seed the database** (skip if you already ran `migrate:fresh --seed` after placing the pipeline outputs):
 
@@ -326,7 +328,23 @@ The `/species-distribution` page, the specimen-detail map inset, and the range-o
 
    Re-run with `php artisan sdm:publish --force` to re-upload files that already exist on the target disk (e.g. after a pipeline rerun with updated rasters).
 
-5. **View it** — visit `/species-distribution`, switch between the layer buttons (Continuous / Binary TSS / Binary ROC / Uncertainty), and check the map inset on a specimen detail page plus the overlay toggle on `/map` for a specimen belonging to a published species.
+   Running the Docker stack? Run the same commands inside the `app` container, e.g. `docker compose exec app php artisan sdm:publish` (`sdm_pipeline/outputs` is bind-mounted into it read-only). After a successful publish the rasters are served from the target disk and the app no longer reads `sdm_pipeline/outputs/`.
+
+5. **Enable the map-click environmental lookup** (optional). Clicking the map on `/species-distribution` shows nine climate and soil values for that point (temperature and precipitation bioclim variables, soil carbon, sand, nitrogen). They come from a small precomputed grid, `outputs/env_lookup/`, which is **not** part of the downloaded outputs and has to be generated once. Until it is published, a click returns "Environmental data is not published yet"; everything else works.
+
+   ```
+   python fetch_models.py --sdm        # also fetches sdm_pipeline/data/env/predictors_full.tif (~1.8 GB)
+   cd sdm_pipeline
+   py -m venv .venv
+   ./.venv/Scripts/python.exe -m pip install -r requirements.txt   # rasterio, numpy
+   ./.venv/Scripts/python.exe scripts/export_env_lookup.py          # writes outputs/env_lookup/
+   cd ../herbarium_digitisation
+   php artisan sdm:publish             # uploads env_lookup/; already-published rasters are skipped
+   ```
+
+   `predictors_full.tif` is only needed to generate the grid; once it is published the raster can be deleted. The app downloads the grid once to `storage/app/sdm-env-lookup/` and caches it there indefinitely, so if you re-publish a changed grid, delete that folder. Details: `sdm_pipeline/README.md`.
+
+6. **View it** — visit `/species-distribution`, switch between the layer buttons (Continuous / Binary TSS / Binary ROC / Uncertainty), and check the map inset on a specimen detail page plus the overlay toggle on `/map` for a specimen belonging to a published species.
 
 ### Regenerating the pipeline outputs from scratch
 
