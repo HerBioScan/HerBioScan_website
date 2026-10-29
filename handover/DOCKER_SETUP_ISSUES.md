@@ -388,3 +388,20 @@ Memory on this run (VM total 24,032 MiB): VM RAM peaked at 22,294 MiB with a low
 - **Side effect:** the plain-HTTP address still answers, but its image links and WebSocket use the `.ts.net` name too, so a device needs Tailscale DNS (MagicDNS) for either route. One build bakes in one address.
 - **Access control:** the PC is shared, so the tailnet policy should replace the default allow-all grant with a grant that lets the other users reach only tcp 443, 8443 and 10000 (examples in the README section). The ACL does not restrict LAN access to the Docker ports; that needs a Windows Firewall rule.
 - **Tailscale client:** this machine was on 1.102.2 when checked (29 Oct). The 'Tailworm' Tailscale SSH flaw is fixed in 1.104.4; `RunSSH` is `false` here, so the SSH server is not exposed, but the client should be updated.
+
+## 16. First-time setup: `tinker` cannot write its config, `docker` not on PATH — FIXED (docs) (2026-10-29)
+
+Found while following `QUICKSTART.md` on a second machine (Windows 11, Docker Desktop 29.9.2, per-user install).
+
+- **Symptom:** the QUICKSTART step 2 token command (`docker compose run --rm --no-deps app php artisan tinker --execute=...`) printed the Postgres-ready and `public/storage` lines, then failed with `In ConfigPaths.php line 456: Writing to directory /var/www/.config/psysh is not allowed.` No tokens were printed.
+- **Cause:** the `app` image now runs as `www-data` (see issue 14). Its home directory `/var/www` is not writable by that user, and tinker (PsySH) tries to create `~/.config/psysh` on start. `key:generate --show` does not start tinker, so it was unaffected.
+- **Fix:** pass a writable home for that one run: `docker compose run --rm --no-deps -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp app php artisan tinker --execute=...`. Checked on this machine: all five `*_CALLBACK_TOKEN` / `IDENTIFICATION_API_KEY` lines printed. `QUICKSTART.md` step 2 now has the flags and its troubleshooting list has an entry. The Dockerfile and compose file were not changed; a possible permanent fix is `ENV HOME=/tmp` (or a writable home) for `www-data` in `docker/app/Dockerfile`, not done.
+- **Related, same session (setup friction, not code):**
+  - `docker` was not recognised in PowerShell: Docker Desktop's per-user install puts `docker.exe` in `%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin` and that folder was not on PATH. Fixed by adding it to the user PATH (new terminals only).
+  - The first `docker compose run ... app` looked hung for over 10 minutes: it was building the `app` image, with the frontend stage (`composer install`, `npm ci`, `npm run build`) taking 13 minutes. Normal for a first build; cached afterwards. Noted in the QUICKSTART troubleshooting list.
+
+## 17. `COMPOSE_FILE` example used `:` as the separator, which fails on Windows — FIXED (docs/comments) (2026-10-30)
+
+- **Symptom:** `$env:COMPOSE_FILE = 'docker-compose.yml:docker-compose.decoupled.yml'` then any `docker compose` command fails with `compose file "docker-compose.yml:docker-compose.decoupled.yml" set by COMPOSE_FILE environment variable is invalid: GetFileAttributesEx ...: The system cannot find the file specified.`
+- **Cause:** Compose splits `COMPOSE_FILE` on the OS path-list separator: `:` on Linux/macOS, `;` on Windows. On Windows the `:` version is read as one file name.
+- **Fix:** use `;` (or set `COMPOSE_PATH_SEPARATOR`). Changed in the header comments of `docker-compose.yml` and `docker-compose.decoupled.yml`, in `DEPLOYMENT_HANDBOOK.md` ("Running the stack"), and the new local-vs-decoupled section in `QUICKSTART.md` uses `;`. Checked on this machine: with `;` `docker compose config --services` lists the services; with `:` it fails as above. The `-f docker-compose.yml -f docker-compose.decoupled.yml` form was never affected.

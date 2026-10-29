@@ -22,6 +22,12 @@ Copy-Item image_quality_check\.env.example image_quality_check\.env
 Copy-Item colour_correction\.env.example colour_correction\.env
 Copy-Item ai_service_identification\.env.example ai_service_identification\.env   # only for --profile id
 Copy-Item digitisation_pipeline\.env.example digitisation_pipeline\.env           # only for --profile dig
+#    HerbaScan (--profile herbascan) lives in the sibling repo ..\HerbaScan, NOT in
+#    this one. Its .env is OPTIONAL: compose loads it with `required: false` and sets
+#    the upload/output dirs, port, callback URL and token itself (the token comes
+#    from the root .env's HERBASCAN_CALLBACK_TOKEN, step 2). Only create it if you
+#    run in decoupled mode (docker-compose.decoupled.yml), which falls back to it:
+Copy-Item ..\HerbaScan\herbascan\api\.env.example ..\HerbaScan\herbascan\api\.env  # optional -- only for decoupled mode
 
 # 2. Generate APP_KEY and the callback tokens. pgsql has to be up first (every
 #    Laravel container's entrypoint waits for it before running anything), and
@@ -31,7 +37,7 @@ docker compose up -d pgsql
 docker compose run --rm --no-deps app php artisan key:generate --show
 # -> paste into herbarium_digitisation\.env as APP_KEY=base64:...
 
-docker compose run --rm --no-deps app php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32))]);"
+docker compose run --rm --no-deps -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp app php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32))]);"
 # -> paste all five into herbarium_digitisation\.env, AND copy each matching
 #    single token into the microservice it belongs to:
 #      IQC_CALLBACK_TOKEN            -> image_quality_check\.env
@@ -41,12 +47,38 @@ docker compose run --rm --no-deps app php artisan tinker --execute="echo implode
 #      HERBASCAN_CALLBACK_TOKEN      -> also paste into root .env (Compose can't read it
 #                                        out of herbarium_digitisation\.env for substitution)
 
+# 2b. Optional but recommended for anything beyond a local test: replace the
+#    default SeaweedFS (S3) secret. herbarium_digitisation\.env.example ships
+#    AWS_SECRET_ACCESS_KEY=herbarium_secret_key_change_this, and port 8333 is
+#    published on all interfaces, so the default is guessable by anyone who can
+#    reach it. There is NO s3.json to edit in Docker -- the seaweedfs container
+#    regenerates /etc/seaweedfs/s3.json from this .env on every start (see
+#    docker\seaweedfs\entrypoint.sh), so the app and SeaweedFS can't disagree.
+#    (C:\seaweedfs\s3.json in README_MASTER.md is the native, non-Docker setup.)
+docker compose run --rm --no-deps -e HOME=/tmp app php -r "echo bin2hex(random_bytes(24));"
+# -> paste into herbarium_digitisation\.env as AWS_SECRET_ACCESS_KEY=<that value>
+#    (leave AWS_ACCESS_KEY_ID=herbarium_access as is). Do this BEFORE step 4's
+#    first `docker compose up -d`. If the stack is already up, recreate everything
+#    that loaded the old value (the data volume is kept; the secret isn't stored in it):
+#      docker compose up -d --force-recreate seaweedfs app queue-default queue-identification reverb scheduler
+
 # 3. Model weights -- the base stack only needs colour_correction's
 #    herbarium_region.pt (~270MB); GPU-profile weights are much bigger, see
 #    DEPLOYMENT_HANDBOOK.md before turning those on.
 pip install huggingface_hub
 python fetch_models.py --check-only   # see what's missing first
 python fetch_models.py                # fetch it
+
+#    Seeded specimen images -- REQUIRED for the homepage gallery, thumbnails and
+#    the demo leaf measurements. Skipping this still "succeeds" (500 sheets get
+#    seeded) but every sheet has no image path, so the gallery is empty and
+#    DemoLeafMeasurementSeeder reports "Found 0 herbarium sheets". Do it BEFORE step 5.
+python fetch_models.py --images       # ~2.1 GB: herbarium-sheets + field-photos originals
+#    fetch_models.py does NOT fetch seeder_image_mapping.csv, which the seeders
+#    use to link each sheet row to its image. It sits at the root of the same
+#    Hugging Face repo; without it every sheet_original_path is seeded as NULL:
+python -c "from huggingface_hub import hf_hub_download; import shutil; shutil.copy(hf_hub_download('BlueSR/HerbaScan_Weights', 'seeder_image_mapping.csv'), r'herbarium_digitisation\app\Console\util\seeder_image_mapping.csv')"
+Test-Path herbarium_digitisation\app\Console\util\seeder_image_mapping.csv   # must print True
 
 # 4. Bring the whole base stack up -- one command correctly orders everything
 #    (pgsql -> seaweed-init -> migrate -> app/queue/reverb/scheduler, iqc/cc
@@ -56,6 +88,23 @@ docker compose up -d
 # 5. First time only -- seed demo accounts/sheets/thumbnails (skip on every
 #    later `up`; db:seed is not safe to re-run, see DEPLOYMENT_HANDBOOK.md):
 $env:SEED_DATA='true'; docker compose up migrate; Remove-Item Env:SEED_DATA
+```
+
+Check it worked -- the second number should be 500, not 0 (the homepage gallery needs thumbnails):
+
+```powershell
+docker compose exec -T pgsql psql -U postgres -d herbarium_db -c "select count(*) sheets, count(sheet_original_path) with_original, count(sheet_thumbnail_path) with_thumb from herbarium_sheets;"
+```
+
+If you already seeded without the images and the CSV (empty homepage gallery, `with_original` = 0): don't re-run the seed on top of the existing rows -- `db:seed` duplicates them. Do steps 3's `--images` and CSV download, then drop only the Postgres volume and seed once. The images themselves are uploaded to SeaweedFS by the same `SEED_DATA` run (`storage:migrate-to-s3`), so nothing else is needed. This deletes the database, including any jobs you've run, so only do it on a fresh setup:
+
+```powershell
+Remove-Item Env:SEED_DATA -ErrorAction SilentlyContinue
+docker compose down
+docker volume rm cos40005_computing_technology_project_a_herbarium-pgdata
+docker compose up -d pgsql seaweedfs
+$env:SEED_DATA='true'; docker compose up migrate; Remove-Item Env:SEED_DATA
+docker compose up -d app queue-default queue-identification reverb scheduler
 ```
 
 Done: `http://localhost:8000`, login `test@example.com` / `1234` (or `admin123@gmail.com` / `Admin123!`).
@@ -68,6 +117,82 @@ docker compose --profile dig up -d             # + ollama, digitisation-pipeline
 docker compose --profile herbascan up -d herbascan-api   # + HerbaScan (sibling ../HerbaScan repo, GPU required)
 ```
 
+Which service gives you what (a base-stack `up -d` only runs the first two):
+
+- **Image quality (`iqc`) and colour correction (`cc`)**: base stack.
+- **Leaf/plant measurements for a newly uploaded sheet**: produced by HerbaScan, the `herbascan` profile above. Its CSV is what the app saves into `plant_measurements` when the job completes, so with only the base stack an upload gets no measurements. It needs `python fetch_models.py --herbascan` first (large), an NVIDIA GPU, and `HERBASCAN_CALLBACK_TOKEN` in the root `.env`.
+- **Label text (OCR)**: `dig` profile. **Species identification**: `id` profile.
+
+## Running the stack: local vs. decoupled mode
+
+Two independent switches. Neither changes the day-to-day commands beyond the flags below.
+
+- **Switch 1 -- which services this machine runs** (`--profile`): the base stack always starts; `id`, `dig` and `herbascan` are opt-in.
+- **Switch 2 -- where a running service looks for its neighbours** (which compose files you load): **local** (default) or **decoupled**.
+
+### Local mode (default -- one machine runs everything)
+
+Every service-to-service link uses the Docker service name (`http://iqc:9001`, `http://app:8000`, `seaweedfs:8333`, ...). Nothing in the `.env` files needs a real IP.
+
+```powershell
+docker compose up -d                                                    # base stack only
+docker compose --profile id up -d                                       # + ai-identification
+docker compose --profile dig up -d                                      # + ollama, digitisation-pipeline
+docker compose --profile herbascan up -d herbascan-api                  # + HerbaScan
+docker compose --profile id --profile dig --profile herbascan up -d     # everything
+
+# Same thing without repeating flags -- once per PowerShell session:
+$env:COMPOSE_PROFILES = 'id,dig,herbascan'
+docker compose up -d
+Remove-Item Env:COMPOSE_PROFILES                                        # back to base stack
+```
+
+`--profile` is a flag on `docker compose` itself, before `up`. Naming a service explicitly (`docker compose up -d ai-identification`) starts it with no `--profile` needed. Turning a profile *off* needs an explicit stop -- `up -d` alone leaves already-running containers up: `docker compose stop ai-identification ollama digitisation-pipeline herbascan-api`.
+
+After pulling new code, use `docker compose up --build -d` (not just `up -d`). Containers have no bind-mounted source, so without `--build` they keep running the old image. The six Laravel services share one image, so rebuild them together.
+
+### Decoupled mode (services spread across several machines)
+
+Use this when different teammates run different services on different PCs (for example one runs Laravel, another runs HerbaScan). Load `docker-compose.decoupled.yml` alongside the main file -- it is never valid on its own:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.decoupled.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.decoupled.yml --profile herbascan up -d herbascan-api
+
+# Once per session instead of repeating -f. On Windows the separator in
+# COMPOSE_FILE is a SEMICOLON (a colon, as written in some comments in the compose
+# files, makes Compose look for one file named "docker-compose.yml:docker-compose..."):
+$env:COMPOSE_FILE = 'docker-compose.yml;docker-compose.decoupled.yml'
+Remove-Item Env:COMPOSE_FILE                                            # back to local mode
+```
+
+What it changes: the decoupled file replaces the `environment:` block of the Laravel services, `iqc`, `cc`, `digitisation-pipeline` and `herbascan-api`, so the service-name overrides disappear and each container uses the value from **its own `.env`** instead. I checked this against the resolved config on this machine:
+
+| `app` setting | Local mode | Decoupled mode |
+|---|---|---|
+| `IQC_SERVICE_URL` | `http://iqc:9001` | whatever `herbarium_digitisation\.env` says (here `http://127.0.0.1:9001`) |
+| `CC_SERVICE_URL` | `http://cc:9002` | from `.env` |
+| `AWS_ENDPOINT` | `http://seaweedfs:8333` | from `.env` |
+| `REVERB_HOST` | `reverb` | from `.env` |
+| `DB_HOST`, `SEAWEED_FILER_URL` | `pgsql`, `http://seaweedfs:8888` | unchanged (kept on purpose) |
+
+The same applies to the callback URLs in the other services' `.env` files (`IQC_CALLBACK_URL`, `CC_CALLBACK_URL`, `OCR_CALLBACK_URL`, HerbaScan's `LARAVEL_CALLBACK_URL`).
+
+Before using it:
+
+1. **Put real LAN (or Tailscale) IPs in the `.env` files.** `127.0.0.1` inside a container means the container itself, so the `.env.example` defaults will not work. The repo's `update-ip.ps1` patches every service's `.env` from a table of teammate IPs at the top of the script (`$PhyllisIp`, `$MichaelIp`, `$DamianIp`) and fixed key-to-owner mappings. Those IPs and owners are the original team's: edit them for your machines, and run `powershell -ExecutionPolicy Bypass -File .\update-ip.ps1 -DryRun` first to see what it would change.
+2. **Make the machines reachable.** Same LAN or Tailscale, Windows network profile set to Private (`set-network-private.bat` does this), and the published ports (8000, 8080, 8333, 9000-9002, 8001, 8002) allowed through the firewall.
+3. **Keep PostgreSQL, SeaweedFS and Ollama next to the services that use them.** Decoupled mode keeps `DB_HOST=pgsql`, so the machine running Laravel runs the database and storage with it.
+4. **Create HerbaScan's `.env`** (the optional copy in step 1) and fill in `LARAVEL_CALLBACK_URL` and `LARAVEL_CALLBACK_TOKEN`. Left unset, HerbaScan silently skips its callbacks and the app never receives job results.
+5. **Tokens must still match on both sides**, as in step 2. A mismatch shows up as 401 responses on the callback routes.
+
+These are never overridden in either mode, because the *browser* talks to them directly and needs an address it can reach: `APP_URL`, `VITE_REVERB_HOST`, and the image address (`AWS_PUBLIC_ENDPOINT` / `AWS_TEMPORARY_URL`).
+
+Profiles work exactly the same in both modes -- decoupled mode changes *where services look for each other*, not *which services this machine runs*.
+
+I have not run a real two-machine setup on this machine. The table above comes from the resolved config, not from a test across hosts.
+- **Demo measurements on the seeded sheets** are separate: they're generated by `DemoLeafMeasurementSeeder` during step 5 and need no GPU, but only for sheets that have an image path (hence `--images` and the CSV in step 3).
+
 ## If something doesn't come up
 
 All confirmed live on 2026-10-28:
@@ -76,5 +201,9 @@ All confirmed live on 2026-10-28:
 - **`seaweedfs` fails with "ports are not available" on 8333**: something else (often a native `weed.exe`) already holds that port. Stop it first — Docker and native SeaweedFS can't both bind 8333.
 - **`docker compose --profile id config` (or `up`) errors "env file ... not found"**: that profile's service needs its own `.env` created from `.env.example` (step 1) — profile-gated services aren't checked at all until their profile is actually activated, so the base stack won't hit this.
 - **A generated token looks wrong**: `php artisan key:generate` (no `--show`) and the Laravel-native "paste this into .env" flow assume a `.env` file exists at the app's base path — it doesn't inside the container (only injected as environment variables via `env_file`), so that command errors out there. Always use `--show`/`tinker --execute` and paste by hand, as above.
+- **S3 / image errors after changing `AWS_SECRET_ACCESS_KEY`** (`SignatureDoesNotMatch`, `InvalidAccessKeyId`): a container is still running with the old value, because containers only read `.env` when they start. Recreate `seaweedfs` and every Laravel container together (command in step 2b). There is no `s3.json` to edit in Docker; SeaweedFS rebuilds it from `herbarium_digitisation\.env` at each start.
+- **Tinker fails with "Writing to directory /var/www/.config/psysh is not allowed"** (confirmed 2026-10-29): the app container runs as `www-data`, whose home is `/var/www`, and that directory isn't writable, so tinker can't save its config. The token command in step 2 already passes `-e HOME=/tmp -e XDG_CONFIG_HOME=/tmp` to avoid it; add the same two flags to any other `docker compose run ... tinker` you try. `key:generate --show` doesn't use tinker, so it isn't affected. See `DOCKER_SETUP_ISSUES.md` issue 16.
+- **`docker` isn't recognised in PowerShell** (confirmed 2026-10-29): a per-user Docker Desktop install puts `docker.exe` in `%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin` without adding it to PATH. Add that folder to your user PATH and open a new terminal.
+- **The first `docker compose run ... app` takes 10-20+ minutes**: the `app` image doesn't exist yet, so it builds first (apt packages, `composer install`, `npm ci`, `npm run build` — the frontend stage alone took 13 minutes on this machine). That's a one-off; layers are cached afterwards.
 
 For everything else — why the base stack needs no native installs, how Postgres credentials are decoupled, what each named volume holds, env-file requirements per profile, model-weight details, and local vs. decoupled networking — see [`DEPLOYMENT_HANDBOOK.md`](DEPLOYMENT_HANDBOOK.md)'s "Detailed Setup Guide".
