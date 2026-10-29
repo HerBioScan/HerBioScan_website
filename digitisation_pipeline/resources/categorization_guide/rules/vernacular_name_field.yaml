@@ -1,0 +1,23 @@
+id: vernacular_name_field
+field: vernacular_name
+title: "Vernacular name vs species / locality"
+source: "https://dwc.tdwg.org/terms/#dwc:vernacularName"
+rule: |
+  `vernacular_name` is the common/local name of the plant, in English or a local
+  language - never Latin. It is NOT the botanical binomial: do not duplicate the
+  `species` value into this field, even when both appear on the same line.
+  On labels it is usually marked by a cue: quotes ("Waru laut"), parentheses, or a
+  prefix like "Local name:", "Vern.", "Vernacular:", "Common name:" - or it sits
+  directly under/after the species line in plain (non-italic) lower case with no
+  Latin-looking structure.
+  It is also not a place name - a word that looks like a local name but is attached
+  to "Mun.", a region, or an administrative suffix belongs in `locality`/`region`,
+  not here.
+  Multiple vernacular names may be given together, separated by "/" or ",": keep
+  them together verbatim rather than picking just one.
+  Most Western-collected specimens have no vernacular name printed at all. If none
+  appears in the OCR text, leave the field blank - do not invent one from the
+  genus/species (e.g. do not guess "sea hibiscus" just because the species is
+  Hibiscus tiliaceus).
+example_good: "OCR 'Waru laut' printed beside 'Hibiscus tiliaceus' -> vernacular_name: 'Waru laut', species: 'Hibiscus tiliaceus'"
+example_bad: "Copying 'Hibiscus tiliaceus' into vernacular_name, or filling in 'sea hibiscus' when the label itself never prints a common name."

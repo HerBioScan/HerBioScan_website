@@ -1,0 +1,22 @@
+id: country_field
+field: country
+title: "Country vs region/locality"
+source: "https://dwc.tdwg.org/terms/#dwc:country"
+rule: |
+  `country` is the nation-level unit only (e.g. "Brazil", "Indonesia", "Malaysia"),
+  never a state/province (that is `region`) and never a city/site description
+  (that is `locality`).
+  On herbarium labels the country is often printed alone on its own line, in
+  capitals, near the top of the label (e.g. a line reading just "BRAZIL"), or
+  as part of a comma/semicolon-separated chain running country -> region ->
+  locality (e.g. "Brazil; Minas Gerais; Mun. Lima Duarte" - only "Brazil" is
+  country here).
+  Normalise to the standard English short name of the country regardless of the
+  case/language it was printed in (e.g. OCR "BRASIL" or "brazil" -> "Brazil"), but
+  do not translate or normalise region/locality names.
+  If no country is printed anywhere on the label, leave it blank - do not infer a
+  country from the institution's location (an "Iowa State University" herbarium
+  stamp does not mean the specimen's country is the USA) or from the taxonomy of
+  the species.
+example_good: "OCR 'BRAZIL' on its own line, with 'Minas Gerais' and 'Mun. Lima Duarte' below it -> country: 'Brazil', region: 'Minas Gerais', locality: 'Mun. Lima Duarte'"
+example_bad: "Reporting country: 'USA' because the institution line says 'Herbarium of Iowa State University', when the specimen's own locality lines say 'Brazil'."

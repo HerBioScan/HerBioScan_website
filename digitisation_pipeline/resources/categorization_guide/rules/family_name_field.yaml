@@ -1,0 +1,23 @@
+id: family_name_field
+field: family
+title: "Family field: identifying and placing it"
+source: "https://dwc.tdwg.org/terms/#dwc:family"
+rule: |
+  `family` is the botanical family name: a single word, almost always ending in
+  "-aceae" (e.g. "Poaceae", "Malvaceae"). A few historical names are still valid
+  and should NOT be "corrected" to an -aceae form unless the label itself also
+  shows that form: Compositae, Leguminosae, Umbelliferae, Cruciferae, Palmae,
+  Gramineae, Guttiferae.
+  On herbarium labels it typically appears above or below the species line, often
+  in capitals or in a separate printed box/stamp, sometimes prefixed with "Fam.",
+  "Family:", or as a pre-set label-template field.
+  Do not confuse family with genus: family is one taxonomic rank above genus and
+  ends in -aceae/one of the historical names; genus is the first word of the
+  species binomial (e.g. for "Chusquea aff. baculifera", genus is "Chusquea", not
+  the family).
+  If no family word is visible anywhere in the OCR text, leave `family` blank - do
+  not derive it from domain knowledge of the genus/species. The OCR text is the
+  only source of truth for this field; a correct-looking guess that is not on the
+  label is still a fabrication.
+example_good: "OCR block 'POACEAE' printed above 'Chusquea aff. baculifera' -> family: 'Poaceae', species: 'Chusquea aff. baculifera'"
+example_bad: "Leaving family blank when 'Fam. Malvaceae' is printed on the label, or inferring family: 'Malvaceae' for a Hibiscus species when the label never actually prints a family name."

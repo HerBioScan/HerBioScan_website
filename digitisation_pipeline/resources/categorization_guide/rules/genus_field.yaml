@@ -1,0 +1,19 @@
+id: genus_field
+field: genus
+title: "Genus field: the first word of the binomial, nothing else"
+source: "https://dwc.tdwg.org/terms/#dwc:genus"
+rule: |
+  `genus` is just the first (capitalised) word of the species binomial, e.g. for
+  "Chusquea aff. baculifera" the genus is "Chusquea". It is always a single word,
+  always capitalised, never a vernacular/common name and never the family name
+  (family ends in "-aceae"; genus does not).
+  If a `species` value is present in the OCR text, genus must agree with it - do
+  not report a different genus than the one implied by species. If only a bare
+  genus appears on the label with no epithet (e.g. "Ficus sp." or just "Ficus"
+  standing alone near the label's determination line), still record it as genus
+  even though species may be incomplete.
+  Do not fabricate a genus when the label gives no Latin name at all (e.g. only a
+  vernacular name is printed) - leave it blank rather than guessing from the
+  vernacular name or family.
+example_good: "OCR 'Chusquea aff. baculifera da Silveira' -> genus: 'Chusquea' (matches species exactly)"
+example_bad: "Reporting genus: 'Poaceae' (that is the family, not the genus), or inventing a genus from a vernacular name like 'bamboo' when no Latin name is printed."

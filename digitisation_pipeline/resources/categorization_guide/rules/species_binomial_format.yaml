@@ -1,0 +1,25 @@
+id: species_binomial_format
+field: species
+title: "Species field: binomial format and modifiers"
+source: "https://dwc.tdwg.org/terms/#dwc:scientificName"
+rule: |
+  `species` is the scientific (Latin) binomial: Genus + specific epithet, genus
+  capitalised, epithet lowercase (e.g. "Ficus benjamina"). Do not put the vernacular
+  name, family, or author citation into this field.
+  Modifiers that stay attached to species (they are part of the determination):
+  - Uncertainty: "aff." (affinity to) or "cf." (compare to) between genus and
+    epithet, e.g. "Chusquea aff. baculifera" - keep it, do not strip it.
+  - Infraspecific rank: "var." (variety), "subsp."/"ssp." (subspecies), "f." (forma)
+    followed by a third epithet, e.g. "Hibiscus tiliaceus var. tiliaceus".
+  - Hybrid marker "×" (or a plain "x") before the epithet, e.g. "Salix × sepulcralis".
+  - Unresolved to species: "Ficus sp." or "Ficus spp." - keep the "sp."/"spp."
+    suffix, do not invent an epithet to complete it.
+  Strip trailing author citations - person name(s) after the epithet, often
+  abbreviated with a period and sometimes followed by a year - these are not part
+  of the species field, e.g. "Ficus benjamina L." -> species "Ficus benjamina"
+  ("L." discarded). "da Silveira" after an epithet is an author, not part of the
+  name.
+  Do not duplicate the genus-only value into species, and do not copy a vernacular
+  name into species even if printed on the same line.
+example_good: "OCR 'Chusquea aff. baculifera da Silveira' -> species: 'Chusquea aff. baculifera' (author 'da Silveira' dropped, 'aff.' kept)"
+example_bad: "Reading 'Ficus benjamina L.' as species 'Ficus benjamina L.' (author kept), or as just 'Ficus' (epithet dropped), or dropping 'aff.'/'cf.' as if it were noise."
