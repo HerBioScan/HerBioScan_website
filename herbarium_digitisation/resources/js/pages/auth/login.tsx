@@ -324,7 +324,7 @@ export default function Login() {
                         <img src="/Swinburne.png" alt="Swinburne logo" />
                         <NeuonChip>
                             <div className="crop">
-                                <img src="/NeuonAI.png" alt="Neuon AI logo" />
+                                <img src="/NeuonAi.png" alt="Neuon AI logo" />
                             </div>
                         </NeuonChip>
                     </LeftPanelLogos>
