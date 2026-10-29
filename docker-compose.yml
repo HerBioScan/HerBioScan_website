@@ -102,6 +102,10 @@ x-laravel-app: &laravel-app
     # herbascan) -- HerbascanService still falls back to .env's real LAN IP
     # until then, same as any other unreachable internal name.
     HERBASCAN_SERVICE_URL: http://herbascan-api:9000
+    # Only read by the home page status board (ServiceStatusController). Without it
+    # the check defaults to 127.0.0.1:11434 -- the Laravel container itself -- and
+    # shows Ollama as offline even while it is running (--profile dig).
+    OLLAMA_URL: http://ollama:11434
   volumes:
     # Bind-mounted, not named volumes -- storage/app holds real, DB-linked
     # specimen images (herbarium-sheets/originals + thumbnails, see
