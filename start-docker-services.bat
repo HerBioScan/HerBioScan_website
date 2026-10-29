@@ -2,16 +2,16 @@
 rem Starts or stops the whole Docker stack (all profiles) and its Tailscale HTTPS ports.
 rem   start-docker-services.bat          asks what to do
 rem   start-docker-services.bat start    start everything
-rem   start-docker-services.bat stop     stop containers and unpublish the HTTPS ports
-rem   start-docker-services.bat down     stop, then disconnect Tailscale (tailscale up to undo)
-rem Stop keeps containers, images and data. Setup: README_MASTER.md,
+rem   start-docker-services.bat stop     remove containers and unpublish the HTTPS ports
+rem   start-docker-services.bat down     same as stop, then disconnect Tailscale (tailscale up to undo)
+rem Stop uses compose down: containers and network go, images and volumes stay. Setup: README_MASTER.md,
 rem "Sharing the Docker site over Tailscale (HTTPS)".
 cd /d "%~dp0"
 
 set "action=%~1"
 if not defined action (
   echo 1 = Start everything, with HTTPS
-  echo 2 = Stop everything: containers and Tailscale HTTPS ports
+  echo 2 = Stop everything: remove containers and Tailscale HTTPS ports
   echo 3 = Stop everything and disconnect Tailscale
   choice /c 123 /n /m "Choose 1, 2 or 3: "
   if errorlevel 3 (set "action=down") else if errorlevel 2 (set "action=stop") else (set "action=start")
@@ -52,8 +52,8 @@ if /i "%action%"=="start" (
 if /i "%action%"=="stop" set "stop_ok=1"
 if /i "%action%"=="down" set "stop_ok=1"
 if defined stop_ok (
-  echo Stopping containers...
-  docker compose --profile "*" stop
+  echo Removing containers...
+  docker compose --profile "*" down
   if "%has_ts%"=="0" (
     echo Removing Tailscale HTTPS ports...
     tailscale serve reset
@@ -62,7 +62,7 @@ if defined stop_ok (
       tailscale down
     )
   )
-  echo Done. Containers, images and data are kept.
+  echo Done. Images and data volumes are kept.
   exit /b 0
 )
 
