@@ -922,6 +922,57 @@ docker compose -f docker-compose.app.yml down
 
 ---
 
+## Sharing the Docker site over Tailscale (HTTPS)
+
+Lets other devices on your tailnet browse the site and submit jobs. Tailscale already encrypts the traffic; HTTPS adds a valid certificate, no "Not secure" label, and browser features that need a secure context. `tailscale serve` is tailnet-only (never use `funnel`, which is public).
+
+**1. One-time, in the Tailscale admin console:** DNS → enable **HTTPS Certificates**. Your machine then has a name like `<machine>.<tailnet>.ts.net` (`tailscale status --json`, field `Self.DNSName`).
+
+**2. Publish three HTTPS ports** (Serve only offers 443, 8443 and 10000). Run once; they persist across restarts:
+
+```powershell
+tailscale serve --bg --https=443   http://127.0.0.1:8000   # website
+tailscale serve --bg --https=8443  http://127.0.0.1:8333   # SeaweedFS: signed image links
+tailscale serve --bg --https=10000 http://127.0.0.1:8080   # Reverb: live job updates (wss)
+tailscale serve status
+```
+
+**3. Point the app at the name** (all gitignored, per machine):
+
+- `herbarium_digitisation/.env`: `APP_URL=https://<machine>.<tailnet>.ts.net` and `TRUSTED_PROXIES=*` (opt-in: lets Laravel follow the proxy's `X-Forwarded-Proto`; unset = nothing trusted)
+- root `.env`:
+  ```
+  AWS_PUBLIC_ENDPOINT=https://<machine>.<tailnet>.ts.net:8443
+  VITE_REVERB_HOST=<machine>.<tailnet>.ts.net
+  VITE_REVERB_PORT=10000
+  VITE_REVERB_SCHEME=https
+  ```
+
+**4. Rebuild and recreate.** The `VITE_REVERB_*` values are baked into the frontend at build time, so a rebuild is required:
+
+```powershell
+docker compose build app
+docker compose --profile id --profile dig --profile herbascan up -d
+```
+
+Open `https://<machine>.<tailnet>.ts.net`. With `TRUSTED_PROXIES` set (`trustProxies` in `bootstrap/app.php`), links and cookies follow the proxy's https scheme; HTTPS is not forced.
+
+**Notes**
+
+- The plain-HTTP address (`http://<tailscale-ip>:8000`) keeps answering, but its image links and WebSocket use the `.ts.net` name too. Devices need Tailscale DNS (MagicDNS) on, or images and live updates break on both routes. One build bakes in one address.
+- To go back: restore the old `.env` values, `tailscale serve reset`, `docker compose build app`, `docker compose up -d`. Unset `VITE_REVERB_HOST/PORT/SCHEME` fall back to the page's hostname, 8080 and http.
+- **Restrict access (ACL)** since the PC is shared. Replace the default allow-all grant in Access controls so other users can only reach those three ports (the Docker ports 8001, 8002, 9000–9002 and Windows ports such as 3389/445 stay closed):
+  ```jsonc
+  "grants": [
+    { "src": ["you@example.com"],       "dst": ["you@example.com"], "ip": ["*"] },
+    { "src": ["group:demo-users"],      "dst": ["you@example.com"], "ip": ["tcp:443", "tcp:8443", "tcp:10000"] }
+  ]
+  ```
+  Add `tests` that check the demo users reach 443 and are denied 3389, then save. The ACL does not cover people on your Wi-Fi/LAN, because Docker publishes its ports on all interfaces; use a Windows Firewall rule for that.
+- Demo users also need an app login. Do not leave a weak shared password (the seeded `test@example.com`) on a shared machine.
+
+---
+
 ## Full docs index
 
 - [`sdm_pipeline/README.md`](sdm_pipeline/README.md) — SDM pipeline methodology, verification checklist, known limitations (long-form science reference, not setup steps).
