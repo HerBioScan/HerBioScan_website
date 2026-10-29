@@ -154,7 +154,8 @@ const LeftPanelLogos = styled.div`
 // on the green panel, so it sits on a white chip (Swinburne's already has its
 // own background). The PNG is a 500x500 canvas with the artwork in the middle
 // (x 133-384, y 61-439), so the inner box crops to that to let the logo fill
-// the chip.
+// the chip. The registered mark sticks out on the right, so the crop is widened
+// on the left (x 115-384) to centre the dots and wordmark rather than the mark.
 const NeuonChip = styled.div`
     display: flex;
     align-items: center;
@@ -167,7 +168,7 @@ const NeuonChip = styled.div`
     .crop {
         position: relative;
         height: 100%;
-        aspect-ratio: 251 / 378;
+        aspect-ratio: 269 / 378;
         overflow: hidden;
     }
 
@@ -175,7 +176,7 @@ const NeuonChip = styled.div`
         position: absolute;
         height: 132.28%;
         width: auto;
-        left: -52.99%;
+        left: -42.75%;
         top: -16.14%;
         max-width: none;
     }
