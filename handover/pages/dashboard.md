@@ -3,7 +3,7 @@
 First of a per-page series — one deep-dive per page: where each piece of UI gets its
 data, which function retrieves it, where files are stored, and concrete failure cases.
 Companion to [`DATAFLOW.md`](../DATAFLOW.md) (cross-page flows) and
-[`MODULE_ARCHITECTURE.md`](../MODULE_ARCHITECTURE.md) (module responsibilities) —
+[`MODULE_ARCHITECTURE/`](../MODULE_ARCHITECTURE/README.md) (module responsibilities) —
 this is the per-page layer those two don't cover.
 
 - **Route**: `Route::inertia('/', 'user/dashboard')->name('dashboard')` —
@@ -30,13 +30,13 @@ this is the per-page layer those two don't cover.
 
 ## Section-by-section data sources
 
-| Section | Source | Notes |
-| --- | --- | --- |
-| Hero ("Welcome, {name}") | `usePage().props.auth.user.name` (Inertia shared prop) | No fetch — comes free with every Inertia response. Falls back to `t('common.guest')` if `auth.user` is null (shouldn't happen given the route is auth-gated, but the fallback exists anyway) |
-| Pipeline step cards (Identify/Digitise/Catalog/Explore/Stats) | Hardcoded `pipelineSteps` array in the component (line 642) | Pure navigation — static copy + `href`s, no backend call |
-| Workflow diagram image | Static asset `/SystemWorkflow.png` (public dir) | Not from the database |
-| **Specimen gallery carousel** | `GET /home-data` → `StatsController::getDashboardData()` | The only real data dependency on this page — see below |
-| About / metadata panel, footer, credits | Hardcoded in the component / i18n strings | Static |
+| Section                                                       | Source                                                        | Notes                                                                                                                                                                                             |
+| ------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hero ("Welcome, {name}")                                      | `usePage().props.auth.user.name` (Inertia shared prop)      | No fetch — comes free with every Inertia response. Falls back to `t('common.guest')` if `auth.user` is null (shouldn't happen given the route is auth-gated, but the fallback exists anyway) |
+| Pipeline step cards (Identify/Digitise/Catalog/Explore/Stats) | Hardcoded `pipelineSteps` array in the component (line 642) | Pure navigation — static copy + `href`s, no backend call                                                                                                                                       |
+| Workflow diagram image                                        | Static asset `/SystemWorkflow.png` (public dir)             | Not from the database                                                                                                                                                                             |
+| **Specimen gallery carousel**                           | `GET /home-data` → `StatsController::getDashboardData()` | The only real data dependency on this page — see below                                                                                                                                           |
+| About / metadata panel, footer, credits                       | Hardcoded in the component / i18n strings                     | Static                                                                                                                                                                                            |
 
 ## The one real fetch: `GET /home-data`
 
@@ -62,8 +62,7 @@ this is the per-page layer those two don't cover.
 
 1. **Fewer than 5 `herbarium_sheets` rows have a thumbnail → 500 error.**
    `rand(0, $count - 5)` — if `$count < 5`, the second argument goes negative. PHP 8's
-   `rand()` throws `ValueError: rand(): Argument #1 ($min) must be less than or equal
-   to argument #2 ($max)` when min > max, uncaught here. This is a real failure mode on
+   `rand()` throws `ValueError: rand(): Argument #1 ($min) must be less than or equal to argument #2 ($max)` when min > max, uncaught here. This is a real failure mode on
    a near-empty dataset (e.g. a fresh dev seed before enough specimens exist), not a
    theoretical edge case.
 2. **SeaweedFS unreachable → 500 error.** `temporaryUrl()` talks to SeaweedFS to sign
@@ -82,6 +81,5 @@ this is the per-page layer those two don't cover.
 `<AppSidebar />` renders on this page but isn't part of it: notifications come from
 `lib/notificationStore` (a Reverb/WebSocket subscription, see `ARCHITECTURE.md`'s
 `reverb` service — not a polling fetch), and the service-status indicator comes from
-`hooks/use-service-status` → `GET /api/service-status`. Noted here but not traced in
-depth — this belongs in its own "shared chrome" audit once more pages are done, rather
+`hooks/use-service-status` → `GET /api/service-status`. Noted here but not traced in depth — this belongs in its own "shared chrome" audit once more pages are done, rather
 than being re-derived in every per-page doc.

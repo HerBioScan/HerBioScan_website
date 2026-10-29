@@ -14,10 +14,10 @@ One file per page, named after its route (`species-distribution.md` for
 1. **Title**: `# Page audit: <Human Name> (`<route path>`)`
 2. **Intro (1-2 lines)**: For the first page doc, explain the series' purpose and its
    relationship to [`../DATAFLOW.md`](../DATAFLOW.md) (cross-page flows) and
-   [`../MODULE_ARCHITECTURE.md`](../MODULE_ARCHITECTURE.md) (module responsibilities).
+   [`../MODULE_ARCHITECTURE/`](../MODULE_ARCHITECTURE/README.md) (module responsibilities).
    For every later page, just say `Same format as [dashboard.md](dashboard.md)` plus
-   which specific section of `DATAFLOW.md`/`MODULE_ARCHITECTURE.md` is relevant to
-   *this* page — don't restate the general explanation.
+   which specific section of `DATAFLOW.md`/which `MODULE_ARCHITECTURE/` file is relevant
+   to *this* page — don't restate the general explanation.
 3. **Metadata bullets**:
    - **Route**: the exact route definition, with a `file:line` markdown link, and which
      middleware group it's in.
@@ -38,10 +38,13 @@ One file per page, named after its route (`species-distribution.md` for
    One `[Trigger]` block per independent flow, blank line between blocks. Use `--` for
    inline annotations and `|--` for branches within one step. Name the storage backend
    in brackets the first time it's touched (`[Postgres]`, `[SeaweedFS, presigned]`).
-5. **Optional — `## Section-by-section data sources` table**: use when the page has
-   several UI regions with mixed static/dynamic sources (`Section | Source | Notes`).
-   Skip it when the dataflow graph already covers everything (e.g. a single-purpose
-   map page).
+5. **`## Section-by-section data sources` table** — required on every page, right
+   after the dataflow graph. Columns: `Section | Source | Notes`. One row per
+   distinct UI region (not per fetch — a region fed by multiple calls gets one row
+   summarizing all of them, with specifics left to the dataflow graph). Covers
+   static content too (hardcoded copy, i18n strings, asset images), not just fetches
+   — the point is a reader can tell at a glance which parts of the page are real
+   data dependencies and which aren't, without re-deriving it from the graph.
 6. **Optional — a named deep-dive subsection** (e.g. `## The one real fetch: GET
    /home-data`) when one endpoint deserves more detail than the graph can hold:
    route link, handler link, exact query/logic, storage mechanics, any dead code found.
