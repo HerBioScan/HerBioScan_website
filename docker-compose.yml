@@ -57,6 +57,10 @@ x-laravel-app: &laravel-app
       # Baked into the frontend bundle so the browser connects to Reverb (see the
       # ARG in the Dockerfile). Set in the root .env; empty leaves realtime off.
       VITE_REVERB_APP_KEY: ${VITE_REVERB_APP_KEY:-}
+      # Optional; only needed when Reverb is behind HTTPS (see root .env).
+      VITE_REVERB_HOST: ${VITE_REVERB_HOST:-}
+      VITE_REVERB_PORT: ${VITE_REVERB_PORT:-}
+      VITE_REVERB_SCHEME: ${VITE_REVERB_SCHEME:-}
   env_file:
     - ./herbarium_digitisation/.env
   environment:

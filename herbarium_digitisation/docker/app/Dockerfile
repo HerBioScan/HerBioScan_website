@@ -37,10 +37,18 @@ RUN npm ci
 # Build frontend
 # .env is not in the build context (.dockerignore), so the browser's Reverb key has to
 # come in as a build arg or Echo is disabled ("Realtime disabled" in the console).
-# Only the key: host/port/scheme default to the page's own hostname, 8080 and http.
+# The key is required; host/port/scheme are optional and, when empty, default to the
+# page's own hostname, 8080 and http. Set them (root .env) when Reverb is served over
+# HTTPS, e.g. through Tailscale Serve, so the browser opens wss:// instead.
 # The key is Reverb's public key (the browser sends it), not REVERB_APP_SECRET.
 ARG VITE_REVERB_APP_KEY=
-ENV VITE_REVERB_APP_KEY=${VITE_REVERB_APP_KEY}
+ARG VITE_REVERB_HOST=
+ARG VITE_REVERB_PORT=
+ARG VITE_REVERB_SCHEME=
+ENV VITE_REVERB_APP_KEY=${VITE_REVERB_APP_KEY} \
+    VITE_REVERB_HOST=${VITE_REVERB_HOST} \
+    VITE_REVERB_PORT=${VITE_REVERB_PORT} \
+    VITE_REVERB_SCHEME=${VITE_REVERB_SCHEME}
 RUN npm run build
 
 

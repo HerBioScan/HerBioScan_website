@@ -21,6 +21,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state', 'locale']);
 
+        // Opt-in: set TRUSTED_PROXIES=* (or a comma-separated IP list) when a TLS-terminating
+        // proxy such as Tailscale Serve sits in front, so URLs and cookies follow its
+        // X-Forwarded-Proto. Unset = nothing trusted, which is the default behaviour.
+        if ($proxies = env('TRUSTED_PROXIES')) {
+            $middleware->trustProxies(at: $proxies === '*' ? '*' : explode(',', $proxies));
+        }
+
         if (env('APP_ENV') === 'local') {
             // Local setups can serve the UI under varying host/port combinations.
             // Keep IQC-triggering POST endpoints resilient to CSRF cookie drift in dev.
