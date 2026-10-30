@@ -37,7 +37,8 @@
 #                                                                            #   env_file's real LAN IP instead -- i.e. the
 #                                                                            #   update-ip.ps1 flow, just via Docker containers
 #                                                                            #   on different hosts instead of native processes.
-#   $env:COMPOSE_FILE = 'docker-compose.yml:docker-compose.decoupled.yml'   # same thing, set once per session
+#   $env:COMPOSE_FILE = 'docker-compose.yml;docker-compose.decoupled.yml'   # same thing, set once per session
+#                                                                            #   (';' on Windows; ':' is the Linux/macOS separator and fails here)
 #   Remove-Item Env:COMPOSE_FILE                                           # back to local mode
 # --profile id/dig/herbascan work identically in both modes (profiles aren't
 # touched by the override file, so they're unaffected either way) -- decoupled

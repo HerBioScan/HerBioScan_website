@@ -1,6 +1,7 @@
 # Decoupled network mode -- load together with docker-compose.yml, never alone:
 #   docker compose -f docker-compose.yml -f docker-compose.decoupled.yml up -d
-# or set once per session: $env:COMPOSE_FILE = 'docker-compose.yml:docker-compose.decoupled.yml'
+# or set once per session: $env:COMPOSE_FILE = 'docker-compose.yml;docker-compose.decoupled.yml'
+# (';' on Windows; ':' is the Linux/macOS separator and fails on Windows)
 #
 # Plain YAML merge only ADDS/overwrites keys in a mapping -- it can't make a
 # key disappear so env_file's value shows through instead (confirmed: a plain

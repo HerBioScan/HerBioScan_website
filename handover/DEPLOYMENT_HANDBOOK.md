@@ -453,7 +453,7 @@ docker compose -f docker-compose.yml -f docker-compose.decoupled.yml --profile h
 
 # Shortcut for either switch, once per PowerShell session instead of
 # repeating flags on every command:
-$env:COMPOSE_FILE = 'docker-compose.yml:docker-compose.decoupled.yml'   # decoupled mode on
+$env:COMPOSE_FILE = 'docker-compose.yml;docker-compose.decoupled.yml'   # decoupled mode on (';' on Windows; ':' only works on Linux/macOS)
 Remove-Item Env:COMPOSE_FILE                                            # back to local mode
 $env:COMPOSE_PROFILES = 'id,dig,herbascan'                              # all profiles on
 ```
