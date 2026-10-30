@@ -402,11 +402,15 @@ IQC_CALLBACK_TOKEN=<same value as above>
 OCR_CALLBACK_TOKEN=<same value as above>
 ```
 
-**5. Add matching token to Herbascan `.env`:**
+**5. Add matching token to Herbascan `herbascan/api/.env`** (note the different variable name — HerbaScan reads `LARAVEL_CALLBACK_TOKEN` and silently ignores `HERBASCAN_CALLBACK_TOKEN`):
 
 ```
-HERBASCAN_CALLBACK_TOKEN=<same value as above>
+LARAVEL_CALLBACK_URL=http://<laravel-host>:8000/api/internal/herbascan/jobs
+LARAVEL_CALLBACK_TOKEN=<same value as HERBASCAN_CALLBACK_TOKEN above>
+HERBASCAN_API_KEY=<same value as Laravel's HERBASCAN_API_KEY>
 ```
+
+`HERBASCAN_API_KEY` is the other direction (Laravel → HerbaScan) and gates `/api/v1/measure` and `/api/v1/digitisation/*`; empty means those return 401. In Docker, `LARAVEL_CALLBACK_URL` must be reachable from inside the container (`http://app:8000/...`, not `localhost`); the compose file wires the URL and token, but not `HERBASCAN_API_KEY`. See `handover/QUICKSTART.md` and `handover/DEPLOYMENT_HANDBOOK.md`.
 
 **6. Add matching key to `ai_service_identification/.env`** (copy from `.env.example`):
 
