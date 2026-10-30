@@ -1289,7 +1289,7 @@ export default function SpeciesDistribution() {
                                                     </EnvVariableTerm>
                                                     <EnvVariableValue>
                                                         {v.value !== null
-                                                            ? `${v.value}${v.unit ? ' ' + v.unit : ''}`
+                                                            ? `${v.value.toFixed(2)}${v.unit ? ' ' + v.unit : ''}`
                                                             : t(
                                                                   'distribution.env.na',
                                                               )}

@@ -57,8 +57,6 @@ class PublishSdmOutputs extends Command
 
         if ($speciesDirs->isEmpty()) {
             $this->warn('No species with a web/ export folder found.');
-
-            return self::SUCCESS;
         }
 
         $published = 0;
