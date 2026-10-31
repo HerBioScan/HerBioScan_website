@@ -35,7 +35,7 @@ test.describe('statistics', () => {
     });
 
     test('shows collection totals and charts', async ({ page, expectNoPageErrors }) => {
-        await expect(page.getByRole('heading', { name: 'Herbarium Statistics' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Data Analytics' })).toBeVisible();
         await expect(page.getByText('Total Entries', { exact: false }).first()).toBeVisible();
         await expect(page.getByText('500', { exact: true }).first()).toBeVisible();
         await expect(page.getByText('Top 10 Species Collected')).toBeVisible();

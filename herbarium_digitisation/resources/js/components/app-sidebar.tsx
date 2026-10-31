@@ -4,10 +4,11 @@ import {
     Home,
     Microscope,
     Leaf,
+    Globe,
     MapPinned,
     Archive,
     History,
-    PieChart,
+    ChartNoAxesCombined,
     Bell,
     // PanelLeftClose,
     // PanelLeftOpen,
@@ -17,7 +18,6 @@ import {
     Sprout,
     ChevronRight,
     RefreshCw,
-    BarChart3,
     ScanLine,
     ToggleLeft,
     FolderInput,
@@ -743,9 +743,9 @@ export function AppSidebar() {
             ],
         },
         {
-            id: 'analytics',
-            label: t('nav.analyticsGroup'),
-            icon: BarChart3,
+            id: 'maps',
+            label: t('nav.mapsGroup'),
+            icon: Globe,
             items: [
                 { href: '/map', label: t('nav.map'), icon: MapPinned },
                 {
@@ -753,7 +753,6 @@ export function AppSidebar() {
                     label: t('nav.speciesDistribution'),
                     icon: Trees,
                 },
-                { href: '/stats', label: t('nav.statistics'), icon: PieChart },
             ],
         },
     ];
@@ -1005,7 +1004,7 @@ export function AppSidebar() {
                     {!isAdmin && (
                         <>
                             {/* Pipeline order from the homepage flowchart:
-                                Digitise -> Catalogue -> Identify -> Explore (incl. Stats). */}
+                                Digitise -> Catalogue -> Identify -> Maps -> Data Analytics. */}
                             {renderGroup(navGroups.find((g) => g.id === 'digitisation')!)}
 
                             <NavLink
@@ -1026,7 +1025,19 @@ export function AppSidebar() {
                             </NavLink>
 
                             {renderGroup(navGroups.find((g) => g.id === 'identification')!)}
-                            {renderGroup(navGroups.find((g) => g.id === 'analytics')!)}
+                            {renderGroup(navGroups.find((g) => g.id === 'maps')!)}
+
+                            <NavLink
+                                href="/stats"
+                                title={t('nav.statistics')}
+                                className={path === '/stats' ? 'active' : ''}
+                                $isCollapsed={isVisuallyCollapsed}
+                            >
+                                <ChartNoAxesCombined size={18} />
+                                <LinkText $isCollapsed={isVisuallyCollapsed}>
+                                    {t('nav.statistics')}
+                                </LinkText>
+                            </NavLink>
                         </>
                     )}
                 </Nav>

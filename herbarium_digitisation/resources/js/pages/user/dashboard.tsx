@@ -6,8 +6,8 @@ import {
     ScanLine,
     Microscope,
     Sprout,
-    MapPinned,
-    PieChart,
+    Globe,
+    ChartNoAxesCombined,
     ArrowUpRight,
     Mail,
     BookOpen,
@@ -680,7 +680,7 @@ const pipelineSteps = [
                 descKey: 'dashboard.pipeline.explore.page2Desc' as const,
             },
         ],
-        icon: <MapPinned size={24} />,
+        icon: <Globe size={24} />,
         href: '/map',
     },
     {
@@ -692,7 +692,7 @@ const pipelineSteps = [
                 descKey: 'dashboard.pipeline.stats.pageDesc' as const,
             },
         ],
-        icon: <PieChart size={24} />,
+        icon: <ChartNoAxesCombined size={24} />,
         href: '/stats',
     },
 ];
