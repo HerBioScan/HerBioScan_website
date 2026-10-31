@@ -109,7 +109,7 @@ docker compose up -d app queue-default queue-identification reverb scheduler
 
 Done: `http://localhost:8000`, login `test@example.com` / `1234` (or `admin123@gmail.com` / `Admin123!`).
 
-Optional heavier services, once their own `.env` (step 1) and weights are in place:
+Optional heavier services, once their own `.env` (step 1) and weights are in place (`--profile herbascan` also needs `python fetch_models.py --herbascan` — ~18GB, not fetched by the plain run in step 3):
 
 ```powershell
 docker compose --profile id up -d              # + ai-identification (CPU by default)
