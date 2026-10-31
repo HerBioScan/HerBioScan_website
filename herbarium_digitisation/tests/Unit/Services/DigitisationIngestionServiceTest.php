@@ -32,7 +32,6 @@ it('creates a job with a null user_id for the desktop (guest) path', function ()
     expect($job->user_id)->toBeNull();
     expect($job->job_name)->toBe('Desktop Run');
     expect($job->status)->toBe('pending');
-    expect($job->refresh()->ocr_engine)->toBe('glm');
 });
 
 it('creates a job stamped with the owning user for the phone path', function () {

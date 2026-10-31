@@ -435,7 +435,6 @@ The **primary record** for a digitisation session.
 | `status` | string | Main job state (pending/accepted/running/completed/failed) |
 | `iqc_status` | string | IQC sub-status |
 | `ocr_status` | string | OCR sub-status |
-| `ocr_engine` | string | Audit field; always `glm` (default) |
 | `accepted_images_count` | int | Images IQC approved |
 | `rejected_images_count` | int | Images IQC rejected |
 | `iqc_summary` | JSON | IQC result detail per image |

@@ -37,7 +37,7 @@ function createReadySubmissionJob(string $externalJobId): ExtractJob
     return $job;
 }
 
-it('submits to the ocr gateway without engine selection fields and stores glm', function () {
+it('submits to the ocr gateway without engine selection fields', function () {
     config()->set('services.ocr_pipeline.url', 'http://ocr.test');
     config()->set('services.herbascan.url', 'http://herbascan.test');
     config()->set('services.ocr_pipeline.callback_base_url', 'http://laravel.test:8000/api/internal/ocr/jobs');
@@ -53,8 +53,6 @@ it('submits to the ocr gateway without engine selection fields and stores glm', 
         ->assertOk()
         ->assertJsonMissingPath('ocr_engine')
         ->assertJsonMissingPath('ocr_fallback_policy');
-
-    expect($job->refresh()->ocr_engine)->toBe('glm');
 
     Http::assertSent(function ($request) {
         $body = $request->body();
