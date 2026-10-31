@@ -97,39 +97,85 @@
     --sidebar-ring: oklch(0.87 0 0);
 }
 
+/* Previous dark palette: unmodified shadcn/ui scaffold defaults - pure
+ * greyscale surfaces plus a generic red/blue/purple chart set that never
+ * matched the app's green branding. It's also the source of the
+ * light-red-background + white-text mismatch on destructive badges/buttons:
+ * --destructive-foreground here was literally the same red as --destructive
+ * (a copy-paste default), so anything using it for text (e.g. Alert) had
+ * backwards contrast, and --destructive itself was never darkened/tuned
+ * to pair with the hardcoded `text-white` that Button/Badge use. Kept here
+ * in case we need to roll back.
+ *
+ * .dark {
+ *     --background: oklch(0.145 0 0);
+ *     --foreground: oklch(0.985 0 0);
+ *     --card: oklch(0.145 0 0);
+ *     --card-foreground: oklch(0.985 0 0);
+ *     --popover: oklch(0.145 0 0);
+ *     --popover-foreground: oklch(0.985 0 0);
+ *     --primary: oklch(0.985 0 0);
+ *     --primary-foreground: oklch(0.205 0 0);
+ *     --secondary: oklch(0.269 0 0);
+ *     --secondary-foreground: oklch(0.985 0 0);
+ *     --muted: oklch(0.269 0 0);
+ *     --muted-foreground: oklch(0.708 0 0);
+ *     --accent: oklch(0.269 0 0);
+ *     --accent-foreground: oklch(0.985 0 0);
+ *     --destructive: oklch(0.396 0.141 25.723);
+ *     --destructive-foreground: oklch(0.637 0.237 25.331);
+ *     --border: oklch(0.269 0 0);
+ *     --input: oklch(0.269 0 0);
+ *     --ring: oklch(0.439 0 0);
+ *     --chart-1: oklch(0.488 0.243 264.376);
+ *     --chart-2: oklch(0.696 0.17 162.48);
+ *     --chart-3: oklch(0.769 0.188 70.08);
+ *     --chart-4: oklch(0.627 0.265 303.9);
+ *     --chart-5: oklch(0.645 0.246 16.439);
+ *     --sidebar: oklch(0.205 0 0);
+ *     --sidebar-foreground: oklch(0.985 0 0);
+ *     --sidebar-primary: oklch(0.985 0 0);
+ *     --sidebar-primary-foreground: oklch(0.985 0 0);
+ *     --sidebar-accent: oklch(0.269 0 0);
+ *     --sidebar-accent-foreground: oklch(0.985 0 0);
+ *     --sidebar-border: oklch(0.269 0 0);
+ *     --sidebar-ring: oklch(0.439 0 0);
+ * }
+ */
+
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.145 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.145 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.985 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.396 0.141 25.723);
-    --destructive-foreground: oklch(0.637 0.237 25.331);
-    --border: oklch(0.269 0 0);
-    --input: oklch(0.269 0 0);
-    --ring: oklch(0.439 0 0);
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-    --chart-3: oklch(0.769 0.188 70.08);
-    --chart-4: oklch(0.627 0.265 303.9);
-    --chart-5: oklch(0.645 0.246 16.439);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.985 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(0.269 0 0);
-    --sidebar-ring: oklch(0.439 0 0);
+    --background: #0b0d0a;
+    --foreground: #eef1ea;
+    --card: #14160f;
+    --card-foreground: #eef1ea;
+    --popover: #14160f;
+    --popover-foreground: #eef1ea;
+    --primary: #a7c797;
+    --primary-foreground: #14170f;
+    --secondary: #1b1e16;
+    --secondary-foreground: #eef1ea;
+    --muted: #1b1e16;
+    --muted-foreground: #9aa394;
+    --accent: #1f2318;
+    --accent-foreground: #eef1ea;
+    --destructive: #7f1d1d;
+    --destructive-foreground: #fef2f2;
+    --border: #23261d;
+    --input: #23261d;
+    --ring: #3a4030;
+    --chart-1: #5d7356;
+    --chart-2: #c48b32;
+    --chart-3: #a7c797;
+    --chart-4: #7b9e6b;
+    --chart-5: #d4a853;
+    --sidebar: #0f1109;
+    --sidebar-foreground: #eef1ea;
+    --sidebar-primary: #a7c797;
+    --sidebar-primary-foreground: #14170f;
+    --sidebar-accent: #1b1e16;
+    --sidebar-accent-foreground: #eef1ea;
+    --sidebar-border: #23261d;
+    --sidebar-ring: #3a4030;
 }
 
 @layer base {
