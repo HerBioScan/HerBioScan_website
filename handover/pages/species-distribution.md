@@ -26,9 +26,7 @@ Same format as [`dashboard.md`](dashboard.md). Companion to [`DATAFLOW.md`](../D
   --> SpeciesDistributionController::show()
   --> SpeciesDistributionModel::toDistributionPayload($disk)
         |-- bounds, occurrencePoints, metrics   <- DB JSON columns, written once by `sdm:publish` (DATAFLOW.md §3), not re-fetched from sdm_pipeline live
-        |-- urls.tif.continuous   <- ONLY field that exists (SuitabilityMapLayer.tsx:25);
-        |      no binaryTss/binaryRoc/uncertainty variant in the type or API, despite
-        |      README_MASTER.md describing a 4-way raster-type switch (see table below)
+        |-- urls.tif.{continuous,binaryTss,binaryRoc,uncertainty}   <- backend signs all 4 variants (null if the matching DB path column is empty); see deep-dive below for why only 1 of 4 ever reaches the map
         |      --> Storage::disk($disk)->temporaryUrl(path, +15min)   [SeaweedFS, presigned]
         |-- futureScenarios[].url  --> same temporaryUrl() per SpeciesFutureProjection row
   --> setDistribution()
@@ -43,25 +41,19 @@ Same format as [`dashboard.md`](dashboard.md). Companion to [`DATAFLOW.md`](../D
 [User clicks the map]
   --> handleMapClick(lat, lng)
   --> GET /api/environmental-conditions?lat=..&lng=..
-  --> EnvironmentalConditionController::show()
-<<<<<<< Updated upstream
-  --> cachedLookupFiles(): downloads outputs/env_lookup/predictors_lookup.{bin,json} once from
-      SDM_OUTPUTS_DISK/SDM_OUTPUTS_PREFIX (published by `sdm:publish`) into storage/app/sdm-env-lookup/,
-      then reuses that local copy indefinitely (no refresh when the grid is re-published)
-  --> readCell(): lat/lng -> grid cell, one fseek() + one 36-byte fread() (9 float32 bands)
-        -- no R, no subprocess. 500 if the lookup was never published, 422 if the point is outside the grid
-  --> JSON {variables: [{code, label, unit, value}]}   (NaN bands dropped)
-=======
-  --> cachedLookupFiles() -- downloads scripts/export_env_lookup.py's two
-        published outputs (predictors_lookup.bin + .json, SDM_OUTPUTS_DISK/
-        SDM_OUTPUTS_PREFIX, same convention as the suitability rasters) to
-        storage/app/sdm-env-lookup/ on first request, cached indefinitely after
-  --> readCell() -- lat/lng -> grid col/row via the sidecar's affine transform,
-        one fseek()+fread() of 36 bytes (9 float32s, pixel-interleaved on
-        purpose) from the local cached .bin -- no R, no subprocess, no live
-        raster read
-  --> JSON {variables: [{code, label, unit, value}]}
->>>>>>> Stashed changes
+  --> EnvironmentalConditionController::show()  [EnvironmentalConditionController.php:39]
+  --> cachedLookupFiles(): downloads `{prefix}/env_lookup/predictors_lookup.{bin,json}` once from
+      `Storage::disk(SDM_OUTPUTS_DISK)` (same disk/prefix convention as the suitability rasters,
+      published by `sdm:publish`) into `storage/app/sdm-env-lookup/`, then reuses that local
+      copy indefinitely — no refresh when the grid is re-published  [line 146]
+  --> readCell(): lat/lng -> grid col/row via the sidecar's affine transform
+      (`floor((lng-origin_x)/pixel_width)`, `floor((lat-origin_y)/pixel_height)`), then one
+      fseek()+fread() of 36 bytes (9 float32 bands, pixel-interleaved on purpose so one
+      cell's bands are contiguous) — no R, no subprocess, no live raster read  [line 84]
+        -- 500 if the lookup was never published (cachedLookupFiles() returns null, line 47);
+           422 if the point is outside the grid bounds or every band is NaN, e.g. open ocean
+           (readCell() returns null, line 56)
+  --> JSON {variables: [{code, label, unit, value}]}   (per-band NaN dropped, line 132)
   --> setEnvQuery() --> control panel's "Environmental Conditions" list + <CircleMarker> on the map
 ```
 
@@ -70,57 +62,53 @@ Same format as [`dashboard.md`](dashboard.md). Companion to [`DATAFLOW.md`](../D
 | Section | Source | Notes |
 | --- | --- | --- |
 | Species `<select>` dropdown | `GET /api/species-distribution` | Options show `species_binomial` only. `ensemble_auc`/`ensemble_tss` come back in the same payload but are **never rendered anywhere in this component** — fetched, unused, same dead-data pattern as the homepage's unread `recent` field ([`dashboard.md`](dashboard.md)) |
-| Suitability raster (`<SuitabilityMapLayer>` / `<SwipeCompareLayer>` / `<ChangeMapLayer>`) | `distribution.urls.tif.continuous` (presigned, from the per-species fetch) | [`SuitabilityMapLayer.tsx:25`](../../herbarium_digitisation/resources/js/components/SuitabilityMapLayer.tsx#L25) — `urls.tif` has **only** a `continuous` field, no `binaryTss`/`binaryRoc`/`uncertainty` variant anywhere in the type or the API response. README_MASTER.md's "switch Continuous / Binary TSS / Binary ROC / Uncertainty" description does not match what this page actually implements |
+| Suitability raster (`<SuitabilityMapLayer>` / `<SwipeCompareLayer>` / `<ChangeMapLayer>`) | `distribution.urls.tif.continuous` (presigned, from the per-species fetch) | See deep-dive below — the backend signs 4 raster variants, the frontend type/UI only ever reads `continuous` |
 | Occurrence points overlay (red dots) | `distribution.occurrencePoints`, same per-species JSON | No extra request — rendered directly from data already in `distribution` |
 | Current/Future mode toggle + period/emissions/GCM pickers | `distribution.futureScenarios[]`, same per-species JSON | Pure client-side filtering of an already-fetched scenario list (`updatePeriod`/`updateSsp`/`updateGcm`) — no network call per toggle |
 | Legend (`<SuitabilityLegend>` / `<ChangeLegend>`) | Static — computed client-side from the selected mode/accent color | No data dependency |
-| Environmental Conditions panel + `<CircleMarker>` | `GET /api/environmental-conditions?lat=&lng=` on map click | See the dedicated dataflow block above — reads the precomputed lookup grid, not a live raster. As of 2026-10-29 this is fully live on at least one machine (`predictors_full.tif` fetched, lookup grid generated and published) — see failure case #1 below for status elsewhere |
+| Environmental Conditions panel + `<CircleMarker>` | `GET /api/environmental-conditions?lat=&lng=` on map click | See the dedicated dataflow block above — reads the precomputed lookup grid, not a live raster |
 | "Reset View" button | Pure client state (`resetSignal`) | Static — no fetch, just re-triggers `FitDistributionBounds`'s effect |
+
+## Deep-dive: the raster-variant mismatch (backend vs. frontend, re-verified)
+
+`SpeciesDistributionModel::toDistributionPayload()`
+([`app/Models/SpeciesDistributionModel.php:86-112`](../../herbarium_digitisation/app/Models/SpeciesDistributionModel.php#L86))
+signs **all four** raster variants every response —
+`continuous`, `binaryTss`, `binaryRoc`, `uncertainty` (each `null` only if its DB path
+column is empty). The API is not the limiting factor. The frontend is: `SuitabilityDistribution`'s
+type in
+[`components/SuitabilityMapLayer.tsx:21-26`](../../herbarium_digitisation/resources/js/components/SuitabilityMapLayer.tsx#L21)
+declares `urls: { tif: { continuous: string | null } }` — the other three keys are
+simply never typed or read, so even when the backend sends them, nothing on this page
+renders them. `README_MASTER.md`'s description of a 4-way Continuous/Binary
+TSS/Binary ROC/Uncertainty switch describes the data model correctly; it's the UI that
+never implements the switch.
 
 ## Failure cases (verified, not hypothetical)
 
-<<<<<<< Updated upstream
 1. **`/api/environmental-conditions` returns 500 until the env lookup is generated and
-   published.** *(Updated 2026-10-29. This audit originally found the endpoint shelling out
-   to `Rscript` per click, which could not work in Docker because the image has no R and
-   does not mount `sdm_pipeline/`. The controller was since rewritten to read a precomputed
-   grid, so that flow is gone.)* The grid, `outputs/env_lookup/`, is **not** in the
-   downloaded `outputs/`; it is generated by `sdm_pipeline/scripts/export_env_lookup.py`
-   from `data/env/predictors_full.tif` (fetched by `fetch_models.py --sdm`) and uploaded by
-   `sdm:publish`. Until then the response is
-   `{"error": "Environmental data is not published yet ..."}`, 500. Steps: root `README.md`
-   (SDM setup, step 5) or `sdm_pipeline/README.md`.
+   published for this disk/prefix.** The grid, `{prefix}/env_lookup/`, is not part of
+   the base downloaded SDM outputs; it's generated by
+   `sdm_pipeline/scripts/export_env_lookup.py` from `sdm_pipeline/data/env/predictors_full.tif`
+   and uploaded by `sdm:publish`. Until both files exist on `Storage::disk(SDM_OUTPUTS_DISK)`,
+   `cachedLookupFiles()` returns `null` and the endpoint answers
+   `{"error": "Environmental data is not published yet ..."}`, 500
+   ([line 47-51](../../herbarium_digitisation/app/Http/Controllers/EnvironmentalConditionController.php#L47)).
+   **Re-verified live on this machine** (not a stale carry-forward): `predictors_full.tif`
+   is present at `sdm_pipeline/data/env/predictors_full.tif` (~1.8GB), `scripts/export_env_lookup.py`
+   exists, its output pair exists at `sdm_pipeline/outputs/env_lookup/predictors_lookup.{bin,json}`,
+   root-level `fetch_models.py --sdm` lists `sdm_pipeline/data/env/predictors_full.tif` as a
+   plain-file fetch target (line ~255), `.env` has `SDM_OUTPUTS_DISK=s3`/`SDM_OUTPUTS_PREFIX=sdm`,
+   and the Laravel-side local cache
+   (`herbarium_digitisation/storage/app/sdm-env-lookup/predictors_lookup.{bin,json}`) is already
+   populated — which `cachedLookupFiles()` only writes after confirming both files exist on the
+   `s3` disk, so this endpoint is confirmed working on this machine today. Any machine that hasn't
+   run that one-time `fetch_models.py --sdm` → `export_env_lookup.py` → `sdm:publish` chain (or
+   doesn't share this one's SeaweedFS/DB) will still see the clean 500 above rather than a crash.
 2. **The downloaded grid is cached forever.** `storage/app/sdm-env-lookup/` is filled on the
-   first click and never refreshed, so re-publishing a changed grid has no effect until
-   that folder is deleted. (The old per-click `Rscript` subprocess is gone.)
-=======
-1. ~~`/api/environmental-conditions` is very likely broken in the Dockerised stack~~
-   **Fixed.** Confirmed broken exactly as predicted here (no R in
-   `docker/app/Dockerfile`, `sdm_pipeline/` not mounted, none of
-   `SDM_PIPELINE_ROOT`/`RSCRIPT_PATH`/`R_LIBS_USER` set anywhere) — the live
-   R shell-out has been replaced with the precomputed-lookup flow above
-   (`sdm_pipeline/scripts/export_env_lookup.py`,
-   `EnvironmentalConditionController`'s rewrite). See
-   `sdm_pipeline/README.md`'s "Web-optimized raster export" section and
-   that script's own docstring for the full reasoning — same "move the
-   raster work out of the live request path" pattern already applied to
-   the suitability rasters. **Updated 2026-10-29**: the remaining gap is
-   closed — `fetch_models.py --sdm` now also fetches `data/env/predictors_full.tif`
-   (added to the manifest, confirmed present on the HF repo as a plain file,
-   ~1.82GB), and on this machine the full chain has been run and verified
-   end-to-end: `python fetch_models.py --sdm` -> `export_env_lookup.py`
-   (1816MB source -> 40MB `predictors_lookup.bin`+`.json`) ->
-   `php artisan sdm:publish --force` (confirmed via tinker: both files
-   present on the `s3` disk at `sdm/env_lookup/`). Still per-machine/
-   per-deployment: anyone else running this needs to run that same chain
-   once (or inherit a `herbarium_db`/SeaweedFS that's already had it run) —
-   the controller still degrades to a clean 500 ("Environmental data is not
-   published yet...") rather than crashing wherever it hasn't been.
-2. ~~Per-click R subprocess, no caching~~ **Fixed** — the fseek-based lookup
-   above has no per-request process spawn and no live raster read at all;
-   the only "cache miss" cost is the one-time download of the two small
-   lookup files to local disk.
->>>>>>> Stashed changes
+   first request and never refreshed — re-publishing a changed grid has no effect until
+   that local directory is deleted (confirmed from `cachedLookupFiles()`'s logic: it only
+   downloads when the local files are *absent*, never compares freshness).
 3. **Presigned raster URLs expire after 15 minutes.** Same class of bug as the homepage
    gallery ([`dashboard.md`](dashboard.md) failure #4) — this page is plausibly left
    open *longer* (comparing scenarios, toggling swipe/change views), so a stale
@@ -133,7 +121,8 @@ Same format as [`dashboard.md`](dashboard.md). Companion to [`DATAFLOW.md`](../D
    can flash briefly before `/api/species-distribution` resolves, even when models do
    exist. Cosmetic, not data-breaking.
 5. **No distribution model for the selected species → clean 404**, not a crash:
-   `SpeciesDistributionController::show()` does `abort_unless($model !== null, 404, ...)`.
+   `SpeciesDistributionController::show()` does `abort_unless($model !== null, 404, ...)`
+   ([line 29](../../herbarium_digitisation/app/Http/Controllers/SpeciesDistributionController.php#L29)).
    Frontend doesn't special-case this response beyond the generic `.finally()` clearing
    `loading` — a 404 just leaves `distribution` as whatever it was previously (stale map)
    rather than clearing it. Worth confirming whether that's the intended UX.
