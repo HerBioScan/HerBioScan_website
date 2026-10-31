@@ -302,9 +302,11 @@ export const ms: Dictionary = {
         sectionHeading: 'Statistik Koleksi Herbarium',
         cards: {
             total: 'Jumlah Entri',
-            withCoords: 'Ada Koordinat',
-            missingCoords: 'Tiada Koordinat',
+            withCoordinates: 'Ada Koordinat',
+            withoutCoordinates: 'Tiada Koordinat',
             withImages: 'Ada Imej',
+            withoutImages: 'Tiada Imej',
+            colourCorrectedImages: 'Imej Dibetulkan Warna',
         },
         charts: {
             activity: 'Aktiviti Pengumpulan Mengikut Masa',
@@ -314,6 +316,11 @@ export const ms: Dictionary = {
             topCollectors: '10 Pengumpul Teratas',
             byCountry: 'Spesimen Mengikut Negara',
             count: 'Bilangan',
+            seasonality: 'Musim Pengumpulan',
+            fewer: 'Kurang',
+            more: 'Lebih',
+            century: 'Abad',
+            allCenturies: 'Semua Abad',
         },
         table: {
             title: 'Rekod Herbarium',

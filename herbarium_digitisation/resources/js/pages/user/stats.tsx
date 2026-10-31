@@ -21,7 +21,14 @@ import {
     Cell,
     Legend,
 } from 'recharts';
-import { Database, MapPin, MapPinOff, Image } from 'lucide-react';
+import {
+    Database,
+    MapPin,
+    MapPinOff,
+    Image,
+    ImageOff,
+    Palette,
+} from 'lucide-react';
 import {
     ChartCard,
     FilterLabel,
@@ -83,6 +90,21 @@ const StatLabel = styled.span`
     text-transform: uppercase;
     letter-spacing: 0.5px;
     color: ${(p) => p.theme.text}88;
+`;
+
+const StatSelect = styled.select`
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: ${(p) => p.theme.text}88;
+    background: transparent;
+    border: none;
+    padding: 0 1rem 0 0;
+    margin: 0;
+    cursor: pointer;
+    outline: none;
+    ${selectChevron}
 `;
 
 const ChartsGrid = styled.div`
@@ -282,6 +304,102 @@ const ClearBtn = styled.button`
     }
 `;
 
+const HeatmapScroll = styled.div`
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+`;
+
+const HeatmapGrid = styled.div<{ $cols: number }>`
+    display: grid;
+    grid-template-columns: 48px repeat(${(p) => p.$cols}, 30px);
+    gap: 3px;
+    width: fit-content;
+`;
+
+const HeatmapColLabel = styled.div`
+    font-size: 10px;
+    font-weight: 700;
+    color: ${(p) => p.theme.mutedText};
+    text-align: center;
+    white-space: nowrap;
+    padding-bottom: 2px;
+`;
+
+const HeatmapRowLabel = styled.div`
+    font-size: 11px;
+    font-weight: 600;
+    color: ${(p) => p.theme.mutedText};
+    display: flex;
+    align-items: center;
+`;
+
+const HeatmapCell = styled.div<{ $bg: string; $flip?: boolean }>`
+    position: relative;
+    aspect-ratio: 1;
+    min-height: 20px;
+    border-radius: 3px;
+    background: ${(p) => p.$bg};
+
+    &:hover::after {
+        content: attr(data-tooltip);
+        position: absolute;
+        ${(p) =>
+            p.$flip
+                ? 'top: 120%;'
+                : 'bottom: 120%;'}
+        left: 50%;
+        transform: translateX(-50%);
+        background: ${(p) => p.theme.sidebar};
+        color: ${(p) => p.theme.text};
+        border: 1px solid ${(p) => p.theme.mutedText}40;
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+        z-index: 10;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        pointer-events: none;
+    }
+`;
+
+const QuarterDividerLabel = styled.div`
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: ${(p) => p.theme.mutedText}99;
+    display: flex;
+    align-items: center;
+`;
+
+const QuarterDividerLine = styled.div`
+    grid-column: 2 / -1;
+    height: 1px;
+    align-self: center;
+    background: ${(p) => p.theme.mutedText}30;
+`;
+
+const HeatmapLegend = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    font-size: 11px;
+    font-weight: 600;
+    color: ${(p) => p.theme.mutedText};
+`;
+
+const HeatmapLegendBar = styled.div<{ $hex: string }>`
+    width: 120px;
+    height: 10px;
+    border-radius: 5px;
+    background: linear-gradient(
+        to right,
+        ${(p) => p.$hex}0d,
+        ${(p) => p.$hex}
+    );
+`;
+
 const FAMILY_COLORS = [
     '#5d7356',
     '#c48b32',
@@ -316,6 +434,46 @@ function toYearArray(obj: Record<string, number>) {
 
 function toNameCountArray(obj: Record<string, number>) {
     return Object.entries(obj).map(([name, count]) => ({ name, count }));
+}
+
+function toSeasonGrid(obj: Record<string, Record<string, number>> | undefined) {
+    const decades = obj
+        ? Object.keys(obj)
+              .map((d) => parseInt(d, 10))
+              .sort((a, b) => a - b)
+        : [];
+    let max = 0;
+    const grid: Record<number, Record<number, number>> = {};
+    decades.forEach((d) => {
+        grid[d] = {};
+        for (let m = 1; m <= 12; m++) {
+            const count = obj?.[String(d)]?.[String(m)] ?? 0;
+            grid[d][m] = count;
+            if (count > max) max = count;
+        }
+    });
+    return { decades, grid, max };
+}
+
+// Sequential: one hue, light -> dark. sqrt boosts low-end visibility so sparse
+// decades still read as present rather than disappearing at near-zero alpha.
+function heatColor(count: number, max: number, hex: string) {
+    if (max <= 0 || count <= 0) return `${hex}0d`;
+    const t = Math.sqrt(count / max);
+    const alpha = Math.round(24 + t * 207);
+    return `${hex}${alpha.toString(16).padStart(2, '0')}`;
+}
+
+// Locale-aware "19th century" / "19世纪" / "Abad ke-19" label for a decade's
+// century bucket (e.g. 1800 for any decade 1800-1899).
+function centuryLabel(base: number, locale: string) {
+    const n = base / 100 + 1;
+    if (locale.startsWith('zh')) return `${n}世纪`;
+    if (locale.startsWith('ms')) return `Abad ke-${n}`;
+    const suffixes = ['th', 'st', 'nd', 'rd'];
+    const v = n % 100;
+    const suffix = suffixes[(v - 20) % 10] ?? suffixes[v] ?? suffixes[0];
+    return `${n}${suffix} century`;
 }
 
 const formatDate = (dateStr: string, locale: string) => {
@@ -454,6 +612,14 @@ export default function StatsPage() {
     };
 
     const [data, setData] = useState<any>(null);
+    // Local-only selectors for the summary cards — just pick which number
+    // already in `data` to display, no re-fetch.
+    const [coordsCardMode, setCoordsCardMode] = useState<'with' | 'without'>(
+        'with',
+    );
+    const [imagesCardMode, setImagesCardMode] = useState<
+        'with' | 'without' | 'colourCorrected'
+    >('with');
     const [loading, setLoading] = useState(true);
     // allCountries is populated once from the first response and never replaced,
     // so the dropdown list stays stable while filter re-fetches happen.
@@ -549,6 +715,55 @@ export default function StatsPage() {
     const speciesData = data ? toNameCountArray(data.by_species) : [];
     const collectorData = data ? toNameCountArray(data.by_collector) : [];
     const countryData = data ? toNameCountArray(data.by_country) : [];
+    const seasonData = React.useMemo(
+        () => toSeasonGrid(data?.by_season),
+        [data],
+    );
+    const monthNames = React.useMemo(
+        () =>
+            Array.from({ length: 12 }, (_, i) =>
+                new Date(2000, i, 1).toLocaleDateString(locale, {
+                    month: 'short',
+                }),
+            ),
+        [locale],
+    );
+
+    // Local-only filter: narrows the heatmap to one century without re-fetching
+    // or touching the page-level country/coordinates filters.
+    const [seasonCentury, setSeasonCentury] = useState('all');
+    const seasonCenturies = React.useMemo(
+        () =>
+            Array.from(
+                new Set(seasonData.decades.map((d) => Math.floor(d / 100) * 100)),
+            ).sort((a, b) => a - b),
+        [seasonData.decades],
+    );
+    // Falls back to 'all' on its own if the selected century disappears from
+    // the data (e.g. a page-level filter change) — no reset effect needed.
+    const effectiveSeasonCentury =
+        seasonCentury !== 'all' &&
+        seasonCenturies.includes(parseInt(seasonCentury, 10))
+            ? seasonCentury
+            : 'all';
+    const seasonDecades =
+        effectiveSeasonCentury === 'all'
+            ? seasonData.decades
+            : seasonData.decades.filter(
+                  (d) =>
+                      Math.floor(d / 100) * 100 ===
+                      parseInt(effectiveSeasonCentury, 10),
+              );
+    const seasonMax = React.useMemo(() => {
+        let max = 0;
+        seasonDecades.forEach((d) => {
+            for (let m = 1; m <= 12; m++) {
+                const count = seasonData.grid[d]?.[m] ?? 0;
+                if (count > max) max = count;
+            }
+        });
+        return max;
+    }, [seasonDecades, seasonData.grid]);
 
     const coordPieData = data
         ? [
@@ -643,47 +858,94 @@ export default function StatsPage() {
                     </StatCard>
 
                     <StatCard>
-                        <StatIcon $color={ACCENT}>
-                            <MapPin size={20} />
+                        <StatIcon
+                            $color={
+                                coordsCardMode === 'with' ? ACCENT : '#e05252'
+                            }
+                        >
+                            {coordsCardMode === 'with' ? (
+                                <MapPin size={20} />
+                            ) : (
+                                <MapPinOff size={20} />
+                            )}
                         </StatIcon>
                         <StatInfo>
                             <StatValue>
                                 {loading
                                     ? '—'
-                                    : (data?.with_coords.toLocaleString() ??
-                                      '—')}
+                                    : ((coordsCardMode === 'with'
+                                          ? data?.with_coords
+                                          : data?.no_coords
+                                      )?.toLocaleString() ?? '—')}
                             </StatValue>
-                            <StatLabel>{t('stats.cards.withCoords')}</StatLabel>
+                            <StatSelect
+                                value={coordsCardMode}
+                                onChange={(e) =>
+                                    setCoordsCardMode(
+                                        e.target.value as 'with' | 'without',
+                                    )
+                                }
+                            >
+                                <option value="with">
+                                    {t('stats.cards.withCoordinates')}
+                                </option>
+                                <option value="without">
+                                    {t('stats.cards.withoutCoordinates')}
+                                </option>
+                            </StatSelect>
                         </StatInfo>
                     </StatCard>
 
                     <StatCard>
-                        <StatIcon $color="#e05252">
-                            <MapPinOff size={20} />
+                        <StatIcon
+                            $color={
+                                imagesCardMode === 'with'
+                                    ? GOLD
+                                    : imagesCardMode === 'without'
+                                      ? '#e05252'
+                                      : ACCENT
+                            }
+                        >
+                            {imagesCardMode === 'with' ? (
+                                <Image size={20} />
+                            ) : imagesCardMode === 'without' ? (
+                                <ImageOff size={20} />
+                            ) : (
+                                <Palette size={20} />
+                            )}
                         </StatIcon>
                         <StatInfo>
                             <StatValue>
                                 {loading
                                     ? '—'
-                                    : (data?.no_coords.toLocaleString() ??
-                                      '—')}
+                                    : ((imagesCardMode === 'with'
+                                          ? data?.with_images
+                                          : imagesCardMode === 'without'
+                                            ? data?.without_images
+                                            : data?.with_colour_corrected_images
+                                      )?.toLocaleString() ?? '—')}
                             </StatValue>
-                            <StatLabel>{t('stats.cards.missingCoords')}</StatLabel>
-                        </StatInfo>
-                    </StatCard>
-
-                    <StatCard>
-                        <StatIcon $color={GOLD}>
-                            <Image size={20} />
-                        </StatIcon>
-                        <StatInfo>
-                            <StatValue>
-                                {loading
-                                    ? '—'
-                                    : (data?.with_images.toLocaleString() ??
-                                      '—')}
-                            </StatValue>
-                            <StatLabel>{t('stats.cards.withImages')}</StatLabel>
+                            <StatSelect
+                                value={imagesCardMode}
+                                onChange={(e) =>
+                                    setImagesCardMode(
+                                        e.target.value as
+                                            | 'with'
+                                            | 'without'
+                                            | 'colourCorrected',
+                                    )
+                                }
+                            >
+                                <option value="with">
+                                    {t('stats.cards.withImages')}
+                                </option>
+                                <option value="without">
+                                    {t('stats.cards.withoutImages')}
+                                </option>
+                                <option value="colourCorrected">
+                                    {t('stats.cards.colourCorrectedImages')}
+                                </option>
+                            </StatSelect>
                         </StatInfo>
                     </StatCard>
                 </StatGrid>
@@ -956,6 +1218,89 @@ export default function StatsPage() {
                         )}
                     </ChartCard> */}
                 </ChartsGrid>
+
+                {/* Seasonality heatmap: month x decade grid of collection counts */}
+                <FullWidthChartCard>
+                    <ChartTitle>{t('stats.charts.seasonality')}</ChartTitle>
+                    {loading ? (
+                        <Skeleton />
+                    ) : (
+                        <>
+                            <FilterGroup style={{ marginBottom: '0.5rem' }}>
+                                <FilterLabel>
+                                    {t('stats.charts.century')}
+                                </FilterLabel>
+                                <FilterSelect
+                                    value={effectiveSeasonCentury}
+                                    onChange={(e) =>
+                                        setSeasonCentury(e.target.value)
+                                    }
+                                >
+                                    <option value="all">
+                                        {t('stats.charts.allCenturies')}
+                                    </option>
+                                    {seasonCenturies.map((c) => (
+                                        <option key={c} value={String(c)}>
+                                            {centuryLabel(c, locale)}
+                                        </option>
+                                    ))}
+                                </FilterSelect>
+                            </FilterGroup>
+                            <HeatmapScroll>
+                                <HeatmapGrid $cols={seasonDecades.length}>
+                                    <HeatmapColLabel />
+                                    {seasonDecades.map((d) => (
+                                        <HeatmapColLabel key={d}>
+                                            {d % 20 === 0 ? `${d}s` : ''}
+                                        </HeatmapColLabel>
+                                    ))}
+                                    {monthNames.map((monthName, mIdx) => (
+                                        <React.Fragment key={monthName}>
+                                            {mIdx > 0 && mIdx % 3 === 0 && (
+                                                <>
+                                                    <QuarterDividerLabel>
+                                                        Q{mIdx / 3 + 1}
+                                                    </QuarterDividerLabel>
+                                                    <QuarterDividerLine />
+                                                </>
+                                            )}
+                                            <HeatmapRowLabel>
+                                                {monthName}
+                                            </HeatmapRowLabel>
+                                            {seasonDecades.map((d) => {
+                                                const count =
+                                                    seasonData.grid[d][
+                                                        mIdx + 1
+                                                    ];
+                                                return (
+                                                    <HeatmapCell
+                                                        key={d}
+                                                        $bg={heatColor(
+                                                            count,
+                                                            seasonMax,
+                                                            ACCENT,
+                                                        )}
+                                                        $flip={
+                                                            mIdx % 3 === 0
+                                                        }
+                                                        data-tooltip={`${monthName} ${d}s — ${count.toLocaleString()} ${t(
+                                                            'stats.charts.specimensCollected',
+                                                        ).toLowerCase()}`}
+                                                    />
+                                                );
+                                            })}
+                                        </React.Fragment>
+                                    ))}
+                                </HeatmapGrid>
+                            </HeatmapScroll>
+                            <HeatmapLegend>
+                                <span>{t('stats.charts.fewer')}</span>
+                                <HeatmapLegendBar $hex={ACCENT} />
+                                <span>{t('stats.charts.more')}</span>
+                            </HeatmapLegend>
+                        </>
+                    )}
+                </FullWidthChartCard>
 
                 {/* Herbarium records table */}
                 <FullWidthChartCard>

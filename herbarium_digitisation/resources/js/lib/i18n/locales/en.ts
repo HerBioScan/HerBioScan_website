@@ -300,9 +300,11 @@ export const en = {
         sectionHeading: 'Herbarium Collection Statistics',
         cards: {
             total: 'Total Entries',
-            withCoords: 'With Coordinates',
-            missingCoords: 'Missing Coordinates',
+            withCoordinates: 'With Coordinates',
+            withoutCoordinates: 'Without Coordinates',
             withImages: 'With Images',
+            withoutImages: 'Without Images',
+            colourCorrectedImages: 'With Colour-Corrected Images',
         },
         charts: {
             activity: 'Collection Activity Over Time',
@@ -312,6 +314,11 @@ export const en = {
             topCollectors: 'Top 10 Collectors',
             byCountry: 'Specimens by Country',
             count: 'Count',
+            seasonality: 'Collection Seasonality',
+            fewer: 'Fewer',
+            more: 'More',
+            century: 'Century',
+            allCenturies: 'All Centuries',
         },
         table: {
             title: 'Herbarium Records',

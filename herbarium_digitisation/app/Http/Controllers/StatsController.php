@@ -76,6 +76,35 @@ class StatsController extends Controller
             ->limit(10)
             ->pluck('count', 'country');
 
+        // Month x decade grid for the seasonality heatmap. Built the same way as
+        // by_collection_year: a continuous range (zero-filled) so gaps are visible
+        // rather than skipped.
+        $seasonRows = $base()
+            ->selectRaw('EXTRACT(YEAR FROM collection_date) as year, EXTRACT(MONTH FROM collection_date) as month, COUNT(*) as count')
+            ->whereNotNull('collection_date')
+            ->groupBy('year', 'month')
+            ->get();
+
+        $bySeason = [];
+        foreach ($seasonRows as $row) {
+            $decade = (int) (floor(((int) $row->year) / 10) * 10);
+            $month  = (int) $row->month;
+            $bySeason[$decade][$month] = ($bySeason[$decade][$month] ?? 0) + (int) $row->count;
+        }
+        if (!empty($bySeason)) {
+            $minDecade = min(array_keys($bySeason));
+            $maxDecade = max(array_keys($bySeason));
+            for ($d = $minDecade; $d <= $maxDecade; $d += 10) {
+                for ($m = 1; $m <= 12; $m++) {
+                    $bySeason[$d][$m] = $bySeason[$d][$m] ?? 0;
+                }
+            }
+            ksort($bySeason);
+            foreach ($bySeason as &$months) {
+                ksort($months);
+            }
+        }
+
         // Always unfiltered — used to populate the country dropdown on the frontend.
         $allCountries = HerbariumSheets::whereNotNull('country')
             ->where('country', '!=', '')
@@ -88,11 +117,16 @@ class StatsController extends Controller
             'no_coords'           => $noCoords,
             'with_coords'         => $total - $noCoords,
             'with_images'         => $base()->whereNotNull('sheet_thumbnail_path')->count(),
+            'without_images'      => $base()->whereNull('sheet_thumbnail_path')->count(),
+            'with_colour_corrected_images' => $base()
+                ->whereHas('sourceImage', fn ($q) => $q->where('cc_decision', 'corrected'))
+                ->count(),
             'by_collection_year'  => $byCollectionYear,
             'by_family'           => $byFamily,
             'by_species'          => $bySpecies,
             'by_collector'        => $byCollector,
             'by_country'          => $byCountry,
+            'by_season'           => $bySeason,
             'all_countries'       => $allCountries,
         ]);
     }

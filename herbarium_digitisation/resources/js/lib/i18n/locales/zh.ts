@@ -302,9 +302,11 @@ export const zh: Dictionary = {
         sectionHeading: '标本馆藏统计',
         cards: {
             total: '总条目',
-            withCoords: '有坐标',
-            missingCoords: '缺少坐标',
+            withCoordinates: '有坐标',
+            withoutCoordinates: '无坐标',
             withImages: '有图像',
+            withoutImages: '无图像',
+            colourCorrectedImages: '已色彩校正图像',
         },
         charts: {
             activity: '历年采集活动',
@@ -314,6 +316,11 @@ export const zh: Dictionary = {
             topCollectors: '前10名采集者',
             byCountry: '各国标本数',
             count: '数量',
+            seasonality: '采集季节性',
+            fewer: '较少',
+            more: '较多',
+            century: '世纪',
+            allCenturies: '所有世纪',
         },
         table: {
             title: '标本记录',
