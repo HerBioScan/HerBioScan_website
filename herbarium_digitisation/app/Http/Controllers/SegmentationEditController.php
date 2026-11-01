@@ -49,6 +49,7 @@ class SegmentationEditController extends Controller
     public function reopen(string $externalJobId, int $imageId, Request $request): JsonResponse
     {
         [$job, $image] = $this->editable($externalJobId, $imageId, $request);
+        abort_unless($request->user()->canReopenAcceptedSheets(), 403, 'Only senior botanists or admins can reopen an accepted sheet.');
         if ($this->hasBoxChanges($image)) {
             return $this->unprocessable('Re-segment or discard the box changes first.');
         }

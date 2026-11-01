@@ -111,7 +111,7 @@ it('turns guests away from every edit route', function () {
 });
 
 it('lets only the owner or an admin change a sheet, on every edit endpoint', function (string $who, bool $allowed) {
-    $owner = User::factory()->create();
+    $owner = User::factory()->create(['role' => 'senior_botanist']);
     $job = editJob(str_starts_with($who, 'ownerless') ? null : $owner);
     $image = editSheet($job);
     $c = firstComponent($image)->component_id;
@@ -169,8 +169,20 @@ it('404s unknown jobs, sheets and components, and never reaches into another job
     $this->postJson(sheetUrl($jobA, $bare, '/accept'))->assertNotFound();
 });
 
+it('does not let a junior botanist reopen an accepted sheet, even on their own job', function () {
+    $owner = User::factory()->create(['role' => 'junior_botanist']);
+    $job = editJob($owner);
+    $image = editSheet($job);
+    $this->actingAs($owner);
+
+    $this->postJson(sheetUrl($job, $image, '/accept'))->assertOk();
+    $this->postJson(sheetUrl($job, $image, '/reopen'))->assertForbidden();
+
+    expect($image->fresh()->review_status)->toBe('confirmed');
+});
+
 it('accepts a sheet without touching edited or deleted components, and reopens it again', function () {
-    $owner = User::factory()->create();
+    $owner = User::factory()->create(['role' => 'senior_botanist']);
     $job = editJob($owner);
     $image = editSheet($job, 'a.jpg', 4);
     [$pending, $edited, $deleted] = $image->components()->orderBy('component_id')->take(3)->get()->all();

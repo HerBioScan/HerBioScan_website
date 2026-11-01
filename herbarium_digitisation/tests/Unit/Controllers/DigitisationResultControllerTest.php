@@ -2,10 +2,13 @@
 
 use App\Http\Controllers\DigitisationResultController;
 use App\Models\ExtractJob;
+use App\Models\User;
 use App\Services\HerbascanService;
 use App\Services\ResultProcessingService;
 
 uses(Tests\TestCase::class);
+
+beforeEach(fn() => test()->actingAs(User::factory()->create(['role' => 'senior_botanist'])));
 
 afterEach(fn() => Mockery::close());
 

@@ -217,7 +217,7 @@ it('refuses boxes on a sheet whose frame is unknown', function () {
 });
 
 it('cannot accept or reopen a sheet while box changes are waiting', function () {
-    $owner = User::factory()->create();
+    $owner = User::factory()->create(['role' => 'senior_botanist']);
     $image = rsSheet($owner);
     $this->actingAs($owner);
     $this->putJson(rsUrl($image, '/boxes'), ['boxes' => [['component_id' => null, 'class_id' => 5, 'bbox' => [300, 300, 400, 400]]]])->assertOk();

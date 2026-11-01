@@ -134,7 +134,7 @@ this page and going back to `/digitisation`**.
    without the other could make a job's filter-pill bucket disagree with which card
    component (`PendingReviewCard` vs `JobCard`) actually renders for it. Reasoned from
    code, not reproduced live.
-> **Update (role split):** this gap now applies only to roles that can view shared work. For `junior_botanist` (`User::canViewSharedJobs()` is false), the job lists, counts and every per-job endpoint (`status`, `submit`, `retry`, delete, previews, OCR results, outputs, image edits) use `ExtractJob::scopeVisibleTo()`, so another user's job returns 404. Senior botanists and admins are unchanged.
+> **Update (role split):** this gap now applies only to roles that can view shared work. For `junior_botanist` (`User::canViewSharedJobs()` is false), the job lists, counts and every per-job endpoint (`status`, `submit`, `retry`, delete, previews, OCR results, outputs, image edits) use `ExtractJob::scopeVisibleTo()`, and `DigitisationResultController` (result download, JSON preview, import) uses `isViewableBy()`, so another user's job returns 404. Senior botanists and admins are unchanged.
 
 2. **No ownership check on any endpoint this page calls — same gap `digitisation1.md`
    found, reachable from a second page.** `jobsSummary()`, `status()`,

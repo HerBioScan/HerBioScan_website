@@ -64,6 +64,15 @@ class User extends Authenticatable
     {
         return $this->role !== 'junior_botanist';
     }
+
+    /**
+     * Whether this user may reopen a sheet whose segmentation was accepted.
+     * Junior botanists can't, even on their own jobs.
+     */
+    public function canReopenAcceptedSheets(): bool
+    {
+        return $this->role !== 'junior_botanist';
+    }
 }
 // class User extends Authenticatable
 // {

@@ -111,6 +111,7 @@ type PageProps = {
     jobId: string;
     jobName: string | null;
     canEdit: boolean;
+    canReopen: boolean;
     initialSheets: SheetsPayload;
     initialSheet: SheetDetail | null;
 };
@@ -830,7 +831,7 @@ function polygonPoints(polygon: number[][]): string {
 
 export default function SegmentationReview() {
     const { t } = useTranslation();
-    const { jobId, jobName, canEdit, initialSheets, initialSheet } =
+    const { jobId, jobName, canEdit, canReopen, initialSheets, initialSheet } =
         usePage<PageProps>().props;
 
     const [sheets, setSheets] = useState<SheetsPayload | null>(initialSheets);
@@ -3287,23 +3288,25 @@ export default function SegmentationReview() {
                                             {editable &&
                                                 (current.review_status ===
                                                 'confirmed' ? (
-                                                    <TextButton
-                                                        type="button"
-                                                        disabled={
-                                                            busy ||
-                                                            mode !== 'view'
-                                                        }
-                                                        onClick={() =>
-                                                            void send(
-                                                                'POST',
-                                                                'reopen',
-                                                            )
-                                                        }
-                                                    >
-                                                        {t(
-                                                            'segmentationReview.review.reopen',
-                                                        )}
-                                                    </TextButton>
+                                                    canReopen && (
+                                                        <TextButton
+                                                            type="button"
+                                                            disabled={
+                                                                busy ||
+                                                                mode !== 'view'
+                                                            }
+                                                            onClick={() =>
+                                                                void send(
+                                                                    'POST',
+                                                                    'reopen',
+                                                                )
+                                                            }
+                                                        >
+                                                            {t(
+                                                                'segmentationReview.review.reopen',
+                                                            )}
+                                                        </TextButton>
+                                                    )
                                                 ) : (
                                                     <TextButton
                                                         $primary

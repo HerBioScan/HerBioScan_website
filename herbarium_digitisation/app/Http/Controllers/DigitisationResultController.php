@@ -23,6 +23,8 @@ class DigitisationResultController extends Controller
      */
     public function show(ExtractJob $job): JsonResponse
     {
+        $this->authorizeJob($job);
+
         abort_unless($job->canImportResults(), 422, 'Job has not completed successfully.');
 
         $records = $this->processing->preview($job);
@@ -36,6 +38,8 @@ class DigitisationResultController extends Controller
      */
     public function store(ExtractJob $job): JsonResponse
     {
+        $this->authorizeJob($job);
+
         abort_unless($job->canImportResults(), 422, 'Job has not completed successfully.');
 
         $records         = $this->processing->preview($job);
@@ -54,6 +58,8 @@ class DigitisationResultController extends Controller
      */
     public function download(ExtractJob $job, string $filename): StreamedResponse
     {
+        $this->authorizeJob($job);
+
         // Validate the requested filename against the job's known result files
         $allowed = $job->result_files ?? [];
         abort_unless(in_array($filename, $allowed, true), 404, 'Result file not found.');
@@ -65,5 +71,14 @@ class DigitisationResultController extends Controller
             $filename,
             ['Content-Type' => $response->header('Content-Type') ?: 'application/octet-stream']
         );
+    }
+
+    /**
+     * Junior botanists can only reach their own jobs (ExtractJob::isViewableBy);
+     * another user's job looks the same as a missing one.
+     */
+    private function authorizeJob(ExtractJob $job): void
+    {
+        abort_unless($job->isViewableBy(auth()->user()), 404, 'Digitisation job not found.');
     }
 }

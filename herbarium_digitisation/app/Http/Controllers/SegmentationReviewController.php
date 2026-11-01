@@ -47,6 +47,7 @@ class SegmentationReviewController extends Controller
             'jobId' => $job->external_job_id,
             'jobName' => $job->job_name,
             'canEdit' => $job->isEditableBy($request->user()),
+            'canReopen' => $request->user()->canReopenAcceptedSheets(),
             'initialSheets' => $list,
             'initialSheet' => $firstId === null ? null : $this->sheetPayload($job, $firstId),
         ]);
