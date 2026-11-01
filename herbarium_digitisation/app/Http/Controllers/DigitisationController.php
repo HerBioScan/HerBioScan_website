@@ -56,7 +56,7 @@ class DigitisationController extends Controller
      */
     public function index(): Response
     {
-        $jobs = ExtractJob::orderByDesc('created_at')
+        $jobs = ExtractJob::visibleTo(auth()->user())->orderByDesc('created_at')
             ->paginate(15)
             ->through(fn($job) => [
                 'id'                  => $job->getKey(),
@@ -114,7 +114,7 @@ class DigitisationController extends Controller
         // newer completed ones).
         $counts = array_merge(
             ['pending_review' => 0, 'successful' => 0, 'processing' => 0, 'failed' => 0],
-            ExtractJob::query()
+            ExtractJob::query()->visibleTo(auth()->user())
                 ->tap($visible)
                 ->selectRaw(self::JOB_CATEGORY_SQL.' as category, count(*) as total')
                 ->groupBy('category')
@@ -126,7 +126,7 @@ class DigitisationController extends Controller
 
         $filter = (string) $request->query('filter', 'all');
 
-        $jobs = ExtractJob::with([
+        $jobs = ExtractJob::visibleTo(auth()->user())->with([
             'images' => fn($query) => $query
                 ->select(['image_id', 'job_id', 'accepted_for_submission', 'normalized_rotation', 'thumbnail_path'])
                 ->orderBy('image_id'),
@@ -282,7 +282,7 @@ class DigitisationController extends Controller
      */
     public function status(string $externalJobId, Request $request): JsonResponse
     {
-        $job = ExtractJob::with(['images' => fn($query) => $query->orderBy('image_id')])
+        $job = ExtractJob::visibleTo(auth()->user())->with(['images' => fn($query) => $query->orderBy('image_id')])
             ->where('external_job_id', $externalJobId)
             ->first();
 
@@ -379,7 +379,7 @@ class DigitisationController extends Controller
      */
     public function destroyPendingReview(string $externalJobId): JsonResponse
     {
-        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+        $job = ExtractJob::visibleTo(auth()->user())->where('external_job_id', $externalJobId)->first();
 
         if (!$job) {
             return response()->json(['message' => 'Digitisation job not found.'], 404);
@@ -424,7 +424,7 @@ class DigitisationController extends Controller
      */
     public function retryFailedJob(string $externalJobId, Request $request): JsonResponse
     {
-        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+        $job = ExtractJob::visibleTo(auth()->user())->where('external_job_id', $externalJobId)->first();
 
         if (!$job) {
             return response()->json([
@@ -494,7 +494,7 @@ class DigitisationController extends Controller
         $ocrRequested = $submitOcr && $request->boolean('submit_ocr', true);
         $herbascanRequested = $submitHerbascan && $request->boolean('submit_herbascan', true);
 
-        $job = ExtractJob::with('images')
+        $job = ExtractJob::visibleTo(auth()->user())->with('images')
             ->where('external_job_id', $externalJobId)
             ->first();
 
@@ -647,7 +647,7 @@ class DigitisationController extends Controller
      */
     public function ocrResults(string $externalJobId): JsonResponse
     {
-        $job = ExtractJob::with([
+        $job = ExtractJob::visibleTo(auth()->user())->with([
             'images' => fn($query) => $query->orderBy('image_id'),
             'images.herbariumSheet',
         ])
@@ -733,7 +733,7 @@ class DigitisationController extends Controller
      */
     public function outputs(string $externalJobId, Request $request): JsonResponse
     {
-        $job = ExtractJob::with(['measurements', 'artifacts' => fn($query) => $query->orderBy('artifact_id')])
+        $job = ExtractJob::visibleTo(auth()->user())->with(['measurements', 'artifacts' => fn($query) => $query->orderBy('artifact_id')])
             ->where('external_job_id', $externalJobId)
             ->first();
 
@@ -879,7 +879,7 @@ class DigitisationController extends Controller
      */
     public function artifactPreview(string $externalJobId, int $artifactId): StreamedResponse|JsonResponse
     {
-        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+        $job = ExtractJob::visibleTo(auth()->user())->where('external_job_id', $externalJobId)->first();
 
         if (!$job) {
             return response()->json([
@@ -925,7 +925,7 @@ class DigitisationController extends Controller
 
     public function imagePreview(string $externalJobId, int $imageId): BinaryFileResponse|JsonResponse
     {
-        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+        $job = ExtractJob::visibleTo(auth()->user())->where('external_job_id', $externalJobId)->first();
 
         if (!$job) {
             return response()->json([
@@ -973,7 +973,7 @@ class DigitisationController extends Controller
      */
     public function correctedImagePreview(string $externalJobId, int $imageId): StreamedResponse|JsonResponse
     {
-        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+        $job = ExtractJob::visibleTo(auth()->user())->where('external_job_id', $externalJobId)->first();
 
         if (!$job) {
             return response()->json([
@@ -1028,7 +1028,7 @@ class DigitisationController extends Controller
             ], 422);
         }
 
-        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+        $job = ExtractJob::visibleTo(auth()->user())->where('external_job_id', $externalJobId)->first();
 
         if (!$job) {
             return response()->json([
@@ -1080,7 +1080,7 @@ class DigitisationController extends Controller
             ], 422);
         }
 
-        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+        $job = ExtractJob::visibleTo(auth()->user())->where('external_job_id', $externalJobId)->first();
 
         if (!$job) {
             return response()->json(['message' => 'Digitisation job not found.'], 404);
@@ -1116,7 +1116,7 @@ class DigitisationController extends Controller
 
     public function removeHerbariumSheet(string $externalJobId, int $imageId): JsonResponse
     {
-        $job = ExtractJob::where('external_job_id', $externalJobId)->first();
+        $job = ExtractJob::visibleTo(auth()->user())->where('external_job_id', $externalJobId)->first();
 
         if (!$job) {
             return response()->json(['message' => 'Digitisation job not found.'], 404);

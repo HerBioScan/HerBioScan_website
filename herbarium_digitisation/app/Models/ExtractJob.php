@@ -144,11 +144,32 @@ class ExtractJob extends Model
     }
 
     /**
-     * Any signed-in user can read a job. There is no guest access.
+     * Jobs the user may see: all of them, except for users who can't view shared
+     * work (junior botanists), who only see jobs they own.
+     */
+    public function scopeVisibleTo($query, ?User $user)
+    {
+        if ($user === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $user->canViewSharedJobs()
+            ? $query
+            : $query->where($this->getTable().'.user_id', $user->user_id);
+    }
+
+    /**
+     * Any signed-in user can read a job, except junior botanists, who can only
+     * read their own. There is no guest access.
      */
     public function isViewableBy(?User $user): bool
     {
-        return $user !== null;
+        if ($user === null) {
+            return false;
+        }
+
+        return $user->canViewSharedJobs()
+            || ($this->user_id !== null && (int) $this->user_id === (int) $user->user_id);
     }
 
     /**

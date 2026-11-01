@@ -231,8 +231,9 @@ Route::middleware('auth')->group(function () {
 
 // ─── Digitisation ────────────────────────────────────────────────────────────
 // Every route in this block needs a logged-in user. It used to sit outside the auth groups, so guests
-// could list, view, upload, delete and re-run jobs. Ownership is not checked here: any signed-in user can
-// still reach any job (owner/admin rules apply to the segmentation review endpoints).
+// could list, view, upload, delete and re-run jobs. Ownership is only enforced for junior botanists
+// (ExtractJob::scopeVisibleTo / isViewableBy, via User::canViewSharedJobs): they only reach their own jobs.
+// Every other signed-in user can still reach any job (owner/admin rules apply to the segmentation review endpoints).
 Route::middleware('auth')->group(function () {
     Route::get('/digitisation', [DigitisationController::class, 'index'])
         ->name('digitisation');

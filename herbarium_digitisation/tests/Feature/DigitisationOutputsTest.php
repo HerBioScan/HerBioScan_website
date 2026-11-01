@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Storage;
 use App\Models\User;
 
 // The digitisation routes require a signed-in user. Ownership is not checked on them, so any user will do.
-beforeEach(fn () => $this->actingAs(User::factory()->create()));
+beforeEach(fn () => $this->actingAs(User::factory()->create(['role' => 'senior_botanist'])));
 
 it('returns persisted measurements and segmented artifacts for a job', function () {
     Storage::fake('local');

@@ -482,7 +482,7 @@ it('exports the measurements with a review status, deleted ones left out', funct
     $edited->update(['status' => 'edited']);
     $deleted->update(['status' => 'deleted']);
 
-    $response = $this->actingAs(User::factory()->create())   // reading is open to any signed-in user
+    $response = $this->actingAs(User::factory()->create(['role' => 'senior_botanist']))   // reading is open to any signed-in user
         ->get("/api/digitisation/jobs/{$job->external_job_id}/measurements.csv")
         ->assertOk()
         ->assertHeader('content-type', 'text/csv; charset=UTF-8');
@@ -501,7 +501,7 @@ it('marks an untouched row as unreviewed in the csv', function () {
     $job = editJob(User::factory()->create());
     editSheet($job, 'a.jpg', 1);
 
-    $csv = $this->actingAs(User::factory()->create())
+    $csv = $this->actingAs(User::factory()->create(['role' => 'senior_botanist']))
         ->get("/api/digitisation/jobs/{$job->external_job_id}/measurements.csv")
         ->streamedContent();
 

@@ -71,7 +71,7 @@ it('lets any signed-in user read a job, and only its owner or an admin edit it',
     $user = match ($viewer) {
         'owner' => $owner,
         'admin', 'ownerless-admin' => User::factory()->create(['role' => 'admin']),
-        'other', 'ownerless' => User::factory()->create(),
+        'other', 'ownerless' => User::factory()->create(['role' => 'senior_botanist']),
     };
     $this->actingAs($user);
 
@@ -186,7 +186,7 @@ it('streams the original image to a signed-in user', function () {
 
     $this->actingAs($owner)->getJson("/api/segmentation-review/{$job->external_job_id}/images/{$missing->image_id}/image")->assertNotFound();
     // Reading is open to any signed-in user.
-    $this->actingAs(User::factory()->create())->get($url)->assertOk();
+    $this->actingAs(User::factory()->create(['role' => 'senior_botanist']))->get($url)->assertOk();
 
     File::deleteDirectory($uploads);
 });
@@ -210,8 +210,8 @@ it('derives each measurement row\'s review status from its component and exposes
         ->and($json['segmentation_review']['sheets_unreviewed'])->toBe(2)
         ->and($json['segmentation_review']['url'])->toEndWith("/digitisation/jobs/{$job->external_job_id}/segmentation");
 
-    // Any signed-in user may open the page (read-only), so any signed-in user is given the link.
-    $this->actingAs(User::factory()->create())->getJson("/api/digitisation/jobs/{$job->external_job_id}/outputs")
+    // Any non-junior signed-in user may open the page (read-only), so any signed-in user is given the link.
+    $this->actingAs(User::factory()->create(['role' => 'senior_botanist']))->getJson("/api/digitisation/jobs/{$job->external_job_id}/outputs")
         ->assertOk()
         ->assertJsonPath('segmentation_review.url', fn ($url) => str_ends_with($url, "/digitisation/jobs/{$job->external_job_id}/segmentation"));
 });
