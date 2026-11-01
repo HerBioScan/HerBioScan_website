@@ -93,18 +93,37 @@ const StatLabel = styled.span`
 `;
 
 const StatSelect = styled.select`
-    font-size: ${typography.sizes.small};
+    align-self: flex-start;
+    font-size: ${typography.sizes.labelTiny};
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.5px;
-    color: ${(p) => p.theme.text}88;
-    background: transparent;
-    border: none;
-    padding: 0 1rem 0 0;
-    margin: 0;
-    cursor: pointer;
+    color: ${(p) => p.theme.text};
+    background-color: transparent;
+    border: 1px solid ${(p) => p.theme.text}66;
+    border-radius: 8px;
+    padding: 0.1rem 0.45rem;
+    margin: 2px 0 0;
     outline: none;
+    transition: border-color 0.18s ease;
+
+    &:hover,
+    &:focus {
+        border-color: ${(p) => p.theme.accent};
+    }
+
+    /* The closed field is see-through, so keep the open list readable. */
+    option {
+        background: ${(p) => p.theme.cardBg};
+        color: ${(p) => p.theme.text};
+        text-transform: none;
+    }
     ${selectChevron}
+    /* Tighter than the shared default: shrink to the selected option and keep the chevron close. */
+    field-sizing: content;
+    padding-right: 1.5rem;
+    background-position: right 0.45rem center;
+    background-size: 10px 10px;
 `;
 
 const ChartsGrid = styled.div`
@@ -311,9 +330,11 @@ const HeatmapScroll = styled.div`
 
 const HeatmapGrid = styled.div<{ $cols: number }>`
     display: grid;
-    grid-template-columns: 48px repeat(${(p) => p.$cols}, 30px);
+    /* Columns share the card's width (30px minimum, then it scrolls) instead of
+       sitting at a fixed 30px and leaving the right side of the card empty. */
+    grid-template-columns: 48px repeat(${(p) => p.$cols}, minmax(30px, 1fr));
     gap: 3px;
-    width: fit-content;
+    width: 100%;
 `;
 
 const HeatmapColLabel = styled.div`
@@ -335,8 +356,7 @@ const HeatmapRowLabel = styled.div`
 
 const HeatmapCell = styled.div<{ $bg: string; $flip?: boolean }>`
     position: relative;
-    aspect-ratio: 1;
-    min-height: 20px;
+    height: 34px;
     border-radius: 3px;
     background: ${(p) => p.$bg};
 
@@ -713,8 +733,13 @@ export default function StatsPage() {
     }, [collectionYearData]);
     const familyData = data ? toNameCountArray(data.by_family) : [];
     const speciesData = data ? toNameCountArray(data.by_species) : [];
-    const collectorData = data ? toNameCountArray(data.by_collector) : [];
     const countryData = data ? toNameCountArray(data.by_country) : [];
+    // The species and country charts sit side by side, so both use the taller
+    // one's height; otherwise the shorter card is stretched with empty space.
+    const sideBySideChartHeight = Math.max(
+        300,
+        Math.max(speciesData.length, countryData.length) * 50,
+    );
     const seasonData = React.useMemo(
         () => toSeasonGrid(data?.by_season),
         [data],
@@ -1002,223 +1027,6 @@ export default function StatsPage() {
                     )}
                 </CompactChartCard>
 
-                {/* Full-width species chart */}
-                <ChartCard>
-                    <ChartTitle>{t('stats.charts.topSpecies')}</ChartTitle>
-                    {loading ? (
-                        <Skeleton />
-                    ) : (
-                        <ResponsiveContainer
-                            width="100%"
-                            height={Math.max(300, speciesData.length * 50)}
-                        >
-                            <BarChart
-                                layout="vertical"
-                                data={speciesData}
-                                margin={{
-                                    top: 4,
-                                    right: 40,
-                                    left: 8,
-                                    bottom: 0,
-                                }}
-                            >
-                                <CartesianGrid
-                                    strokeDasharray="3 3"
-                                    stroke={gridColor}
-                                    horizontal={false}
-                                />
-                                <XAxis type="number" tick={{ fontSize: 11 }} />
-                                <YAxis
-                                    type="category"
-                                    dataKey="name"
-                                    tick={ScientificNameTick}
-                                    width={220}
-                                />
-                                <Tooltip
-                                    {...tooltipStyle}
-                                    cursor={false}
-                                    labelFormatter={() => ''}
-                                    formatter={(value) => [value, t('stats.charts.count')]}
-                                />
-                                <Bar
-                                    dataKey="count"
-                                    fill={ACCENT}
-                                    radius={[0, 4, 4, 0]}
-                                >
-                                    <LabelList
-                                        dataKey="count"
-                                        position="right"
-                                        style={{
-                                            fontSize: 11,
-                                            fill: theme.text,
-                                        }}
-                                    />
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
-                    )}
-                </ChartCard>
-
-                <ChartsGrid>
-                    <ChartCard>
-                        <ChartTitle>{t('stats.charts.topCollectors')}</ChartTitle>
-                        {loading ? (
-                            <Skeleton />
-                        ) : (
-                            <ResponsiveContainer
-                                width="100%"
-                                height={Math.max(
-                                    300,
-                                    collectorData.length * 36,
-                                )}
-                            >
-                                <BarChart
-                                    layout="vertical"
-                                    data={collectorData}
-                                    margin={{
-                                        top: 4,
-                                        right: 40,
-                                        left: 8,
-                                        bottom: 0,
-                                    }}
-                                >
-                                    <CartesianGrid
-                                        strokeDasharray="3 3"
-                                        stroke={gridColor}
-                                        horizontal={false}
-                                    />
-                                    <XAxis
-                                        type="number"
-                                        tick={{ fontSize: 11 }}
-                                    />
-                                    <YAxis
-                                        type="category"
-                                        dataKey="name"
-                                        tick={{ fontSize: 11 }}
-                                        width={120}
-                                    />
-                                    <Tooltip
-                                        {...tooltipStyle}
-                                        cursor={false}
-                                        labelFormatter={() => ''}
-                                        formatter={(value) => [value, t('stats.charts.count')]}
-                                    />
-                                    <Bar
-                                        dataKey="count"
-                                        fill={ACCENT}
-                                        radius={[0, 4, 4, 0]}
-                                    >
-                                        <LabelList
-                                            dataKey="count"
-                                            position="right"
-                                            style={{
-                                                fontSize: 11,
-                                                fill: theme.text,
-                                            }}
-                                        />
-                                    </Bar>
-                                </BarChart>
-                            </ResponsiveContainer>
-                        )}
-                    </ChartCard>
-
-                    <ChartCard>
-                        <ChartTitle>{t('stats.charts.byCountry')}</ChartTitle>
-                        {loading ? (
-                            <Skeleton />
-                        ) : (
-                            <ResponsiveContainer
-                                width="100%"
-                                height={Math.max(300, countryData.length * 36)}
-                            >
-                                <BarChart
-                                    layout="vertical"
-                                    data={countryData}
-                                    margin={{
-                                        top: 4,
-                                        right: 40,
-                                        left: 8,
-                                        bottom: 0,
-                                    }}
-                                >
-                                    <CartesianGrid
-                                        strokeDasharray="3 3"
-                                        stroke={gridColor}
-                                        horizontal={false}
-                                    />
-                                    <XAxis
-                                        type="number"
-                                        tick={{ fontSize: 11 }}
-                                    />
-                                    <YAxis
-                                        type="category"
-                                        dataKey="name"
-                                        tick={{ fontSize: 11 }}
-                                        width={100}
-                                    />
-                                    <Tooltip
-                                        {...tooltipStyle}
-                                        cursor={false}
-                                        labelFormatter={() => ''}
-                                        formatter={(value) => [value, t('stats.charts.count')]}
-                                    />
-                                    <Bar dataKey="count" radius={[0, 4, 4, 0]}>
-                                        {countryData.map((_, i) => (
-                                            <Cell
-                                                key={i}
-                                                fill={i === 0 ? GOLD : ACCENT}
-                                            />
-                                        ))}
-                                        <LabelList
-                                            dataKey="count"
-                                            position="right"
-                                            style={{
-                                                fontSize: 11,
-                                                fill: theme.text,
-                                            }}
-                                        />
-                                    </Bar>
-                                </BarChart>
-                            </ResponsiveContainer>
-                        )}
-                    </ChartCard>
-
-                    {/* <ChartCard>
-                        <ChartTitle>Coordinate Coverage</ChartTitle>
-                        {loading ? (
-                            <Skeleton />
-                        ) : (
-                            <ResponsiveContainer width="100%" height={280}>
-                                <PieChart>
-                                    <Pie
-                                        data={coordPieData}
-                                        cx="50%"
-                                        cy="50%"
-                                        innerRadius={55}
-                                        outerRadius={90}
-                                        paddingAngle={3}
-                                        dataKey="value"
-                                    >
-                                        <Cell fill={ACCENT} />
-                                        <Cell fill="#e05252" />
-                                    </Pie>
-                                    <Tooltip
-                                        {...tooltipStyle}
-                                        formatter={(v: number) => v.toLocaleString()}
-                                    />
-                                    <Legend
-                                        iconType="circle"
-                                        iconSize={10}
-                                        formatter={(value) => (
-                                            <span style={{ fontSize: typography.sizes.small, color: theme.text }}>{value}</span>
-                                        )}
-                                    />
-                                </PieChart>
-                            </ResponsiveContainer>
-                        )}
-                    </ChartCard> */}
-                </ChartsGrid>
-
                 {/* Seasonality heatmap: month x decade grid of collection counts */}
                 <FullWidthChartCard>
                     <ChartTitle>{t('stats.charts.seasonality')}</ChartTitle>
@@ -1301,6 +1109,161 @@ export default function StatsPage() {
                         </>
                     )}
                 </FullWidthChartCard>
+
+                {/* Top species + specimens by country, side by side */}
+                <ChartsGrid>
+                    <ChartCard>
+                        <ChartTitle>{t('stats.charts.topSpecies')}</ChartTitle>
+                        {loading ? (
+                            <Skeleton />
+                        ) : (
+                            <ResponsiveContainer
+                                width="100%"
+                                height={sideBySideChartHeight}
+                            >
+                                <BarChart
+                                    layout="vertical"
+                                    data={speciesData}
+                                    margin={{
+                                        top: 4,
+                                        right: 40,
+                                        left: 8,
+                                        bottom: 0,
+                                    }}
+                                >
+                                    <CartesianGrid
+                                        strokeDasharray="3 3"
+                                        stroke={gridColor}
+                                        horizontal={false}
+                                    />
+                                    <XAxis type="number" tick={{ fontSize: 11 }} />
+                                    <YAxis
+                                        type="category"
+                                        dataKey="name"
+                                        tick={ScientificNameTick}
+                                        width={220}
+                                    />
+                                    <Tooltip
+                                        {...tooltipStyle}
+                                        cursor={false}
+                                        labelFormatter={() => ''}
+                                        formatter={(value) => [value, t('stats.charts.count')]}
+                                    />
+                                    <Bar
+                                        dataKey="count"
+                                        fill={ACCENT}
+                                        radius={[0, 4, 4, 0]}
+                                    >
+                                        <LabelList
+                                            dataKey="count"
+                                            position="right"
+                                            style={{
+                                                fontSize: 11,
+                                                fill: theme.text,
+                                            }}
+                                        />
+                                    </Bar>
+                                </BarChart>
+                            </ResponsiveContainer>
+                        )}
+                    </ChartCard>
+
+                    <ChartCard>
+                        <ChartTitle>{t('stats.charts.byCountry')}</ChartTitle>
+                        {loading ? (
+                            <Skeleton />
+                        ) : (
+                            <ResponsiveContainer
+                                width="100%"
+                                height={sideBySideChartHeight}
+                            >
+                                <BarChart
+                                    layout="vertical"
+                                    data={countryData}
+                                    margin={{
+                                        top: 4,
+                                        right: 40,
+                                        left: 8,
+                                        bottom: 0,
+                                    }}
+                                >
+                                    <CartesianGrid
+                                        strokeDasharray="3 3"
+                                        stroke={gridColor}
+                                        horizontal={false}
+                                    />
+                                    <XAxis
+                                        type="number"
+                                        tick={{ fontSize: 11 }}
+                                    />
+                                    <YAxis
+                                        type="category"
+                                        dataKey="name"
+                                        tick={{ fontSize: 11 }}
+                                        width={120}
+                                    />
+                                    <Tooltip
+                                        {...tooltipStyle}
+                                        cursor={false}
+                                        labelFormatter={() => ''}
+                                        formatter={(value) => [value, t('stats.charts.count')]}
+                                    />
+                                    <Bar dataKey="count" radius={[0, 4, 4, 0]}>
+                                        {countryData.map((_, i) => (
+                                            <Cell
+                                                key={i}
+                                                fill={i === 0 ? GOLD : ACCENT}
+                                            />
+                                        ))}
+                                        <LabelList
+                                            dataKey="count"
+                                            position="right"
+                                            style={{
+                                                fontSize: 11,
+                                                fill: theme.text,
+                                            }}
+                                        />
+                                    </Bar>
+                                </BarChart>
+                            </ResponsiveContainer>
+                        )}
+                    </ChartCard>
+
+                    {/* <ChartCard>
+                        <ChartTitle>Coordinate Coverage</ChartTitle>
+                        {loading ? (
+                            <Skeleton />
+                        ) : (
+                            <ResponsiveContainer width="100%" height={280}>
+                                <PieChart>
+                                    <Pie
+                                        data={coordPieData}
+                                        cx="50%"
+                                        cy="50%"
+                                        innerRadius={55}
+                                        outerRadius={90}
+                                        paddingAngle={3}
+                                        dataKey="value"
+                                    >
+                                        <Cell fill={ACCENT} />
+                                        <Cell fill="#e05252" />
+                                    </Pie>
+                                    <Tooltip
+                                        {...tooltipStyle}
+                                        formatter={(v: number) => v.toLocaleString()}
+                                    />
+                                    <Legend
+                                        iconType="circle"
+                                        iconSize={10}
+                                        formatter={(value) => (
+                                            <span style={{ fontSize: typography.sizes.small, color: theme.text }}>{value}</span>
+                                        )}
+                                    />
+                                </PieChart>
+                            </ResponsiveContainer>
+                        )}
+                    </ChartCard> */}
+                </ChartsGrid>
 
                 {/* Herbarium records table */}
                 <FullWidthChartCard>
