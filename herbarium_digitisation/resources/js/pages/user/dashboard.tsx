@@ -6,7 +6,7 @@ import {
     ScanLine,
     Microscope,
     Sprout,
-    Globe,
+    Map as MapIcon,
     ChartNoAxesCombined,
     ArrowUpRight,
     Mail,
@@ -394,11 +394,14 @@ const WorkflowFrame = styled.div`
     border: 1px solid ${(props) => props.theme.mutedText}30;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.1);
     overflow: hidden;
-    background: #fff;
 
     img {
         display: block;
-        width: 100%;
+        /* The PNG is transparent, so let the card show through. Its last 30px
+           (of 6138) are empty, which read as a gap beside the Knowledge box;
+           overscan by that fraction and let the frame clip it. */
+        width: calc(100% * 6138 / 6108);
+        max-width: none;
         height: auto;
     }
 `;
@@ -615,12 +618,14 @@ const HeaderActions = styled.div`
 const workflowStages = [
     {
         key: 'extraction',
-        titleKey: 'dashboard.pipeline.workflow.stages.extraction.title' as const,
+        titleKey:
+            'dashboard.pipeline.workflow.stages.extraction.title' as const,
         descKey: 'dashboard.pipeline.workflow.stages.extraction.desc' as const,
     },
     {
         key: 'information',
-        titleKey: 'dashboard.pipeline.workflow.stages.information.title' as const,
+        titleKey:
+            'dashboard.pipeline.workflow.stages.information.title' as const,
         descKey: 'dashboard.pipeline.workflow.stages.information.desc' as const,
     },
     {
@@ -680,7 +685,7 @@ const pipelineSteps = [
                 descKey: 'dashboard.pipeline.explore.page2Desc' as const,
             },
         ],
-        icon: <Globe size={24} />,
+        icon: <MapIcon size={24} />,
         href: '/map',
     },
     {
@@ -771,9 +776,7 @@ export default function Home() {
                                     <ArrowUpRight />
                                 </StepCornerLink>
                                 <StepHeader>
-                                    <StepIconCircle>
-                                        {step.icon}
-                                    </StepIconCircle>
+                                    <StepIconCircle>{step.icon}</StepIconCircle>
                                     <StepHeaderText>
                                         <StepNumber>
                                             {String(i + 1).padStart(2, '0')}

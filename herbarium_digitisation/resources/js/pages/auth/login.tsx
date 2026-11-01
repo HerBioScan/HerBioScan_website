@@ -2,6 +2,7 @@ import React, { FormEvent, ChangeEvent, useState } from 'react';
 import { useForm, Link, usePage } from '@inertiajs/react';
 import styled, { createGlobalStyle } from 'styled-components';
 import { Eye, EyeOff } from 'lucide-react';
+import AppLogoIcon from '@/components/app-logo-icon';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { suggestedDomain } from '@/lib/emailUtils';
 import { useTranslation } from '@/lib/i18n';
@@ -130,6 +131,9 @@ const WebsiteDescription = styled.p`
 `;
 
 const Logo = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     font-size: ${typography.sizes.large};
     font-weight: 700;
     color: ${(props) => props.theme.secondaryGreen};
@@ -360,7 +364,10 @@ export default function Login() {
                         <LanguageSwitcher />
                     </LanguageCorner>
                     <FormInner>
-                        <Logo>HerbaScan</Logo>
+                        <Logo>
+                            <AppLogoIcon style={{ width: '1.75rem', height: '1.75rem' }} />
+                            HerbaScan
+                        </Logo>
 
                         <FormTitle>{t('auth.loginTitle')}</FormTitle>
 

@@ -3,26 +3,28 @@ import styled from 'styled-components';
 import {
     Home,
     Microscope,
-    Leaf,
-    Globe,
+    Map as MapIcon,
     MapPinned,
-    Archive,
+    ListChecks,
+    ScanSearch,
+    FileScan,
+    FilePenLine,
+    Trees,
+    Database,
     History,
     ChartNoAxesCombined,
     Bell,
     // PanelLeftClose,
     // PanelLeftOpen,
-    Trees,
-    PenLine,
     Printer,
     Sprout,
     ChevronRight,
     RefreshCw,
     ScanLine,
     ToggleLeft,
-    FolderInput,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
+import AppLogoIcon from '@/components/app-logo-icon';
 import { typography } from '@/styles/shared';
 import { NotificationPanel } from '@/components/notification-panel';
 import { useTranslation } from '@/lib/i18n';
@@ -716,7 +718,7 @@ export function AppSidebar() {
                 {
                     href: '/identification',
                     label: t('nav.identification'),
-                    icon: Microscope,
+                    icon: ScanSearch,
                 },
                 { href: '/history', label: t('nav.history'), icon: History },
             ],
@@ -729,15 +731,15 @@ export function AppSidebar() {
                 {
                     href: '/digitisation',
                     label: t('nav.digitisation'),
-                    icon: ScanLine,
+                    icon: FileScan,
                     // The processing/results page is a separate route from the upload page.
                     alsoActiveOn: ['/digitisation1'],
                 },
-                { href: '/job', label: t('nav.job'), icon: Archive },
+                { href: '/job', label: t('nav.job'), icon: ListChecks },
                 {
                     href: '/manual-annotation',
                     label: t('nav.manualAnnotation'),
-                    icon: PenLine,
+                    icon: FilePenLine,
                 },
                 { href: '/labels', label: t('nav.labels'), icon: Printer },
             ],
@@ -745,7 +747,7 @@ export function AppSidebar() {
         {
             id: 'maps',
             label: t('nav.mapsGroup'),
-            icon: Globe,
+            icon: MapIcon,
             items: [
                 { href: '/map', label: t('nav.map'), icon: MapPinned },
                 {
@@ -821,7 +823,7 @@ export function AppSidebar() {
         {
             href: '/admin/wfo-import',
             label: t('admin.wfoSpeciesData'),
-            icon: FolderInput,
+            icon: Database,
         },
     ];
 
@@ -949,7 +951,7 @@ export function AppSidebar() {
                 >
                     <BrandIconWrapper>
                         <BrandIcon>
-                            <Leaf strokeWidth={2.5} />
+                            <AppLogoIcon />
                         </BrandIcon>
                     </BrandIconWrapper>
 
