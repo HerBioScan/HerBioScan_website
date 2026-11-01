@@ -132,7 +132,7 @@ export default function CreateUser() {
   const { data, setData, post, processing, errors } = useForm({
     name: '',
     email: '',
-    role: 'fds_staff',
+    role: 'junior_botanist',
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -187,7 +187,8 @@ export default function CreateUser() {
               <FieldWrapper>
                 <Shield size={18} />
                 <Select value={data.role} onChange={(e) => setData('role', e.target.value)}>
-                  <option value="fds_staff">{t('profile.fdsStaff')}</option>
+                  <option value="junior_botanist">{t('profile.juniorBotanist')}</option>
+                  <option value="senior_botanist">{t('profile.seniorBotanist')}</option>
                   <option value="admin">{t('profile.admin')}</option>
                 </Select>
               </FieldWrapper>

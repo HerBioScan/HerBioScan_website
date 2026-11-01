@@ -25,7 +25,7 @@ describe('AuthController::register', function () {
             'email'  => 'alice@example.com',
             'name'   => 'alice',
             'status' => 'pending',
-            'role'   => 'fds_staff',
+            'role'   => 'junior_botanist',
         ]);
     });
 

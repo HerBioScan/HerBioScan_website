@@ -35,7 +35,7 @@ class E2eSeeder extends Seeder
                 [
                     'name' => explode('@', $email)[0],
                     'password' => Hash::make('1234'),
-                    'role' => 'fds_staff',
+                    'role' => 'junior_botanist',
                     'status' => $status,
                 ],
             );

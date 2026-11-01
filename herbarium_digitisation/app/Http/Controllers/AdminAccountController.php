@@ -101,7 +101,7 @@ class AdminAccountController extends Controller
         $validated = $request->validate([
             'name'     => ['required', 'string', 'max:255'],
             'email'    => ['required', 'string', 'email:rfc', 'max:254', 'unique:users,email'],
-            'role'     => ['required', Rule::in(['admin', 'fds_staff'])],
+            'role'     => ['required', Rule::in(['admin', 'junior_botanist', 'senior_botanist'])],
         ]);
 
         $user = User::create([
@@ -143,7 +143,7 @@ class AdminAccountController extends Controller
     {
         $request->validate([
             'name'          => ['required', 'string', 'max:255'],
-            'role'          => ['required', Rule::in(['admin', 'fds_staff'])],
+            'role'          => ['required', Rule::in(['admin', 'junior_botanist', 'senior_botanist'])],
             'status'        => ['required', Rule::in(['active', 'inactive'])],
             'photo'         => ['nullable', 'image', 'max:2048'],
             'remove_photo'  => ['nullable', 'boolean'],

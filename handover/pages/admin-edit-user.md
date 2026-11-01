@@ -33,7 +33,7 @@ columns' origin. Sibling create flow: [`admin-create-user.md`](admin-create-user
 [Submit "Save changes"]
   --> PUT /admin/users/{id}  (multipart -- photo may be attached)
   --> AdminAccountController::update()  [line 142]
-  --> validate: name required, role in[admin,fds_staff], status in[active,inactive], photo nullable image, remove_photo nullable bool
+  --> validate: name required, role in[admin,junior_botanist,senior_botanist], status in[active,inactive], photo nullable image, remove_photo nullable bool
         -- NO self-edit guard -- an admin can submit this form against their own user_id, see deep-dive
   --> $user->fill(['name','role','status'])
   --> if photo: delete old `profile_photo` key on SeaweedFS, store new one  [SeaweedFS, `profile-photos/` prefix]
@@ -50,7 +50,7 @@ columns' origin. Sibling create flow: [`admin-create-user.md`](admin-create-user
 | Avatar / summary card (name, email, role, status badge, created date) | `user` Inertia prop, live-reflects unsaved form `data` for name/role/status | Photo preview uses a local blob URL until actually submitted |
 | Name field | Editable, `name` required on submit | |
 | Email field | **Read-only** (`disabled` input, not included in `update()`'s validation or `$user->fill()`) | Changing a user's email is not possible from this page at all — contrast with `/profile`'s/`/settings/profile`'s self-service email edit ([`profile.md`](profile.md)) |
-| Role select (`fds_staff`/`admin`) | Editable `<Select>` | See deep-dive — no self-demotion guard |
+| Role select (`junior_botanist`/`senior_botanist`/`admin`) | Editable `<Select>` | See deep-dive — no self-demotion guard |
 | Status select (`active`/`inactive` only — no `pending` option) | Editable `<Select>` | This page cannot be used to approve a pending request; that's exclusively `admin-dashboard.md`'s approve action. It's the only way to deactivate an already-active user, though |
 | Password | **Not present on this page at all** | No "reset password" / "send reset link" action here — contrast with `admin-create-user.md`'s invitation email on creation. An existing user's forgotten password has no admin-initiated recovery path from this page |
 | Two-factor authentication | **Not present on this page at all** | No admin-side "disable this user's 2FA" recovery option, unlike the self-service paths in `profile.md`/`settings-two-factor.md` |
@@ -76,7 +76,7 @@ traced through the actual global middleware registration rather than assumed:
   [`EnsureUserIsActive.php:16-19`](../../herbarium_digitisation/app/Http/Middleware/EnsureUserIsActive.php#L16))
   and redirects to `/login` with "Your account has been deactivated. Please contact an
   administrator." — which is unhelpful if they were the only admin.
-- **Self-demotion (`admin` → `fds_staff`) is a softer lockout.** The same
+- **Self-demotion (`admin` → `junior_botanist`/`senior_botanist`) is a softer lockout.** The same
   redirect-to-`admin_dashboard` response is itself gated by `is_admin`
   ([`EnsureUserIsAdmin.php:13-15`](../../herbarium_digitisation/app/Http/Middleware/EnsureUserIsAdmin.php#L13)),
   which silently redirects (not a 403/error) to the ordinary `dashboard` route for

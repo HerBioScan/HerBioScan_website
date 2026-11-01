@@ -5,6 +5,7 @@ import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { useTranslation } from '@/lib/i18n';
+import { roleLabelKey } from '@/lib/roles';
 import {
   UserPlus,
   Search,
@@ -325,13 +326,13 @@ export default function AdminDashboard() {
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((user: { id: number; name: string; email: string; role: 'admin' | 'fds_staff'; status: 'active' | 'inactive' | 'pending'; createdAt: string }) => (
+                filteredUsers.map((user: { id: number; name: string; email: string; role: 'admin' | 'junior_botanist' | 'senior_botanist'; status: 'active' | 'inactive' | 'pending'; createdAt: string }) => (
                   <tr key={user.id}>
                     <td>
                       <UserName>{user.name}</UserName>
                       <UserEmail>{user.email}</UserEmail>
                     </td>
-                    <td>{user.role === 'admin' ? t('profile.admin') : t('profile.fdsStaff')}</td>
+                    <td>{t(roleLabelKey(user.role))}</td>
                     <td>
                       <StatusBadge $inline $tone={user.status === 'pending' ? 'warning' : user.status}>
                         {t(`admin.status.${user.status}`)}

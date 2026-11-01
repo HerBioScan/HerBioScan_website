@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
     Http::fake();
-    $this->owner = User::factory()->create(['role' => 'fds_staff', 'status' => 'active']);
-    $this->other = User::factory()->create(['role' => 'fds_staff', 'status' => 'active']);
+    $this->owner = User::factory()->create(['role' => 'junior_botanist', 'status' => 'active']);
+    $this->other = User::factory()->create(['role' => 'senior_botanist', 'status' => 'active']);
 });
 
 function pendingReviewJobFor(User $user, string $externalId): ExtractJob
@@ -97,7 +97,7 @@ it('A10: does not let a staff user promote themselves through the profile form',
         'status' => 'active',
     ]);
 
-    expect($this->other->fresh()->role)->toBe('fds_staff');
+    expect($this->other->fresh()->role)->toBe('senior_botanist');
 })->group('security-findings');
 
 it('A10: keeps staff users out of the admin pipeline settings', function () {

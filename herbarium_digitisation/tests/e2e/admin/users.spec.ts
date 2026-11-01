@@ -57,7 +57,7 @@ test('edit user: email is locked, role and status can change', async ({ page }) 
     await expect(page.getByPlaceholder('email@example.com')).toBeDisabled();
     await page.getByPlaceholder('Full name').fill('E2E Renamed');
     const [role, status] = await page.locator('select').all();
-    await role.selectOption('fds_staff');
+    await role.selectOption('junior_botanist');
     await status.selectOption('inactive');
     await page.getByRole('button', { name: 'Save Changes' }).click();
 

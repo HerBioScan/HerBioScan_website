@@ -38,6 +38,7 @@ import type {Locale} from '@/hooks/use-locale';
 import { useServiceStatus } from '@/hooks/use-service-status';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { useTranslation } from '@/lib/i18n';
+import { roleLabelKey } from '@/lib/roles';
 import { passwordRequirements } from '@/lib/passwordUtils';
 import {
     SERVICE_ICONS,
@@ -1105,11 +1106,7 @@ export default function ProfilePage() {
                                     <FieldWrapper>
                                         <ShieldCheck size={18} />
                                         <Input
-                                            value={
-                                                user?.role === 'admin'
-                                                    ? t('profile.admin')
-                                                    : t('profile.fdsStaff')
-                                            }
+                                            value={t(roleLabelKey(user?.role))}
                                             readOnly
                                             $readOnly
                                         />

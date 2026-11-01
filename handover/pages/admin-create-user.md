@@ -22,12 +22,12 @@ columns (also noted in
 [Page load]
   --> GET /admin/users/create
   --> AdminAccountController::create()  [line 91] -- Inertia::render, zero props
-  --> empty form: name, email, role (defaults to 'fds_staff')
+  --> empty form: name, email, role (defaults to 'junior_botanist')
 
 [Submit form]
   --> POST /admin/users  (useForm.post, no client-side pre-validation beyond `type="email"`)
   --> AdminAccountController::store()  [line 99]
-  --> $request->validate(['name', 'email' => unique:users,email, 'role' => in:admin,fds_staff])
+  --> $request->validate(['name', 'email' => unique:users,email, 'role' => in:admin,junior_botanist,senior_botanist])
   --> User::create([..., 'password' => Hash::make(Str::random(40)), 'status' => 'active', 'email_verified_at' => now()])  [Postgres]
         -- status is 'active' immediately -- see deep-dive, this SKIPS the pending-approval queue admin-dashboard.md documented
   --> $user->notify(NewAccountInvitation(Password::createToken($user)))  -- emails a password.reset link, 60-min expiry
@@ -39,7 +39,7 @@ columns (also noted in
 | Section | Source | Notes |
 | --- | --- | --- |
 | Name / Email fields | Bare form state, no defaults | Nothing pre-filled |
-| Role `<select>` (fds_staff / admin) | Hardcoded two options in JSX ([line 190-191](../../herbarium_digitisation/resources/js/pages/admin/create_user.tsx#L190)) | See deep-dive — no extra confirmation for picking `admin` |
+| Role `<select>` (junior_botanist / senior_botanist / admin) | Hardcoded three options in JSX ([line 190-191](../../herbarium_digitisation/resources/js/pages/admin/create_user.tsx#L190)) | See deep-dive — no extra confirmation for picking `admin` |
 | "An invite email will be sent" note (`admin.inviteNote`) | Static i18n string | Accurately describes what `store()` actually does |
 | Validation errors | Server-side only (`errors.name`/`.email`/`.role`) | No client-side pre-check beyond the email input's native `type="email"` |
 

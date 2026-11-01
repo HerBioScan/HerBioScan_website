@@ -81,7 +81,7 @@ The actual live registration path is a separate, custom controller —
 wired at `POST /register`
 ([`routes/web.php:179`](../../herbarium_digitisation/routes/web.php#L179)) — which
 collects **only an email** (no name/password form fields), derives a placeholder name
-from the email's local part, sets a random unguessable password, `role: 'fds_staff'`,
+from the email's local part, sets a random unguessable password, `role: 'junior_botanist'`,
 and explicitly `status: 'pending'`. That's what populates this page's queue. Login
 itself is also handled by this same custom `AuthController::login()`
 ([line 45](../../herbarium_digitisation/app/Http/Controllers/AuthController.php#L45)),

@@ -4,6 +4,7 @@ import { Link, usePage, useForm } from '@inertiajs/react';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { useTranslation } from '@/lib/i18n';
+import { roleLabelKey } from '@/lib/roles';
 import {
   ArrowLeft,
   Camera,
@@ -30,7 +31,7 @@ type EditableUser = {
   id: number;
   name: string;
   email: string;
-  role: 'admin' | 'fds_staff';
+  role: 'admin' | 'junior_botanist' | 'senior_botanist';
   status: 'active' | 'inactive';
   createdAt: string | null;
   profilePhotoUrl: string | null;
@@ -396,7 +397,7 @@ export default function EditUserPage() {
               <SummaryDetails>
                 <SummaryRow>
                   <span>{t('admin.role')}</span>
-                  <span>{data.role === 'admin' ? t('profile.admin') : t('profile.fdsStaff')}</span>
+                  <span>{t(roleLabelKey(data.role))}</span>
                 </SummaryRow>
                 <SummaryRow>
                   <span>{t('admin.accountCreated')}</span>
@@ -456,7 +457,8 @@ export default function EditUserPage() {
                           value={data.role}
                           onChange={(e) => setData('role', e.target.value as EditableUser['role'])}
                         >
-                          <option value="fds_staff">{t('profile.fdsStaff')}</option>
+                          <option value="junior_botanist">{t('profile.juniorBotanist')}</option>
+                          <option value="senior_botanist">{t('profile.seniorBotanist')}</option>
                           <option value="admin">{t('profile.admin')}</option>
                         </Select>
                       </FieldWrapper>

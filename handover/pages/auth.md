@@ -94,7 +94,7 @@ missed. The one place this *isn't* inert is `/email/verify*`, covered in Failure
         name: Str::before(email, '@'),          -- placeholder name, no name field collected
         email,
         password: Hash::make(Str::random(40)),   -- unguessable, admin sets it later
-        role: 'fds_staff',
+        role: 'junior_botanist',
         status: 'pending',                       [Postgres, users table]
       })
   --> back()  -- same page, setSubmitted(true) client-side, no redirect

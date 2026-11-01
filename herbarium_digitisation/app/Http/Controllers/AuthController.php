@@ -35,7 +35,7 @@ class AuthController extends Controller
             'name'     => Str::before($validated['email'], '@'),
             'email'    => $validated['email'],
             'password' => Hash::make(Str::random(40)),
-            'role'     => 'fds_staff',
+            'role'     => 'junior_botanist',
             'status'   => 'pending',
         ]);
 

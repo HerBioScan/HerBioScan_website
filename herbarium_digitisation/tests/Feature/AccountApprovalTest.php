@@ -60,7 +60,7 @@ test('approve and decline only work on pending accounts', function () {
 });
 
 test('non-admins cannot approve requests', function () {
-    $staff = User::factory()->create(['role' => 'fds_staff', 'status' => 'active']);
+    $staff = User::factory()->create(['role' => 'junior_botanist', 'status' => 'active']);
     $pending = User::factory()->create(['status' => 'pending']);
 
     $this->actingAs($staff)->post("/admin/users/{$pending->user_id}/approve");
