@@ -20,9 +20,7 @@ class PredictionDashboardController extends Controller
         $perPage = min(max((int) $request->integer('per_page', 9), 1), 200);
         $filter = (string) $request->query('filter', 'all');
 
-        $visible = fn ($query) => $query->where(
-            fn ($q) => $q->where('user_id', Auth::id())->orWhere('is_shared', true)
-        );
+        $visible = fn ($query) => $query->visibleTo($request->user());
 
         // Per-category totals for the filter pills, independent of filter and page.
         $counts = ['successful' => 0, 'processing' => 0, 'failed' => 0];

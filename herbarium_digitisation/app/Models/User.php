@@ -55,6 +55,15 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     }
+
+    /**
+     * Whether this user may see other people's identification jobs that were
+     * marked shared. Junior botanists are restricted to their own jobs.
+     */
+    public function canViewSharedJobs(): bool
+    {
+        return $this->role !== 'junior_botanist';
+    }
 }
 // class User extends Authenticatable
 // {

@@ -30,6 +30,20 @@ class IdentificationRequest extends Model
     ];
 
     /**
+     * Rows the user may see: their own, plus shared ones when their role allows it.
+     */
+    public function scopeVisibleTo($query, User $user)
+    {
+        return $query->where(function ($q) use ($user) {
+            $q->where('user_id', $user->getKey());
+
+            if ($user->canViewSharedJobs()) {
+                $q->orWhere('is_shared', true);
+            }
+        });
+    }
+
+    /**
      * Include virtual URL attributes when converting model to JSON / Array
      */
     protected $appends = [

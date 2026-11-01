@@ -25,7 +25,9 @@ history only** — `IdentificationRequest` rows, filtered to the current user (o
   --> fetchDashboard()  [history.tsx:447]
   --> GET /api/identification-dashboard?per_page=9&page={pageRaw}&filter={activeFilter}
   --> PredictionDashboardController::index()  [PredictionDashboardController.php:18]
-        |-- $visible = user_id = auth()->id() OR is_shared = true   [Postgres]
+        |-- $visible = IdentificationRequest::visibleTo($user)   [Postgres]
+        |              own jobs, plus is_shared jobs unless User::canViewSharedJobs() is false
+        |              (junior_botanist = owner-only; senior_botanist/admin also see shared)
         |-- query 1: counts per category (successful/processing/failed/all), GROUP BY status,
         |            computed over the FULL visible set regardless of the active filter/page
         |            -- always 2 queries per fetch, independent of what's on screen

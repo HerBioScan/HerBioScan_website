@@ -95,6 +95,7 @@ class PredictController extends Controller
     public function status($id)
     {
         $request = IdentificationRequest::with('predictions')
+            ->visibleTo(Auth::user())
             ->findOrFail($id);
 
         return response()->json([
