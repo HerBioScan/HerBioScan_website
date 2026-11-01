@@ -99,10 +99,11 @@ from the thing the user actually experiences:
 - `logGeneration()`'s response includes the new row's `id` ([line 132](../../herbarium_digitisation/app/Http/Controllers/LabelController.php#L132))
   but the frontend never reads it — not wired to anything (e.g. no "undo"/"view this
   generation" link).
-- The History table is intentionally **not** scoped to the current user
-  (`generatedByUser` is included for display, but the query has no `where`) — it's a
-  shared team-wide log, same design intent as `herbarium_sheet_edits` per the
-  controller's own comment ([line 137-138](../../herbarium_digitisation/app/Http/Controllers/LabelController.php#L137)).
+- The History table is a shared team-wide log (same design intent as
+  `herbarium_sheet_edits`) **except for junior botanists**: when
+  `User::canViewSharedJobs()` is false, `history()` adds
+  `where('generated_by', <me>)`, so they only see labels they generated. Senior
+  botanists and admins still see everyone's.
 
 ## Failure cases (verified, not hypothetical)
 

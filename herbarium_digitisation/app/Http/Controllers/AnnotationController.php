@@ -30,9 +30,12 @@ class AnnotationController extends Controller
      */
     public function index(Request $request): Response
     {
+        $user = $request->user();
+
         $annotations = OcrAnnotation::query()
             ->with('annotator:user_id,name')
             ->where('status', 'saved')
+            ->when(! $user->canViewSharedJobs(), fn ($q) => $q->where('annotator_id', $user->user_id))
             ->latest()
             ->get()
             ->map(fn (OcrAnnotation $annotation) => [
@@ -51,7 +54,7 @@ class AnnotationController extends Controller
             'annotations' => $annotations,
             'batches'     => AnnotationBatch::summariesFor($request->user()->user_id),
             'openAnnotation' => $sheetId
-                ? $this->openOrCreateForSheet($sheetId, $request->user()->user_id)
+                ? $this->openOrCreateForSheet($sheetId, $user->user_id, ! $user->canViewSharedJobs())
                 : null,
         ]);
     }
@@ -62,7 +65,7 @@ class AnnotationController extends Controller
      * source image's raw OCR text — so opening "edit" on a specimen always
      * lands straight in the editor instead of an empty form.
      */
-    private function openOrCreateForSheet(int $sheetId, int $userId): ?array
+    private function openOrCreateForSheet(int $sheetId, int $userId, bool $ownOnly = false): ?array
     {
         $sheet = HerbariumSheets::with('sourceImage')->find($sheetId);
 
@@ -70,7 +73,10 @@ class AnnotationController extends Controller
             return null;
         }
 
-        $annotation = OcrAnnotation::where('herbarium_sheet_id', $sheetId)->latest()->first();
+        $annotation = OcrAnnotation::where('herbarium_sheet_id', $sheetId)
+            ->when($ownOnly, fn ($q) => $q->where('annotator_id', $userId))
+            ->latest()
+            ->first();
 
         if (!$annotation) {
             $annotation = OcrAnnotation::create([
@@ -142,11 +148,14 @@ class AnnotationController extends Controller
      * + concat.jpg/original.jpg alongside a labels.json), built fresh on each
      * request and deleted from local disk immediately after it's sent.
      */
-    public function export(): BinaryFileResponse
+    public function export(Request $request): BinaryFileResponse
     {
+        $user = $request->user();
+
         $annotations = OcrAnnotation::query()
             ->with('annotator:user_id,name')
             ->where('status', 'saved')
+            ->when(! $user->canViewSharedJobs(), fn ($q) => $q->where('annotator_id', $user->user_id))
             ->orderBy('annotation_id')
             ->get();
 
@@ -616,11 +625,20 @@ class AnnotationController extends Controller
 
     /**
      * Annotations that belong to a batch can only be touched by the batch's
-     * owner; standalone annotations stay open to everyone as before.
+     * owner. Standalone annotations stay open to everyone, except for users who
+     * can't view shared work (junior botanists), who are limited to their own.
      */
     private function authorizeBatchOwner(Request $request, OcrAnnotation $annotation): void
     {
         if ($annotation->batch_id === null) {
+            $user = $request->user();
+
+            abort_unless(
+                $user->canViewSharedJobs() || $annotation->annotator_id === $user->user_id,
+                403,
+                'This annotation belongs to another user.',
+            );
+
             return;
         }
 

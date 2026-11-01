@@ -138,6 +138,8 @@ specimen deep link (see deep-dive).
 | Read (`show`)/Update/Delete/`exportOne` | `authorizeBatchOwner()` short-circuits to "allow" whenever `batch_id === null` ([`AnnotationController.php:621-625`](../../herbarium_digitisation/app/Http/Controllers/AnnotationController.php#L621)) — **any signed-in user can view, edit, or delete any other user's standalone annotation by guessing/incrementing its numeric id** | `authorizeOwner()`/`authorizeBatchOwner()` both check `owner_id === current user` and 403 otherwise |
 | Full export | `export()` zips every saved annotation app-wide, regardless of who's downloading | `exportBatch()` explicitly checks `owner_id` first |
 
+> **Update (role split):** for `junior_botanist` (`User::canViewSharedJobs()` is false), `index()`, `export()`, `openOrCreateForSheet()` and `authorizeBatchOwner()` are limited to `annotator_id === current user`. Senior botanists and admins keep the behaviour in this table.
+
 This is explicitly a **design choice captured in a comment**, not an oversight that
 slipped through: `authorizeBatchOwner()`'s own docblock says "standalone annotations
 stay open to everyone **as before**"

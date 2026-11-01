@@ -134,12 +134,16 @@ class LabelController extends Controller
 
     /**
      * List past label generations, most recent first, for the History screen.
-     * Shared across all users (not scoped to the current one) so it reads as
-     * a team-wide audit trail, same spirit as herbarium_sheet_edits.
+     * Team-wide audit trail (same spirit as herbarium_sheet_edits), except for
+     * users who can't view shared work (junior botanists): they only see the
+     * labels they generated themselves.
      */
-    public function history(): JsonResponse
+    public function history(Request $request): JsonResponse
     {
+        $user = $request->user();
+
         $history = LabelGeneration::query()
+            ->when(! $user->canViewSharedJobs(), fn ($q) => $q->where('generated_by', $user->user_id))
             ->with(['generatedByUser:user_id,name'])
             ->orderByDesc('generated_at')
             ->limit(200)

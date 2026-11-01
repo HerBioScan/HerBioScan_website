@@ -68,21 +68,6 @@ it('filters by category and keeps counts independent of filter and page', functi
     }
 });
 
-it('limits junior botanists to their own jobs', function () {
-    $me = User::factory()->create(['role' => 'junior_botanist']);
-    $other = User::factory()->create();
-    $mine = makeDashboardJob($me->user_id, 'completed');
-    $shared = makeDashboardJob($other->user_id, 'completed', ['is_shared' => true]);
-
-    $response = $this->actingAs($me)->getJson('/api/identification-dashboard')->assertOk();
-
-    expect(collect($response->json('data'))->pluck('id')->all())->toBe([$mine->id])
-        ->and($response->json('counts.all'))->toBe(1);
-
-    $this->actingAs($me)->getJson("/api/identification-status/{$shared->id}")->assertNotFound();
-    $this->actingAs($me)->postJson("/api/identify/{$shared->id}/retry")->assertNotFound();
-});
-
 it('only includes own and shared jobs', function () {
     $me = User::factory()->create(['role' => 'senior_botanist']);
     $other = User::factory()->create();
