@@ -890,7 +890,7 @@ class DigitisationController extends Controller
         $artifact = $job->artifacts()->where('artifact_id', $artifactId)->first();
         if (!$artifact || !$artifact->isStored()) {
             return response()->json([
-                'message' => 'Segmented artifact not available.',
+                'message' => 'Segmented artefact not available.',
             ], 404);
         }
 
@@ -899,14 +899,14 @@ class DigitisationController extends Controller
 
         if (!$disk->exists($path)) {
             return response()->json([
-                'message' => 'Segmented artifact file is missing on disk.',
+                'message' => 'Segmented artefact file is missing on disk.',
             ], 404);
         }
 
         $stream = $disk->readStream($path);
         if (!is_resource($stream)) {
             return response()->json([
-                'message' => 'Failed to read segmented artifact file.',
+                'message' => 'Failed to read segmented artefact file.',
             ], 500);
         }
 

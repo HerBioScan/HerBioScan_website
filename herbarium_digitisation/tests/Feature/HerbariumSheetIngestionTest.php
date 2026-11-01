@@ -108,7 +108,7 @@ it('still saves the sheet without a plant and returns a warning when the species
 
     $response->assertOk();
     expect($response->json('herbarium_sheet_id'))->not->toBeNull();
-    expect($response->json('sheet_warning'))->toContain('not recognized');
+    expect($response->json('sheet_warning'))->toContain('not recognised');
     expect(HerbariumSheets::where('source_image_id', $image->image_id)->first()->plant_id)->toBeNull();
 
     // The OCR edit itself is still saved regardless of sheet publishing.

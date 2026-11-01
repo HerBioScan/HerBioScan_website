@@ -122,7 +122,7 @@ class PredictController extends Controller
         if ($resolution === null) {
             return response()->json([
                 'success' => false,
-                'error' => 'Species name not recognized in the World Flora Online registry.',
+                'error' => 'Species name not recognised in the World Flora Online registry.',
             ], 422);
         }
 
