@@ -86,15 +86,15 @@ export const ms: Dictionary = {
                 stages: {
                     extraction: {
                         title: 'Lapisan Pengekstrakan Data',
-                        desc: 'Spesimen diimbas dalam kotak kawalan silau. OCR + LLM mengekstrak metadata label, dan pembelajaran mendalam menyegmen serta mengukur daun. Hasil disimpan dalam pangkalan data spatial-relasi pusat.',
+                        desc: 'Spesimen difoto dengan pembetulan warna dan praproses. OCR + LLM mengekstrak metadata label, dan model khusus menyegmen serta mengukur daun. Hasil disimpan dalam pangkalan data pusat bersama data persekitaran GBIF, CHELSA dan ISRIC.',
                     },
                     information: {
                         title: 'Lapisan Maklumat',
-                        desc: 'Rekod pangkalan data melatih model pengecaman spesies. Digabungkan dengan data CHELSA, ISRIC dan GBIF, ia menggerakkan pemodelan taburan spesies dan unjuran masa depan.',
+                        desc: 'Rekod pangkalan data melatih model pembelajaran mesin untuk pengecaman spesies tumbuhan. Digabungkan dengan data GBIF, CHELSA dan ISRIC, ia menggerakkan pemodelan taburan spesies, manakala analitik data merumuskan koleksi.',
                     },
                     knowledge: {
                         title: 'Lapisan Pengetahuan',
-                        desc: 'Pengecaman spesies, data ciri dan peta taburan menyokong perancangan pemuliharaan, pemantauan biodiversiti dan analitik impak iklim.',
+                        desc: 'Pengecaman spesies, peta taburan dan analitik koleksi menyokong perancangan pemuliharaan, pemantauan biodiversiti dan analitik impak iklim.',
                     },
                 },
             },

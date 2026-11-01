@@ -84,15 +84,15 @@ export const en = {
                 stages: {
                     extraction: {
                         title: 'Data Extraction Layer',
-                        desc: "Specimens are scanned in a glare-controlled box. OCR + LLM extract label metadata, and specialized models segments and measures leaves. Results are stored in a central spatial-relational database.",
+                        desc: 'Specimens are photographed with colour correction and preprocessing. OCR + LLM extract label metadata, and specialised models segment and measure leaves. Results are stored in a central database alongside GBIF, CHELSA and ISRIC environmental data.',
                     },
                     information: {
                         title: 'Information Layer',
-                        desc: "Database records train species identification models. Combined with CHELSA, ISRIC and GBIF data, they power species distribution modelling and future projections.",
+                        desc: 'Database records train machine learning models for plant species identification. Combined with GBIF, CHELSA and ISRIC data, they power species distribution modelling, while data analytics summarises the collection.',
                     },
                     knowledge: {
                         title: 'Knowledge Layer',
-                        desc: "Species identification, trait data and distribution maps support conservation planning, biodiversity monitoring and climate impact analytics.",
+                        desc: 'Species identification, distribution maps and collection analytics support conservation planning, biodiversity monitoring and climate impact analytics.',
                     },
                 },
             },
@@ -134,7 +134,7 @@ export const en = {
             },
             initiative: {
                 title: 'About the Initiative',
-                body1: 'The platform integrates custom-trained Optical Character Recognition (OCR) systems and automated parsing workflows to handle dense labels smoothly. Backed by cutting-edge cross-domain computer vision modeling, it links contemporary field research directly with catalogued herbarium sheets to streamline biodiversity workflows.',
+                body1: 'The platform integrates custom-trained Optical Character Recognition (OCR) systems and automated parsing workflows to handle dense labels smoothly. Backed by cutting-edge cross-domain computer vision modelling, it links contemporary field research directly with catalogued herbarium sheets to streamline biodiversity workflows.',
                 body2: 'By rendering legacy collections fully open and searchable, the system accelerates scientific output for global taxonomists, regional conservation groups, and ecological educators dedicated to mapping and tracking critical forest distributions.',
             },
             metadata: {
@@ -480,7 +480,7 @@ export const en = {
     },
     identification: {
         title: 'Species Identification',
-        subtitle: 'Analyze and Save Specimen Data',
+        subtitle: 'Analyse and Save Specimen Data',
         whatDoTheseMean: 'What do these mean?',
         hideExplanation: 'Hide explanation',
         rawImage: 'Raw Image',
@@ -538,11 +538,11 @@ export const en = {
         keepTypingToNarrow: 'Keep typing to narrow the list…',
         checkingSpecies: 'Checking species…',
         notRecognized:
-            'Not recognized in the World Flora Online registry — confirming this will register it as a new species.',
+            'Not recognised in the World Flora Online registry — confirming this will register it as a new species.',
         synonymOf: 'Synonym of:',
         unknown: 'Unknown',
         acceptedName: 'Accepted name:',
-        recognizedName: 'Recognized name',
+        recognizedName: 'Recognised name',
         unplaced: '(unplaced in current classification)',
         otherSynonyms: 'Other synonyms:',
         modelCoverage: 'Model coverage:',
@@ -1076,7 +1076,7 @@ export const en = {
         },
     },
     ocrResults: {
-        subtitle: 'Analyze and Save Specimen Data',
+        subtitle: 'Analyse and Save Specimen Data',
         job: 'Job',
         images: 'Images',
         imagesSummary: '{{uploaded}} uploaded · {{accepted}} accepted · {{rejected}} rejected',
