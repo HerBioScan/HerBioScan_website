@@ -115,7 +115,7 @@ this page and going back to `/digitisation`**.
 | Job grid (pending-review / standard cards) | Same endpoint's `data` array, paginated server-side | See dataflow graph — split into two card components by `getJobCategory()` |
 | "Review & Start" modal | `GET /api/digitisation/jobs/{id}/status`, polled every 4s while open | Duplicates the rotate/accept-reject/submit UI `digitisation.md` already documented on the upload page itself |
 | OCR/HerbaScan progress bars + "View details" links | Same job-list payload (`ocr_progress_step`/`herbascan_progress_step` → `serviceProgressPercent()`) | Pure navigation, no extra fetch on click |
-| Segmentation-unreviewed banner | Same payload (`segmentation_unreviewed_count`/`segmentation_review_url`) | `url` pre-gated server-side to owner/admin only |
+| Segmentation-unreviewed banner | Same payload (`segmentation_unreviewed_count`/`segmentation_review_url`) | `url` pre-gated server-side to any signed-in user, not owner/admin — `isViewableBy()` is just `$user !== null` (see [`segmentation-review.md`](segmentation-review.md)'s deep-dive); editing on that page is what's actually owner/admin-gated |
 | "Retry" / "Remove Job" buttons | `POST .../retry` / `DELETE /api/digitisation/jobs/{id}` | See dataflow graph |
 | Pagination control | Client-computed from `serverCounts`/`PAGE_SIZE` (9) | No separate fetch — reuses whatever page was already loaded/prefetched |
 

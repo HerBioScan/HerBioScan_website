@@ -205,6 +205,23 @@ WebSocket event with a polling fallback (see dataflow graph).
    — so the later-registered, `auth`-gated `web.php` route wins and the `api.php`
    originals are unreachable dead code, not a live bypass. Verified by reading the
    framework source, not by an actual request.
+8. **`status()` is the one endpoint on this page with no ownership check — a partial
+   IDOR, narrower than the ones found elsewhere in the digitisation pipeline.**
+   `identify()`, `retry()`, and `confirmIdentification()` all correctly scope by
+   `IdentificationRequest::where('user_id', Auth::id())`
+   ([`PredictController.php:65`](../../herbarium_digitisation/app/Http/Controllers/PredictController.php#L65),
+   [114](../../herbarium_digitisation/app/Http/Controllers/PredictController.php#L114)) —
+   but `status($id)`
+   ([`PredictController.php:95-98`](../../herbarium_digitisation/app/Http/Controllers/PredictController.php#L95))
+   is a bare `IdentificationRequest::with('predictions')->findOrFail($id)`, no
+   `user_id` filter at all. Any authenticated user who guesses/increments an
+   `IdentificationRequest` id can poll `GET /api/identification-status/{id}` and read
+   another user's full record — predicted/corrected species, confidence scores, a
+   signed `heatmap_url`, everything `toArray()` exposes. It's **read-only** (can't
+   retry or confirm someone else's job, those two stay properly scoped), which is why
+   this is narrower than `digitisation1.md`/`job.md`'s read-and-write IDOR on the
+   digitisation pipeline, but it's the same unscoped-lookup pattern. Confirmed by
+   reading the method body; not reproduced live.
 
 ## Shared chrome
 
