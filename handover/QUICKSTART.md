@@ -76,7 +76,10 @@ python fetch_models.py                # fetch it
 python fetch_models.py --images       # ~2.1 GB: herbarium-sheets + field-photos originals
 #    fetch_models.py does NOT fetch seeder_image_mapping.csv, which the seeders
 #    use to link each sheet row to its image. It sits at the root of the same
-#    Hugging Face repo; without it every sheet_original_path is seeded as NULL:
+#    Hugging Face repo; without it every sheet_original_path is seeded as NULL. The util\ folder isn't
+#    in git (a fresh clone has no app\Console\util) and shutil.copy won't create it,
+#    so make it first or the copy fails with FileNotFoundError:
+New-Item -ItemType Directory -Force herbarium_digitisation\app\Console\util | Out-Null
 python -c "from huggingface_hub import hf_hub_download; import shutil; shutil.copy(hf_hub_download('BlueSR/HerbaScan_Weights', 'seeder_image_mapping.csv'), r'herbarium_digitisation\app\Console\util\seeder_image_mapping.csv')"
 Test-Path herbarium_digitisation\app\Console\util\seeder_image_mapping.csv   # must print True
 
@@ -90,15 +93,20 @@ docker compose up -d
 $env:SEED_DATA='true'; docker compose up migrate; Remove-Item Env:SEED_DATA
 ```
 
-Check it worked -- the second number should be 500, not 0 (the homepage gallery needs thumbnails):
-
 ```powershell
+# Check it worked -- with_original and with_thumb should be 500, not 0 (the
+# homepage gallery needs thumbnails):
 docker compose exec -T pgsql psql -U postgres -d herbarium_db -c "select count(*) sheets, count(sheet_original_path) with_original, count(sheet_thumbnail_path) with_thumb from herbarium_sheets;"
 ```
 
-If you already seeded without the images and the CSV (empty homepage gallery, `with_original` = 0): don't re-run the seed on top of the existing rows -- `db:seed` duplicates them. Do steps 3's `--images` and CSV download, then drop only the Postgres volume and seed once. The images themselves are uploaded to SeaweedFS by the same `SEED_DATA` run (`storage:migrate-to-s3`), so nothing else is needed. This deletes the database, including any jobs you've run, so only do it on a fresh setup:
-
 ```powershell
+# RECOVERY ONLY -- skip this block if the check above showed 500.
+# If you already seeded without the images and the CSV (empty homepage gallery,
+# with_original = 0): don't re-run the seed on top of the existing rows -- db:seed
+# duplicates them. Do step 3's --images and CSV download first, then drop only the
+# Postgres volume and seed once. The images are uploaded to SeaweedFS by the same
+# SEED_DATA run (storage:migrate-to-s3), so nothing else is needed. This DELETES
+# the database, including any jobs you've run, so only do it on a fresh setup:
 Remove-Item Env:SEED_DATA -ErrorAction SilentlyContinue
 docker compose down
 docker volume rm cos40005_computing_technology_project_a_herbarium-pgdata
@@ -109,9 +117,10 @@ docker compose up -d app queue-default queue-identification reverb scheduler
 
 Done: `http://localhost:8000`, login `test@example.com` / `1234` (or `admin123@gmail.com` / `Admin123!`).
 
-Optional heavier services, once their own `.env` (step 1) and weights are in place (`--profile herbascan` also needs `python fetch_models.py --herbascan` — ~18GB, not fetched by the plain run in step 3):
-
 ```powershell
+# OPTIONAL heavier services, once their own .env (step 1) and weights are in place.
+# --profile herbascan also needs `python fetch_models.py --herbascan` (~18GB, not
+# fetched by the plain run in step 3):
 docker compose --profile id up -d              # + ai-identification (CPU by default)
 docker compose --profile dig up -d             # + ollama, digitisation-pipeline (GPU required)
 docker compose --profile herbascan up -d herbascan-api   # + HerbaScan (sibling ../HerbaScan repo, GPU required)
@@ -203,6 +212,7 @@ All confirmed live on 2026-10-28:
 - **A generated token looks wrong**: `php artisan key:generate` (no `--show`) and the Laravel-native "paste this into .env" flow assume a `.env` file exists at the app's base path — it doesn't inside the container (only injected as environment variables via `env_file`), so that command errors out there. Always use `--show`/`tinker --execute` and paste by hand, as above.
 - **S3 / image errors after changing `AWS_SECRET_ACCESS_KEY`** (`SignatureDoesNotMatch`, `InvalidAccessKeyId`): a container is still running with the old value, because containers only read `.env` when they start. Recreate `seaweedfs` and every Laravel container together (command in step 2b). There is no `s3.json` to edit in Docker; SeaweedFS rebuilds it from `herbarium_digitisation\.env` at each start.
 - **Tinker fails with "Writing to directory /var/www/.config/psysh is not allowed"** (confirmed 2026-10-29): the app container runs as `www-data`, whose home is `/var/www`, and that directory isn't writable, so tinker can't save its config. The token command in step 2 already passes `-e HOME=/tmp -e XDG_CONFIG_HOME=/tmp` to avoid it; add the same two flags to any other `docker compose run ... tinker` you try. `key:generate --show` doesn't use tinker, so it isn't affected. See `DOCKER_SETUP_ISSUES.md` issue 16.
+- **`FileNotFoundError ... seeder_image_mapping.csv` in step 3** (confirmed 2026-11-03): `herbarium_digitisation\app\Console\util\` doesn't exist on a fresh clone (git doesn't track it), and `shutil.copy` doesn't create parent folders. Run `New-Item -ItemType Directory -Force herbarium_digitisation\app\Console\util`, then repeat the download command.
 - **`docker` isn't recognised in PowerShell** (confirmed 2026-10-29): a per-user Docker Desktop install puts `docker.exe` in `%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin` without adding it to PATH. Add that folder to your user PATH and open a new terminal.
 - **The first `docker compose run ... app` takes 10-20+ minutes**: the `app` image doesn't exist yet, so it builds first (apt packages, `composer install`, `npm ci`, `npm run build` — the frontend stage alone took 13 minutes on this machine). That's a one-off; layers are cached afterwards.
 
