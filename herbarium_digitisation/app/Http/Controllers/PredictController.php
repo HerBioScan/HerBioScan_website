@@ -114,6 +114,13 @@ class PredictController extends Controller
 
         $job = IdentificationRequest::where('user_id', Auth::id())->findOrFail($request->request_id);
 
+        if ($job->is_corrected && ! Auth::user()->canChangeConfirmedSpecies()) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Only senior botanists or admins can change a confirmed species.',
+            ], 403);
+        }
+
         $resolution = $this->speciesResolver->resolveForConfirmation(
             trim($request->corrected_species),
             $job->predicted_species,

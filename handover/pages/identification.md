@@ -113,6 +113,9 @@ WebSocket event with a polling fallback (see dataflow graph).
   --> handleConfirmSpecies()  [identification.tsx:1571] -- uses requestId, or `id` in history view
   --> POST /api/confirm-identification {request_id, corrected_species}
   --> PredictController::confirmIdentification()  [PredictController.php:107]
+        -- role split: a junior_botanist may confirm once, but an already-confirmed request
+           (is_corrected) returns 403 for them (User::canChangeConfirmedSpecies()); the page
+           disables the confirm button for them in that state. Senior/admin can change it.
   --> PlantSpeciesResolutionService::resolveForConfirmation(name, predicted_species)
         -- a SIBLING method to the one DATAFLOW.md step 6 uses for digitisation -- this one
            writes ONLY to identification_requests (corrected_species/correction_note/

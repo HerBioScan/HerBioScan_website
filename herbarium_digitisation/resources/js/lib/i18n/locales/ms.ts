@@ -552,6 +552,7 @@ export const ms: Dictionary = {
         notCovered: '✗ Tidak diliputi oleh model pengecaman semasa',
         saving: 'Menyimpan...',
         confirmFinal: 'Sahkan Spesies Akhir',
+        confirmedLocked: 'Spesies ini telah disahkan. Hanya ahli botani kanan atau admin boleh mengubahnya.',
         top5: '5 Spesies Ramalan Teratas',
         uploadToStart: 'Muat naik imej untuk memulakan pengecaman',
         noProgress: 'Tiada Kemajuan',

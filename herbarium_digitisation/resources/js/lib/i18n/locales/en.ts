@@ -550,6 +550,7 @@ export const en = {
         notCovered: '✗ Not covered by the current identification model',
         saving: 'Saving...',
         confirmFinal: 'Confirm Final Species',
+        confirmedLocked: 'This species is already confirmed. Only a senior botanist or admin can change it.',
         top5: 'Top 5 Predicted Species',
         uploadToStart: 'Upload an image to start identification',
         noProgress: 'No Progress',

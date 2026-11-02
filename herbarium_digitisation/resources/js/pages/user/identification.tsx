@@ -986,6 +986,7 @@ export default function Identification() {
     const { id } = usePage().props as { id?: number };
     const isHistoryView = !!id;
     const currentUserId = (props.auth as any)?.user?.user_id;
+    const isJunior = (props.auth as any)?.user?.role === 'junior_botanist';
 
     // Job failure state
     const [jobFailed, setJobFailed] = useState(false);
@@ -2559,7 +2560,21 @@ export default function Identification() {
                                             })()}
                                         <ConfirmButton
                                             onClick={handleConfirmSpecies}
-                                            disabled={savingCorrection}
+                                            disabled={
+                                                savingCorrection ||
+                                                (isJunior &&
+                                                    Boolean(
+                                                        jobMeta?.is_corrected,
+                                                    ))
+                                            }
+                                            title={
+                                                isJunior &&
+                                                jobMeta?.is_corrected
+                                                    ? t(
+                                                          'identification.confirmedLocked',
+                                                      )
+                                                    : undefined
+                                            }
                                         >
                                             {savingCorrection
                                                 ? t('identification.saving')
@@ -2567,6 +2582,14 @@ export default function Identification() {
                                                       'identification.confirmFinal',
                                                   )}
                                         </ConfirmButton>
+                                        {isJunior &&
+                                            Boolean(jobMeta?.is_corrected) && (
+                                                <p>
+                                                    {t(
+                                                        'identification.confirmedLocked',
+                                                    )}
+                                                </p>
+                                            )}
                                     </VerificationCard>
                                 )}
                         </RightColumn>

@@ -149,6 +149,35 @@ it('returns 422 and leaves the request untouched when the species name is unreco
     expect($job->corrected_species)->toBeNull();
 });
 
+it('lets a junior botanist confirm once but not change a confirmed species', function () {
+    $junior = User::factory()->create(['role' => 'junior_botanist']);
+    PlantSpecies::create(['scientific_name' => 'Rosa chinensis Jacq.']);
+    $job = makeIdentificationRequest($junior->user_id, 'Rosa chinensis');
+
+    $this->actingAs($junior)->postJson('/api/confirm-identification', [
+        'request_id' => $job->id,
+        'corrected_species' => 'Rosa chinensis',
+    ])->assertOk();
+
+    $this->actingAs($junior)->postJson('/api/confirm-identification', [
+        'request_id' => $job->id,
+        'corrected_species' => 'Rosa chinensis',
+    ])->assertForbidden()->assertJson(['success' => false]);
+});
+
+it('lets a senior botanist change an already confirmed species', function () {
+    $senior = User::factory()->create(['role' => 'senior_botanist']);
+    PlantSpecies::create(['scientific_name' => 'Rosa chinensis Jacq.']);
+    $job = makeIdentificationRequest($senior->user_id, 'Rosa chinensis');
+
+    foreach (range(1, 2) as $_) {
+        $this->actingAs($senior)->postJson('/api/confirm-identification', [
+            'request_id' => $job->id,
+            'corrected_species' => 'Rosa chinensis',
+        ])->assertOk();
+    }
+});
+
 it('returns 404 when the identification request belongs to another user', function () {
     $owner = User::factory()->create();
     $other = User::factory()->create();
