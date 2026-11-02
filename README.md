@@ -186,13 +186,30 @@ cd app
 python cuda_check.py
 ```
 
-### 5. Run the OCR service
+### 5. Build the categorization guide's RAG index
+
+```
+cd app
+python build_guide_index.py
+```
+
+This indexes `resources/categorization_guide/{rules,examples}/*.yaml` into a local
+Chroma collection (`app/categorization_guide_db/`, gitignored) that Pass 2's guided
+LLM step retrieves from. It's not built automatically on every run of the service —
+run it once after cloning, and re-run it whenever you add or edit guide YAML. If you
+skip this, the OCR service still starts and runs fine, but silently with **no**
+RAG guidance at all (the guide fails soft on an empty collection, no error, no log).
+The Docker image bakes this same step at build time instead (see `Dockerfile`), so
+this manual step only applies to the local non-Docker dev setup. First run needs
+network access to download the `all-mpnet-base-v2` embedding model into `hf_cache/`.
+
+### 6. Run the OCR service
 
 ```
 python -m uvicorn app:app --reload --host 0.0.0.0 --port 8002
 ```
 
-### 6. Pull the LLM model and start Ollama for LLM Cross Checking
+### 7. Pull the LLM model and start Ollama for LLM Cross Checking
 
 ```
 ollama pull qwen2.5:7b-instruct
