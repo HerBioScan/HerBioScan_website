@@ -540,6 +540,7 @@ export const zh: Dictionary = {
         notCovered: '✗ 当前鉴定模型未覆盖',
         saving: '保存中...',
         confirmFinal: '确认最终物种',
+        confirmedLocked: '该物种已确认。只有高级植物学家或管理员可以更改。',
         top5: '预测物种前 5 名',
         uploadToStart: '上传图像以开始鉴定',
         noProgress: '没有进展',

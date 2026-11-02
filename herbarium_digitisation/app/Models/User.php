@@ -73,6 +73,15 @@ class User extends Authenticatable
     {
         return $this->role !== 'junior_botanist';
     }
+
+    /**
+     * Whether this user may override a species identification that was already
+     * confirmed. Junior botanists can confirm once, but not change it afterwards.
+     */
+    public function canChangeConfirmedSpecies(): bool
+    {
+        return $this->role !== 'junior_botanist';
+    }
 }
 // class User extends Authenticatable
 // {
