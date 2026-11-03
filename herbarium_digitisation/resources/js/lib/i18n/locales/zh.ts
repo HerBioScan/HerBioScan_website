@@ -1058,6 +1058,7 @@ export const zh: Dictionary = {
             institution_name: '机构',
             collector_name: '采集人',
             collection_date: '采集日期',
+            collection_date_precision: '采集日期',
         },
     },
     ocrResults: {

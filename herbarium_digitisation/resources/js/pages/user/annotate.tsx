@@ -1280,11 +1280,18 @@ export default function AdminAnnotate() {
 
             if (screen === 'job' && selectedId !== null) {
                 await finishJobEntry(selectedId);
+            } else if (linkedSheetId !== null && options?.markSaved) {
+                // Opened from a specimen's gallery card and the annotator
+                // pushed the correction onto the live sheet — go back to
+                // that sheet's own detail page rather than the catalogue.
+                router.visit(`/plant-details?sheet_id=${linkedSheetId}`);
             } else if (linkedSheetId !== null) {
-                // Opened from a specimen's gallery card — go back to it
-                // (highlighted) rather than resetting into a blank "new
-                // annotation" form, which has nothing to do with that sheet.
-                router.visit(`/species?tab=specimens&highlight=${linkedSheetId}&saved=1`);
+                // Draft save only - stay in the editor so the annotator can
+                // keep working instead of being bounced off the page.
+                setStatusMsg({
+                    type: 'success',
+                    text: payload.message || t('annotate.msg.saved'),
+                });
             } else {
                 resetForm();
                 setStatusMsg({

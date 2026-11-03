@@ -1088,6 +1088,7 @@ export const en = {
             institution_name: 'Institution',
             collector_name: 'Collector',
             collection_date: 'Collection Date',
+            collection_date_precision: 'Collection Date',
         },
     },
     ocrResults: {

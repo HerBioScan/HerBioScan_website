@@ -1110,6 +1110,7 @@ export const ms: Dictionary = {
             institution_name: 'Institusi',
             collector_name: 'Pengumpul',
             collection_date: 'Tarikh Pengumpulan',
+            collection_date_precision: 'Tarikh Pengumpulan',
         },
     },
     ocrResults: {
