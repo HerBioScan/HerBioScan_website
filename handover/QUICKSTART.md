@@ -13,21 +13,17 @@ Verified live (2026-10-28) against this repo's actual `docker-compose.yml` and `
 #    serve) on this machine, stop them first -- Docker's containers publish the
 #    same ports (8000, 8333, 8080, 9001, 9002, ...) and the two can't share them.
 
-# 1. Env files -- copy every .env.example you'll need. The base stack (no
-#    profiles) needs the first three; only add the others if you'll use that
-#    profile:
-Copy-Item .env.example .env                                               # root -- optional but recommended
-Copy-Item herbarium_digitisation\.env.example herbarium_digitisation\.env
-Copy-Item image_quality_check\.env.example image_quality_check\.env
-Copy-Item colour_correction\.env.example colour_correction\.env
-Copy-Item ai_service_identification\.env.example ai_service_identification\.env   # only for --profile id
-Copy-Item digitisation_pipeline\.env.example digitisation_pipeline\.env           # only for --profile dig
-#    HerbaScan (--profile herbascan) lives in the sibling repo ..\HerbaScan, NOT in
-#    this one. Its .env is OPTIONAL: compose loads it with `required: false` and sets
-#    the upload/output dirs, port, callback URL and token itself (the token comes
-#    from the root .env's HERBASCAN_CALLBACK_TOKEN, step 2). Only create it if you
-#    run in decoupled mode (docker-compose.decoupled.yml), which falls back to it:
-Copy-Item ..\HerbaScan\herbascan\api\.env.example ..\HerbaScan\herbascan\api\.env  # optional -- only for decoupled mode
+# 1. Env files -- .\setup-env.ps1 copies every .env.example you'll need and
+#    never overwrites one that already exists, so re-running it later (e.g.
+#    after deciding to turn on a profile) only fills in what's missing. Treat
+#    the root .env as required, not optional: skipping it is the single most
+#    common reason Reverb (realtime updates) silently stays off -- its
+#    VITE_REVERB_APP_KEY, filled in during step 2, only exists there. See
+#    "If something doesn't come up" if realtime still doesn't work after that.
+.\setup-env.ps1                              # base stack: root + herbarium_digitisation + iqc + cc
+.\setup-env.ps1 -Profiles id,dig             # add if you'll use --profile id / dig
+.\setup-env.ps1 -Profiles herbascan          # add only for decoupled mode (see below) -- in local
+                                              #   mode compose sets HerbaScan's config itself
 
 # 2. Generate APP_KEY and the callback tokens. pgsql has to be up first (every
 #    Laravel container's entrypoint waits for it before running anything), and
@@ -37,15 +33,23 @@ docker compose up -d pgsql
 docker compose run --rm --no-deps app php artisan key:generate --show
 # -> paste into herbarium_digitisation\.env as APP_KEY=base64:...
 
-docker compose run --rm --no-deps -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp app php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32))]);"
-# -> paste all five into herbarium_digitisation\.env, AND copy each matching
-#    single token into the microservice it belongs to:
+docker compose run --rm --no-deps -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp app php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32)), 'REVERB_APP_ID='.random_int(100000, 999999), 'REVERB_APP_KEY='.bin2hex(random_bytes(20)), 'REVERB_APP_SECRET='.bin2hex(random_bytes(20))]);"
+# -> paste all eight into herbarium_digitisation\.env, AND copy these out to
+#    where else they're needed:
 #      IQC_CALLBACK_TOKEN            -> image_quality_check\.env
 #      CC_CALLBACK_TOKEN             -> colour_correction\.env
 #      OCR_CALLBACK_TOKEN            -> digitisation_pipeline\.env      (--profile dig only)
 #      IDENTIFICATION_API_KEY        -> ai_service_identification\.env  (--profile id only)
 #      HERBASCAN_CALLBACK_TOKEN      -> also paste into root .env (Compose can't read it
 #                                        out of herbarium_digitisation\.env for substitution)
+#      REVERB_APP_KEY                -> also paste into root .env as VITE_REVERB_APP_KEY
+#                                        (same value, NOT REVERB_APP_SECRET). This is the one
+#                                        that silently leaves realtime off if skipped: it's a
+#                                        Vite build-time value, baked into the frontend bundle
+#                                        by `docker/app/Dockerfile`'s ARG -- setting it in .env
+#                                        after the `app` image already exists does nothing until
+#                                        you rebuild: `docker compose build app` (or add
+#                                        `--build` to step 4's `up -d` the first time through).
 
 # 2b. Optional but recommended for anything beyond a local test: replace the
 #    default SeaweedFS (S3) secret. herbarium_digitisation\.env.example ships
@@ -117,6 +121,15 @@ docker compose up -d app queue-default queue-identification reverb scheduler
 
 Done: `http://localhost:8000`, login `test@example.com` / `1234` (or `admin123@gmail.com` / `Admin123!`).
 
+For `--profile herbascan` only, do this once BEFORE the first build. The image build runs `pip install detectron2/` (it compiles the CUDA ops itself -- you don't run `setup.py`), but `..\HerbaScan\detectron2\` is gitignored, so a fresh clone doesn't have it and the build fails with "File 'detectron2/' does not exist":
+
+```powershell
+# Skip if ..\HerbaScan\detectron2\setup.py already exists. If your team has a
+# patched copy, copy that folder in instead of cloning upstream.
+if (-not (Test-Path ..\HerbaScan\detectron2\setup.py)) { git clone --depth 1 https://github.com/facebookresearch/detectron2.git ..\HerbaScan\detectron2 }
+docker compose --profile herbascan up -d --build herbascan-api   # long first build: compiles detectron2's CUDA ops
+```
+
 ```powershell
 # OPTIONAL heavier services, once their own .env (step 1) and weights are in place.
 # --profile herbascan also needs `python fetch_models.py --herbascan` (~18GB, not
@@ -131,6 +144,32 @@ Which service gives you what (a base-stack `up -d` only runs the first two):
 - **Image quality (`iqc`) and colour correction (`cc`)**: base stack.
 - **Leaf/plant measurements for a newly uploaded sheet**: produced by HerbaScan, the `herbascan` profile above. Its CSV is what the app saves into `plant_measurements` when the job completes, so with only the base stack an upload gets no measurements. It needs `python fetch_models.py --herbascan` first (large), an NVIDIA GPU, and `HERBASCAN_CALLBACK_TOKEN` in the root `.env`.
 - **Label text (OCR)**: `dig` profile. **Species identification**: `id` profile.
+
+## SDM (species distribution models) setup
+
+Optional -- powers `/species-distribution`, the specimen-detail map inset, and the `/map` range-overlay toggle. No profile and no GPU needed: it only reads pre-generated outputs that `docker-compose.yml` already bind-mounts read-only into `app`. Do this any time after step 4 (base stack up) and step 5 (seeded -- `plant_species` has to already contain the matching species, or every species comes back "[unmatched]"):
+
+```powershell
+python fetch_models.py --sdm   # ~13.6GB zip, ~13.7GB extracted -> sdm_pipeline\outputs\
+#    herbarium_digitisation\.env.example already has the right defaults
+#    (SDM_PIPELINE_OUTPUT_PATH=../sdm_pipeline/outputs, SDM_OUTPUTS_DISK=local,
+#    SDM_OUTPUTS_PREFIX=sdm) -- nothing to edit for a first run.
+docker compose exec app php artisan sdm:publish --dry-run   # preview: every species should show matched
+docker compose exec app php artisan sdm:publish             # uploads rasters + writes species_distribution_models rows
+```
+
+Optional, one-time per `outputs/` folder: shrinks each raster ~35-40x so `/species-distribution` loads in ~1s instead of ~20s. Needs a Python venv outside Docker -- these scripts aren't containerised:
+
+```powershell
+cd sdm_pipeline
+py -m venv .venv
+./.venv/Scripts/python.exe -m pip install -r requirements.txt
+./.venv/Scripts/python.exe scripts/export_web_rasters.py
+cd ..
+docker compose exec app php artisan sdm:publish --force   # re-publish; prefers the shrunk rasters automatically
+```
+
+Also optional: the map-click "Environmental Conditions" lookup needs its own precomputed grid built from a file `--sdm` doesn't fetch by default. Full steps (that, plus disk options and regenerating pipeline outputs from scratch): [`README.md`'s SDM section](../README.md#species-distribution-models-sdm) and [`sdm_pipeline/SETUP.md`](../sdm_pipeline/SETUP.md).
 
 ## Running the stack: local vs. decoupled mode
 
@@ -212,6 +251,7 @@ All confirmed live on 2026-10-28:
 - **A generated token looks wrong**: `php artisan key:generate` (no `--show`) and the Laravel-native "paste this into .env" flow assume a `.env` file exists at the app's base path — it doesn't inside the container (only injected as environment variables via `env_file`), so that command errors out there. Always use `--show`/`tinker --execute` and paste by hand, as above.
 - **S3 / image errors after changing `AWS_SECRET_ACCESS_KEY`** (`SignatureDoesNotMatch`, `InvalidAccessKeyId`): a container is still running with the old value, because containers only read `.env` when they start. Recreate `seaweedfs` and every Laravel container together (command in step 2b). There is no `s3.json` to edit in Docker; SeaweedFS rebuilds it from `herbarium_digitisation\.env` at each start.
 - **Tinker fails with "Writing to directory /var/www/.config/psysh is not allowed"** (confirmed 2026-10-29): the app container runs as `www-data`, whose home is `/var/www`, and that directory isn't writable, so tinker can't save its config. The token command in step 2 already passes `-e HOME=/tmp -e XDG_CONFIG_HOME=/tmp` to avoid it; add the same two flags to any other `docker compose run ... tinker` you try. `key:generate --show` doesn't use tinker, so it isn't affected. See `DOCKER_SETUP_ISSUES.md` issue 16.
+- **Realtime updates (Reverb) don't work even in local mode, no decoupled setup involved** (confirmed 2026-11-03): almost always a missing root `.env` -- step 1's `setup-env.ps1` only skips creating a file that already exists, but if you ran the old manual `Copy-Item .env.example .env` commands and skipped the root one because it was marked "optional", `VITE_REVERB_APP_KEY` falls back to compose's `${VITE_REVERB_APP_KEY:-}` default (empty), and an empty value explicitly means "realtime off" (see the comment in `docker-compose.yml` and `docker/app/Dockerfile`). Fix: create the root `.env`, paste in `VITE_REVERB_APP_KEY=<herbarium_digitisation\.env's REVERB_APP_KEY>` (step 2), then `docker compose build app` and `docker compose up -d app` -- a plain restart doesn't pick it up because it's baked into the frontend bundle at image-build time, not read at container start. Browser console logs "Realtime disabled: set VITE_REVERB_APP_KEY to enable Echo/Reverb" when this is the cause.
 - **`FileNotFoundError ... seeder_image_mapping.csv` in step 3** (confirmed 2026-11-03): `herbarium_digitisation\app\Console\util\` doesn't exist on a fresh clone (git doesn't track it), and `shutil.copy` doesn't create parent folders. Run `New-Item -ItemType Directory -Force herbarium_digitisation\app\Console\util`, then repeat the download command.
 - **`docker` isn't recognised in PowerShell** (confirmed 2026-10-29): a per-user Docker Desktop install puts `docker.exe` in `%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin` without adding it to PATH. Add that folder to your user PATH and open a new terminal.
 - **The first `docker compose run ... app` takes 10-20+ minutes**: the `app` image doesn't exist yet, so it builds first (apt packages, `composer install`, `npm ci`, `npm run build` — the frontend stage alone took 13 minutes on this machine). That's a one-off; layers are cached afterwards.
