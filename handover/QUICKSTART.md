@@ -43,13 +43,18 @@ docker compose run --rm --no-deps -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp app php a
 #      HERBASCAN_CALLBACK_TOKEN      -> also paste into root .env (Compose can't read it
 #                                        out of herbarium_digitisation\.env for substitution)
 #      REVERB_APP_KEY                -> also paste into root .env as VITE_REVERB_APP_KEY
-#                                        (same value, NOT REVERB_APP_SECRET). This is the one
-#                                        that silently leaves realtime off if skipped: it's a
-#                                        Vite build-time value, baked into the frontend bundle
-#                                        by `docker/app/Dockerfile`'s ARG -- setting it in .env
-#                                        after the `app` image already exists does nothing until
-#                                        you rebuild: `docker compose build app` (or add
-#                                        `--build` to step 4's `up -d` the first time through).
+#                                        (same value, NOT REVERB_APP_SECRET). Do this BEFORE
+#                                        step 4's first `docker compose up -d` -- it's a Vite
+#                                        build-time value, baked into the frontend bundle by
+#                                        `docker/app/Dockerfile`'s ARG, not read at container
+#                                        start. On a true first-time clone step 4 builds the
+#                                        `app` image fresh, so getting it into root .env by then
+#                                        is enough; if `app` was already built before you set it
+#                                        (e.g. you're fixing this after the fact), it won't take
+#                                        effect until you rebuild: `docker compose build app &&
+#                                        docker compose up -d app`. This is the one value that
+#                                        silently leaves realtime off if skipped or stale --
+#                                        no error, Reverb just never connects.
 
 # 2b. Optional but recommended for anything beyond a local test: replace the
 #    default SeaweedFS (S3) secret. herbarium_digitisation\.env.example ships
@@ -89,7 +94,10 @@ Test-Path herbarium_digitisation\app\Console\util\seeder_image_mapping.csv   # m
 
 # 4. Bring the whole base stack up -- one command correctly orders everything
 #    (pgsql -> seaweed-init -> migrate -> app/queue/reverb/scheduler, iqc/cc
-#    alongside) via depends_on:
+#    alongside) via depends_on. This also does the FIRST build of the `app`
+#    image, which is what bakes in step 2's VITE_REVERB_APP_KEY -- if you're
+#    running this `up -d` again after `app` was already built once before
+#    that key was in root .env, use `docker compose up -d --build` instead:
 docker compose up -d
 
 # 5. First time only -- seed demo accounts/sheets/thumbnails (skip on every
@@ -147,29 +155,72 @@ Which service gives you what (a base-stack `up -d` only runs the first two):
 
 ## SDM (species distribution models) setup
 
-Optional -- powers `/species-distribution`, the specimen-detail map inset, and the `/map` range-overlay toggle. No profile and no GPU needed: it only reads pre-generated outputs that `docker-compose.yml` already bind-mounts read-only into `app`. Do this any time after step 4 (base stack up) and step 5 (seeded -- `plant_species` has to already contain the matching species, or every species comes back "[unmatched]"):
+Powers `/species-distribution`, the specimen-detail map inset, and the `/map` range-overlay toggle. No profile and no GPU needed: it only reads pre-generated outputs that `docker-compose.yml` already bind-mounts read-only into `app`. Do this any time after step 4 (base stack up) and step 5 (seeded -- `plant_species` has to already contain the matching species, or every species comes back "[unmatched]"):
 
 ```powershell
-python fetch_models.py --sdm   # ~13.6GB zip, ~13.7GB extracted -> sdm_pipeline\outputs\
+# Fetches sdm_pipeline\outputs\ (~13.6GB zip, ~13.7GB extracted) AND
+# sdm_pipeline\data\env\predictors_full.tif (~1.8GB -- needed by the
+# env-lookup step below) in the same run:
+python fetch_models.py --sdm
 #    herbarium_digitisation\.env.example already has the right defaults
 #    (SDM_PIPELINE_OUTPUT_PATH=../sdm_pipeline/outputs, SDM_OUTPUTS_DISK=local,
 #    SDM_OUTPUTS_PREFIX=sdm) -- nothing to edit for a first run.
-docker compose exec app php artisan sdm:publish --dry-run   # preview: every species should show matched
-docker compose exec app php artisan sdm:publish             # uploads rasters + writes species_distribution_models rows
-```
 
-Optional, one-time per `outputs/` folder: shrinks each raster ~35-40x so `/species-distribution` loads in ~1s instead of ~20s. Needs a Python venv outside Docker -- these scripts aren't containerised:
-
-```powershell
+# Both one-time per outputs\ folder, both need a Python venv outside Docker
+# (these scripts aren't containerised), both share one venv/requirements.txt:
+#  - export_web_rasters.py shrinks each raster ~35-40x so /species-distribution
+#    loads in ~1s instead of ~20s -- sdm:publish below prefers this output
+#    automatically.
+#  - export_env_lookup.py builds the grid the map-click "Environmental
+#    Conditions" panel reads; skip it and clicks just show "Environmental
+#    data is not published yet", nothing else breaks.
 cd sdm_pipeline
 py -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe scripts/export_web_rasters.py
+./.venv/Scripts/python.exe scripts/export_web_rasters.py     # writes web\<dotname>.<suffix>.web.tif
+./.venv/Scripts/python.exe scripts/export_env_lookup.py      # writes outputs\env_lookup\
 cd ..
-docker compose exec app php artisan sdm:publish --force   # re-publish; prefers the shrunk rasters automatically
+
+docker compose exec app php artisan sdm:publish --dry-run   # preview: every species should show matched
+docker compose exec app php artisan sdm:publish             # uploads rasters + env_lookup\, writes species_distribution_models rows
 ```
 
-Also optional: the map-click "Environmental Conditions" lookup needs its own precomputed grid built from a file `--sdm` doesn't fetch by default. Full steps (that, plus disk options and regenerating pipeline outputs from scratch): [`README.md`'s SDM section](../README.md#species-distribution-models-sdm) and [`sdm_pipeline/SETUP.md`](../sdm_pipeline/SETUP.md).
+Re-run `sdm:publish --force` to re-upload files that already exist on the target disk (e.g. after re-running the two scripts above against an already-published `outputs/` folder, or after a pipeline rerun with updated rasters).
+
+### Regenerating the outputs yourself, instead of downloading them
+
+`fetch_models.py --sdm` only works because someone already ran the pipeline below and uploaded the result to the Hugging Face repo (`BlueSR/HerbaScan_Weights`) -- not GitHub, and not automatic. If you want freshly-computed outputs (new occurrence data, a new/changed species list, or just not relying on someone else's upload), skip `fetch_models.py --sdm` and run the R pipeline yourself:
+
+```powershell
+# R + RTools are native Windows installs, NOT part of the Docker stack -- no
+# R in docker/app/Dockerfile, no R volume mount, by design: this pipeline
+# never talks to Laravel/S3 directly (sdm_pipeline/README.md).
+winget install --id RProject.R
+winget install --id RProject.Rtools
+
+cd sdm_pipeline
+Rscript install_packages.R      # CRAN deps + covsel from GitHub via remotes
+Rscript run_pipeline.R          # writes data\env\predictors_full.tif AND outputs\ directly
+
+# Precompute step -- still required, same as the downloaded path: the R
+# pipeline's raw output is a 20-48MB-per-layer analytical raster per species
+# (and no env-lookup grid at all), neither of which the website reads
+# directly. Same venv, same scripts, now with fresh input:
+py -m venv .venv                                                 # skip if the venv from a previous run exists
+./.venv/Scripts/python.exe -m pip install -r requirements.txt
+./.venv/Scripts/python.exe scripts/export_web_rasters.py         # writes web\<dotname>.<suffix>.web.tif
+./.venv/Scripts/python.exe scripts/export_env_lookup.py          # writes outputs\env_lookup\, from the predictors_full.tif just generated
+cd ..
+
+docker compose exec app php artisan sdm:publish --dry-run        # preview: every species should show matched
+docker compose exec app php artisan sdm:publish                  # or --force if outputs/ was already published once before this rerun
+```
+
+This writes straight into `sdm_pipeline\data\env\predictors_full.tif` and `sdm_pipeline\outputs\` on the host -- the exact paths `docker-compose.yml` already bind-mounts read-only into `app` -- so nothing else about the Docker setup changes.
+
+Budget hours, not minutes: ~65 species, CPU/RAM-bound (no GPU benefit), parallelized across half the machine's cores by default -- see `sdm_pipeline/README.md`'s "Running on a bigger machine" before running this on a shared box. Safe to interrupt and resume: stages 07/08 skip any species whose outputs already exist on disk, so a rerun only redoes what didn't finish. Each stage can also run standalone (`Rscript R/04_variable_selection.R`, etc.) to redo just one step without repeating an expensive download or model fit.
+
+Full detail (disk options, the full methodology): [`README.md`'s SDM section](../README.md#species-distribution-models-sdm) and [`sdm_pipeline/README.md`](../sdm_pipeline/README.md).
 
 ## Running the stack: local vs. decoupled mode
 
