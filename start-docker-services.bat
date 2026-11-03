@@ -37,7 +37,8 @@ if /i "%action%"=="start" (
   )
   echo.
   echo Starting containers...
-  docker compose --profile id --profile dig --profile herbascan up -d
+  rem herbascan-cli is a one-shot batch job (run it with: docker compose --profile herbascan run --rm herbascan-cli), so keep it out of up.
+  docker compose --profile id --profile dig --profile herbascan up -d --scale herbascan-cli=0
   if errorlevel 1 (
     echo docker compose failed.
     exit /b 1
