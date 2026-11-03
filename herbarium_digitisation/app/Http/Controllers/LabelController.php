@@ -15,9 +15,15 @@ class LabelController extends Controller
     /**
      * Show the label generator: a picker over existing sheets (mode 1) plus a
      * manual-entry form (mode 2), both filling the same pdf-lib template.
+     *
+     * Accepts an optional ?sheet_id= so a specimen's own page can deep-link
+     * straight into the Generate tab with that sheet pre-selected, skipping
+     * the picker modal.
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $preselectedSheetId = $request->integer('sheet_id') ?: null;
+
         $specimens = HerbariumSheets::query()
             ->select([
                 'sheet_id',
@@ -49,6 +55,7 @@ class LabelController extends Controller
 
         return Inertia::render('user/labels', [
             'specimens' => $specimens,
+            'preselectedSheetId' => $preselectedSheetId,
         ]);
     }
 

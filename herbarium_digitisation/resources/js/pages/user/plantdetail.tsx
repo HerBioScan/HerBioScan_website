@@ -22,6 +22,7 @@ import {
     Minus,
     Pencil,
     History,
+    Printer,
 } from 'lucide-react';
 import { Link, usePage } from '@inertiajs/react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
@@ -834,22 +835,40 @@ export default function PlantDetails() {
                                 {t('plantDetail.specimenMetadata')}
                             </h2>
                             {plant.sheet_id && (
-                                <Link href={`/manual-annotation?sheet_id=${plant.sheet_id}`}>
-                                    <PrimaryButton
-                                        type="button"
-                                        style={{
-                                            width: 'auto',
-                                            padding: '0.5rem 1rem',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '0.4rem',
-                                        }}
-                                        title={t('plantDetail.editTitle')}
-                                    >
-                                        <Pencil size={14} />
-                                        {t('plantDetail.edit')}
-                                    </PrimaryButton>
-                                </Link>
+                                <div style={{ display: 'flex', gap: '0.6rem' }}>
+                                    <Link href={`/manual-annotation?sheet_id=${plant.sheet_id}`}>
+                                        <PrimaryButton
+                                            type="button"
+                                            style={{
+                                                width: 'auto',
+                                                padding: '0.5rem 1rem',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '0.4rem',
+                                            }}
+                                            title={t('plantDetail.editTitle')}
+                                        >
+                                            <Pencil size={14} />
+                                            {t('plantDetail.edit')}
+                                        </PrimaryButton>
+                                    </Link>
+                                    <Link href={`/labels?sheet_id=${plant.sheet_id}`}>
+                                        <PrimaryButton
+                                            type="button"
+                                            style={{
+                                                width: 'auto',
+                                                padding: '0.5rem 1rem',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: '0.4rem',
+                                            }}
+                                            title={t('plantDetail.generateLabelTitle')}
+                                        >
+                                            <Printer size={14} />
+                                            {t('plantDetail.generateLabel')}
+                                        </PrimaryButton>
+                                    </Link>
+                                </div>
                             )}
                         </DetailHeader>
 

@@ -26,6 +26,7 @@ import {
     PageContainer,
     PageHeader as Header,
     PrimaryButton,
+    SearchClearButton,
     selectChevron,
     typography,
 } from '@/styles/shared';
@@ -161,7 +162,7 @@ const SearchField = styled.div`
     input {
         width: 100%;
         box-sizing: border-box;
-        padding: 0.65rem 1rem 0.65rem 2.5rem;
+        padding: 0.65rem 2.25rem 0.65rem 2.5rem;
         border-radius: 0.75rem;
         border: 1px solid ${(p) => p.theme.mutedText}30;
         background: ${(p) => p.theme.cardBg};
@@ -263,6 +264,7 @@ interface SpecimenListItem {
 
 interface LabelsPageProps {
     specimens: SpecimenListItem[];
+    preselectedSheetId: number | null;
 }
 
 interface HistoryItem {
@@ -283,7 +285,7 @@ const EXTRA_FIELD_ORDER: ExtraFieldKey[] = ['habitat', 'notes'];
 const emptyExtraFields = (): Record<ExtraFieldKey, string> => ({ habitat: '', notes: '' });
 
 export default function LabelsPage() {
-    const { specimens } = usePage().props as unknown as LabelsPageProps;
+    const { specimens, preselectedSheetId } = usePage().props as unknown as LabelsPageProps;
     const { t } = useTranslation();
 
     const [view, setView] = useState<View>('generate');
@@ -416,6 +418,19 @@ export default function LabelsPage() {
             setIsLoadingFields(false);
         }
     };
+
+    // Deep-link from a specimen's own page: pre-select it on the Generate
+    // tab so the user lands straight on its fields instead of the picker.
+    useEffect(() => {
+        if (!preselectedSheetId) return;
+
+        const load = async () => {
+            await handleSelectSpecimen(preselectedSheetId);
+        };
+
+        void load();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const outputSizeMm = useMemo(() => {
         if (sizePreset === 'custom') {
@@ -760,6 +775,15 @@ export default function LabelsPage() {
                                     value={query}
                                     onChange={(e) => setQuery(e.target.value)}
                                 />
+                                {query && (
+                                    <SearchClearButton
+                                        type="button"
+                                        onClick={() => setQuery('')}
+                                        aria-label={t('labels.clearSearch')}
+                                    >
+                                        <X size={14} />
+                                    </SearchClearButton>
+                                )}
                             </SearchField>
 
                         {visibleSpecimens.length === 0 ? (

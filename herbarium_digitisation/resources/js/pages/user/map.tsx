@@ -23,7 +23,15 @@ import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { RotateCcw, Search, X, Flame, MapPin, Mountain } from 'lucide-react';
 import axios from 'axios';
-import { PageContainer, typography } from '@/styles/shared';
+import {
+    PageContainer,
+    typography,
+    InlineClearButton,
+    SearchSuggestionList,
+    SearchSuggestionItem,
+    SearchSuggestionName,
+    SearchSuggestionMeta,
+} from '@/styles/shared';
 import {
     SmartMarker,
     SpecimenMarkerGlobalStyle,
@@ -141,50 +149,6 @@ const SearchBox = styled.div`
     }
 `;
 
-const SuggestionList = styled.ul`
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    background: ${(props) => props.theme.sidebar};
-    border: 1px solid ${(props) => props.theme.background}80;
-    border-radius: 12px;
-    margin-top: 0.5rem;
-    max-height: 250px;
-    overflow-y: auto;
-    z-index: 2000;
-    list-style: none;
-    padding: 0.5rem;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
-`;
-
-const SuggestionItem = styled.li`
-    padding: 0.6rem 1rem;
-    cursor: pointer;
-    border-radius: 8px;
-    color: ${(props) => props.theme.text};
-    &:hover {
-        background: ${(props) => props.theme.accent};
-        color: white;
-    }
-    &:hover .suggestion-meta {
-        color: rgba(255, 255, 255, 0.75);
-    }
-`;
-
-const SuggestionName = styled.div`
-    font-size: ${typography.sizes.small};
-    font-weight: 600;
-`;
-
-const SuggestionMeta = styled.div`
-    font-size: ${typography.sizes.small};
-    color: ${(props) => props.theme.mutedText};
-    margin-top: 2px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-`;
 
 const SliderWrapper = styled.div`
     padding: 1rem 0;
@@ -1103,21 +1067,23 @@ export default function PlantDetails() {
                                     }
                                 />
                                 {searchTerm && (
-                                    <X
-                                        size={16}
+                                    <InlineClearButton
+                                        type="button"
+                                        aria-label={t('map.clearSearch')}
                                         onClick={() => {
                                             setSearchTerm('');
                                             setFilterTerm('');
                                             setSelectedId(null);
                                             setSelectedSpecimen(null);
                                         }}
-                                        style={{ cursor: 'pointer' }}
-                                    />
+                                    >
+                                        <X size={16} />
+                                    </InlineClearButton>
                                 )}
                             </SearchBox>
 
                             {isDropdownOpen && (
-                                <SuggestionList>
+                                <SearchSuggestionList>
                                     {allSpecies
                                         .filter((s) =>
                                             s.name
@@ -1128,16 +1094,16 @@ export default function PlantDetails() {
                                         )
                                         .slice(0, 30)
                                         .map((s) => (
-                                            <SuggestionItem
+                                            <SearchSuggestionItem
                                                 key={s.id}
                                                 onClick={() => handleSelect(s)}
                                             >
-                                                <SuggestionName>
+                                                <SearchSuggestionName>
                                                     {formatScientificName(
                                                         s.name,
                                                     )}
-                                                </SuggestionName>
-                                                <SuggestionMeta className="suggestion-meta">
+                                                </SearchSuggestionName>
+                                                <SearchSuggestionMeta className="suggestion-meta">
                                                     {[
                                                         s.family !== 'N/A'
                                                             ? s.family
@@ -1147,10 +1113,10 @@ export default function PlantDetails() {
                                                     ]
                                                         .filter(Boolean)
                                                         .join(' · ')}
-                                                </SuggestionMeta>
-                                            </SuggestionItem>
+                                                </SearchSuggestionMeta>
+                                            </SearchSuggestionItem>
                                         ))}
-                                </SuggestionList>
+                                </SearchSuggestionList>
                             )}
                         </PanelSection>
 

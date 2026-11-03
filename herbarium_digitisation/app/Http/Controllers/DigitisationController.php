@@ -189,6 +189,7 @@ class DigitisationController extends Controller
                 'segmentation_unreviewed_count' => (int) ($job->segmentation_unreviewed_count ?? 0),
                 'segmentation_review_url' => $this->segmentationReviewUrl($job, $request),
                 'pending_review' => $isPendingReview,
+                'has_imported_results' => $job->hasImportedResults(),
                 'preview_url' => $previewImage
                     ? ($previewImage->thumbnail_path
                         ? Storage::disk('s3')->temporaryUrl($previewImage->thumbnail_path, now()->addMinutes(15))

@@ -23,7 +23,13 @@ import {
     EmptyStateText,
     StatusBadge,
     typography,
+    SearchClearButton,
+    SearchSuggestionList,
+    SearchSuggestionItem,
+    SearchSuggestionName,
+    SearchSuggestionMeta,
 } from '@/styles/shared';
+import type { StatusTone } from '@/styles/shared';
 
 // Must match SpeciesController::PAGE_SIZE - grid view asks the server for one
 // page at a time; list view asks for everything (up to MAX_PER_PAGE) instead.
@@ -77,6 +83,7 @@ interface SpecimenItem {
     uploaded_by_name: string | null;
     last_annotated_at: string | null;
     last_annotated_by_name: string | null;
+    review_status: 'pending' | 'draft' | 'saved';
 }
 
 interface PageMeta {
@@ -680,7 +687,7 @@ const Toolbar = styled.div`
     margin-bottom: 2rem;
 `;
 
-const SearchBar = styled.form`
+const SearchBar = styled.div`
     display: flex;
     align-items: stretch;
     gap: 0.5rem;
@@ -698,42 +705,6 @@ const SearchInputWrap = styled.div`
         left: 0.9rem;
         transform: translateY(-50%);
         color: ${(p) => p.theme.mutedText};
-    }
-`;
-
-const SearchClearButton = styled.button`
-    position: absolute;
-    top: 50%;
-    right: 0.5rem;
-    transform: translateY(-50%);
-    display: inline-flex;
-    padding: 0.25rem;
-    border: none;
-    border-radius: 50%;
-    background: none;
-    color: ${(p) => p.theme.mutedText};
-    cursor: pointer;
-
-    &:hover {
-        color: ${(p) => p.theme.accent};
-        background: ${(p) => p.theme.navHover};
-    }
-`;
-
-const SearchButton = styled.button`
-    padding: 0 1.1rem;
-    border: none;
-    border-radius: 0.75rem;
-    background: ${(p) => p.theme.accent};
-    color: #ffffff;
-    font-size: ${typography.sizes.small};
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    cursor: pointer;
-
-    &:hover {
-        filter: brightness(0.92);
     }
 `;
 
@@ -871,8 +842,11 @@ export default function SpeciesGalleryPage() {
     );
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
     const [query, setQuery] = useState(() => initialParams?.get('q') ?? '');
-    // The query last sent to the server; searching only fires on explicit submit.
+    // The query last sent to the server; search is live, debounced in an
+    // effect below so every keystroke doesn't fire its own round-trip.
     const [appliedQuery, setAppliedQuery] = useState(() => initialParams?.get('q') ?? '');
+    const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
+    const searchWrapRef = useRef<HTMLDivElement>(null);
     const [mineOnly, setMineOnly] = useState(() => initialParams?.get('mine') === '1');
     const [componentType, setComponentType] = useState<ComponentType>('whole_leaf');
     const [selectedAttributes, setSelectedAttributes] = useState<Set<number>>(() => {
@@ -1016,8 +990,57 @@ export default function SpeciesGalleryPage() {
 
     const clearSearch = () => {
         setQuery('');
+        setIsSuggestionsOpen(false);
         submitSearch('');
     };
+
+    // Live search: debounce keystrokes into one round-trip instead of
+    // firing a request per character.
+    useEffect(() => {
+        const handle = setTimeout(() => submitSearch(query), 400);
+        return () => clearTimeout(handle);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [query]);
+
+    useEffect(() => {
+        function handleClickOutside(event: MouseEvent) {
+            if (searchWrapRef.current && !searchWrapRef.current.contains(event.target as Node)) {
+                setIsSuggestionsOpen(false);
+            }
+        }
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    // Quick-jump suggestions, drawn from the current page's already-loaded
+    // rows (the catalog itself is server-paginated, so this isn't a search
+    // over the full dataset — it's a shortcut to a result already on screen).
+    const searchSuggestions = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        if (!q) return [];
+
+        if (catalogMode === 'species') {
+            return species
+                .filter((s) => s.scientific_name.toLowerCase().includes(q))
+                .slice(0, 8)
+                .map((s) => ({
+                    key: s.plant_id,
+                    label: formatScientificName(s.scientific_name),
+                    meta: `${t('species.table.digitisedRecords')}: ${s.sheets_count}`,
+                    onSelect: () => router.get(`/species/${s.plant_id}`),
+                }));
+        }
+
+        return specimens
+            .filter((s) => s.scientific_name.toLowerCase().includes(q))
+            .slice(0, 8)
+            .map((s) => ({
+                key: s.sheet_id,
+                label: formatScientificName(s.scientific_name),
+                meta: [s.collector_name, s.locality, s.country].filter(Boolean).join(' · '),
+                onSelect: () => router.get(`/plant-details?sheet_id=${s.sheet_id}`),
+            }));
+    }, [query, catalogMode, species, specimens, t]);
 
     const formatBound = (n: number) => Number(n.toFixed(2));
 
@@ -1163,6 +1186,32 @@ export default function SpeciesGalleryPage() {
     // from the server (see SpeciesController::paginatedSpecies/paginatedSpecimens);
     // speciesMeta/specimensMeta carry the page/total info the UI needs.
 
+    const reviewStatusBadge = (s: SpecimenItem): { label: string; tone: StatusTone; title: string } => {
+        if (s.review_status === 'draft') {
+            return {
+                label: t('species.reviewStatus.draft'),
+                tone: 'warn',
+                title: t('species.reviewStatus.draftTitle'),
+            };
+        }
+
+        if (s.review_status === 'saved') {
+            return {
+                label: t('species.reviewStatus.saved'),
+                tone: 'info',
+                title: `${t('species.reviewStatus.saved')}${
+                    s.last_annotated_by_name ? ` ${t('species.reviewStatus.by', { name: s.last_annotated_by_name })}` : ''
+                } ${t('species.reviewStatus.on', { date: new Date(s.last_annotated_at!).toLocaleDateString() })}`,
+            };
+        }
+
+        return {
+            label: t('species.reviewStatus.pending'),
+            tone: 'neutral',
+            title: t('species.reviewStatus.pendingTitle'),
+        };
+    };
+
     return (
         <PageContainer>
             <AppSidebar />
@@ -1232,14 +1281,8 @@ export default function SpeciesGalleryPage() {
                 </FilterBar>
 
                 <Toolbar>
-                    <SearchBar
-                        role="search"
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            submitSearch();
-                        }}
-                    >
-                        <SearchInputWrap>
+                    <SearchBar role="search">
+                        <SearchInputWrap ref={searchWrapRef}>
                             <Search size={16} className="search-icon" />
                             <SearchInput
                                 type="text"
@@ -1249,15 +1292,47 @@ export default function SpeciesGalleryPage() {
                                         : t('species.searchPlaceholderSpecimens')
                                 }
                                 value={query}
-                                onChange={(e) => setQuery(e.target.value)}
+                                onFocus={() => setIsSuggestionsOpen(true)}
+                                onChange={(e) => {
+                                    setQuery(e.target.value);
+                                    setIsSuggestionsOpen(true);
+                                }}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        submitSearch(query);
+                                        setIsSuggestionsOpen(false);
+                                    } else if (e.key === 'Escape') {
+                                        setIsSuggestionsOpen(false);
+                                    }
+                                }}
                             />
                             {query && (
                                 <SearchClearButton type="button" onClick={clearSearch} aria-label={t('species.clearSearch')}>
                                     <X size={14} />
                                 </SearchClearButton>
                             )}
+
+                            {isSuggestionsOpen && searchSuggestions.length > 0 && (
+                                <SearchSuggestionList>
+                                    {searchSuggestions.map((s) => (
+                                        <SearchSuggestionItem
+                                            key={s.key}
+                                            onClick={() => {
+                                                setIsSuggestionsOpen(false);
+                                                s.onSelect();
+                                            }}
+                                        >
+                                            <SearchSuggestionName>{s.label}</SearchSuggestionName>
+                                            {s.meta && (
+                                                <SearchSuggestionMeta className="suggestion-meta">
+                                                    {s.meta}
+                                                </SearchSuggestionMeta>
+                                            )}
+                                        </SearchSuggestionItem>
+                                    ))}
+                                </SearchSuggestionList>
+                            )}
                         </SearchInputWrap>
-                        <SearchButton type="submit">{t('species.search')}</SearchButton>
                     </SearchBar>
 
                     <FilterBar style={{ marginBottom: 0 }}>
@@ -1668,11 +1743,14 @@ export default function SpeciesGalleryPage() {
                                                                 imageNotFoundPlaceholder(300, 220, 'No Image');
                                                         }}
                                                     />
-                                                    {s.last_annotated_at && (
-                                                        <StatusBadge $tone="info" title={`Edited${s.last_annotated_by_name ? ` by ${s.last_annotated_by_name}` : ''} on ${new Date(s.last_annotated_at).toLocaleDateString()}`}>
-                                                            Edited
-                                                        </StatusBadge>
-                                                    )}
+                                                    {(() => {
+                                                        const badge = reviewStatusBadge(s);
+                                                        return (
+                                                            <StatusBadge $tone={badge.tone} title={badge.title}>
+                                                                {badge.label}
+                                                            </StatusBadge>
+                                                        );
+                                                    })()}
                                                 </CardImageStage>
                                                 <SpeciesCardTitleArea>
                                                     <div className="species-label">Specimen</div>
@@ -1704,7 +1782,7 @@ export default function SpeciesGalleryPage() {
                                         <ListTh>Collector</ListTh>
                                         <ListTh style={{ textAlign: 'left' }}>Uploaded By</ListTh>
                                         <ListTh style={{ textAlign: 'left' }}>Added</ListTh>
-                                        <ListTh style={{ textAlign: 'left' }}>Edited</ListTh>
+                                        <ListTh style={{ textAlign: 'left' }}>{t('species.reviewStatus.columnHeader')}</ListTh>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1745,13 +1823,14 @@ export default function SpeciesGalleryPage() {
                                                 {new Date(s.created_at).toLocaleDateString()}
                                             </ListTd>
                                             <ListTd style={{ textAlign: 'left' }}>
-                                                {s.last_annotated_at ? (
-                                                    <StatusBadge $inline $tone="info">
-                                                        Edited
-                                                    </StatusBadge>
-                                                ) : (
-                                                    <span style={{ opacity: 0.5 }}>—</span>
-                                                )}
+                                                {(() => {
+                                                    const badge = reviewStatusBadge(s);
+                                                    return (
+                                                        <StatusBadge $inline $tone={badge.tone} title={badge.title}>
+                                                            {badge.label}
+                                                        </StatusBadge>
+                                                    );
+                                                })()}
                                             </ListTd>
                                         </ListRow>
                                     ))}

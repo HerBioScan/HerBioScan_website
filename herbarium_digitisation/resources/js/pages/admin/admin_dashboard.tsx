@@ -17,6 +17,7 @@ import {
   Check
 } from 'lucide-react';
 import {
+  InlineClearButton,
   MainContent,
   MutedText,
   PageContainer,
@@ -79,7 +80,18 @@ const Toolbar = styled.div`
     padding: 0.5rem 1rem;
     border-radius: 0.75rem;
     gap: 0.5rem;
-    input { border: none; background: transparent; outline: none; width: 250px; }
+
+    svg { color: ${props => props.theme.mutedText}; flex-shrink: 0; }
+
+    input {
+      border: none;
+      background: transparent;
+      outline: none;
+      width: 250px;
+      color: ${props => props.theme.text};
+
+      &::placeholder { color: ${props => props.theme.mutedText}; }
+    }
   }
 `;
 
@@ -295,13 +307,22 @@ export default function AdminDashboard() {
         <TableContainer>
           <Toolbar>
             <div className="search-box">
-              <Search size={18} color="#64748b" />
+              <Search size={18} />
               <input
                 type="text"
                 placeholder={t('admin.searchPlaceholder')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
+              {search && (
+                <InlineClearButton
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label={t('admin.clearSearch')}
+                >
+                  <X size={14} />
+                </InlineClearButton>
+              )}
             </div>
             <div style={{ display: 'flex', gap: '1rem' }}>
               <ActionBtn><ShieldCheck size={20} /></ActionBtn>

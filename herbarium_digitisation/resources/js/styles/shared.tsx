@@ -76,7 +76,8 @@ export type StatusTone =
     | 'warn'
     | 'error'
     | 'active'
-    | 'inactive';
+    | 'inactive'
+    | 'neutral';
 
 function resolveStatusTone(tone: StatusTone) {
     if (
@@ -110,6 +111,14 @@ function resolveStatusTone(tone: StatusTone) {
             background: '#dbeafe',
             color: '#1d4ed8',
             border: '#bfdbfe',
+        };
+    }
+
+    if (tone === 'neutral') {
+        return {
+            background: '#f1f5f9',
+            color: '#475569',
+            border: '#e2e8f0',
         };
     }
 
@@ -503,6 +512,90 @@ export const PillCount = styled.span<{ $active: boolean }>`
     padding: 0.05rem 0.4rem;
     font-size: ${typography.sizes.labelTiny};
     font-weight: ${typography.weights.black};
+`;
+
+// Search bars: the round "x" clear button shared by every search box in the
+// app. `SearchClearButton` is for boxes laid out as `position: relative`
+// (the icon sits absolute on the left, the clear button absolute on the
+// right); `InlineClearButton` is the same look for a plain flex row where
+// the icon/input/button are just siblings in order.
+const clearButtonLook = css`
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.25rem;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: ${(p) => p.theme.mutedText};
+    cursor: pointer;
+    flex-shrink: 0;
+
+    &:hover {
+        color: ${(p) => p.theme.accent};
+        background: ${(p) => p.theme.navHover};
+    }
+`;
+
+export const SearchClearButton = styled.button`
+    ${clearButtonLook}
+    position: absolute;
+    top: 50%;
+    right: 0.5rem;
+    transform: translateY(-50%);
+`;
+
+export const InlineClearButton = styled.button`
+    ${clearButtonLook}
+`;
+
+// Autocomplete dropdown shared by every search box that offers a
+// jump-to-this-result list (map, species). Anchor it to a `position:
+// relative` container and render it only while open.
+export const SearchSuggestionList = styled.ul`
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: ${(p) => p.theme.sidebar};
+    border: 1px solid ${(p) => p.theme.background}80;
+    border-radius: 12px;
+    margin-top: 0.5rem;
+    max-height: 250px;
+    overflow-y: auto;
+    z-index: 2000;
+    list-style: none;
+    padding: 0.5rem;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+`;
+
+export const SearchSuggestionItem = styled.li`
+    padding: 0.6rem 1rem;
+    cursor: pointer;
+    border-radius: 8px;
+    color: ${(p) => p.theme.text};
+
+    &:hover {
+        background: ${(p) => p.theme.accent};
+        color: white;
+    }
+    &:hover .suggestion-meta {
+        color: rgba(255, 255, 255, 0.75);
+    }
+`;
+
+export const SearchSuggestionName = styled.div`
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+`;
+
+export const SearchSuggestionMeta = styled.div`
+    font-size: ${typography.sizes.small};
+    color: ${(p) => p.theme.mutedText};
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 `;
 
 export const StatusBadge = styled.span<{

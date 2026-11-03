@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\HerbariumSheets;
 use App\Models\IdentificationRequest;
+use App\Models\OcrAnnotation;
 use App\Models\PlantSpecies;
 use App\Models\SpeciesAttribute;
 use App\Services\PlantMeasurementAggregationService;
@@ -230,8 +231,24 @@ class SpeciesController extends Controller
             'last_annotated_by',
         ]);
 
-        $data = $sheets->map(function ($sheet) {
+        // A sheet with an open (unsaved) draft annotation takes priority over
+        // its "saved" history for the catalogue badge — it means someone has
+        // edits in flight that haven't been pushed to this record yet.
+        $draftSheetIds = OcrAnnotation::query()
+            ->where('status', 'draft')
+            ->whereIn('herbarium_sheet_id', $sheets->pluck('sheet_id'))
+            ->distinct()
+            ->pluck('herbarium_sheet_id')
+            ->flip();
+
+        $data = $sheets->map(function ($sheet) use ($draftSheetIds) {
             $uploader = $sheet->sourceImage?->job?->user;
+
+            $reviewStatus = match (true) {
+                $draftSheetIds->has($sheet->sheet_id) => 'draft',
+                $sheet->last_annotated_at !== null => 'saved',
+                default => 'pending',
+            };
 
             return [
                 'sheet_id' => $sheet->sheet_id,
@@ -247,6 +264,7 @@ class SpeciesController extends Controller
                 'uploaded_by_name' => $uploader?->name,
                 'last_annotated_at' => $sheet->last_annotated_at?->toIso8601String(),
                 'last_annotated_by_name' => $sheet->lastAnnotatedBy?->name,
+                'review_status' => $reviewStatus,
             ];
         })->values();
 

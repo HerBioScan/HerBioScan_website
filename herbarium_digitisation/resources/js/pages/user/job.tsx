@@ -29,6 +29,7 @@ import {
     PrimaryButton,
     typography,
 } from '@/styles/shared';
+import type { StatusTone } from '@/styles/shared';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -60,6 +61,7 @@ type JobSummaryItem = {
     segmentation_unreviewed_count: number;
     segmentation_review_url: string | null;
     pending_review: boolean;
+    has_imported_results: boolean;
     preview_url: string | null;
     preview_rotation: number | null;
 };
@@ -802,15 +804,25 @@ function JobCard({
               ? `/digitisation/review?job_id=${encodeURIComponent(item.job_id)}`
               : `/digitisation1?job_id=${encodeURIComponent(item.job_id)}#${section === 'herbascan' ? 'persisted-outputs' : 'plant-digitisation'}`;
 
-    let badgeTone: 'ready' | 'processing' | 'failed' = 'processing';
-    if (workflow.isCompleted) badgeTone = 'ready';
-    else if (workflow.isFailed) badgeTone = 'failed';
+    // Four states the catalogue needs distinguished, beyond the
+    // pending-review/failed cards handled elsewhere: queued (submitted but
+    // neither service has started), actively running, finished but not yet
+    // pushed into herbarium_sheets, and finished + persisted.
+    let badgeTone: StatusTone = 'processing';
+    let statusText = t('job.status.processing');
 
-    const statusText = workflow.isCompleted
-        ? t('job.status.completed')
-        : workflow.isFailed
-          ? t('job.status.failed')
-          : t('job.status.processing');
+    if (workflow.isCompleted) {
+        badgeTone = item.has_imported_results ? 'ready' : 'info';
+        statusText = item.has_imported_results
+            ? t('job.status.completedSaved')
+            : t('job.status.completedUnsaved');
+    } else if (workflow.isFailed) {
+        badgeTone = 'failed';
+        statusText = t('job.status.failed');
+    } else if (notYetSubmitted) {
+        badgeTone = 'neutral';
+        statusText = t('job.status.notStarted');
+    }
 
     return (
         <HistoryCard key={item.job_id}>
