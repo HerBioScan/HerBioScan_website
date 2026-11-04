@@ -68,16 +68,17 @@ it('filters by category and keeps counts independent of filter and page', functi
     }
 });
 
-it('only includes own and shared jobs', function () {
-    $me = User::factory()->create(['role' => 'senior_botanist']);
-    $other = User::factory()->create();
-    $mine = makeDashboardJob($me->user_id, 'completed');
+it('shows a senior botanist every job and a junior only their own', function () {
+    $senior = User::factory()->create(['role' => 'senior_botanist']);
+    $junior = User::factory()->create(['role' => 'junior_botanist']);
+    $other = User::factory()->create(['role' => 'junior_botanist']);
+    $mine = makeDashboardJob($junior->user_id, 'completed');
     $shared = makeDashboardJob($other->user_id, 'completed', ['is_shared' => true]);
-    makeDashboardJob($other->user_id, 'completed');
+    $theirs = makeDashboardJob($other->user_id, 'completed');
 
-    $response = $this->actingAs($me)->getJson('/api/identification-dashboard')->assertOk();
+    $ids = fn ($user) => collect($this->actingAs($user)->getJson('/api/identification-dashboard')->assertOk()->json('data'))
+        ->pluck('id')->sort()->values()->all();
 
-    expect(collect($response->json('data'))->pluck('id')->sort()->values()->all())
-        ->toBe(collect([$mine->id, $shared->id])->sort()->values()->all())
-        ->and($response->json('counts.all'))->toBe(2);
+    expect($ids($senior))->toBe(collect([$mine->id, $shared->id, $theirs->id])->sort()->values()->all())
+        ->and($ids($junior))->toBe([$mine->id]);
 });

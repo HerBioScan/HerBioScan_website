@@ -149,7 +149,7 @@ class ExtractJob extends Model
      */
     public function scopeVisibleTo($query, ?User $user)
     {
-        if ($user === null) {
+        if ($user === null || ! $user->isBotanist()) {
             return $query->whereRaw('1 = 0');
         }
 
@@ -164,7 +164,7 @@ class ExtractJob extends Model
      */
     public function isViewableBy(?User $user): bool
     {
-        if ($user === null) {
+        if ($user === null || ! $user->isBotanist()) {
             return false;
         }
 
@@ -172,19 +172,10 @@ class ExtractJob extends Model
             || ($this->user_id !== null && (int) $this->user_id === (int) $user->user_id);
     }
 
-    /**
-     * Only the job's owner or an admin can change what was segmented. A job with no owner is
-     * admin-only. Finer roles are planned separately.
-     */
+    /** Same reach as reading (RBAC matrix): a senior botanist any job, a junior their own, admins none. */
     public function isEditableBy(?User $user): bool
     {
-        if ($user === null) {
-            return false;
-        }
-
-        $isOwner = $this->user_id !== null && (int) $this->user_id === (int) $user->user_id;
-
-        return $isOwner || $user->role === 'admin';
+        return $this->isViewableBy($user);
     }
 
     public function isTerminal(): bool

@@ -1271,6 +1271,10 @@ export const ms: Dictionary = {
         requestAccess: 'Mohon Akses',
         requestSubtitle: 'Masukkan e-mel anda dan pentadbir akan menyemak permohonan anda',
         sending: 'Menghantar...',
+        pendingTitle: 'Menunggu kelulusan',
+        pendingBody:
+            'Permohonan akses anda sedang menunggu kelulusan pentadbir. Setelah diluluskan, anda akan menerima e-mel untuk menetapkan kata laluan dan boleh menggunakan HerbaScan.',
+        pendingCheck: 'Semak semula',
         requestSentTitle: 'Permohonan dihantar',
         requestSentBody: 'Permohonan anda telah dihantar kepada pentadbir. Setelah diluluskan, anda akan menerima e-mel untuk menetapkan kata laluan.',
         backToLogin: 'Kembali ke log masuk',

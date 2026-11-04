@@ -11,7 +11,7 @@ beforeEach(function () {
     $this->admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
 });
 
-test('pending users cannot log in', function () {
+test('pending users can sign in but only reach the holding page', function () {
     User::factory()->create([
         'email'    => 'pending@example.com',
         'password' => bcrypt('Password1!'),
@@ -19,9 +19,11 @@ test('pending users cannot log in', function () {
     ]);
 
     $this->post('/login', ['email' => 'pending@example.com', 'password' => 'Password1!'])
-        ->assertSessionHasErrors('email');
+        ->assertSessionHasNoErrors();
 
-    $this->assertGuest();
+    $this->assertAuthenticated();
+    $this->get('/')->assertRedirect('/pending');
+    $this->withoutVite()->get('/pending')->assertOk();
 });
 
 test('admin can approve a pending request, which emails a set-password link', function () {

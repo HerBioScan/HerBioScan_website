@@ -50,6 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'is_admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            'botanist' => \App\Http\Middleware\EnsureUserIsBotanist::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

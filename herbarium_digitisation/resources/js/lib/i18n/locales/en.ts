@@ -1247,6 +1247,10 @@ export const en = {
         requestAccess: 'Request Access',
         requestSubtitle: 'Enter your email and an administrator will review your request',
         sending: 'Sending...',
+        pendingTitle: 'Awaiting approval',
+        pendingBody:
+            "Your access request is waiting for an administrator to approve it. Once approved, you'll receive an email to set your password and can use HerbaScan.",
+        pendingCheck: 'Check again',
         requestSentTitle: 'Request sent',
         requestSentBody: 'Your request has been sent to the administrator. Once it\'s approved, you\'ll receive an email to set your password.',
         backToLogin: 'Back to login',

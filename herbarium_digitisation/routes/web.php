@@ -31,16 +31,49 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
+// Own Account (RBAC matrix): every signed-in role, admins included. Everything else below is botanist-only.
 Route::middleware('auth')->group(function () {
+    // Holding page for a registered account the admin hasn't approved yet; EnsureUserIsActive confines pending users here.
+    Route::get('/pending', fn (Request $request) => $request->user()->status === 'pending'
+        ? Inertia::render('auth/pending', ['email' => $request->user()->email])
+        : redirect()->route('dashboard'))->name('pending');
+    Route::get('/api/user/notifications', [NotificationController::class, 'index']);
+    Route::post('/api/user/notifications/mark-read', [NotificationController::class, 'markAllRead']);
+    Route::post('/api/user/notifications/{id}/mark-read', [NotificationController::class, 'markOneRead']);
+    Route::get('/api/service-status', [ServiceStatusController::class, 'index'])->name('service-status');
+    // Route::inertia('/profile', 'user/profile')->name('profile');
+    Route::get('/profile', function () {
+        $user = auth()->user();
+
+        return Inertia::render('user/profile', [
+            'twoFactorEnabled' => ! is_null($user->two_factor_secret),
+            'twoFactorConfirmed' => ! is_null($user->two_factor_confirmed_at),
+            'status' => session('status'),
+        ]);
+    })->name('profile');
+    Route::post('/profile/two-factor', [TwoFactorProfileController::class, 'enable'])
+        ->middleware('password.confirm')
+        ->name('profile.two-factor.enable');
+    Route::delete('/profile/two-factor', [TwoFactorProfileController::class, 'disable'])->name('profile.two-factor.disable');
+    Route::post('/profile/two-factor/confirm', [TwoFactorProfileController::class, 'confirm'])->name('profile.two-factor.confirm');
+    Route::get('/profile/two-factor/qr', [TwoFactorProfileController::class, 'qrCode'])->name('profile.two-factor.qr');
+    Route::get('/profile/two-factor/recovery-codes', [TwoFactorProfileController::class, 'recoveryCodes'])->name('profile.two-factor.recovery-codes');
+    Route::get('/profile/two-factor/password-confirmed', function (Request $request) {
+        return response()->json([
+            'confirmed' => $request->session()->has('auth.password_confirmed_at') &&
+                (time() - $request->session()->get('auth.password_confirmed_at', 0)) < config('auth.password_timeout', 10800),
+        ]);
+    })->name('profile.two-factor.password-confirmed');
+    Route::post('/profile', [UserProfileController::class, 'update'])->name('profile.update.user');
+    Route::patch('/profile/locale', [UserProfileController::class, 'updateLocale'])->name('profile.locale');
+});
+
+Route::middleware(['auth', 'botanist'])->group(function () {
     Route::post('/api/identify', [PredictController::class, 'identify'])->middleware('throttle:120,1');
     Route::post('/api/identify/{id}/retry', [PredictController::class, 'retry']);
     Route::post('/api/confirm-identification', [PredictController::class, 'confirmIdentification']);
     Route::get('/api/identification-status/{id}', [PredictController::class, 'status']);
     Route::get('/api/identification-dashboard', [PredictionDashboardController::class, 'index']);
-    Route::get('/api/user/notifications', [NotificationController::class, 'index']);
-    Route::post('/api/user/notifications/mark-read', [NotificationController::class, 'markAllRead']);
-    Route::post('/api/user/notifications/{id}/mark-read', [NotificationController::class, 'markOneRead']);
-    Route::get('/api/service-status', [ServiceStatusController::class, 'index'])->name('service-status');
     Route::inertia('/', 'user/dashboard')->name('dashboard');
     Route::inertia('/identification', 'user/identification')->name('identification');
     Route::inertia('/digitisation1', 'user/digitisation1')->name('digitisation1');
@@ -81,31 +114,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/segmentation-review/{externalJobId}/resegment', [SegmentationEditController::class, 'resegment'])
         ->name('segmentation.edit.resegment');
     Route::inertia('/history', 'user/history')->name('history');
-    // Route::inertia('/profile', 'user/profile')->name('profile');
-    Route::get('/profile', function () {
-        $user = auth()->user();
-
-        return Inertia::render('user/profile', [
-            'twoFactorEnabled' => ! is_null($user->two_factor_secret),
-            'twoFactorConfirmed' => ! is_null($user->two_factor_confirmed_at),
-            'status' => session('status'),
-        ]);
-    })->name('profile');
-    Route::post('/profile/two-factor', [TwoFactorProfileController::class, 'enable'])
-        ->middleware('password.confirm')
-        ->name('profile.two-factor.enable');
-    Route::delete('/profile/two-factor', [TwoFactorProfileController::class, 'disable'])->name('profile.two-factor.disable');
-    Route::post('/profile/two-factor/confirm', [TwoFactorProfileController::class, 'confirm'])->name('profile.two-factor.confirm');
-    Route::get('/profile/two-factor/qr', [TwoFactorProfileController::class, 'qrCode'])->name('profile.two-factor.qr');
-    Route::get('/profile/two-factor/recovery-codes', [TwoFactorProfileController::class, 'recoveryCodes'])->name('profile.two-factor.recovery-codes');
-    Route::get('/profile/two-factor/password-confirmed', function (Request $request) {
-        return response()->json([
-            'confirmed' => $request->session()->has('auth.password_confirmed_at') &&
-                (time() - $request->session()->get('auth.password_confirmed_at', 0)) < config('auth.password_timeout', 10800),
-        ]);
-    })->name('profile.two-factor.password-confirmed');
-    Route::post('/profile', [UserProfileController::class, 'update'])->name('profile.update.user');
-    Route::patch('/profile/locale', [UserProfileController::class, 'updateLocale'])->name('profile.locale');
     Route::inertia('/stats', 'user/stats')->name('stats');
 
     Route::get('/manual-annotation', [AnnotationController::class, 'index'])->name('annotation');
@@ -199,7 +207,7 @@ Route::get('/two-factor-challenge', fn (Request $request) => $request->session()
 // Pages' data and lookup endpoints. They used to sit outside every auth group, so a guest could read
 // every specimen, its location and the species statistics. Every page that calls them is already behind
 // `auth`; the three /api lookups were in routes/api.php, which has no session, so they live here.
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'botanist'])->group(function () {
     Route::get('/identification/{id}', function ($id) {
         return Inertia::render('user/identification', [
             'id' => $id,
@@ -234,7 +242,7 @@ Route::middleware('auth')->group(function () {
 // could list, view, upload, delete and re-run jobs. Ownership is only enforced for junior botanists
 // (ExtractJob::scopeVisibleTo / isViewableBy, via User::canViewSharedJobs): they only reach their own jobs.
 // Every other signed-in user can still reach any job (owner/admin rules apply to the segmentation review endpoints).
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'botanist'])->group(function () {
     Route::get('/digitisation', [DigitisationController::class, 'index'])
         ->name('digitisation');
     Route::post('/digitisation', [DigitisationController::class, 'store'])
@@ -282,7 +290,7 @@ Route::middleware('auth')->group(function () {
 // ─── Mobile phone-scan upload ──────────────────────────────────────────────────
 // The link is minted for a logged-in desktop user (their id travels in the
 // signature); the phone itself never logs in, it just carries the signed URL.
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'botanist'])->group(function () {
     Route::get('/api/mobile-scan-link', [MobileScanController::class, 'link'])
         ->middleware('throttle:20,1')
         ->name('mobile.scan.link');

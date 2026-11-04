@@ -56,31 +56,31 @@ class User extends Authenticatable
         ];
     }
 
+    /** Junior or senior botanist. Admins manage accounts and the system only, and see no botanical records. */
+    public function isBotanist(): bool
+    {
+        return in_array($this->role, ['junior_botanist', 'senior_botanist'], true);
+    }
+
     /**
-     * Whether this user may see other people's identification jobs that were
-     * marked shared. Junior botanists are restricted to their own jobs.
+     * "Any record" in the RBAC matrix: only senior botanists reach other users' work. Everything
+     * else (junior, admin, an unknown role) is own-records-only or no access, so an odd role fails closed.
      */
     public function canViewSharedJobs(): bool
     {
-        return $this->role !== 'junior_botanist';
+        return $this->role === 'senior_botanist';
     }
 
-    /**
-     * Whether this user may reopen a sheet whose segmentation was accepted.
-     * Junior botanists can't, even on their own jobs.
-     */
+    /** Reopening an accepted sheet is senior-only. */
     public function canReopenAcceptedSheets(): bool
     {
-        return $this->role !== 'junior_botanist';
+        return $this->role === 'senior_botanist';
     }
 
-    /**
-     * Whether this user may override a species identification that was already
-     * confirmed. Junior botanists can confirm once, but not change it afterwards.
-     */
+    /** Changing an already-confirmed species is senior-only. */
     public function canChangeConfirmedSpecies(): bool
     {
-        return $this->role !== 'junior_botanist';
+        return $this->role === 'senior_botanist';
     }
 }
 // class User extends Authenticatable

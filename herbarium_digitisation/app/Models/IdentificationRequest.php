@@ -29,18 +29,14 @@ class IdentificationRequest extends Model
         'is_shared' => 'boolean',
     ];
 
-    /**
-     * Rows the user may see: their own, plus shared ones when their role allows it.
-     */
+    /** Senior botanists see every request, juniors their own, anyone else none (RBAC matrix). */
     public function scopeVisibleTo($query, User $user)
     {
-        return $query->where(function ($q) use ($user) {
-            $q->where('user_id', $user->getKey());
+        if (! $user->isBotanist()) {
+            return $query->whereRaw('1 = 0');
+        }
 
-            if ($user->canViewSharedJobs()) {
-                $q->orWhere('is_shared', true);
-            }
-        });
+        return $user->canViewSharedJobs() ? $query : $query->where('user_id', $user->getKey());
     }
 
     /**

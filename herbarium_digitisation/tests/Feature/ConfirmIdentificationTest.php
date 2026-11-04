@@ -176,6 +176,8 @@ it('lets a senior botanist change an already confirmed species', function () {
             'corrected_species' => 'Rosa chinensis',
         ])->assertOk();
     }
+
+    expect(\App\Models\AuditLog::pluck('action')->all())->toBe(['species.confirmed', 'species.overridden']);
 });
 
 it('returns 404 when the identification request belongs to another user', function () {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\ExtractJob;
 use App\Models\ExtractJobComponent;
 use App\Models\ExtractJobImage;
@@ -42,6 +43,7 @@ class SegmentationEditController extends Controller
             return $this->unprocessable('Re-segment or discard the box changes before accepting this sheet.');
         }
         $this->edits->accept($image, $request->user());
+        AuditLog::record('sheet.accepted', 'extract_job_image', $image->image_id, null, ['job' => $job->external_job_id]);
 
         return $this->sheet($job, $image);
     }
@@ -54,6 +56,7 @@ class SegmentationEditController extends Controller
             return $this->unprocessable('Re-segment or discard the box changes first.');
         }
         $this->edits->reopen($image);
+        AuditLog::record('sheet.reopened', 'extract_job_image', $image->image_id, null, ['job' => $job->external_job_id]);
 
         return $this->sheet($job, $image);
     }

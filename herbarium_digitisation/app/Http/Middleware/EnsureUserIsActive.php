@@ -13,15 +13,24 @@ class EnsureUserIsActive
     {
         $user = $request->user();
 
-        if ($user && in_array($user->status, ['inactive', 'pending'], true)) {
+        // A pending account (registered, not yet approved) may only see the holding page and sign out.
+        if ($user?->status === 'pending') {
+            if ($request->routeIs('pending', 'logout')) {
+                return $next($request);
+            }
+
+            abort_if($request->expectsJson(), 403, 'Your account is awaiting administrator approval.');
+
+            return redirect()->route('pending');
+        }
+
+        if ($user && $user->status === 'inactive') {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
             return redirect()->route('login')->withErrors([
-                'email' => $user->status === 'pending'
-                    ? 'Your account is awaiting administrator approval.'
-                    : 'Your account has been deactivated. Please contact an administrator.',
+                'email' => 'Your account has been deactivated. Please contact an administrator.',
             ]);
         }
 

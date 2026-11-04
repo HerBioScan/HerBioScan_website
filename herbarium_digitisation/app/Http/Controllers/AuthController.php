@@ -31,7 +31,7 @@ class AuthController extends Controller
             'email.unique' => __('This email is already registered or has a pending request.'),
         ]);
 
-        User::create([
+        $user = User::create([
             'name'     => Str::before($validated['email'], '@'),
             'email'    => $validated['email'],
             'password' => Hash::make(Str::random(40)),
@@ -39,7 +39,11 @@ class AuthController extends Controller
             'status'   => 'pending',
         ]);
 
-        return back();
+        // Signed in only far enough to see the holding page (EnsureUserIsActive confines pending accounts to it).
+        Auth::login($user);
+        $request->session()->regenerate();
+
+        return redirect()->route('pending');
     }
 
     public function login(Request $request)
@@ -65,12 +69,6 @@ class AuthController extends Controller
         if (!Hash::check($request->password, $user->password)) {
             return back()->withErrors([
                 'email' => __('The email or password you entered is incorrect.'),
-            ]);
-        }
-
-        if ($user->status === 'pending') {
-            return back()->withErrors([
-                'email' => __('Your account is awaiting administrator approval.'),
             ]);
         }
 

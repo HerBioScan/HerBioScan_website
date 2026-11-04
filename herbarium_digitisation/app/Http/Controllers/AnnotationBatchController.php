@@ -21,7 +21,7 @@ class AnnotationBatchController extends Controller
     public function index(Request $request): JsonResponse
     {
         return response()->json([
-            'batches' => AnnotationBatch::summariesFor($request->user()->user_id),
+            'batches' => AnnotationBatch::summariesFor($request->user()->canViewSharedJobs() ? null : $request->user()->user_id),
         ]);
     }
 
@@ -156,6 +156,6 @@ class AnnotationBatchController extends Controller
 
     private function authorizeOwner(Request $request, AnnotationBatch $batch): void
     {
-        abort_unless($batch->owner_id === $request->user()->user_id, 403, 'This batch belongs to another user.');
+        abort_unless($request->user()->canViewSharedJobs() || $batch->owner_id === $request->user()->user_id, 403, 'This batch belongs to another user.');
     }
 }

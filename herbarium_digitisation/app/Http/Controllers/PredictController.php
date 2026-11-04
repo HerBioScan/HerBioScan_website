@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use App\Models\AuditLog;
 use App\Models\JobStatus;
 use App\Models\IdentificationRequest;
 use App\Jobs\ProcessIdentificationJob;
@@ -62,7 +63,7 @@ class PredictController extends Controller
     }
     public function retry($id)
     {
-        $identification = IdentificationRequest::where('user_id', Auth::id())->findOrFail($id);
+        $identification = IdentificationRequest::visibleTo(Auth::user())->findOrFail($id);
 
         if ($identification->status !== 'failed' && !$identification->is_stuck) {
             return response()->json([
@@ -112,7 +113,7 @@ class PredictController extends Controller
             'corrected_species' => 'required|string'
         ]);
 
-        $job = IdentificationRequest::where('user_id', Auth::id())->findOrFail($request->request_id);
+        $job = IdentificationRequest::visibleTo(Auth::user())->findOrFail($request->request_id);
 
         if ($job->is_corrected && ! Auth::user()->canChangeConfirmedSpecies()) {
             return response()->json([
@@ -133,6 +134,9 @@ class PredictController extends Controller
             ], 422);
         }
 
+        $before = ['species' => $job->corrected_species ?? $job->predicted_species, 'is_corrected' => (bool) $job->is_corrected];
+        $wasConfirmed = (bool) $job->is_corrected;
+
         $job->corrected_species = $resolution->species->scientific_name;
 
         $job->correction_note = $resolution->note;
@@ -146,6 +150,10 @@ class PredictController extends Controller
         $job->corrected_at = now();
 
         $job->save();
+
+        AuditLog::record($wasConfirmed ? 'species.overridden' : 'species.confirmed', 'identification_request', $job->id, $before, [
+            'species' => $job->corrected_species, 'is_corrected' => true,
+        ]);
 
         return response()->json([
             'success' => true,

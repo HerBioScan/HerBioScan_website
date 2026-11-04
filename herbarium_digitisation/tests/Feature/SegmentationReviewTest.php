@@ -63,17 +63,24 @@ it('turns guests away from every review route', function () {
     $this->getJson("/api/segmentation-review/{$job->external_job_id}/images/{$image->image_id}/image")->assertUnauthorized();
 });
 
-it('lets any signed-in user read a job, and only its owner or an admin edit it', function (string $viewer, bool $canEdit) {
+it('lets a senior botanist read and edit any job, a junior only their own, and an admin neither', function (string $viewer, bool $visible, bool $canEdit) {
     $owner = User::factory()->create();
     $job = reviewJob(str_starts_with($viewer, 'ownerless') ? null : $owner);
     $image = reviewSheet($job, 'a.jpg', [0.99]);
 
     $user = match ($viewer) {
         'owner' => $owner,
-        'admin', 'ownerless-admin' => User::factory()->create(['role' => 'admin']),
-        'other', 'ownerless' => User::factory()->create(['role' => 'senior_botanist']),
+        'admin' => User::factory()->create(['role' => 'admin']),
+        'senior', 'ownerless-senior' => User::factory()->create(['role' => 'senior_botanist']),
+        'other', 'ownerless' => User::factory()->create(['role' => 'junior_botanist']),
     };
     $this->actingAs($user);
+
+    if (! $visible) {
+        $this->getJson("/api/segmentation-review/{$job->external_job_id}")->assertStatus($viewer === 'admin' ? 403 : 404);
+
+        return;
+    }
 
     $this->getJson("/api/segmentation-review/{$job->external_job_id}")
         ->assertOk()
@@ -87,15 +94,16 @@ it('lets any signed-in user read a job, and only its owner or an admin edit it',
             ->where('jobId', $job->external_job_id)
             ->where('canEdit', $canEdit));
 })->with([
-    'owner' => ['owner', true],
-    'admin' => ['admin', true],
-    'another signed-in user' => ['other', false],
-    'ownerless job, normal user' => ['ownerless', false],
-    'ownerless job, admin' => ['ownerless-admin', true],
+    'owner' => ['owner', true, true],
+    'admin' => ['admin', false, false],
+    'another senior botanist' => ['senior', true, true],
+    'another junior botanist' => ['other', false, false],
+    'ownerless job, junior' => ['ownerless', false, false],
+    'ownerless job, senior' => ['ownerless-senior', true, true],
 ]);
 
-it('404s a job that does not exist, for any signed-in user', function () {
-    $this->actingAs(User::factory()->create(['role' => 'admin']))
+it('404s a job that does not exist, for a botanist', function () {
+    $this->actingAs(User::factory()->create(['role' => 'senior_botanist']))
         ->getJson('/api/segmentation-review/no-such-job')
         ->assertNotFound();
 });

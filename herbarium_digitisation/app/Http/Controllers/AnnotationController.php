@@ -177,7 +177,7 @@ class AnnotationController extends Controller
     public function exportBatch(Request $request, AnnotationBatch $batch): BinaryFileResponse
     {
         abort_unless(
-            $batch->owner_id === $request->user()->user_id,
+            $request->user()->canViewSharedJobs() || $batch->owner_id === $request->user()->user_id,
             403,
             "This batch belongs to another user.",
         );
@@ -643,7 +643,7 @@ class AnnotationController extends Controller
         }
 
         abort_unless(
-            $annotation->batch?->owner_id === $request->user()->user_id,
+            $request->user()->canViewSharedJobs() || $annotation->batch?->owner_id === $request->user()->user_id,
             403,
             "This annotation belongs to another user's batch.",
         );

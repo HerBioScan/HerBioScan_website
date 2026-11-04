@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\User;
 use App\Notifications\AccountApproved;
 use App\Notifications\AccountRequestDeclined;
@@ -64,6 +65,7 @@ class AdminAccountController extends Controller
             'status'            => 'active',
             'email_verified_at' => now(),
         ]);
+        AuditLog::record('user.approved', 'user', $user->user_id, ['status' => 'pending'], ['status' => 'active', 'role' => $user->role]);
 
         $user->notify(new AccountApproved(Password::createToken($user)));
 
@@ -76,6 +78,8 @@ class AdminAccountController extends Controller
     public function decline(User $user): RedirectResponse
     {
         abort_unless($user->status === 'pending', 422);
+
+        AuditLog::record('user.declined', 'user', $user->user_id, ['status' => 'pending', 'email' => $user->email, 'role' => $user->role], null);
 
         // Route the mail to the address directly since the user record is deleted below.
         Notification::route('mail', $user->email)->notify(new AccountRequestDeclined());
@@ -112,6 +116,7 @@ class AdminAccountController extends Controller
             'status'            => 'active',
             'email_verified_at' => now(),
         ]);
+        AuditLog::record('user.created', 'user', $user->user_id, null, ['role' => $user->role, 'status' => $user->status]);
 
         $user->notify(new NewAccountInvitation(Password::createToken($user)));
 
@@ -149,6 +154,12 @@ class AdminAccountController extends Controller
             'remove_photo'  => ['nullable', 'boolean'],
         ]);
 
+        // RBAC rule 4: nobody changes their own role (an admin could otherwise demote themselves or lock the system out).
+        if ($user->is($request->user()) && $request->input('role') !== $user->role) {
+            return back()->withErrors(['role' => __('You cannot change your own role.')]);
+        }
+
+        $before = ['role' => $user->role, 'status' => $user->status];
         $user->fill($request->only(['name', 'role', 'status']));
 
         if ($request->hasFile('photo')) {
@@ -164,6 +175,11 @@ class AdminAccountController extends Controller
         }
 
         $user->save();
+
+        $after = ['role' => $user->role, 'status' => $user->status];
+        if ($before !== $after) {
+            AuditLog::record($before['role'] !== $after['role'] ? 'user.role_changed' : 'user.status_changed', 'user', $user->user_id, $before, $after);
+        }
 
         return redirect()->route('admin_dashboard')->with('status', 'user-updated');
     }

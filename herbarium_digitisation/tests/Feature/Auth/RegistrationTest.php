@@ -11,7 +11,8 @@ test('new users can request an account', function () {
         'email' => 'test@example.com',
     ]);
 
-    $this->assertGuest();
-    $response->assertSessionHasNoErrors()->assertRedirect();
+    // Signed in only far enough to see the holding page.
+    $this->assertAuthenticated();
+    $response->assertSessionHasNoErrors()->assertRedirect('/pending');
     $this->assertDatabaseHas('users', ['email' => 'test@example.com', 'status' => 'pending']);
 });

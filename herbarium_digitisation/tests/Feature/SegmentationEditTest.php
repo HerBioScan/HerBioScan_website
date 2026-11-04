@@ -110,7 +110,7 @@ it('turns guests away from every edit route', function () {
     $this->getJson("/api/digitisation/jobs/{$job->external_job_id}/measurements.csv")->assertUnauthorized();
 });
 
-it('lets only the owner or an admin change a sheet, on every edit endpoint', function (string $who, bool $allowed) {
+it('lets a senior botanist change any sheet and a junior only their own; admins none, on every edit endpoint', function (string $who, bool $allowed) {
     $owner = User::factory()->create(['role' => 'senior_botanist']);
     $job = editJob(str_starts_with($who, 'ownerless') ? null : $owner);
     $image = editSheet($job);
@@ -120,7 +120,8 @@ it('lets only the owner or an admin change a sheet, on every edit endpoint', fun
     $this->actingAs(match ($who) {
         'owner' => $owner,
         'admin', 'ownerless-admin' => User::factory()->create(['role' => 'admin']),
-        'other', 'ownerless' => User::factory()->create(),
+        'senior', 'ownerless-senior' => User::factory()->create(['role' => 'senior_botanist']),
+        'other', 'ownerless' => User::factory()->create(['role' => 'junior_botanist']),
     });
 
     $square = [[100, 100], [200, 100], [200, 200], [100, 200]];
@@ -139,10 +140,12 @@ it('lets only the owner or an admin change a sheet, on every edit endpoint', fun
     }
 })->with([
     'owner' => ['owner', true],
-    'admin' => ['admin', true],
-    'another signed-in user' => ['other', false],
-    'ownerless job, normal user' => ['ownerless', false],
-    'ownerless job, admin' => ['ownerless-admin', true],
+    'admin' => ['admin', false],
+    'another senior botanist' => ['senior', true],
+    'another junior botanist' => ['other', false],
+    'ownerless job, junior' => ['ownerless', false],
+    'ownerless job, senior' => ['ownerless-senior', true],
+    'ownerless job, admin' => ['ownerless-admin', false],
 ]);
 
 it('404s unknown jobs, sheets and components, and never reaches into another job', function () {

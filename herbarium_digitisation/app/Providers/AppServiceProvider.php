@@ -4,7 +4,6 @@ namespace App\Providers;
 
 use App\Filesystem\PublicSigningS3Adapter;
 use App\Models\ExtractJob;
-use App\Policies\DigitisationJobPolicy;
 use App\Services\ColourCorrectionService;
 use App\Services\ColourCorrectionStateService;
 use App\Services\DigitisationJobStateService;
@@ -63,7 +62,6 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
-        $this->registerPolicies();
         $this->registerPublicSigningS3Driver();
     }
 
@@ -108,10 +106,5 @@ class AppServiceProvider extends ServiceProvider
                 ->uncompromised()
             : null,
         );
-    }
-
-    protected function registerPolicies(): void
-    {
-        Gate::policy(ExtractJob::class, DigitisationJobPolicy::class);
     }
 }

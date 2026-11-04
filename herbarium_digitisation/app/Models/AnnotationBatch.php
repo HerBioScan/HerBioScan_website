@@ -45,13 +45,13 @@ class AnnotationBatch extends Model
     }
 
     /**
-     * Every batch owned by the given user, newest first, as summaries.
+     * Every batch owned by the given user (every batch when null), newest first, as summaries.
      */
-    public static function summariesFor(int $ownerId): array
+    public static function summariesFor(?int $ownerId): array
     {
         /** @var Collection<int, AnnotationBatch> $batches */
         $batches = static::query()
-            ->where('owner_id', $ownerId)
+            ->when($ownerId !== null, fn ($query) => $query->where('owner_id', $ownerId))
             ->withCount([
                 'annotations',
                 'annotations as saved_count' => fn ($query) => $query->where('status', 'saved'),

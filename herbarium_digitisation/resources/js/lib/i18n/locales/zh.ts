@@ -1212,6 +1212,10 @@ export const zh: Dictionary = {
         requestAccess: '申请访问',
         requestSubtitle: '输入您的电子邮件，管理员将审核您的申请',
         sending: '发送中...',
+        pendingTitle: '等待批准',
+        pendingBody:
+            '您的访问申请正在等待管理员批准。获批后，您将收到一封设置密码的电子邮件，之后即可使用 HerbaScan。',
+        pendingCheck: '重新检查',
         requestSentTitle: '申请已发送',
         requestSentBody: '您的申请已发送给管理员。获批后，您将收到一封设置密码的电子邮件。',
         backToLogin: '返回登录',
