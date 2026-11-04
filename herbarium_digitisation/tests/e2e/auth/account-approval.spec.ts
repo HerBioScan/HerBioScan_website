@@ -10,7 +10,7 @@ const row = (page: Page, email: string) =>
 test.describe('requesting access', () => {
     test.use({ storageState: GUEST_STATE });
 
-    test('submitting an email shows confirmation and creates a pending request', async ({
+    test('submitting an email lands on the holding page and creates a pending request', async ({
         page,
         browser,
     }) => {
@@ -18,7 +18,10 @@ test.describe('requesting access', () => {
         await page.goto('/register');
         await page.getByPlaceholder('john@example.com').fill(email);
         await page.getByRole('button', { name: 'Request Access' }).click();
-        await expect(page.getByText('Request sent')).toBeVisible();
+        // Signed in only far enough to see the holding page.
+        await expect(page).toHaveURL(/\/pending/);
+        await expect(page.getByRole('heading', { name: 'Awaiting approval' })).toBeVisible();
+        await expect(page.getByText(email)).toBeVisible();
 
         // Admin sees it as Pending.
         const admin = await browser.newContext({ storageState: ADMIN_STATE });

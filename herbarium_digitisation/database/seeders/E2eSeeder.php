@@ -27,6 +27,7 @@ class E2eSeeder extends Seeder
             'pending-decline@example.com' => 'pending',
             'twofa@example.com' => 'active', // enables 2FA during the auth spec
             'settings@example.com' => 'active', // profile/password/locale changes (browse/profile-settings spec)
+            'junior@example.com' => 'active', // junior botanist: reaches only their own records (RBAC specs)
         ];
 
         foreach ($accounts as $email => $status) {
@@ -40,6 +41,10 @@ class E2eSeeder extends Seeder
                 ],
             );
         }
+
+        // The default session user (UsersSeeder) is a senior botanist, so the browse specs keep seeing every record;
+        // junior@example.com covers the own-records-only side.
+        User::where('email', 'test@example.com')->update(['role' => 'senior_botanist']);
 
         $this->seedSegmentationReview();
         $this->seedCallbackJobs();

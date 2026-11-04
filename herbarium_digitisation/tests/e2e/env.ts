@@ -10,6 +10,8 @@ export const USER = {
     email: process.env.E2E_EMAIL ?? 'test@example.com',
     password: process.env.E2E_PASSWORD ?? '1234',
 };
+// Seeded by E2eSeeder; a junior botanist (own records only). The default USER is a senior botanist.
+export const JUNIOR = { email: 'junior@example.com', password: '1234' };
 export const ADMIN = {
     email: process.env.E2E_ADMIN_EMAIL ?? 'admin123@gmail.com',
     password: process.env.E2E_ADMIN_PASSWORD ?? 'Admin123!',
@@ -18,6 +20,7 @@ export const ADMIN = {
 // storageState files written by auth.setup.ts (root /playwright/.auth is gitignored).
 const authDir = path.resolve(__dirname, '../../../playwright/.auth');
 export const USER_STATE = path.join(authDir, 'user.json');
+export const JUNIOR_STATE = path.join(authDir, 'junior.json');
 export const ADMIN_STATE = path.join(authDir, 'admin.json');
 export const GUEST_STATE = { cookies: [], origins: [] };
 

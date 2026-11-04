@@ -28,12 +28,13 @@ test.describe('login', () => {
         ).toBeVisible();
     });
 
-    test('pending account cannot log in', async ({ page }) => {
+    test('pending account signs in but only reaches the holding page', async ({ page }) => {
         await login(page, 'pending-login@example.com', '1234');
-        await expect(
-            page.getByText('Your account is awaiting administrator approval.'),
-        ).toBeVisible();
-        await expect(page).toHaveURL(/\/login/);
+        await expect(page).toHaveURL(/\/pending/);
+        await expect(page.getByRole('heading', { name: 'Awaiting approval' })).toBeVisible();
+
+        await page.goto('/species');
+        await expect(page).toHaveURL(/\/pending/);
     });
 
     test('inactive account cannot log in', async ({ page }) => {

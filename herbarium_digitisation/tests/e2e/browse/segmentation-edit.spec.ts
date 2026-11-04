@@ -1,16 +1,16 @@
 import type { Page } from '@playwright/test';
-import { ADMIN_STATE } from '../env';
+import { JUNIOR_STATE } from '../env';
 import { expect, test } from '../fixtures';
 import { requestAsSession } from '../helpers/api';
 
-// Seed data (E2eSeeder::seedSegmentationReview): "edit" is owned by the staff user and mutated here;
-// "admin" is owned by the admin, so staff can read it but not change it. Both hold the same 1000x800
+// Seed data (E2eSeeder::seedSegmentationReview): "edit" is owned by the staff user (a senior botanist) and mutated here;
+// "admin" is owned by the admin, so a junior cannot open it and a senior can change it. Both hold the same 1000x800
 // sheet: a leaf_whole (90 cm² at 20 px/cm) and a flower_one (28 cm²). Herbascan is not running, so
 // anything that calls it (a valid outline redraw, sending boxes to re-segment) is not covered here.
 const EDIT = 'e2e-review-edit';
 const ADMIN_OWNED = 'e2e-review-admin';
 
-// Order matters: the admin test changes the scale before the owner tests run.
+// Order matters: the junior's refused attempts run before the senior changes the other job's scale.
 test.describe.configure({ mode: 'serial' });
 
 const page_ = (job: string) => `/digitisation/jobs/${job}/segmentation`;
@@ -39,39 +39,37 @@ async function open(page: Page, job: string) {
 const componentId = (sheet: Sheet, name: string) =>
     sheet.components.find((c) => c.class_name === name)!.component_id;
 
-test.describe('someone else\'s job', () => {
-    test('is readable but every change is refused', async ({ page, expectNoPageErrors }) => {
-        const { base, read, can_edit } = await open(page, ADMIN_OWNED);
-        expect(can_edit).toBe(false);
-        await expect(page.getByText(/Only the owner of this job or an admin/)).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Accept sheet' })).toHaveCount(0);
+test.describe("a junior botanist on someone else's job", () => {
+    test.use({ storageState: JUNIOR_STATE });
 
-        const sheet = await read();
-        const leaf = componentId(sheet, 'leaf_whole');
+    test('cannot open it, and every change is refused', async ({ page, expectNoPageErrors }) => {
+        const res = await page.goto(page_(ADMIN_OWNED));
+        expect(res?.status()).toBe(404);
+        expect((await requestAsSession(page, 'GET', api(ADMIN_OWNED))).status()).toBe(404);
+
+        // The edit endpoints check the job first, so the ids below need not exist.
+        const base = `${api(ADMIN_OWNED)}/images/1`;
         const attempts = [
             requestAsSession(page, 'POST', `${base}/accept`),
             requestAsSession(page, 'POST', `${base}/reopen`),
-            requestAsSession(page, 'DELETE', `${base}/components/${leaf}`),
-            requestAsSession(page, 'POST', `${base}/components/${leaf}/restore`),
+            requestAsSession(page, 'DELETE', `${base}/components/1`),
+            requestAsSession(page, 'POST', `${base}/components/1/restore`),
             requestAsSession(page, 'PUT', `${base}/scale`, { px_per_cm: 30 }),
             requestAsSession(page, 'DELETE', `${base}/scale`),
             requestAsSession(page, 'PUT', `${base}/boxes`, { boxes: [] }),
             requestAsSession(page, 'POST', `${api(ADMIN_OWNED)}/resegment`),
         ];
-        for (const res of await Promise.all(attempts)) expect(res.status()).toBe(403);
-
-        // nothing moved
-        expect(await read()).toMatchObject({ review_status: 'pending', px_per_cm: 20, component_count: 2 });
+        for (const response of await Promise.all(attempts)) expect(response.status()).toBe(403);
         expectNoPageErrors();
     });
 });
 
-test.describe('an admin on a job they do not own', () => {
-    test.use({ storageState: ADMIN_STATE });
-
+test.describe('a senior botanist on a job they do not own', () => {
     test('can change the scale, and the cm values follow', async ({ page }) => {
-        const { base, read, can_edit } = await open(page, EDIT);
+        const { base, read, can_edit } = await open(page, ADMIN_OWNED);
         expect(can_edit).toBe(true);
+        // the junior's refused attempts above moved nothing
+        expect(await read()).toMatchObject({ review_status: 'pending', px_per_cm: 20, component_count: 2 });
 
         const res = await requestAsSession(page, 'PUT', `${base}/scale`, { px_per_cm: 25 });
         expect(res.status()).toBe(200);

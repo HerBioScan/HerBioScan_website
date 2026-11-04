@@ -1,11 +1,12 @@
 import { expect, test as setup } from '@playwright/test';
-import { ADMIN, ADMIN_STATE, USER, USER_STATE } from './env';
+import { ADMIN, ADMIN_STATE, JUNIOR, JUNIOR_STATE, USER, USER_STATE } from './env';
 import { postAsSession } from './helpers/api';
 
 // Log in once per account; specs reuse the saved session via storageState.
 for (const [name, creds, file] of [
     ['user', USER, USER_STATE],
     ['admin', ADMIN, ADMIN_STATE],
+    ['junior', JUNIOR, JUNIOR_STATE],
 ] as const) {
     setup(`authenticate as ${name}`, async ({ page }) => {
         await page.goto('/login');

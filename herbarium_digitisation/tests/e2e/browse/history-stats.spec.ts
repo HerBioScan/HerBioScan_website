@@ -44,7 +44,8 @@ test.describe('statistics', () => {
 
     test('country filter recomputes the totals, Clear restores them', async ({ page }) => {
         const filtered = page.waitForResponse((r) => r.url().includes('/stats-data') && r.url().includes('Malaysia'));
-        await page.locator('select').selectOption('Malaysia');
+        // The page has several selects (century, coordinates); the country filter is the one that lists countries.
+        await page.locator('select').filter({ has: page.locator('option', { hasText: 'Malaysia' }) }).selectOption('Malaysia');
         const body = await (await filtered).json();
         expect(body.total).toBeLessThan(500);
         await expect(page.getByText(String(body.total), { exact: true }).first()).toBeVisible();

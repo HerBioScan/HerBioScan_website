@@ -29,7 +29,7 @@ test('all four stages start disabled', async ({ page }) => {
     }
 });
 
-test('toggling a stage persists across reloads and reaches the upload page', async ({ page }) => {
+test('toggling a stage persists across reloads and reaches the upload page', async ({ page, browser }) => {
     await page.goto('/admin/pipeline-settings');
     await iqcSwitch(page).click();
     await expect(iqcSwitch(page)).toHaveAttribute('aria-checked', 'true');
@@ -37,8 +37,13 @@ test('toggling a stage persists across reloads and reaches the upload page', asy
     await page.reload();
     await expect(iqcSwitch(page)).toHaveAttribute('aria-checked', 'true');
 
-    await page.goto('/digitisation');
-    await expect(page.getByText(/Image Quality Check: On/)).toBeVisible();
+    // Admins have no access to the upload page (RBAC matrix), so look at it as a botanist.
+    const ctx = await browser.newContext({ storageState: USER_STATE });
+    const staff = await ctx.newPage();
+    await staff.route('**/api/service-status', (route) => route.fulfill({ json: { services: [] } })); // see fixtures.ts
+    await staff.goto('/digitisation', { waitUntil: 'domcontentloaded' });
+    await expect(staff.getByText(/Image Quality Check: On/)).toBeVisible();
+    await ctx.close();
 });
 
 test('an unknown service is rejected and changes nothing', async ({ page }) => {
