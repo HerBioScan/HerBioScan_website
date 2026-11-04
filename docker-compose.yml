@@ -62,6 +62,8 @@ x-laravel-app: &laravel-app
       VITE_REVERB_HOST: ${VITE_REVERB_HOST:-}
       VITE_REVERB_PORT: ${VITE_REVERB_PORT:-}
       VITE_REVERB_SCHEME: ${VITE_REVERB_SCHEME:-}
+      # Browser-tab title, baked into the frontend bundle at build time.
+      VITE_APP_NAME: ${VITE_APP_NAME:-HerbaScan}
   env_file:
     - ./herbarium_digitisation/.env
   environment:

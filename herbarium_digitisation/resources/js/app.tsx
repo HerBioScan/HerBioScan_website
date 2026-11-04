@@ -26,7 +26,7 @@ router.on('success', (event) => {
     syncServerLocale(event.detail.page.props.auth?.user?.locale ?? null);
 });
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const appName = import.meta.env.VITE_APP_NAME || 'HerbaScan';
 
 createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
