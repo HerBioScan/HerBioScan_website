@@ -236,7 +236,11 @@ Full detail (disk options, the full methodology): [`README.md`'s SDM section](..
 
 ## WFO (World Flora Online) species data
 
-Feeds species-name resolution (`WfoSpeciesLookupService`, consumed by `PlantSpeciesResolutionService` -- see [`DATAFLOW.md`](DATAFLOW.md) §1 step 6). No profile and no GPU needed. **Not automatic** -- fetching the files below only stages them; loading them into the database is a separate, manual admin action every time (see [`handover/pages/admin-wfo-import.md`](pages/admin-wfo-import.md) for the full page audit):
+Feeds species-name resolution (`WfoSpeciesLookupService`, consumed by `PlantSpeciesResolutionService` -- see [`DATAFLOW.md`](DATAFLOW.md) §1 step 6).
+
+**Already automatic for the base/demo setup -- nothing to do here.** `WfoSeeder` ([`database/seeders/DatabaseSeeder.php`](../herbarium_digitisation/database/seeders/DatabaseSeeder.php)) runs first on every `db:seed` (step 5) and imports the small, git-committed, pre-filtered dataset at `herbarium_digitisation/database/data/filtered_Dipterocarpus/` -- it skips itself if `wfo_names` already has rows, so it never clobbers a later full import. Species-name resolution for Dipterocarpus works right after normal seeding, no `fetch_models.py --wfo`, no admin page visit needed.
+
+The rest of this section is only for swapping in the **full, unfiltered** WFO backbone (every genus, not just Dipterocarpus) later, or refreshing it -- not required for first-time setup. No profile and no GPU needed either way. This path IS a manual admin action every time you want to use it (see [`handover/pages/admin-wfo-import.md`](pages/admin-wfo-import.md) for the full page audit):
 
 ```powershell
 # Only the 3 TSVs wfo:import actually reads, plus metadata.json (~600MB --
