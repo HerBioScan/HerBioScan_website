@@ -234,6 +234,24 @@ Budget hours, not minutes: ~65 species, CPU/RAM-bound (no GPU benefit), parallel
 
 Full detail (disk options, the full methodology): [`README.md`'s SDM section](../README.md#species-distribution-models-sdm) and [`sdm_pipeline/README.md`](../sdm_pipeline/README.md).
 
+## WFO (World Flora Online) species data
+
+Feeds species-name resolution (`WfoSpeciesLookupService`, consumed by `PlantSpeciesResolutionService` -- see [`DATAFLOW.md`](DATAFLOW.md) §1 step 6). No profile and no GPU needed. **Not automatic** -- fetching the files below only stages them; loading them into the database is a separate, manual admin action every time (see [`handover/pages/admin-wfo-import.md`](pages/admin-wfo-import.md) for the full page audit):
+
+```powershell
+# Only the 3 TSVs wfo:import actually reads, plus metadata.json (~600MB --
+# name.tsv alone is "over a million rows"). Same root .venv as step 3/the
+# SDM section above, nothing extra to install for this one:
+python fetch_models.py --wfo
+#    Lands in herbarium_digitisation\storage\app\wfo_plantlist_2026-06\ --
+#    already bind-mounted into the Laravel containers, so the admin page
+#    (running inside Docker) can read it at that same path.
+```
+
+Then: sign in as an admin, go to `/admin/wfo-import`, type the **server-side** directory path (not a file picker -- e.g. `storage/app/wfo_plantlist_2026-06` from the container's point of view) and confirm. That queues `ProcessWfoImportJob`, which filters the backbone down to genus `Dipterocarpus` (hardcoded, no UI option) and does a full truncate-and-reload of `wfo_names`/`wfo_taxa`/`wfo_synonyms` in one transaction. Progress streams over a private Reverb channel if it's up; otherwise just reload the page to see the result in the recent-runs table.
+
+**Gotcha -- the fetch above is NOT enough on its own.** The admin page's own validation (`ProcessWfoImportJob::REQUIRED_FILES`) checks for *five* files in the directory you point it at: `name.tsv`, `taxon.tsv`, `synonym.tsv`, `reference.tsv`, `typematerial.tsv`. `fetch_models.py --wfo` only fetches the first three (plus `metadata.json`, which isn't in that list) -- `wfo:import` never reads `reference.tsv`/`typematerial.tsv`, so the script skips them on purpose, but the controller still requires them to *exist* before it will create the job. Pointing the admin page straight at `fetch_models.py --wfo`'s output directory fails with a form error ("missing files") until you also drop empty or real `reference.tsv`/`typematerial.tsv` files in next to the other four -- e.g. from a full WFO backbone download, or two empty placeholder files if you don't need their content.
+
 ## Running the stack: local vs. decoupled mode
 
 Two independent switches. Neither changes the day-to-day commands beyond the flags below.
