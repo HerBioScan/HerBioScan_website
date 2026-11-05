@@ -163,6 +163,7 @@ export const en = {
             status: {
                 online: 'Online',
                 offline: 'Offline',
+                degraded: 'Degraded',
                 unconfigured: 'Not Configured',
                 checking: 'Checking...',
             },

@@ -165,6 +165,7 @@ export const ms: Dictionary = {
             status: {
                 online: 'Dalam Talian',
                 offline: 'Luar Talian',
+                degraded: 'Merosot',
                 unconfigured: 'Belum Dikonfigurasi',
                 checking: 'Memeriksa...',
             },

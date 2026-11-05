@@ -2,31 +2,36 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Throwable;
 
 class ServiceStatusController extends Controller
 {
     /**
-     * Reachability handshake for every service in the stack. Each check is a
-     * raw TCP connect (fsockopen) rather than an HTTP request, since most of
-     * the microservices don't expose a dedicated health route - a successful
-     * connect is enough to call a service "online" for this dashboard widget.
+     * Reachability handshake for every service in the stack. Laravel itself
+     * and the five Python microservices each expose a real health route
+     * (`/up`, `/health`), so those are checked with an actual HTTP GET - see
+     * httpHealthService(). Everything else (Vite, Reverb, SeaweedFS, Ollama)
+     * has no comparable health endpoint, so a raw TCP connect (fsockopen) is
+     * the best available signal: a successful connect is enough to call it
+     * "online" for this dashboard widget.
      */
     public function index(): JsonResponse
     {
         $services = [
             $this->databaseService(),
-            $this->tcpService('laravel', 'Laravel Backend', config('app.url')),
+            $this->httpHealthService('laravel', 'Laravel Backend', config('app.url'), '/up'),
             $this->tcpService('vite', 'Vite Dev Server', env('VITE_DEV_SERVER_URL', 'http://127.0.0.1:5173')),
             $this->tcpService('reverb', 'Reverb WebSocket', $this->reverbUrl()),
             $this->tcpService('seaweedfs', 'SeaweedFS Storage', env('SEAWEED_FILER_URL', 'http://127.0.0.1:8888')),
-            $this->tcpService('identification', 'AI Identification', config('services.identification_pipeline.url')),
-            $this->tcpService('iqc', 'Image Quality Check', config('services.image_quality_check.url')),
-            $this->tcpService('cc', 'Colour Correction', config('services.colour_correction.url')),
-            $this->tcpService('ocr', 'OCR Pipeline', config('services.ocr_pipeline.url')),
-            $this->tcpService('herbascan', 'HerbaScan', config('services.herbascan.url')),
+            $this->httpHealthService('identification', 'AI Identification', config('services.identification_pipeline.url')),
+            $this->httpHealthService('iqc', 'Image Quality Check', config('services.image_quality_check.url')),
+            $this->httpHealthService('cc', 'Colour Correction', config('services.colour_correction.url')),
+            $this->httpHealthService('ocr', 'OCR Pipeline', config('services.ocr_pipeline.url')),
+            $this->httpHealthService('herbascan', 'HerbaScan', config('services.herbascan.url')),
             $this->tcpService('ollama', 'Ollama', env('OLLAMA_URL', 'http://127.0.0.1:11434')),
         ];
 
@@ -56,6 +61,37 @@ class ServiceStatusController extends Controller
         } catch (Throwable) {
             return $this->result('database', 'Database', 'offline', null);
         }
+    }
+
+    /**
+     * Calls the service's own `$path` (default `/health`) and trusts its
+     * answer instead of just proving the port is open. A non-2xx response or
+     * a connection failure/timeout both mean "offline"; a JSON body with
+     * `status: "degraded"` (e.g. colour_correction when its detector failed
+     * to load) is passed through as its own status rather than flattened to
+     * "online".
+     */
+    private function httpHealthService(string $key, string $label, ?string $url, string $path = '/health'): array
+    {
+        if (! $url) {
+            return $this->result($key, $label, 'unconfigured', null);
+        }
+
+        $start = microtime(true);
+
+        try {
+            $response = Http::timeout(2)->get(rtrim($url, '/').$path);
+        } catch (ConnectionException) {
+            return $this->result($key, $label, 'offline', null);
+        }
+
+        if (! $response->successful()) {
+            return $this->result($key, $label, 'offline', null);
+        }
+
+        $status = $response->json('status') === 'degraded' ? 'degraded' : 'online';
+
+        return $this->result($key, $label, $status, $this->elapsedMs($start));
     }
 
     private function tcpService(string $key, string $label, ?string $url): array

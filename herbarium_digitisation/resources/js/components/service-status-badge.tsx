@@ -188,7 +188,7 @@ export function ServiceStatusBadge({ services }: ServiceStatusBadgeProps) {
                 ? 'success'
                 : status === 'offline'
                   ? 'error'
-                  : status === 'unconfigured'
+                  : status === 'unconfigured' || status === 'degraded'
                     ? 'warning'
                     : 'neutral';
         return { key, status, tone };

@@ -165,6 +165,7 @@ export const zh: Dictionary = {
             status: {
                 online: '在线',
                 offline: '离线',
+                degraded: '性能下降',
                 unconfigured: '未配置',
                 checking: '检查中...',
             },

@@ -14,7 +14,10 @@ import {
 } from 'lucide-react';
 import type { StatusTone } from '@/styles/shared';
 
-export type ServiceStatusValue = 'online' | 'offline' | 'unconfigured';
+// 'degraded' comes from a service's own /health body (e.g. colour_correction
+// reports it when its detector failed to load) -- distinct from 'offline'
+// (unreachable) since the process is up and answering, just not fully ready.
+export type ServiceStatusValue = 'online' | 'offline' | 'degraded' | 'unconfigured';
 
 export type ServiceStatusItem = {
     key: string;
