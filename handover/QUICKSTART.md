@@ -1,5 +1,7 @@
 # Docker Quick Start — First-Time Setup
 
+## Manual version
+
 Copy-paste, in order, from the repo root (PowerShell). No native PHP/Composer/Postgres/SeaweedFS install needed — only Docker Desktop.
 
 Verified live (2026-10-28) against this repo's actual `docker-compose.yml` and `.env.example` files, including a clean run against a brand-new, fully isolated Postgres volume to simulate a true first-time clone. For *why* each step works the way it does, troubleshooting beyond the quick list below, and the full architecture/history, see [`DEPLOYMENT_HANDBOOK.md`](DEPLOYMENT_HANDBOOK.md).
@@ -74,7 +76,13 @@ docker compose run --rm --no-deps -e HOME=/tmp app php -r "echo bin2hex(random_b
 # 3. Model weights -- the base stack only needs colour_correction's
 #    herbarium_region.pt (~270MB); GPU-profile weights are much bigger, see
 #    DEPLOYMENT_HANDBOOK.md before turning those on.
-pip install huggingface_hub
+#
+#    One venv at the repo root covers every Python-only step in this file --
+#    this fetch plus the raster export in the SDM section further down --
+#    neither is containerised. Skip the first two lines if .venv already exists:
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install huggingface_hub -r sdm_pipeline\requirements.txt
 python fetch_models.py --check-only   # see what's missing first
 python fetch_models.py                # fetch it
 
@@ -166,23 +174,27 @@ python fetch_models.py --sdm
 #    (SDM_PIPELINE_OUTPUT_PATH=../sdm_pipeline/outputs, SDM_OUTPUTS_DISK=local,
 #    SDM_OUTPUTS_PREFIX=sdm) -- nothing to edit for a first run.
 
-# Both one-time per outputs\ folder, both need a Python venv outside Docker
-# (these scripts aren't containerised), both share one venv/requirements.txt:
+# Both one-time per outputs\ folder -- same root .venv as step 3 above
+# (reactivate it first if this is a new terminal; its rasterio/numpy deps
+# were already installed there, nothing more to pip install):
 #  - export_web_rasters.py shrinks each raster ~35-40x so /species-distribution
 #    loads in ~1s instead of ~20s -- sdm:publish below prefers this output
 #    automatically.
 #  - export_env_lookup.py builds the grid the map-click "Environmental
 #    Conditions" panel reads; skip it and clicks just show "Environmental
 #    data is not published yet", nothing else breaks.
-cd sdm_pipeline
-py -m venv .venv
-./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe scripts/export_web_rasters.py     # writes web\<dotname>.<suffix>.web.tif
-./.venv/Scripts/python.exe scripts/export_env_lookup.py      # writes outputs\env_lookup\
-cd ..
+.\.venv\Scripts\Activate.ps1   # skip if already active in this terminal
+python sdm_pipeline\scripts\export_web_rasters.py     # writes web\<dotname>.<suffix>.web.tif
+python sdm_pipeline\scripts\export_env_lookup.py      # writes outputs\env_lookup\
 
 docker compose exec app php artisan sdm:publish --dry-run   # preview: every species should show matched
 docker compose exec app php artisan sdm:publish             # uploads rasters + env_lookup\, writes species_distribution_models rows
+
+# Optional -- remove the venv once every Python-only step above (model
+# weights + raster export) is done. Re-run step 3's `py -m venv .venv` if
+# you need it again later.
+deactivate
+Remove-Item -Recurse -Force .venv
 ```
 
 Re-run `sdm:publish --force` to re-upload files that already exist on the target disk (e.g. after re-running the two scripts above against an already-published `outputs/` folder, or after a pipeline rerun with updated rasters).
@@ -205,11 +217,11 @@ Rscript run_pipeline.R          # writes data\env\predictors_full.tif AND output
 # Precompute step -- still required, same as the downloaded path: the R
 # pipeline's raw output is a 20-48MB-per-layer analytical raster per species
 # (and no env-lookup grid at all), neither of which the website reads
-# directly. Same venv, same scripts, now with fresh input:
-py -m venv .venv                                                 # skip if the venv from a previous run exists
-./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe scripts/export_web_rasters.py         # writes web\<dotname>.<suffix>.web.tif
-./.venv/Scripts/python.exe scripts/export_env_lookup.py          # writes outputs\env_lookup\, from the predictors_full.tif just generated
+# directly. Same root .venv as step 3/the downloaded path above -- create it
+# if you're starting from here and skipped that:
+if (-not (Test-Path ..\.venv)) { cd ..; py -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install huggingface_hub -r sdm_pipeline\requirements.txt; cd sdm_pipeline } else { ..\.venv\Scripts\Activate.ps1 }
+..\.venv\Scripts\python.exe scripts/export_web_rasters.py        # writes web\<dotname>.<suffix>.web.tif
+..\.venv\Scripts\python.exe scripts/export_env_lookup.py         # writes outputs\env_lookup\, from the predictors_full.tif just generated
 cd ..
 
 docker compose exec app php artisan sdm:publish --dry-run        # preview: every species should show matched
