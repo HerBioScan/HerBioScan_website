@@ -36,6 +36,7 @@ class HerbascanService
         array $configOverrides = []
     ): array {
         $request = Http::timeout(30)
+            ->withToken(config('services.herbascan.api_key'))
             ->asMultipart();
 
         // Attach each uploaded file as a separate 'files' part
@@ -80,6 +81,7 @@ class HerbascanService
         array $configOverrides = []
     ): array {
         $request = Http::timeout(30)
+            ->withToken(config('services.herbascan.api_key'))
             ->asMultipart();
 
         $attachedCount = 0;
@@ -220,6 +222,7 @@ class HerbascanService
         $encodedFilename = implode('/', array_map('rawurlencode', explode('/', $normalized)));
 
         $response = Http::timeout(120)
+            ->withToken(config('services.herbascan.api_key'))
             ->get("{$this->baseUrl}/api/v1/jobs/{$jobId}/results/{$encodedFilename}");
 
         if (!$response->successful()) {
