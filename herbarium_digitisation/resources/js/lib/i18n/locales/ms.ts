@@ -1298,6 +1298,7 @@ export const ms: Dictionary = {
         activeSessions: 'Sesi Aktif',
         pendingRequests: 'Permohonan Menunggu',
         confirmDecline: 'Tolak permohonan akaun daripada {{email}}?',
+        confirmDelete: 'Padam akaun {{email}} secara kekal? Anotasi dan passkey mereka turut dipadam, dan ini tidak boleh dibuat asal.',
         searchPlaceholder: 'Cari mengikut nama atau e-mel...',
         clearSearch: 'Kosongkan carian',
         table: {

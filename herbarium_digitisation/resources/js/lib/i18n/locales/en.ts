@@ -1274,6 +1274,7 @@ export const en = {
         activeSessions: 'Active Sessions',
         pendingRequests: 'Pending Requests',
         confirmDecline: 'Decline the account request from {{email}}?',
+        confirmDelete: 'Permanently delete the account {{email}}? Their annotations and passkeys are deleted too, and this cannot be undone.',
         searchPlaceholder: 'Search by name or email...',
         clearSearch: 'Clear search',
         table: {

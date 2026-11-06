@@ -90,6 +90,25 @@ class AdminAccountController extends Controller
     }
 
     /**
+     * Permanently delete an account. Admins cannot delete themselves, so at least one admin always remains.
+     * Rows that reference the user either null out or cascade (see the FK definitions).
+     */
+    public function destroy(Request $request, User $user): RedirectResponse
+    {
+        abort_if($user->is($request->user()), 422, __('You cannot delete your own account.'));
+
+        AuditLog::record('user.deleted', 'user', $user->user_id, ['email' => $user->email, 'role' => $user->role, 'status' => $user->status], null);
+
+        if ($user->profile_photo) {
+            Storage::disk('s3')->delete($user->profile_photo);
+        }
+
+        $user->delete();
+
+        return back()->with('success', __('Account deleted.'));
+    }
+
+    /**
      * Show the form for creating a new user account.
      */
     public function create(): Response

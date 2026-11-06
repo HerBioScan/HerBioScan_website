@@ -238,6 +238,16 @@ export default function AdminDashboard() {
     });
   };
 
+  const { auth } = usePage().props as any;
+  const deleteUser = (id: number, email: string) => {
+    if (!confirm(t('admin.confirmDelete', { email }))) return;
+    setReviewingId(id);
+    router.delete(`/admin/users/${id}`, {
+      preserveScroll: true,
+      onFinish: () => setReviewingId(null),
+    });
+  };
+
   const [selectedUser, setSelectedUser] = useState<{ id: number; name: string; email: string } | null>(null);
   const [message, setMessage] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -388,7 +398,16 @@ export default function AdminDashboard() {
                           <ActionLink title={t('admin.actions.edit')} href={`/admin/users/${user.id}/edit`}>
                             <UserCog size={16} />
                           </ActionLink>
-                          {/*<ActionBtn title={t('admin.actions.delete')}><Trash2 size={16} /></ActionBtn>*/}
+                          {user.id !== auth?.user?.user_id && (
+                            <ActionBtn
+                              title={t('admin.actions.delete')}
+                              disabled={reviewingId === user.id}
+                              onClick={() => deleteUser(user.id, user.email)}
+                              style={{ color: '#dc2626' }}
+                            >
+                              <Trash2 size={16} />
+                            </ActionBtn>
+                          )}
                         </div>
                       )}
                     </td>

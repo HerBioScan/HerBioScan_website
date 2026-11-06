@@ -162,6 +162,10 @@ Route::post('/admin/users/{user}/approve', [AdminAccountController::class, 'appr
     ->middleware(['auth', 'is_admin'])
     ->name('admin.users.approve');
 
+Route::delete('/admin/users/{user}', [AdminAccountController::class, 'destroy'])
+    ->middleware(['auth', 'is_admin'])
+    ->name('admin.users.destroy');
+
 Route::delete('/admin/users/{user}/decline', [AdminAccountController::class, 'decline'])
     ->middleware(['auth', 'is_admin'])
     ->name('admin.users.decline');

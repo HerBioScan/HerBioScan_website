@@ -61,6 +61,25 @@ test('approve and decline only work on pending accounts', function () {
     $this->assertDatabaseHas('users', ['user_id' => $active->user_id]);
 });
 
+test('admin can delete another account but not their own', function () {
+    $other = User::factory()->create(['status' => 'active']);
+
+    $this->actingAs($this->admin)->delete("/admin/users/{$other->user_id}")->assertRedirect();
+    $this->assertDatabaseMissing('users', ['user_id' => $other->user_id]);
+
+    $this->actingAs($this->admin)->delete("/admin/users/{$this->admin->user_id}")->assertStatus(422);
+    $this->assertDatabaseHas('users', ['user_id' => $this->admin->user_id]);
+});
+
+test('non-admins cannot delete accounts', function () {
+    $staff = User::factory()->create(['role' => 'junior_botanist', 'status' => 'active']);
+    $other = User::factory()->create(['status' => 'active']);
+
+    $this->actingAs($staff)->delete("/admin/users/{$other->user_id}");
+
+    $this->assertDatabaseHas('users', ['user_id' => $other->user_id]);
+});
+
 test('non-admins cannot approve requests', function () {
     $staff = User::factory()->create(['role' => 'junior_botanist', 'status' => 'active']);
     $pending = User::factory()->create(['status' => 'pending']);
