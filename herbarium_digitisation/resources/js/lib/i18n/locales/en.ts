@@ -302,6 +302,8 @@ export const en = {
         filters: {
             country: 'Country',
             allCountries: 'All Countries',
+            species: 'Species',
+            allSpecies: 'All Species',
             coordinates: 'Coordinates',
             all: 'All',
             with: 'With',
@@ -330,6 +332,12 @@ export const en = {
             more: 'More',
             century: 'Century',
             allCenturies: 'All Centuries',
+            view: 'View',
+            byDecade: 'By Decade',
+            byYear: 'By Year',
+            drillBy: 'Drill by',
+            decade: 'Decade',
+            period: 'Period',
         },
         table: {
             title: 'Herbarium Records',
