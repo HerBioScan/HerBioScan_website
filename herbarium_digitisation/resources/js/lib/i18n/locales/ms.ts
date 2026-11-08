@@ -304,6 +304,8 @@ export const ms: Dictionary = {
         filters: {
             country: 'Negara',
             allCountries: 'Semua Negara',
+            species: 'Spesies',
+            allSpecies: 'Semua Spesies',
             coordinates: 'Koordinat',
             all: 'Semua',
             with: 'Ada',
@@ -332,6 +334,12 @@ export const ms: Dictionary = {
             more: 'Lebih',
             century: 'Abad',
             allCenturies: 'Semua Abad',
+            view: 'Paparan',
+            byDecade: 'Mengikut Dekad',
+            byYear: 'Mengikut Tahun',
+            drillBy: 'Perincikan mengikut',
+            decade: 'Dekad',
+            period: 'Tempoh',
         },
         table: {
             title: 'Rekod Herbarium',

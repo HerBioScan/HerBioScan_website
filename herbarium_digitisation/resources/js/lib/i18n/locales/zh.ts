@@ -304,6 +304,8 @@ export const zh: Dictionary = {
         filters: {
             country: '国家',
             allCountries: '所有国家',
+            species: '物种',
+            allSpecies: '所有物种',
             coordinates: '坐标',
             all: '全部',
             with: '有',
@@ -332,6 +334,12 @@ export const zh: Dictionary = {
             more: '较多',
             century: '世纪',
             allCenturies: '所有世纪',
+            view: '视图',
+            byDecade: '按年代',
+            byYear: '按年份',
+            drillBy: '细分方式',
+            decade: '年代',
+            period: '时段',
         },
         table: {
             title: '标本记录',
