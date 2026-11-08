@@ -1,0 +1,205 @@
+# Native Dev Quick Start — First-Time Setup
+
+The native sibling of [`handover/QUICKSTART.md`](../handover/QUICKSTART.md) — same
+style, same level of trust (copy-paste in order), but for running every service
+directly on this machine instead of in Docker. Every step below is exactly what
+[`dev-quickstart.ps1`](../dev-quickstart.ps1) runs for you automatically; read this if
+you want to understand or redo any one piece of it by hand.
+
+## Manual version
+
+Copy-paste, in order, from the repo root (PowerShell). **Prerequisites first** — PHP
+8.2.35 with its extensions enabled, Composer, Node 20+, PostgreSQL (running, with an
+empty `herbarium_db` already created), and Python 3.11 — see
+[`docs/INSTALLATION_MANUAL.md`](INSTALLATION_MANUAL.md) §3.1 for the full install
+steps for each, including why the PHP version is pinned. None of that is scripted
+anywhere in this repo on purpose: it's a one-time, per-machine system install, not a
+project setup step.
+
+```powershell
+# 0. If Docker containers are already running on this machine, stop them first --
+#    native SeaweedFS (8333), php artisan serve (8000) and the Docker versions of
+#    both publish the same ports and can't share them:
+docker compose down
+
+# 1. Env files -- same script as the Docker version, just without -- it only
+#    touches the per-service .env files this stack actually uses, and never
+#    overwrites one that already exists:
+.\setup-env.ps1                              # base stack: herbarium_digitisation + iqc + cc
+.\setup-env.ps1 -Profiles id,dig             # add if you'll use AI-identification / OCR
+
+# 2. Composer + npm installs:
+cd herbarium_digitisation
+composer install
+npm install
+cd ..
+
+# 3. APP_KEY -- unlike Docker, the .env file already exists on disk here (created
+#    by step 1), so the plain command works and writes straight into it:
+cd herbarium_digitisation
+php artisan key:generate
+cd ..
+
+# 4. Callback tokens + Reverb realtime credentials, 8 values in one go. Native
+#    only needs ONE .env written for the app itself (no root/app split like
+#    Docker) -- VITE_REVERB_APP_KEY expands from REVERB_APP_KEY automatically via
+#    .env.example's `VITE_REVERB_APP_KEY="${REVERB_APP_KEY}"` line, so there's no
+#    separate "also paste into root .env" step here:
+cd herbarium_digitisation
+php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32)), 'REVERB_APP_ID='.random_int(100000, 999999), 'REVERB_APP_KEY='.bin2hex(random_bytes(20)), 'REVERB_APP_SECRET='.bin2hex(random_bytes(20))]);"
+cd ..
+# -> paste all eight into herbarium_digitisation\.env, AND copy these three out to
+#    where else they're needed (same services as Docker, different files):
+#      IQC_CALLBACK_TOKEN       -> image_quality_check\.env
+#      CC_CALLBACK_TOKEN        -> colour_correction\.env
+#      OCR_CALLBACK_TOKEN       -> digitisation_pipeline\.env      (--profile dig only)
+#      IDENTIFICATION_API_KEY   -> ai_service_identification\.env  (--profile id only)
+#    HERBASCAN_CALLBACK_TOKEN, REVERB_APP_ID/KEY/SECRET stay in herbarium_digitisation\.env only.
+
+# 5. SeaweedFS binary -- download once, it's a plain executable, not a system
+#    install. The release also ships weed-volume_windows_amd64.zip and
+#    windows_amd64_large_disk.zip variants in the same release -- grab the exact
+#    file named windows_amd64.zip, not just anything matching "windows*amd64*zip":
+Invoke-WebRequest -Uri ((Invoke-RestMethod "https://api.github.com/repos/seaweedfs/seaweedfs/releases/latest").assets | Where-Object { $_.name -ieq 'windows_amd64.zip' } | Select-Object -First 1 -ExpandProperty browser_download_url) -OutFile "$env:TEMP\weed.zip"
+Expand-Archive -Path "$env:TEMP\weed.zip" -DestinationPath "$env:TEMP\weed-extract" -Force
+New-Item -ItemType Directory -Force C:\seaweedfs | Out-Null
+Copy-Item (Get-ChildItem "$env:TEMP\weed-extract" -Filter weed.exe -Recurse | Select-Object -First 1).FullName C:\seaweedfs\weed.exe
+New-Item -ItemType Directory -Force C:\seaweedfs\data | Out-Null
+
+# 5b. Default s3.json -- matches herbarium_digitisation\.env.example's AWS_* defaults.
+#    This is the NATIVE equivalent of Docker's auto-regenerated s3.json: here there's
+#    no container entrypoint to do it for you on every start, so it's a one-time file:
+@'
+{
+    "identities": [
+        {
+            "name": "herbarium",
+            "credentials": [
+                { "accessKey": "herbarium_access", "secretKey": "herbarium_secret_key_change_this" }
+            ],
+            "actions": ["Admin", "Read", "Write"]
+        }
+    ]
+}
+'@ | Set-Content C:\seaweedfs\s3.json
+# -> change the secretKey here (and AWS_SECRET_ACCESS_KEY in herbarium_digitisation\.env
+#    to match) before anything beyond a local test -- same reasoning as Docker's step 2b.
+
+# 6. Start SeaweedFS -- stays running in its own window; leave it open:
+Start-Process -FilePath C:\seaweedfs\weed.exe -ArgumentList @(
+    "server", "-filer", "-s3", "-ip.bind=0.0.0.0",
+    "-s3.config=C:\seaweedfs\s3.json", "-dir=C:\seaweedfs\data",
+    "-volume.port=8081", "-master.port=9333", "-filer.port=8888", "-s3.port=8333",
+    "-volume.max=20"
+) -WorkingDirectory C:\seaweedfs
+
+# 7. Create its storage bucket (wait a few seconds after step 6 if this errors
+#    with a connection refused -- SeaweedFS takes a moment to come up):
+cd herbarium_digitisation
+php artisan tinker --execute="try { Storage::disk('s3')->getClient()->createBucket(['Bucket' => 'herbarium']); echo 'created'; } catch (\Throwable `$e) { echo str_contains(`$e->getMessage(), 'BucketAlreadyOwnedByYou') || str_contains(`$e->getMessage(), 'BucketAlreadyExists') ? 'exists' : 'FAIL: '.`$e->getMessage(); }"
+cd ..
+
+# 8. Model weights -- same fetch_models.py as Docker, same venv approach (one at
+#    the repo root, reused by the SDM section further down too):
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install huggingface_hub
+python fetch_models.py --check-only   # see what's missing first
+python fetch_models.py                # fetch it
+
+#    Seeded specimen images -- REQUIRED for the homepage gallery, thumbnails and
+#    the demo leaf measurements (same gotcha as Docker's step 3):
+python fetch_models.py --images       # ~2.1 GB
+New-Item -ItemType Directory -Force herbarium_digitisation\app\Console\util | Out-Null
+python -c "from huggingface_hub import hf_hub_download; import shutil; shutil.copy(hf_hub_download('BlueSR/HerbaScan_Weights', 'seeder_image_mapping.csv'), r'herbarium_digitisation\app\Console\util\seeder_image_mapping.csv')"
+Test-Path herbarium_digitisation\app\Console\util\seeder_image_mapping.csv   # must print True
+
+# 9. Push the fetched images into SeaweedFS, then migrate + seed. No SEED_DATA
+#    env-var gate here (that's a Docker-only safety switch on the `migrate`
+#    container) -- db:seed is still not safe to re-run, so only do it once:
+cd herbarium_digitisation
+php artisan storage:migrate-to-s3
+php artisan migrate --force
+php artisan db:seed --force
+php artisan herbarium:generate-thumbnails
+cd ..
+```
+
+```powershell
+# Check it worked -- should print a number around 500, not 0:
+cd herbarium_digitisation
+php artisan tinker --execute="echo \App\Models\HerbariumSheets::count();"
+cd ..
+```
+
+```powershell
+# 10. Microservice Python environments -- one venv per service, independent of
+#    the root .venv above (that one's for model-fetching + SDM only):
+python -m venv image_quality_check\.venv
+image_quality_check\.venv\Scripts\python.exe -m pip install -r image_quality_check\requirements.txt
+
+python -m venv colour_correction\.venv
+colour_correction\.venv\Scripts\python.exe -m pip install -r colour_correction\requirements.txt
+# -- Colour Correction's first-ever run prompts "trust this repository?" in its own
+#    window (a torch.hub download) -- answer y there once. It also needs
+#    colour_correction\weights\herbarium_region.pt, which fetch_models.py fetched above.
+
+# Optional, only for the profile you're turning on:
+python -m venv ai_service_identification\.venv                                    # --Profiles id
+ai_service_identification\.venv\Scripts\python.exe -m pip install -r ai_service_identification\requirements.txt
+
+python -m venv digitisation_pipeline\ocr-env                                      # --Profiles dig
+digitisation_pipeline\ocr-env\Scripts\python.exe -m pip install -r digitisation_pipeline\requirements.txt
+# -- also needs an NVIDIA GPU, GLM-OCR weights placed by hand in
+#    digitisation_pipeline\models\glm-ocr, and Ollama running with
+#    `ollama pull qwen2.5:7b-instruct` -- nothing above fetches those for you.
+
+# 11. Launch everything:
+powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
+# add -SkipOcr -SkipOllama if you didn't set up the dig profile above
+```
+
+Done: `http://localhost:8000`, login `test@example.com` / `1234` (or `admin123@gmail.com` / `Admin123!`).
+
+HerbaScan (leaf/plant measurements) and the SDM pipeline (species distribution maps)
+are never set up by this doc or by `dev-quickstart.ps1` — both are heavier, GPU-bound,
+and not different between Docker and native. Use
+[`handover/QUICKSTART.md`](../handover/QUICKSTART.md)'s **SDM (species distribution
+models)** and **WFO (World Flora Online) species data** sections as-is: every command
+in them is plain `python`/`Rscript`/`php artisan` already, with nothing Docker-specific
+— just run them from this same native checkout instead of `docker compose exec app`.
+For HerbaScan, see `README_MASTER.md` section 7.4.
+
+## If something doesn't come up
+
+- **`composer install` fails with "ext-openssl is missing" (or similar)**: a PHP
+  extension from §3.1 isn't actually enabled yet — this is the single most common
+  native-setup failure. Run `php -m` and compare against the required list; re-check
+  you edited the `php.ini` file PHP is actually loading (`php --ini` shows the exact
+  path — a machine with both an old XAMPP PHP and a newly-installed one can have two
+  `php.ini` files, and only one is on PATH).
+- **"Nothing listening on port 8333" even after step 6**: check the SeaweedFS window
+  for an error — most often port 8333/8081/9333/8888 is already in use (a Docker
+  SeaweedFS container left running, or a previous native `weed.exe` still alive in the
+  background). `Get-Process weed -ErrorAction SilentlyContinue` finds a stray one.
+- **"password authentication failed" at step 9**: `DB_PASSWORD` in
+  `herbarium_digitisation\.env` doesn't match what you set for the `postgres` user
+  during PostgreSQL's install (§3.1) — `.env.example`'s default is `postgres`, which is
+  only correct if you used that exact password.
+- **Realtime (job-status updates) never arrive, no errors anywhere**: almost always an
+  empty `REVERB_APP_KEY` — step 4 generates it, but if that step was skipped or
+  `.env` was hand-edited afterward, `VITE_REVERB_APP_KEY` (which expands from it) is
+  empty, and the frontend explicitly treats that as "realtime off" by design. Check
+  with `dev-quickstart.ps1 -Status`, or the browser console for "Realtime disabled: set
+  VITE_REVERB_APP_KEY to enable Echo/Reverb".
+- **Colour Correction's window seems to hang on first launch**: it isn't hung — it's
+  waiting on the `torch.hub` "trust this repository?" prompt in that same window.
+  Answer `y` there; it only asks once per machine.
+- **`start-dev.ps1` can't find `weed.exe` / Postgres / a Python venv**: each native
+  service window it opens assumes steps 1–10 above already ran in this same checkout —
+  it doesn't install anything itself. Re-run the missing step, or use
+  `dev-quickstart.ps1 -Status` to see exactly what's missing in one pass.
+
+For the one-command version of everything above, its exact flags, and what it
+deliberately doesn't automate, see
+[`docs/INSTALLATION_MANUAL.md`](INSTALLATION_MANUAL.md) §3.2.

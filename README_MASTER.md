@@ -99,6 +99,15 @@ Close and reopen your terminal, and restart any running `artisan serve`, queue w
    ```
 5. `php artisan migrate:fresh --seed`
 
+   > `migrate:fresh` drops every table, including `sheet_thumbnail_path`/
+   > `photo_thumbnail_path` — re-seeding alone brings the gallery images back
+   > but not their thumbnails, since those are a separate link written by
+   > `herbarium:generate-thumbnails`, not by the seeders. Every time you run
+   > `migrate:fresh --seed` (not just the first time), follow it with
+   > [§5's thumbnail step](#5-herbarium-sheet--field-photo-images) or the
+   > homepage gallery stays empty even though the images are still on
+   > SeaweedFS.
+
 ### Option B — Docker Postgres
 
 Use if you don't want Postgres installed locally, or port 5432 is taken.
@@ -122,6 +131,10 @@ DB_PASSWORD=secret
 ```bash
 php artisan migrate:fresh --seed
 ```
+
+> Same caveat as Option A step 5: this drops `sheet_thumbnail_path`, so follow
+> it with [§5's thumbnail step](#5-herbarium-sheet--field-photo-images) every
+> time, not just on a first-time setup.
 
 Stop the container: `docker-compose down` (from `docker/postgres`).
 
@@ -232,6 +245,21 @@ The homepage gallery, plant detail pages, and map need real specimen images — 
    php artisan herbarium:generate-thumbnails
    php artisan herbarium:generate-thumbnails --force   # overwrite existing
    ```
+
+   > Run this again every time you re-run `migrate:fresh --seed` (§3), not
+   > just on first-time setup. `migrate:fresh` drops the whole DB, including
+   > `sheet_thumbnail_path`/`photo_thumbnail_path` — the originals and any
+   > already-generated thumbnails stay on SeaweedFS (step 4 is unaffected),
+   > but nothing points the new rows at them until this command re-links
+   > them. Skipping it is why the homepage gallery can go empty again after
+   > a fresh seed even though the images were never deleted.
+   >
+   > If this fails with `Allowed memory size of 134217728 bytes exhausted`
+   > (`BinaryImageDecoder.php`), your terminal's `php.ini` isn't using the
+   > `memory_limit = 1024M` from [PHP configuration](#php-configuration-phpini)
+   > yet (stock PHP ships 128M, too little to decode a high-res scan) —
+   > either reopen your terminal after that edit, or bypass it once with
+   > `php -d memory_limit=-1 artisan herbarium:generate-thumbnails`.
 
 Full recreate sequence, once the originals + `seeder_image_mapping.csv` are in place and SeaweedFS is running:
 

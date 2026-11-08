@@ -137,6 +137,18 @@ docker compose up -d app queue-default queue-identification reverb scheduler
 
 Done: `http://localhost:8000`, login `test@example.com` / `1234` (or `admin123@gmail.com` / `Admin123!`).
 
+> **Resetting the DB later, not just on first-time setup:** dropping/re-seeding
+> the Postgres volume again (e.g. repeating the recovery block above, or
+> running `migrate:fresh --seed` by hand inside the `app` container instead
+> of through the `migrate` service) wipes `sheet_thumbnail_path`/
+> `photo_thumbnail_path` even though the images themselves are untouched —
+> they live in the separate `seaweed-data` volume. Always bring the DB back
+> up with `SEED_DATA=true docker compose up migrate` (which re-links them via
+> both thumbnail commands), not a bare `migrate --seed`; see
+> [`DEPLOYMENT_HANDBOOK.md`](DEPLOYMENT_HANDBOOK.md)'s "Recovering from a
+> partial `SEED_DATA=true` run" if you need to re-link without repeating
+> `db:seed`.
+
 For `--profile herbascan` only, do this once BEFORE the first build. The image build runs `pip install detectron2/` (it compiles the CUDA ops itself -- you don't run `setup.py`), but `..\HerbaScan\detectron2\` is gitignored, so a fresh clone doesn't have it and the build fails with "File 'detectron2/' does not exist":
 
 ```powershell

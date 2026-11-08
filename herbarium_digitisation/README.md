@@ -108,6 +108,13 @@ DB_PASSWORD=your_postgres_install_password
 php artisan migrate:fresh --seed
 ```
 
+> `migrate:fresh` drops `sheet_thumbnail_path`/`photo_thumbnail_path` along
+> with every other table. Re-seeding brings the image paths back but not the
+> thumbnail links, so follow this with [Regenerating herbarium
+> thumbnails](#regenerating-herbarium-thumbnails) every time, not just on a
+> first-time setup — otherwise the homepage gallery comes back empty even
+> though the images are still on SeaweedFS.
+
 #### 6. Start the app
 
 ```bash
@@ -161,6 +168,10 @@ DB_PASSWORD=secret
 ```bash
 php artisan migrate:fresh --seed
 ```
+
+> Same caveat as Option A step 5: this drops the thumbnail link columns, so
+> follow it with [Regenerating herbarium
+> thumbnails](#regenerating-herbarium-thumbnails) every time, not just once.
 
 #### 5. Start the app
 
@@ -269,7 +280,7 @@ php artisan storage:migrate-to-s3              # then run for real
 
 ### Regenerating herbarium thumbnails
 
-If you add new originals to SeaweedFS under `herbarium-sheets/originals/` or `field-photos/originals/`, regenerate thumbnails with:
+Run this after adding new originals to SeaweedFS under `herbarium-sheets/originals/` or `field-photos/originals/` — **and after every `migrate:fresh --seed`**, not just then. A fresh migrate wipes `sheet_thumbnail_path`/`photo_thumbnail_path` even though the actual original and thumbnail files are untouched on SeaweedFS (they're a separate object store, not part of the Postgres reset), so the new rows need re-linking to what's already there:
 
 ```bash
 php artisan herbarium:generate-thumbnails
@@ -277,6 +288,8 @@ php artisan herbarium:generate-thumbnails --force   # overwrite existing
 ```
 
 This also writes `sheet_thumbnail_path`/`photo_thumbnail_path` back onto any DB row whose `sheet_original_path`/`photo_original_path` matches a processed file — there's no separate linking command. `HerbariumSheetsSeeder`/`FieldPhotosSeeder` set the `*_original_path` columns themselves from `app/Console/util/seeder_image_mapping.csv` at seed time.
+
+If it fails partway with `Allowed memory size of 134217728 bytes exhausted` (`BinaryImageDecoder.php`), PHP is still running the stock 128M `memory_limit` instead of the `1024M` from [PHP configuration](#0-enable-php-extensions-phpini) — reopen your terminal after that `php.ini` edit, or bypass it once with `php -d memory_limit=-1 artisan herbarium:generate-thumbnails`.
 
 ---
 
