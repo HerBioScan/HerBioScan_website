@@ -11,13 +11,19 @@ class StatsController extends Controller
     {
         $country  = $request->query('country');   // e.g. "Australia"
         $hasCoords = $request->query('has_coords'); // 'with' | 'without' | null
+        $species  = $request->query('species');    // trimmed scientific_name
 
         // Returns a fresh query builder with the active filters pre-applied.
         // We call this as a closure so every aggregation gets its own clean builder.
-        $base = function () use ($country, $hasCoords) {
+        $base = function () use ($country, $hasCoords, $species) {
             $q = HerbariumSheets::query();
             if ($country) {
                 $q->where('country', $country);
+            }
+            if ($species) {
+                // scientific_name isn't trimmed in the column itself (see by_species
+                // above), so match the dropdown's trimmed values the same way.
+                $q->whereRaw('TRIM(scientific_name) = ?', [$species]);
             }
             if ($hasCoords === 'with') {
                 $q->whereNotNull('latitude')->whereNotNull('longitude');
@@ -85,11 +91,18 @@ class StatsController extends Controller
             ->groupBy('year', 'month')
             ->get();
 
+        // Also kept at year granularity (sparse — not zero-filled across the
+        // whole range, since that could span 200+ years). The frontend zero-fills
+        // only the decade/century window the user actually drills into.
         $bySeason = [];
+        $bySeasonYear = [];
         foreach ($seasonRows as $row) {
-            $decade = (int) (floor(((int) $row->year) / 10) * 10);
+            $year   = (int) $row->year;
+            $decade = (int) (floor($year / 10) * 10);
             $month  = (int) $row->month;
-            $bySeason[$decade][$month] = ($bySeason[$decade][$month] ?? 0) + (int) $row->count;
+            $count  = (int) $row->count;
+            $bySeason[$decade][$month] = ($bySeason[$decade][$month] ?? 0) + $count;
+            $bySeasonYear[$year][$month] = ($bySeasonYear[$year][$month] ?? 0) + $count;
         }
         if (!empty($bySeason)) {
             $minDecade = min(array_keys($bySeason));
@@ -103,6 +116,14 @@ class StatsController extends Controller
             foreach ($bySeason as &$months) {
                 ksort($months);
             }
+            unset($months);
+        }
+        if (!empty($bySeasonYear)) {
+            ksort($bySeasonYear);
+            foreach ($bySeasonYear as &$months) {
+                ksort($months);
+            }
+            unset($months);
         }
 
         // Always unfiltered — used to populate the country dropdown on the frontend.
@@ -111,6 +132,13 @@ class StatsController extends Controller
             ->distinct()
             ->orderBy('country')
             ->pluck('country');
+
+        // Same for the species dropdown — trimmed, to match how `species` is matched above.
+        $allSpecies = HerbariumSheets::selectRaw('DISTINCT TRIM(scientific_name) as scientific_name')
+            ->whereNotNull('scientific_name')
+            ->whereRaw("TRIM(scientific_name) != ''")
+            ->orderBy('scientific_name')
+            ->pluck('scientific_name');
 
         return response()->json([
             'total'               => $total,
@@ -127,7 +155,9 @@ class StatsController extends Controller
             'by_collector'        => $byCollector,
             'by_country'          => $byCountry,
             'by_season'           => $bySeason,
+            'by_season_year'      => $bySeasonYear,
             'all_countries'       => $allCountries,
+            'all_species'         => $allSpecies,
         ]);
     }
 
@@ -135,6 +165,7 @@ class StatsController extends Controller
     {
         $country   = $request->query('country');
         $hasCoords = $request->query('has_coords');
+        $species   = $request->query('species');
         $page      = max(1, (int) $request->query('page', 1));
         $perPage   = 25;
 
@@ -144,6 +175,9 @@ class StatsController extends Controller
 
         if ($country) {
             $q->where('country', $country);
+        }
+        if ($species) {
+            $q->whereRaw('TRIM(herbarium_sheets.scientific_name) = ?', [$species]);
         }
         if ($hasCoords === 'with') {
             $q->whereNotNull('latitude')->whereNotNull('longitude');

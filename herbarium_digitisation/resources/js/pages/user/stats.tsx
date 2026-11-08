@@ -330,8 +330,13 @@ const HeatmapScroll = styled.div`
 
 const HeatmapGrid = styled.div<{ $cols: number }>`
     display: grid;
-    /* Columns share the card's width (30px minimum, then it scrolls) instead of
-       sitting at a fixed 30px and leaving the right side of the card empty. */
+    /* min(1fr, 46px) mixed a flex unit into a length-only math function,
+       which is invalid CSS - the browser dropped the whole declaration and
+       fell back to an implicit single-column grid (every label/cell stacked
+       in one column). Plain minmax(30px, 1fr) is what's actually wanted:
+       columns fill the available width and shrink together as more are
+       added, down to the 30px floor; past that floor they overflow instead
+       of shrinking further, which is what HeatmapScroll's overflow-x is for. */
     grid-template-columns: 48px repeat(${(p) => p.$cols}, minmax(30px, 1fr));
     gap: 3px;
     width: 100%;
@@ -354,21 +359,32 @@ const HeatmapRowLabel = styled.div`
     align-items: center;
 `;
 
-const HeatmapCell = styled.div<{ $bg: string; $flip?: boolean }>`
+const HeatmapCell = styled.div<{
+    $bg: string;
+    $flip?: boolean;
+    $hEdge?: 'start' | 'end';
+}>`
     position: relative;
-    height: 34px;
+    aspect-ratio: 1;
+    min-height: 20px;
     border-radius: 3px;
     background: ${(p) => p.$bg};
 
     &:hover::after {
         content: attr(data-tooltip);
         position: absolute;
-        ${(p) =>
-            p.$flip
-                ? 'top: 120%;'
-                : 'bottom: 120%;'}
-        left: 50%;
-        transform: translateX(-50%);
+        ${(p) => (p.$flip ? 'top: 120%;' : 'bottom: 120%;')}
+        ${(p) => {
+            // Centered tooltips on the first/last column of a wide (e.g.
+            // 100-column century view) scrolled grid get clipped against
+            // HeatmapScroll's overflow-x edge, the same way an unflipped
+            // tooltip used to get clipped against the top. Anchoring to the
+            // cell's own edge instead keeps it inside the scrolled viewport.
+            if (p.$hEdge === 'start') return 'left: 0; transform: none;';
+            if (p.$hEdge === 'end')
+                return 'right: 0; left: auto; transform: none;';
+            return 'left: 50%; transform: translateX(-50%);';
+        }}
         background: ${(p) => p.theme.sidebar};
         color: ${(p) => p.theme.text};
         border: 1px solid ${(p) => p.theme.mutedText}40;
@@ -473,6 +489,34 @@ function toSeasonGrid(obj: Record<string, Record<string, number>> | undefined) {
         }
     });
     return { decades, grid, max };
+}
+
+// Sparse year -> month -> count map, as sent by the backend (not zero-filled
+// across the whole date range — the caller zero-fills only the decade/century
+// window it actually renders, via buildYearWindow below).
+function toSeasonYearGrid(obj: Record<string, Record<string, number>> | undefined) {
+    const years = obj
+        ? Object.keys(obj)
+              .map((y) => parseInt(y, 10))
+              .filter((y) => !isNaN(y))
+              .sort((a, b) => a - b)
+        : [];
+    const grid: Record<number, Record<number, number>> = {};
+    years.forEach((y) => {
+        grid[y] = {};
+        for (let m = 1; m <= 12; m++) {
+            grid[y][m] = obj?.[String(y)]?.[String(m)] ?? 0;
+        }
+    });
+    return { years, grid };
+}
+
+// A contiguous, zero-filled span of individual years to render as heatmap
+// columns — bounded to exactly one decade (10) or one century (100) so the
+// grid can never grow past that regardless of how wide the dataset's actual
+// year range is.
+function buildYearWindow(start: number, span: number) {
+    return Array.from({ length: span }, (_, i) => start + i);
 }
 
 // Sequential: one hue, light -> dark. sqrt boosts low-end visibility so sparse
@@ -645,6 +689,8 @@ export default function StatsPage() {
     // so the dropdown list stays stable while filter re-fetches happen.
     const [allCountries, setAllCountries] = useState<string[]>([]);
     const [selectedCountry, setSelectedCountry] = useState('');
+    const [allSpecies, setAllSpecies] = useState<string[]>([]);
+    const [selectedSpecies, setSelectedSpecies] = useState('');
     const [coordsFilter, setCoordsFilter] = useState<
         'all' | 'with' | 'without'
     >('all');
@@ -673,16 +719,21 @@ export default function StatsPage() {
         // Build params object — omit keys that have no value so the URL stays clean
         const params: Record<string, string> = {};
         if (selectedCountry) params.country = selectedCountry;
+        if (selectedSpecies) params.species = selectedSpecies;
         if (coordsFilter !== 'all') params.has_coords = coordsFilter;
 
         axios
             .get('/stats-data', { params })
             .then((res) => {
                 setData(res.data);
-                // Only store the countries list from the first fetch; it's always
-                // unfiltered on the backend so there's no point re-setting it.
+                // Only store the countries/species lists from the first fetch;
+                // they're always unfiltered on the backend so there's no point
+                // re-setting them.
                 setAllCountries((prev) =>
                     prev.length > 0 ? prev : (res.data.all_countries ?? []),
+                );
+                setAllSpecies((prev) =>
+                    prev.length > 0 ? prev : (res.data.all_species ?? []),
                 );
                 setLoading(false);
             })
@@ -690,14 +741,14 @@ export default function StatsPage() {
                 console.error('Failed to load stats data', err);
                 setLoading(false);
             });
-        // Re-fetch whenever either filter changes
-        // Re-fetch whenever either filter changes
-    }, [selectedCountry, coordsFilter]);
+        // Re-fetch whenever any filter changes
+    }, [selectedCountry, selectedSpecies, coordsFilter]);
 
     useEffect(() => {
         setTableLoading(true);
         const params: Record<string, string> = { page: String(tablePage) };
         if (selectedCountry) params.country = selectedCountry;
+        if (selectedSpecies) params.species = selectedSpecies;
         if (coordsFilter !== 'all') params.has_coords = coordsFilter;
         if (sortCol) { params.sort_by = sortCol; params.sort_dir = sortDir; }
         axios
@@ -712,14 +763,15 @@ export default function StatsPage() {
                 console.error('Failed to load stats records', err);
                 setTableLoading(false);
             });
-    }, [selectedCountry, coordsFilter, tablePage, sortCol, sortDir]);
+    }, [selectedCountry, selectedSpecies, coordsFilter, tablePage, sortCol, sortDir]);
 
     // Reset to page 1 when filters change
     useEffect(() => {
         setTablePage(1);
-    }, [selectedCountry, coordsFilter]);
+    }, [selectedCountry, selectedSpecies, coordsFilter]);
 
-    const isFiltered = selectedCountry !== '' || coordsFilter !== 'all';
+    const isFiltered =
+        selectedCountry !== '' || selectedSpecies !== '' || coordsFilter !== 'all';
 
     const collectionYearData = data ? toYearArray(data.by_collection_year) : [];
     const collectionYearTicks = React.useMemo(() => {
@@ -790,6 +842,80 @@ export default function StatsPage() {
         return max;
     }, [seasonDecades, seasonData.grid]);
 
+    // Year mode: same heatmap, but columns are individual years instead of
+    // whole decades. Rendering every year in the dataset at once is what would
+    // "blow up the visual", so year mode always requires drilling into exactly
+    // one decade (10 columns) or one century (100 columns) first.
+    const [seasonMode, setSeasonMode] = useState<'decade' | 'year'>('decade');
+    const yearSeasonData = React.useMemo(
+        () => toSeasonYearGrid(data?.by_season_year),
+        [data],
+    );
+    const yearModeDecades = React.useMemo(
+        () =>
+            Array.from(
+                new Set(yearSeasonData.years.map((y) => Math.floor(y / 10) * 10)),
+            ).sort((a, b) => a - b),
+        [yearSeasonData.years],
+    );
+    const yearModeCenturies = React.useMemo(
+        () =>
+            Array.from(
+                new Set(yearSeasonData.years.map((y) => Math.floor(y / 100) * 100)),
+            ).sort((a, b) => a - b),
+        [yearSeasonData.years],
+    );
+    const [seasonPeriodType, setSeasonPeriodType] = useState<
+        'century' | 'decade'
+    >('decade');
+    const seasonPeriodOptions =
+        seasonPeriodType === 'century' ? yearModeCenturies : yearModeDecades;
+    const [seasonPeriodValue, setSeasonPeriodValue] = useState('');
+    // Falls back to the most recent available period on its own if the
+    // selected one disappears (period-type switch, page-level filter change,
+    // etc.) — no reset effect needed, same pattern as effectiveSeasonCentury.
+    const effectiveSeasonPeriodValue =
+        seasonPeriodValue !== '' &&
+        seasonPeriodOptions.includes(parseInt(seasonPeriodValue, 10))
+            ? parseInt(seasonPeriodValue, 10)
+            : seasonPeriodOptions[seasonPeriodOptions.length - 1];
+    const seasonYearSpan = seasonPeriodType === 'century' ? 100 : 10;
+    const seasonYears =
+        seasonMode === 'year' && effectiveSeasonPeriodValue !== undefined
+            ? buildYearWindow(effectiveSeasonPeriodValue, seasonYearSpan)
+            : [];
+    const seasonYearMax = React.useMemo(() => {
+        let max = 0;
+        seasonYears.forEach((y) => {
+            for (let m = 1; m <= 12; m++) {
+                const count = yearSeasonData.grid[y]?.[m] ?? 0;
+                if (count > max) max = count;
+            }
+        });
+        return max;
+    }, [seasonYears, yearSeasonData.grid]);
+
+    // Single surface the heatmap JSX renders from, regardless of mode — keeps
+    // the grid markup mode-agnostic instead of branching the whole block.
+    const seasonColumns = seasonMode === 'year' ? seasonYears : seasonDecades;
+    const seasonColumnMax = seasonMode === 'year' ? seasonYearMax : seasonMax;
+    const seasonColumnCount = (col: number, month: number) =>
+        seasonMode === 'year'
+            ? (yearSeasonData.grid[col]?.[month] ?? 0)
+            : (seasonData.grid[col]?.[month] ?? 0);
+    // Decade view labels every other decade; century view (100 columns) labels
+    // every 10th year; decade-drilled year view (10 columns) labels every year.
+    const seasonColumnLabel = (col: number) =>
+        seasonMode === 'year'
+            ? seasonYearSpan === 10 || col % 10 === 0
+                ? String(col)
+                : ''
+            : col % 20 === 0
+              ? `${col}s`
+              : '';
+    const seasonColumnTooltipLabel = (col: number) =>
+        seasonMode === 'year' ? String(col) : `${col}s`;
+
     const coordPieData = data
         ? [
               { name: 'With Coords', value: data.with_coords },
@@ -828,6 +954,23 @@ export default function StatsPage() {
                     </FilterGroup>
 
                     <FilterGroup>
+                        <FilterLabel>{t('stats.filters.species')}</FilterLabel>
+                        <FilterSelect
+                            value={selectedSpecies}
+                            onChange={(e) => setSelectedSpecies(e.target.value)}
+                        >
+                            <option value="">
+                                {t('stats.filters.allSpecies')}
+                            </option>
+                            {allSpecies.map((s) => (
+                                <option key={s} value={s}>
+                                    {s}
+                                </option>
+                            ))}
+                        </FilterSelect>
+                    </FilterGroup>
+
+                    <FilterGroup>
                         <FilterLabel>
                             {t('stats.filters.coordinates')}
                         </FilterLabel>
@@ -857,6 +1000,7 @@ export default function StatsPage() {
                         <ClearBtn
                             onClick={() => {
                                 setSelectedCountry('');
+                                setSelectedSpecies('');
                                 setCoordsFilter('all');
                             }}
                         >
@@ -1027,39 +1171,144 @@ export default function StatsPage() {
                     )}
                 </CompactChartCard>
 
-                {/* Seasonality heatmap: month x decade grid of collection counts */}
+                {/* Seasonality heatmap: month x decade (or month x year, drilled
+                    into one decade/century at a time) grid of collection counts */}
                 <FullWidthChartCard>
                     <ChartTitle>{t('stats.charts.seasonality')}</ChartTitle>
                     {loading ? (
                         <Skeleton />
                     ) : (
                         <>
-                            <FilterGroup style={{ marginBottom: '0.5rem' }}>
-                                <FilterLabel>
-                                    {t('stats.charts.century')}
-                                </FilterLabel>
-                                <FilterSelect
-                                    value={effectiveSeasonCentury}
-                                    onChange={(e) =>
-                                        setSeasonCentury(e.target.value)
-                                    }
-                                >
-                                    <option value="all">
-                                        {t('stats.charts.allCenturies')}
-                                    </option>
-                                    {seasonCenturies.map((c) => (
-                                        <option key={c} value={String(c)}>
-                                            {centuryLabel(c, locale)}
-                                        </option>
-                                    ))}
-                                </FilterSelect>
-                            </FilterGroup>
+                            <FilterBar style={{ marginBottom: '0.5rem' }}>
+                                <FilterGroup>
+                                    <FilterLabel>
+                                        {t('stats.charts.view')}
+                                    </FilterLabel>
+                                    <ToggleGroup>
+                                        <ToggleBtn
+                                            $active={seasonMode === 'decade'}
+                                            onClick={() =>
+                                                setSeasonMode('decade')
+                                            }
+                                        >
+                                            {t('stats.charts.byDecade')}
+                                        </ToggleBtn>
+                                        <ToggleBtn
+                                            $active={seasonMode === 'year'}
+                                            onClick={() =>
+                                                setSeasonMode('year')
+                                            }
+                                        >
+                                            {t('stats.charts.byYear')}
+                                        </ToggleBtn>
+                                    </ToggleGroup>
+                                </FilterGroup>
+
+                                {seasonMode === 'decade' ? (
+                                    <FilterGroup>
+                                        <FilterLabel>
+                                            {t('stats.charts.century')}
+                                        </FilterLabel>
+                                        <FilterSelect
+                                            value={effectiveSeasonCentury}
+                                            onChange={(e) =>
+                                                setSeasonCentury(
+                                                    e.target.value,
+                                                )
+                                            }
+                                        >
+                                            <option value="all">
+                                                {t(
+                                                    'stats.charts.allCenturies',
+                                                )}
+                                            </option>
+                                            {seasonCenturies.map((c) => (
+                                                <option
+                                                    key={c}
+                                                    value={String(c)}
+                                                >
+                                                    {centuryLabel(c, locale)}
+                                                </option>
+                                            ))}
+                                        </FilterSelect>
+                                    </FilterGroup>
+                                ) : (
+                                    <>
+                                        <FilterGroup>
+                                            <FilterLabel>
+                                                {t('stats.charts.drillBy')}
+                                            </FilterLabel>
+                                            <ToggleGroup>
+                                                <ToggleBtn
+                                                    $active={
+                                                        seasonPeriodType ===
+                                                        'decade'
+                                                    }
+                                                    onClick={() =>
+                                                        setSeasonPeriodType(
+                                                            'decade',
+                                                        )
+                                                    }
+                                                >
+                                                    {t('stats.charts.decade')}
+                                                </ToggleBtn>
+                                                <ToggleBtn
+                                                    $active={
+                                                        seasonPeriodType ===
+                                                        'century'
+                                                    }
+                                                    onClick={() =>
+                                                        setSeasonPeriodType(
+                                                            'century',
+                                                        )
+                                                    }
+                                                >
+                                                    {t('stats.charts.century')}
+                                                </ToggleBtn>
+                                            </ToggleGroup>
+                                        </FilterGroup>
+                                        <FilterGroup>
+                                            <FilterLabel>
+                                                {t('stats.charts.period')}
+                                            </FilterLabel>
+                                            <FilterSelect
+                                                value={String(
+                                                    effectiveSeasonPeriodValue ??
+                                                        '',
+                                                )}
+                                                onChange={(e) =>
+                                                    setSeasonPeriodValue(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            >
+                                                {seasonPeriodOptions.map(
+                                                    (p) => (
+                                                        <option
+                                                            key={p}
+                                                            value={String(p)}
+                                                        >
+                                                            {seasonPeriodType ===
+                                                            'century'
+                                                                ? centuryLabel(
+                                                                      p,
+                                                                      locale,
+                                                                  )
+                                                                : `${p}s`}
+                                                        </option>
+                                                    ),
+                                                )}
+                                            </FilterSelect>
+                                        </FilterGroup>
+                                    </>
+                                )}
+                            </FilterBar>
                             <HeatmapScroll>
-                                <HeatmapGrid $cols={seasonDecades.length}>
+                                <HeatmapGrid $cols={seasonColumns.length}>
                                     <HeatmapColLabel />
-                                    {seasonDecades.map((d) => (
-                                        <HeatmapColLabel key={d}>
-                                            {d % 20 === 0 ? `${d}s` : ''}
+                                    {seasonColumns.map((col) => (
+                                        <HeatmapColLabel key={col}>
+                                            {seasonColumnLabel(col)}
                                         </HeatmapColLabel>
                                     ))}
                                     {monthNames.map((monthName, mIdx) => (
@@ -1075,23 +1324,33 @@ export default function StatsPage() {
                                             <HeatmapRowLabel>
                                                 {monthName}
                                             </HeatmapRowLabel>
-                                            {seasonDecades.map((d) => {
+                                            {seasonColumns.map((col, colIdx) => {
                                                 const count =
-                                                    seasonData.grid[d][
-                                                        mIdx + 1
-                                                    ];
+                                                    seasonColumnCount(
+                                                        col,
+                                                        mIdx + 1,
+                                                    );
                                                 return (
                                                     <HeatmapCell
-                                                        key={d}
+                                                        key={col}
                                                         $bg={heatColor(
                                                             count,
-                                                            seasonMax,
+                                                            seasonColumnMax,
                                                             ACCENT,
                                                         )}
                                                         $flip={
                                                             mIdx % 3 === 0
                                                         }
-                                                        data-tooltip={`${monthName} ${d}s — ${count.toLocaleString()} ${t(
+                                                        $hEdge={
+                                                            colIdx === 0
+                                                                ? 'start'
+                                                                : colIdx ===
+                                                                    seasonColumns.length -
+                                                                        1
+                                                                  ? 'end'
+                                                                  : undefined
+                                                        }
+                                                        data-tooltip={`${monthName} ${seasonColumnTooltipLabel(col)} — ${count.toLocaleString()} ${t(
                                                             'stats.charts.specimensCollected',
                                                         ).toLowerCase()}`}
                                                     />
