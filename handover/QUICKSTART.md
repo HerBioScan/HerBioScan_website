@@ -1,5 +1,7 @@
 # Docker Quick Start — First-Time Setup
 
+## Manual version
+
 Copy-paste, in order, from the repo root (PowerShell). No native PHP/Composer/Postgres/SeaweedFS install needed — only Docker Desktop.
 
 Verified live (2026-10-28) against this repo's actual `docker-compose.yml` and `.env.example` files, including a clean run against a brand-new, fully isolated Postgres volume to simulate a true first-time clone. For *why* each step works the way it does, troubleshooting beyond the quick list below, and the full architecture/history, see [`DEPLOYMENT_HANDBOOK.md`](DEPLOYMENT_HANDBOOK.md).
@@ -74,7 +76,13 @@ docker compose run --rm --no-deps -e HOME=/tmp app php -r "echo bin2hex(random_b
 # 3. Model weights -- the base stack only needs colour_correction's
 #    herbarium_region.pt (~270MB); GPU-profile weights are much bigger, see
 #    DEPLOYMENT_HANDBOOK.md before turning those on.
-pip install huggingface_hub
+#
+#    One venv at the repo root covers every Python-only step in this file --
+#    this fetch plus the raster export in the SDM section further down --
+#    neither is containerised. Skip the first two lines if .venv already exists:
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install huggingface_hub -r sdm_pipeline\requirements.txt
 python fetch_models.py --check-only   # see what's missing first
 python fetch_models.py                # fetch it
 
@@ -129,6 +137,18 @@ docker compose up -d app queue-default queue-identification reverb scheduler
 
 Done: `http://localhost:8000`, login `test@example.com` / `1234` (or `admin123@gmail.com` / `Admin123!`).
 
+> **Resetting the DB later, not just on first-time setup:** dropping/re-seeding
+> the Postgres volume again (e.g. repeating the recovery block above, or
+> running `migrate:fresh --seed` by hand inside the `app` container instead
+> of through the `migrate` service) wipes `sheet_thumbnail_path`/
+> `photo_thumbnail_path` even though the images themselves are untouched —
+> they live in the separate `seaweed-data` volume. Always bring the DB back
+> up with `SEED_DATA=true docker compose up migrate` (which re-links them via
+> both thumbnail commands), not a bare `migrate --seed`; see
+> [`DEPLOYMENT_HANDBOOK.md`](DEPLOYMENT_HANDBOOK.md)'s "Recovering from a
+> partial `SEED_DATA=true` run" if you need to re-link without repeating
+> `db:seed`.
+
 For `--profile herbascan` only, do this once BEFORE the first build. The image build runs `pip install detectron2/` (it compiles the CUDA ops itself -- you don't run `setup.py`), but `..\HerbaScan\detectron2\` is gitignored, so a fresh clone doesn't have it and the build fails with "File 'detectron2/' does not exist":
 
 ```powershell
@@ -166,23 +186,27 @@ python fetch_models.py --sdm
 #    (SDM_PIPELINE_OUTPUT_PATH=../sdm_pipeline/outputs, SDM_OUTPUTS_DISK=local,
 #    SDM_OUTPUTS_PREFIX=sdm) -- nothing to edit for a first run.
 
-# Both one-time per outputs\ folder, both need a Python venv outside Docker
-# (these scripts aren't containerised), both share one venv/requirements.txt:
+# Both one-time per outputs\ folder -- same root .venv as step 3 above
+# (reactivate it first if this is a new terminal; its rasterio/numpy deps
+# were already installed there, nothing more to pip install):
 #  - export_web_rasters.py shrinks each raster ~35-40x so /species-distribution
 #    loads in ~1s instead of ~20s -- sdm:publish below prefers this output
 #    automatically.
 #  - export_env_lookup.py builds the grid the map-click "Environmental
 #    Conditions" panel reads; skip it and clicks just show "Environmental
 #    data is not published yet", nothing else breaks.
-cd sdm_pipeline
-py -m venv .venv
-./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe scripts/export_web_rasters.py     # writes web\<dotname>.<suffix>.web.tif
-./.venv/Scripts/python.exe scripts/export_env_lookup.py      # writes outputs\env_lookup\
-cd ..
+.\.venv\Scripts\Activate.ps1   # skip if already active in this terminal
+python sdm_pipeline\scripts\export_web_rasters.py     # writes web\<dotname>.<suffix>.web.tif
+python sdm_pipeline\scripts\export_env_lookup.py      # writes outputs\env_lookup\
 
 docker compose exec app php artisan sdm:publish --dry-run   # preview: every species should show matched
 docker compose exec app php artisan sdm:publish             # uploads rasters + env_lookup\, writes species_distribution_models rows
+
+# Optional -- remove the venv once every Python-only step above (model
+# weights + raster export) is done. Re-run step 3's `py -m venv .venv` if
+# you need it again later.
+deactivate
+Remove-Item -Recurse -Force .venv
 ```
 
 Re-run `sdm:publish --force` to re-upload files that already exist on the target disk (e.g. after re-running the two scripts above against an already-published `outputs/` folder, or after a pipeline rerun with updated rasters).
@@ -205,11 +229,11 @@ Rscript run_pipeline.R          # writes data\env\predictors_full.tif AND output
 # Precompute step -- still required, same as the downloaded path: the R
 # pipeline's raw output is a 20-48MB-per-layer analytical raster per species
 # (and no env-lookup grid at all), neither of which the website reads
-# directly. Same venv, same scripts, now with fresh input:
-py -m venv .venv                                                 # skip if the venv from a previous run exists
-./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe scripts/export_web_rasters.py         # writes web\<dotname>.<suffix>.web.tif
-./.venv/Scripts/python.exe scripts/export_env_lookup.py          # writes outputs\env_lookup\, from the predictors_full.tif just generated
+# directly. Same root .venv as step 3/the downloaded path above -- create it
+# if you're starting from here and skipped that:
+if (-not (Test-Path ..\.venv)) { cd ..; py -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install huggingface_hub -r sdm_pipeline\requirements.txt; cd sdm_pipeline } else { ..\.venv\Scripts\Activate.ps1 }
+..\.venv\Scripts\python.exe scripts/export_web_rasters.py        # writes web\<dotname>.<suffix>.web.tif
+..\.venv\Scripts\python.exe scripts/export_env_lookup.py         # writes outputs\env_lookup\, from the predictors_full.tif just generated
 cd ..
 
 docker compose exec app php artisan sdm:publish --dry-run        # preview: every species should show matched
@@ -221,6 +245,28 @@ This writes straight into `sdm_pipeline\data\env\predictors_full.tif` and `sdm_p
 Budget hours, not minutes: ~65 species, CPU/RAM-bound (no GPU benefit), parallelized across half the machine's cores by default -- see `sdm_pipeline/README.md`'s "Running on a bigger machine" before running this on a shared box. Safe to interrupt and resume: stages 07/08 skip any species whose outputs already exist on disk, so a rerun only redoes what didn't finish. Each stage can also run standalone (`Rscript R/04_variable_selection.R`, etc.) to redo just one step without repeating an expensive download or model fit.
 
 Full detail (disk options, the full methodology): [`README.md`'s SDM section](../README.md#species-distribution-models-sdm) and [`sdm_pipeline/README.md`](../sdm_pipeline/README.md).
+
+## WFO (World Flora Online) species data
+
+Feeds species-name resolution (`WfoSpeciesLookupService`, consumed by `PlantSpeciesResolutionService` -- see [`DATAFLOW.md`](DATAFLOW.md) §1 step 6).
+
+**Already automatic for the base/demo setup -- nothing to do here.** `WfoSeeder` ([`database/seeders/DatabaseSeeder.php`](../herbarium_digitisation/database/seeders/DatabaseSeeder.php)) runs first on every `db:seed` (step 5) and imports the small, git-committed, pre-filtered dataset at `herbarium_digitisation/database/data/filtered_Dipterocarpus/` -- it skips itself if `wfo_names` already has rows, so it never clobbers a later full import. Species-name resolution for Dipterocarpus works right after normal seeding, no `fetch_models.py --wfo`, no admin page visit needed.
+
+The rest of this section is only for swapping in the **full, unfiltered** WFO backbone (every genus, not just Dipterocarpus) later, or refreshing it -- not required for first-time setup. No profile and no GPU needed either way. This path IS a manual admin action every time you want to use it (see [`handover/pages/admin-wfo-import.md`](pages/admin-wfo-import.md) for the full page audit):
+
+```powershell
+# Only the 3 TSVs wfo:import actually reads, plus metadata.json (~600MB --
+# name.tsv alone is "over a million rows"). Same root .venv as step 3/the
+# SDM section above, nothing extra to install for this one:
+python fetch_models.py --wfo
+#    Lands in herbarium_digitisation\storage\app\wfo_plantlist_2026-06\ --
+#    already bind-mounted into the Laravel containers, so the admin page
+#    (running inside Docker) can read it at that same path.
+```
+
+Then: sign in as an admin, go to `/admin/wfo-import`, type the **server-side** directory path (not a file picker -- e.g. `storage/app/wfo_plantlist_2026-06` from the container's point of view) and confirm. That queues `ProcessWfoImportJob`, which filters the backbone down to genus `Dipterocarpus` (hardcoded, no UI option) and does a full truncate-and-reload of `wfo_names`/`wfo_taxa`/`wfo_synonyms` in one transaction. Progress streams over a private Reverb channel if it's up; otherwise just reload the page to see the result in the recent-runs table.
+
+**Gotcha -- the fetch above is NOT enough on its own.** The admin page's own validation (`ProcessWfoImportJob::REQUIRED_FILES`) checks for *five* files in the directory you point it at: `name.tsv`, `taxon.tsv`, `synonym.tsv`, `reference.tsv`, `typematerial.tsv`. `fetch_models.py --wfo` only fetches the first three (plus `metadata.json`, which isn't in that list) -- `wfo:import` never reads `reference.tsv`/`typematerial.tsv`, so the script skips them on purpose, but the controller still requires them to *exist* before it will create the job. Pointing the admin page straight at `fetch_models.py --wfo`'s output directory fails with a form error ("missing files") until you also drop empty or real `reference.tsv`/`typematerial.tsv` files in next to the other four -- e.g. from a full WFO backbone download, or two empty placeholder files if you don't need their content.
 
 ## Running the stack: local vs. decoupled mode
 

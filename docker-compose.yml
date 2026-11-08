@@ -113,6 +113,11 @@ x-laravel-app: &laravel-app
     # the check defaults to 127.0.0.1:11434 -- the Laravel container itself -- and
     # shows Ollama as offline even while it is running (--profile dig).
     OLLAMA_URL: http://ollama:11434
+    # The app container serves with `php -S`, which handles one request at a time by
+    # default: a slow request blocks every other user, and the status board's check of
+    # the app's own /up can never be answered while it is being served (shows "offline").
+    # Only read by `php -S`; ignored by the artisan-based services sharing this block.
+    PHP_CLI_SERVER_WORKERS: '4'
   volumes:
     # Bind-mounted, not named volumes -- storage/app holds real, DB-linked
     # specimen images (herbarium-sheets/originals + thumbnails, see

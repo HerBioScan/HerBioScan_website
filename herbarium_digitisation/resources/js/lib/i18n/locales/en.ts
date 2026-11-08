@@ -163,6 +163,7 @@ export const en = {
             status: {
                 online: 'Online',
                 offline: 'Offline',
+                degraded: 'Degraded',
                 unconfigured: 'Not Configured',
                 checking: 'Checking...',
             },
@@ -301,6 +302,8 @@ export const en = {
         filters: {
             country: 'Country',
             allCountries: 'All Countries',
+            species: 'Species',
+            allSpecies: 'All Species',
             coordinates: 'Coordinates',
             all: 'All',
             with: 'With',
@@ -329,6 +332,12 @@ export const en = {
             more: 'More',
             century: 'Century',
             allCenturies: 'All Centuries',
+            view: 'View',
+            byDecade: 'By Decade',
+            byYear: 'By Year',
+            drillBy: 'Drill by',
+            decade: 'Decade',
+            period: 'Period',
         },
         table: {
             title: 'Herbarium Records',
@@ -1273,6 +1282,7 @@ export const en = {
         activeSessions: 'Active Sessions',
         pendingRequests: 'Pending Requests',
         confirmDecline: 'Decline the account request from {{email}}?',
+        confirmDelete: 'Permanently delete the account {{email}}? Their annotations and passkeys are deleted too, and this cannot be undone.',
         searchPlaceholder: 'Search by name or email...',
         clearSearch: 'Clear search',
         table: {

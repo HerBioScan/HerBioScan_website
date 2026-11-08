@@ -101,6 +101,9 @@ RUN php artisan package:discover --ansi
 # raises them. It was in the repo but never installed.
 RUN cp docker/app/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
 
+# Hide the PHP version header (expose_php=Off).
+RUN cp docker/app/security.ini /usr/local/etc/php/conf.d/security.ini
+
 # Make entrypoint executable
 RUN chmod +x docker/app/entrypoint.sh
 

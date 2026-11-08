@@ -22,12 +22,6 @@ class DetailsController extends Controller
         }
 
         $plant = DB::table('herbarium_sheets')
-            // left join: a sheet with no (or a dangling) institution_id must
-            // still come back so the page can render, rather than silently
-            // vanishing behind an inner join - see the historical bug where
-            // freshly-added sheets with institution_id left null just showed
-            // "loading" forever because $plant came back null either way.
-            ->leftJoin('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
             // Needed to know whether the source image actually went through
             // colour correction - sheet_original_path/sheet_uncorrected_path
             // are never equal (one's an S3 key, the other a local upload
@@ -52,8 +46,13 @@ class DetailsController extends Controller
                 'sheet_uncorrected_path',
                 'extract_job_images.cc_decision as source_cc_decision',
 
-                'institutions.institution_name',
-                'institutions.address'
+                // institution_name is the sheet's own free-text column (the
+                // same one AnnotationController::syncToHerbariumSheet() writes
+                // edits into) - not the institutions table join, so edits made
+                // in the annotation workspace actually show up here. There is
+                // no free-text equivalent of institutions.address yet, so
+                // address isn't selected until one exists.
+                'herbarium_sheets.institution_name',
             ])
             ->where('herbarium_sheets.sheet_id', $sheetId)
             ->first();

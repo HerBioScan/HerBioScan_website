@@ -226,6 +226,21 @@ Role/access control is custom middleware, not a package: `EnsureUserIsAdmin`,
 - **`VITE_REVERB_APP_KEY` is a Docker build ARG, not a runtime env var** — changing it
   requires rebuilding the frontend image, not just restarting containers with a new
   `.env`.
+- **`migrate:fresh` silently empties the homepage gallery, every time, not just
+  on first setup.** It drops `sheet_thumbnail_path`/`photo_thumbnail_path` with
+  the rest of the DB, but the actual originals/thumbnails live in SeaweedFS
+  (a separate store `migrate:fresh` never touches), so they aren't lost —
+  just unlinked. Docker's `migrate` container re-links them automatically
+  whenever `SEED_DATA=true` (it runs both thumbnail commands after `db:seed`,
+  see "Dev/ops entry points" above); `dev-quickstart.ps1` (native) does the
+  same on every re-run. Either path is skipped if you run `migrate:fresh
+  --seed` by hand instead of through those scripts — `php artisan
+  herbarium:generate-thumbnails` has to be run again manually in that case.
+  Native generate-thumbnails is also more exposed to `Allowed memory size ...
+  exhausted` (`BinaryImageDecoder.php`) than Docker: the `migrate` container
+  always passes `-d memory_limit=-1`, while `dev-quickstart.ps1` relies on
+  `php.ini`'s `memory_limit` already being raised to 1024M (README_MASTER.md
+  §2) and doesn't pass the flag itself.
 - **No Sanctum, no API tokens, anywhere in this app.** Every non-Inertia HTTP endpoint
   is either a bearer-token-protected internal microservice callback or a same-session
   Inertia page fetch — don't assume a general-purpose REST API exists for a future

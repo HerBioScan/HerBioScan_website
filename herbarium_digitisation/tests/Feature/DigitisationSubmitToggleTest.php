@@ -42,6 +42,7 @@ function fakeSubmitToggleServices(): void
 {
     config()->set('services.ocr_pipeline.url', 'http://ocr.test');
     config()->set('services.herbascan.url', 'http://herbascan.test');
+    config()->set('services.herbascan.api_key', 'test-key');
 }
 
 it('skips OCR without blocking HerbaScan when OCR is disabled', function () {
@@ -64,7 +65,9 @@ it('skips OCR without blocking HerbaScan when OCR is disabled', function () {
     expect($job->status)->toBe('accepted');
 
     Http::assertNotSent(fn ($request) => str_starts_with($request->url(), 'http://ocr.test/'));
-    Http::assertSent(fn ($request) => str_starts_with($request->url(), 'http://herbascan.test/'));
+    // HerbaScan's job endpoints require the bearer key; a missing header is a 401 and the job sticks on 'accepted'.
+    Http::assertSent(fn ($request) => str_starts_with($request->url(), 'http://herbascan.test/')
+        && $request->hasHeader('Authorization', 'Bearer test-key'));
 });
 
 it('skips HerbaScan without blocking OCR when HerbaScan is disabled', function () {

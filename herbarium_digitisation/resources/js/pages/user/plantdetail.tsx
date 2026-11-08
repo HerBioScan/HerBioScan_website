@@ -599,7 +599,11 @@ export default function PlantDetails() {
                                     <label>
                                         <MapPin size={14} /> {t('plantDetail.institutionAddress')}
                                     </label>
-                                    <p>{plant.address || t('common.notAvailable')}</p>
+                                    {/* No free-text address column on herbarium_sheets yet -
+                                        institution is resolved from the sheet's own institution_name
+                                        column only, not the institutions table, so there's no address
+                                        source to show here. */}
+                                    <p>{t('common.notAvailable')}</p>
                                 </InfoItem>
 
                                 <div
@@ -940,7 +944,7 @@ export default function PlantDetails() {
                                 <label>
                                     <MapPin size={14} /> {t('plantDetail.institutionAddress')}
                                 </label>
-                                <p>{plant.address || t('common.notAvailable')}</p>
+                                <p>{t('common.notAvailable')}</p>
                             </InfoItem>
 
                             <div

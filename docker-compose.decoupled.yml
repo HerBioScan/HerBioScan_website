@@ -31,6 +31,7 @@ services:
       DB_HOST: pgsql
       DB_PORT: '5432'
       SEAWEED_FILER_URL: http://seaweedfs:8888
+      PHP_CLI_SERVER_WORKERS: '4' # php -S worker count; see docker-compose.yml
 
   app:
     <<: *laravel-decoupled

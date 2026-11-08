@@ -842,8 +842,9 @@ export default function SpeciesGalleryPage() {
     );
     const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
     const [query, setQuery] = useState(() => initialParams?.get('q') ?? '');
-    // The query last sent to the server; search is live, debounced in an
-    // effect below so every keystroke doesn't fire its own round-trip.
+    // The query last sent to the server; typing only updates the live
+    // suggestion dropdown below, the catalog itself stays put until the
+    // search is explicitly accepted (Enter) or cleared.
     const [appliedQuery, setAppliedQuery] = useState(() => initialParams?.get('q') ?? '');
     const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
     const searchWrapRef = useRef<HTMLDivElement>(null);
@@ -993,14 +994,6 @@ export default function SpeciesGalleryPage() {
         setIsSuggestionsOpen(false);
         submitSearch('');
     };
-
-    // Live search: debounce keystrokes into one round-trip instead of
-    // firing a request per character.
-    useEffect(() => {
-        const handle = setTimeout(() => submitSearch(query), 400);
-        return () => clearTimeout(handle);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [query]);
 
     useEffect(() => {
         function handleClickOutside(event: MouseEvent) {

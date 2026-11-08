@@ -165,6 +165,7 @@ export const zh: Dictionary = {
             status: {
                 online: '在线',
                 offline: '离线',
+                degraded: '性能下降',
                 unconfigured: '未配置',
                 checking: '检查中...',
             },
@@ -303,6 +304,8 @@ export const zh: Dictionary = {
         filters: {
             country: '国家',
             allCountries: '所有国家',
+            species: '物种',
+            allSpecies: '所有物种',
             coordinates: '坐标',
             all: '全部',
             with: '有',
@@ -331,6 +334,12 @@ export const zh: Dictionary = {
             more: '较多',
             century: '世纪',
             allCenturies: '所有世纪',
+            view: '视图',
+            byDecade: '按年代',
+            byYear: '按年份',
+            drillBy: '细分方式',
+            decade: '年代',
+            period: '时段',
         },
         table: {
             title: '标本记录',
@@ -1238,6 +1247,7 @@ export const zh: Dictionary = {
         activeSessions: '活跃会话',
         pendingRequests: '待审核申请',
         confirmDecline: '拒绝来自 {{email}} 的账户申请？',
+        confirmDelete: '永久删除账户 {{email}}？其标注和通行密钥也会被删除，且无法撤销。',
         searchPlaceholder: '按姓名或电子邮件搜索...',
         clearSearch: '清除搜索',
         table: {

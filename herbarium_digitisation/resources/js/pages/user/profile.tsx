@@ -1599,7 +1599,9 @@ export default function ProfilePage() {
                                                             `dashboard.serviceStatus.status.${status}`,
                                                         )}
                                                     </StatusBadge>
-                                                    {status === 'online' &&
+                                                    {(status === 'online' ||
+                                                        status ===
+                                                            'degraded') &&
                                                         service?.latency_ms !=
                                                             null && (
                                                             <StatusLatency>
