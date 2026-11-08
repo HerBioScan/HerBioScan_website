@@ -64,7 +64,7 @@ it('excludes jobs still pending quality check with no progress at all', function
     expect($returnedJobIds)->not->toContain($freshUpload->external_job_id);
 });
 
-it('returns preview rotation metadata for job cards when iqc correction is available', function () {
+it('returns the user rotation as the job card preview rotation, without adding the EXIF one', function () {
     $job = ExtractJob::create([
         'external_job_id' => 'job-preview-rotation-001',
         'job_name' => 'Preview Rotation Job',
@@ -81,7 +81,8 @@ it('returns preview rotation metadata for job cards when iqc correction is avail
         'iqc_status' => 'completed',
         'iqc_decision' => 'accept',
         'accepted_for_submission' => true,
-        'normalized_rotation' => 90,
+        'normalized_rotation' => 270,
+        'manual_rotation' => 90,
     ]);
 
     $response = $this->getJson('/api/digitisation/jobs?per_page=24');

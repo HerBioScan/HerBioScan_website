@@ -24,6 +24,11 @@ export const JUNIOR_STATE = path.join(authDir, 'junior.json');
 export const ADMIN_STATE = path.join(authDir, 'admin.json');
 export const GUEST_STATE = { cookies: [], origins: [] };
 
+// Where the e2e app sends Herbascan/OCR submissions. Nothing real listens here; pipeline/rotation.spec.ts
+// starts receivers on these ports. High ports so a live service on 9000/8002 is never hit or blocked.
+export const FAKE_HERBASCAN = { port: 19000, url: 'http://127.0.0.1:19000' };
+export const FAKE_OCR = { port: 18002, url: 'http://127.0.0.1:18002' };
+
 // Callback bearer tokens. The e2e app is started with these values; for @real runs
 // export the real HERBASCAN/IQC/OCR/CC_CALLBACK_TOKEN values before running so the
 // live services' callbacks are accepted.

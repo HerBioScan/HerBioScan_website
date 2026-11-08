@@ -658,9 +658,6 @@ export default function Digitisation() {
     const [slotFailureStages, setSlotFailureStages] = useState<
         Record<number, FailureStage>
     >({});
-    const [slotRotationCorrections, setSlotRotationCorrections] = useState<
-        Record<number, number>
-    >({});
     const [slotImageIds, setSlotImageIds] = useState<Record<number, number>>(
         {},
     );
@@ -700,7 +697,6 @@ export default function Digitisation() {
         stopPolling();
         setSlotStates({});
         setSlotFailureStages({});
-        setSlotRotationCorrections({});
         setSlotImageIds({});
         setSlotManualRotations({});
         setSlotUserOverrides({});
@@ -772,19 +768,13 @@ export default function Digitisation() {
     };
 
     const handleRotateCW = () => {
-        const base =
-            slotManualRotations[activeIndex] ??
-            slotRotationCorrections[activeIndex] ??
-            0;
+        const base = slotManualRotations[activeIndex] ?? 0;
         const next = (base + 90) % 360;
         void patchImageCorrection(activeIndex, { rotation: next });
     };
 
     const handleRotateCCW = () => {
-        const base =
-            slotManualRotations[activeIndex] ??
-            slotRotationCorrections[activeIndex] ??
-            0;
+        const base = slotManualRotations[activeIndex] ?? 0;
         const next = (base + 270) % 360;
         void patchImageCorrection(activeIndex, { rotation: next });
     };
@@ -850,16 +840,6 @@ export default function Digitisation() {
         };
     };
 
-    const normalizeRotationDegrees = (
-        value: number | null | undefined,
-    ): number => {
-        if (typeof value !== 'number' || !Number.isFinite(value)) {
-            return 0;
-        }
-
-        return ((Math.round(value) % 360) + 360) % 360;
-    };
-
     const formatRotationCorrection = (value: number): string => {
         if (value === 90) return t('digitisation.rotation.cw');
         if (value === 180) return t('digitisation.rotation.half');
@@ -920,7 +900,6 @@ export default function Digitisation() {
 
                 const nextStates: Record<number, SlotIqcState> = {};
                 const nextFailureStages: Record<number, FailureStage> = {};
-                const nextRotationCorrections: Record<number, number> = {};
                 const nextImageIds: Record<number, number> = {};
                 const nextManualRotations: Record<number, number | null> = {};
                 const nextUserOverrides: Record<number, 'accept' | null> = {};
@@ -952,13 +931,6 @@ export default function Digitisation() {
 
                     if (effectivelyAccepted) {
                         nextStates[slotIndex] = 'accepted';
-
-                        const iqcCorrection = normalizeRotationDegrees(
-                            imageResult?.normalized_rotation,
-                        );
-                        if (iqcCorrection > 0) {
-                            nextRotationCorrections[slotIndex] = iqcCorrection;
-                        }
                     } else if (decision === 'reject') {
                         nextStates[slotIndex] = 'rejected';
                         nextFailureStages[slotIndex] = failureStageFromReasons(
@@ -978,7 +950,6 @@ export default function Digitisation() {
 
                 setSlotStates(nextStates);
                 setSlotFailureStages(nextFailureStages);
-                setSlotRotationCorrections(nextRotationCorrections);
                 setSlotImageIds(nextImageIds);
                 setSlotManualRotations(nextManualRotations);
                 setSlotUserOverrides(nextUserOverrides);
@@ -1430,16 +1401,6 @@ export default function Digitisation() {
             return next;
         });
 
-        setSlotRotationCorrections((prev) => {
-            const next: Record<number, number> = {};
-            Object.entries(prev).forEach(([rawKey, value]) => {
-                const key = Number(rawKey);
-                if (key === index) return;
-                next[key > index ? key - 1 : key] = value;
-            });
-            return next;
-        });
-
         setSlotImageIds((prev) => {
             const next: Record<number, number> = {};
             Object.entries(prev).forEach(([rawKey, value]) => {
@@ -1485,9 +1446,9 @@ export default function Digitisation() {
 
     const activeState = slotStates[activeIndex] ?? 'idle';
     const badge = labelForState(activeState);
-    const activeIqcRotation = slotRotationCorrections[activeIndex] ?? 0;
+    // The browser already applies EXIF orientation, so only the user's own turn is added on top.
     const activeManualRotation = slotManualRotations[activeIndex] ?? null;
-    const activeRotationCorrection = activeManualRotation ?? activeIqcRotation;
+    const activeRotationCorrection = activeManualRotation ?? 0;
     const activeUserOverride = slotUserOverrides[activeIndex] ?? null;
     const iqcCompleted =
         workflowSnapshot.iqcStatus === 'completed' ||
@@ -1749,27 +1710,6 @@ export default function Digitisation() {
                                     </OrientationText>
                                 ) : null}
 
-                                {activeManualRotation !== null &&
-                                    activeIqcRotation !==
-                                        activeManualRotation && (
-                                        <OrientationText
-                                            style={{
-                                                opacity: 0.6,
-                                                fontSize:
-                                                    typography.sizes.small,
-                                            }}
-                                        >
-                                            {t('digitisation.iqc')}
-                                            <span>
-                                                {activeIqcRotation > 0
-                                                    ? formatRotationCorrection(
-                                                          activeIqcRotation,
-                                                      )
-                                                    : '0°'}
-                                            </span>
-                                        </OrientationText>
-                                    )}
-
                                 {showForceAccept && (
                                     <ForceAcceptButton
                                         onClick={handleForceAccept}
@@ -1810,9 +1750,7 @@ export default function Digitisation() {
                                                     { n: i + 1 },
                                                 )}
                                                 $rotation={
-                                                    slotRotationCorrections[
-                                                        i
-                                                    ] ?? 0
+                                                    slotManualRotations[i] ?? 0
                                                 }
                                             />
                                         </ThumbBox>

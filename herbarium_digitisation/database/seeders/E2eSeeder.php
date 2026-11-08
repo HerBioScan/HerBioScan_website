@@ -48,6 +48,7 @@ class E2eSeeder extends Seeder
 
         $this->seedSegmentationReview();
         $this->seedCallbackJobs();
+        $this->seedRotationJob();
     }
 
     /**
@@ -128,6 +129,41 @@ class E2eSeeder extends Seeder
                 ],
             ]);
         }
+    }
+
+    /**
+     * One upload for tests/e2e/pipeline/rotation.spec.ts: a 60x30 sheet, red left half and blue right half, so a
+     * clockwise turn is readable from its pixels. Default iqc_status keeps it out of the /job list until the spec
+     * plays IQC (that spec runs after browse/pages.spec.ts, which counts the list).
+     */
+    private function seedRotationJob(): void
+    {
+        $staff = User::where('email', 'test@example.com')->first();
+        if ($staff === null || ! function_exists('imagecreatetruecolor')) {
+            return;
+        }
+
+        $relative = 'e2e-rotation/sheet.png';
+        $absolute = app(UploadStorageService::class)->absolutePath($relative);
+        File::ensureDirectoryExists(dirname($absolute));
+        File::delete(dirname($absolute).'/upright_sheet.png'); // a previous run's copy
+
+        $sheet = imagecreatetruecolor(60, 30);
+        imagefilledrectangle($sheet, 0, 0, 29, 29, imagecolorallocate($sheet, 255, 0, 0));
+        imagefilledrectangle($sheet, 30, 0, 59, 29, imagecolorallocate($sheet, 0, 0, 255));
+        imagepng($sheet, $absolute);
+
+        $job = ExtractJob::create([
+            'external_job_id' => 'e2e-rotation',
+            'job_name' => 'E2E rotation',
+            'status' => 'pending',
+            'user_id' => $staff->user_id,
+        ]);
+        ExtractJobImage::create([
+            'job_id' => $job->job_id,
+            'original_filename' => 'sheet.png',
+            'stored_path' => $relative,
+        ]);
     }
 
     /**

@@ -142,7 +142,7 @@ class ComponentCropService
      */
     private function openSheet(ExtractJobImage $image): ?\GdImage
     {
-        $file = $this->uploads->absolutePath((string) $image->stored_path);
+        $file = $this->uploads->absolutePath($image->analysedPath());
         $info = is_file($file) ? @getimagesize($file) : false;
         if ($info === false || (int) $info[0] !== (int) $image->analysis_width || (int) $info[1] !== (int) $image->analysis_height) {
             Log::warning('ComponentCropService: sheet missing or not the analysed size, crops left as they are', [

@@ -35,7 +35,8 @@ class OcrPipelineService
         $attachedCount = 0;
 
         foreach ($images as $image) {
-            $absolutePath = $this->uploadStorage->absolutePath($image['stored_path']);
+            // file_path is the upright copy when the sheet was rotated; stored_path stays the callback key.
+            $absolutePath = $this->uploadStorage->absolutePath($image['file_path'] ?? $image['stored_path']);
 
             if (!file_exists($absolutePath)) {
                 throw new RuntimeException("OCR submission file not found: {$absolutePath}");
@@ -53,10 +54,6 @@ class OcrPipelineService
                 'stored_path' => $image['stored_path'],
                 'original_filename' => $image['original_filename'],
             ];
-
-            if (isset($image['rotation']) && is_int($image['rotation'])) {
-                $entry['rotation'] = $image['rotation'];
-            }
 
             $manifest[] = $entry;
 
