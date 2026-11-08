@@ -192,4 +192,27 @@ class ExtractJob extends Model
     {
         return $this->results_imported_at !== null;
     }
+
+    /**
+     * Whether every accepted image in this job has been confirmed into
+     * herbarium_sheets - i.e. a botanist has reviewed and saved its OCR'd
+     * details (DigitisationController::saveImageDetails ->
+     * HerbariumSheetIngestionService::publishFromImage). This is what the job
+     * list's "Finished — Saved" badge means; it's a different signal from
+     * hasImportedResults() above, which tracks HerbaScan's own measurement
+     * import and isn't something this app's UI ever triggers.
+     */
+    public function hasPublishedSheets(): bool
+    {
+        $acceptedImageIds = $this->images()
+            ->where('accepted_for_submission', true)
+            ->pluck('image_id');
+
+        if ($acceptedImageIds->isEmpty()) {
+            return false;
+        }
+
+        return HerbariumSheets::whereIn('source_image_id', $acceptedImageIds)->count()
+            === $acceptedImageIds->count();
+    }
 }
