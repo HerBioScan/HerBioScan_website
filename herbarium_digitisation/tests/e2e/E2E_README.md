@@ -85,7 +85,7 @@ None open. Fixed 2026-10-20 (their `test.fail` markers are gone, the tests now a
 - A `completed` callback after a failure still imported measurements: `DigitisationJobCallbackController::status()` now runs its completion side effects only when the job's own status is `completed` (a replay on a completed job still goes through).
 
 ## Observations from reading the code (not covered by a test)
-- `public/templates/herbarium_label_template.pdf` is not in the repo, so label generation is disabled until someone adds it (the page shows an alert). The download test runs automatically once the file exists.
+- `public/templates/herbarium_label_template.pdf` is committed, and `python fetch_models.py` restores it from the HF repo if it goes missing. Without it the labels page shows an alert and disables download; the download test and the "template not available" test each skip themselves depending on whether the file exists.
 
 ## Gotchas
 - **Off-site requests are blocked in every spec** (`fixtures.ts`, auto fixture). Seeded images point at S3 on a LAN IP, and maps/fonts load from CDNs; waiting for them to time out made `page.goto` take 30 s+. Import `test`/`expect` from the `fixtures` module (`./fixtures` or `../fixtures`), not `@playwright/test`, in every new spec (`import type { Page }` can still come from Playwright), and call `expectNoPageErrors()` for the no-uncaught-errors check.
