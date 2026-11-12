@@ -40,6 +40,8 @@ export default defineConfig({
     test: {
         globals: true,
         environment: 'jsdom',
+        // Playwright specs live in tests/e2e and must not be collected by vitest.
+        include: ['resources/js/**/*.test.{ts,tsx}'],
         setupFiles: './resources/js/setupTest.tsx', // Make sure this file exists
     },
 });
