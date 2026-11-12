@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Events\NotificationUpdated;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 class NotificationController extends Controller
 {
@@ -32,6 +33,9 @@ class NotificationController extends Controller
     public function markOneRead(string $id)
     {
         $user = Auth::user();
+
+        // notifications.id is a uuid column; Postgres throws (500) on a malformed id instead of finding nothing.
+        abort_unless(Str::isUuid($id), 404);
 
         $notification = $user->notifications()->where('id', $id)->firstOrFail();
         $notification->markAsRead();
