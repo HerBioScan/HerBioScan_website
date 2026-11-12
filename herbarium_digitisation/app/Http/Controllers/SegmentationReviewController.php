@@ -235,8 +235,9 @@ class SegmentationReviewController extends Controller
     }
 
     /**
-     * The original upload, exactly as HerbaScan analysed it (EXIF orientation applies in the browser
-     * the same way it does in OpenCV, so polygon coordinates line up with this file).
+     * The file HerbaScan analysed: the upright copy when the sheet was rotated, else the original upload
+     * (EXIF orientation applies in the browser the same way it does in OpenCV, so polygon coordinates
+     * line up with this file).
      */
     public function image(string $externalJobId, int $imageId, Request $request): BinaryFileResponse|JsonResponse
     {
@@ -248,7 +249,7 @@ class SegmentationReviewController extends Controller
         }
 
         $headers = ['Cache-Control' => 'private, max-age=600'];
-        $absolutePath = $this->uploadStorage->absolutePath($image->stored_path);
+        $absolutePath = $this->uploadStorage->absolutePath($image->analysedPath());
 
         if (file_exists($absolutePath)) {
             return response()->file($absolutePath, $headers);
@@ -310,8 +311,9 @@ class SegmentationReviewController extends Controller
             'reviewed_by' => $image->reviewer?->name,
             'analysis_width' => $image->analysis_width,
             'analysis_height' => $image->analysis_height,
-            // Same rotation the other pages apply to this sheet's preview.
-            'rotation' => ((int) $image->effectiveRotation() % 360 + 360) % 360,
+            // The served file is already upright once an upright copy exists, so turn it no further;
+            // sheets submitted before upright copies were made keep the CSS turn.
+            'rotation' => $image->upright_path ? 0 : ((int) $image->effectiveRotation() % 360 + 360) % 360,
         ];
     }
 

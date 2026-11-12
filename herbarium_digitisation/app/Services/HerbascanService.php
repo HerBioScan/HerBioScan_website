@@ -66,13 +66,12 @@ class HerbascanService
     }
 
     /**
-     * Submit images that are already stored on disk. Always reads the
-     * original upload - colour correction's output is for display/the
-     * herbarium record only and is never sent to HerbaScan, since its
-     * detection boxes need to be computed against the same image orientation
-     * the rotation metadata (passed alongside stored_path) assumes.
+     * Submit images that are already stored on disk. Reads `file_path` (the
+     * upright copy with the user's rotation baked in) when present, else the
+     * original upload. Colour correction's output is for display/the
+     * herbarium record only and is never sent to HerbaScan.
      *
-     * @param  array<int, array{stored_path:string, original_filename:string}> $images
+     * @param  array<int, array{stored_path:string, file_path?:string, original_filename:string}> $images
      */
     public function submitStoredImages(
         string $jobId,
@@ -87,7 +86,7 @@ class HerbascanService
         $attachedCount = 0;
 
         foreach ($images as $image) {
-            $absolutePath = $this->uploadStorage->absolutePath($image['stored_path']);
+            $absolutePath = $this->uploadStorage->absolutePath($image['file_path'] ?? $image['stored_path']);
 
             if (!file_exists($absolutePath)) {
                 throw new RuntimeException("HerbaScan submission file not found: {$absolutePath}");
@@ -171,7 +170,7 @@ class HerbascanService
      * Ask Herbascan to segment only the given boxes on one or more sheets of a finished job, in a
      * single run. It answers 202 at once and reports to the resegment callback when done.
      *
-     * @param  array<int, array{stored_path:string, original_filename:string}>  $images  the sheets' original files
+     * @param  array<int, array{stored_path:string, file_path?:string, original_filename:string}>  $images  the files HerbaScan analysed (`file_path`, else `stored_path`)
      * @param  array<string, array<int, array{class_id:int, x1:float, y1:float, x2:float, y2:float}>>  $boxesByFile  keyed by original_filename
      *
      * @throws RuntimeException when a file is missing or Herbascan refuses or cannot be reached
@@ -183,7 +182,7 @@ class HerbascanService
             ->asMultipart();
 
         foreach ($images as $image) {
-            $absolutePath = $this->uploadStorage->absolutePath($image['stored_path']);
+            $absolutePath = $this->uploadStorage->absolutePath($image['file_path'] ?? $image['stored_path']);
 
             if (! file_exists($absolutePath)) {
                 throw new RuntimeException("Re-segmentation file not found: {$absolutePath}");

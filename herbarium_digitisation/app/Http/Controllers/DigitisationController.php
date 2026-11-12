@@ -128,7 +128,7 @@ class DigitisationController extends Controller
 
         $jobs = ExtractJob::visibleTo(auth()->user())->with([
             'images' => fn($query) => $query
-                ->select(['image_id', 'job_id', 'accepted_for_submission', 'normalized_rotation', 'thumbnail_path'])
+                ->select(['image_id', 'job_id', 'accepted_for_submission', 'manual_rotation', 'thumbnail_path'])
                 ->orderBy('image_id'),
         ])
             ->withCount(['images as segmentation_unreviewed_count' => fn($query) => $query
@@ -148,8 +148,9 @@ class DigitisationController extends Controller
             $previewImage = $job->images->firstWhere('accepted_for_submission', true)
                 ?? $job->images->first();
 
-            $previewRotation = is_numeric($previewImage?->normalized_rotation)
-                ? ((int) $previewImage->normalized_rotation % 360 + 360) % 360
+            // The thumbnail already has EXIF applied, so only the user's rotation is added on top.
+            $previewRotation = $previewImage
+                ? ($previewImage->effectiveRotation() % 360 + 360) % 360
                 : 0;
 
             $herbascanStatus = strtolower((string) ($job->status ?? 'pending'));
@@ -394,7 +395,7 @@ class DigitisationController extends Controller
             return response()->json(['message' => 'Only jobs pending review can be removed.'], 422);
         }
 
-        $images = $job->images()->get(['stored_path', 'thumbnail_path', 'corrected_path']);
+        $images = $job->images()->get(['stored_path', 'upright_path', 'thumbnail_path', 'corrected_path']);
 
         $job->delete();
 
@@ -406,6 +407,9 @@ class DigitisationController extends Controller
                 }
                 if ($image->stored_path) {
                     File::delete($this->uploadStorage->absolutePath($image->stored_path));
+                }
+                if ($image->upright_path) {
+                    File::delete($this->uploadStorage->absolutePath($image->upright_path));
                 }
             } catch (Throwable $e) {
                 Log::warning('destroyPendingReview: file cleanup failed', [
@@ -517,18 +521,37 @@ class DigitisationController extends Controller
             ], 200);
         }
 
+        $warnings = [];
+
         $acceptedImages = $job->images
             ->filter(fn($image) => $image->effectivelyAccepted())
+            ->each(function ($image) use (&$warnings) {
+                // Bake EXIF + the user's rotation into a copy, once. If that fails the original goes out
+                // unrotated; upright_path is left as it was so an earlier copy HerbaScan relies on survives.
+                try {
+                    $uprightPath = $this->uploadStorage->writeUprightCopy($image);
+                    if ($uprightPath !== null && $uprightPath !== $image->upright_path) {
+                        $image->update(['upright_path' => $uprightPath]);
+                    }
+                } catch (Throwable $e) {
+                    Log::warning('submitAcceptedBatch: rotation could not be applied', [
+                        'image_id' => $image->image_id,
+                        'error' => $e->getMessage(),
+                    ]);
+                    $warnings[] = "Rotation could not be applied to {$image->original_filename}: {$e->getMessage()}";
+                }
+            })
             ->map(fn($image) => array_filter([
                 'image_id' => $image->image_id,
+                // stored_path stays the key the OCR callback matches on; file_path is what is read and sent.
                 'stored_path' => $image->stored_path,
+                'file_path' => $image->analysedPath(),
                 'original_filename' => $image->original_filename,
-                'rotation' => $image->effectiveRotation(),
                 // Colour correction's output is for display/the herbarium record
-                // only - OCR and HerbaScan always read the original upload
-                // (plus the rotation decided above), never the corrected copy.
+                // only - OCR and HerbaScan read the original upload or its
+                // upright copy, never the corrected copy.
             ], fn($value) => $value !== null))
-            ->filter(fn(array $image) => $this->uploadStorage->exists($image['stored_path']))
+            ->filter(fn(array $image) => $this->uploadStorage->exists($image['file_path']))
             ->values()
             ->all();
 
@@ -554,7 +577,6 @@ class DigitisationController extends Controller
         // must never fail the whole request -- each leg is independent, and a
         // problem with one is reported as a non-blocking warning rather than
         // rejecting a submission the other leg may have already accepted.
-        $warnings = [];
         $callbackBaseUrl = $this->resolveOcrCallbackBaseUrl($request);
 
         $ocrEnabled = PipelineSetting::ocrEnabled();
@@ -1095,6 +1117,13 @@ class DigitisationController extends Controller
         $updates = [];
 
         if ($request->has('rotation')) {
+            // HerbaScan's components are in the frame of the rotation baked in at submission.
+            if (str_contains((string) $job->progress_step, 'submitted')) {
+                return response()->json([
+                    'message' => "Rotation can't change after the batch is submitted.",
+                ], 422);
+            }
+
             $updates['manual_rotation'] = (int) $request->input('rotation');
         }
 

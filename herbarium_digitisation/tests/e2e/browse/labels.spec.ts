@@ -3,8 +3,8 @@ import path from 'node:path';
 import { expect, test } from '../fixtures';
 import { requestAsSession } from '../helpers/api';
 
-// The label PDF template is not committed (public/templates only holds .gitkeep), so the
-// download itself is only exercised when someone has added it.
+// The label PDF template is committed (and `python fetch_models.py` restores it), but the
+// tests still branch on whether it exists so they pass either way.
 const hasTemplate = fs.existsSync(
     path.resolve(__dirname, '../../../public/templates/herbarium_label_template.pdf'),
 );
@@ -85,7 +85,7 @@ test('a generated label is logged and appears in History', async ({ page }) => {
 });
 
 test('downloading a label produces a PDF and logs it', async ({ page }) => {
-    test.skip(!hasTemplate, 'public/templates/herbarium_label_template.pdf not added');
+    test.skip(!hasTemplate, 'public/templates/herbarium_label_template.pdf missing (run python fetch_models.py)');
     await page.getByRole('button', { name: 'Manual Entry' }).click();
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download PDF' }).click();

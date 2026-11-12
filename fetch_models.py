@@ -106,6 +106,12 @@ MANIFEST = [
         "local_path": "colour_correction/weights/herbarium_region.pt",
     },
 
+    # Label PDF the /labels page fills in (49 KB; the page disables download without it).
+    {
+        "repo_path": "templates/herbarium_label_template.pdf",
+        "local_path": "herbarium_digitisation/public/templates/herbarium_label_template.pdf",
+    },
+
     # qwen2.5:7b-instruct (ollama service) is NOT fetched here -- the ollama
     # container pulls its own Modelfile + Q4_K_M GGUF straight from the same HF
     # repo at boot (see docker/ollama/entrypoint.sh). Revisit later if we want

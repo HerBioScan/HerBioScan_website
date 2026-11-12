@@ -57,7 +57,12 @@ class SubmitResegmentJob implements ShouldQueue
             $herbascan->resegment(
                 $job->external_job_id,
                 $this->requestId,
-                $images->map(fn ($image) => $image->only(['stored_path', 'original_filename']))->all(),
+                // Boxes are in the analysed frame, so send the upright copy when the sheet has one.
+                $images->map(fn ($image) => [
+                    'stored_path' => $image->stored_path,
+                    'file_path' => $image->analysedPath(),
+                    'original_filename' => $image->original_filename,
+                ])->all(),
                 $boxesByFile,
             );
         } catch (\Throwable $e) {

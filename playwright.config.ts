@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { BASE_URL, E2E_PORT, TOKENS, USER_STATE } from './herbarium_digitisation/tests/e2e/env';
+import { BASE_URL, E2E_PORT, FAKE_HERBASCAN, FAKE_OCR, TOKENS, USER_STATE } from './herbarium_digitisation/tests/e2e/env';
 
 // Starts its own Laravel instance (E2E_PORT, default 8100) on a dedicated database
 // (herbarium_e2e), reset with migrate:fresh --seed on every run, so tests can mutate
@@ -20,6 +20,9 @@ const e2eEnv = {
     // database queue with no worker: jobs sit idle unless a test/worker handles them
     QUEUE_CONNECTION: 'database',
     DIGITISATION_OUTPUTS_DISK: 'local',
+    // never the real services from .env (LAN hosts that time out): rotation.spec.ts receives on these
+    HERBASCAN_SERVICE_URL: FAKE_HERBASCAN.url,
+    OCR_PIPELINE_URL: FAKE_OCR.url,
     ...TOKENS,
 };
 

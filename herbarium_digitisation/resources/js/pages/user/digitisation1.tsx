@@ -58,6 +58,7 @@ type OcrImageResult = {
     editable_details?: EditableDetails;
     exif_orientation?: number | null;
     normalized_rotation?: number | null;
+    effective_rotation?: number | null;
     herbarium_sheet_id?: number | null;
 };
 
@@ -2519,8 +2520,9 @@ export default function Digitisation1() {
 
     const selectedCard =
         cards.find((card) => card.image_id === selectedImageId) ?? null;
+    // Browsers apply EXIF themselves, so only the user's own turn is added.
     const selectedRotationCorrection = normalizeRotationDegrees(
-        selectedCard?.normalized_rotation,
+        selectedCard?.effective_rotation,
     );
     const selectedImageTokens = useMemo(
         () => buildImageTokens(selectedCard),

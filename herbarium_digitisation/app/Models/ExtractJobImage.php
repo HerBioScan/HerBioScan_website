@@ -16,6 +16,7 @@ class ExtractJobImage extends Model
         'job_id',
         'original_filename',
         'stored_path',
+        'upright_path',
         'thumbnail_path',
         'mime_type',
         'file_size',
@@ -114,9 +115,19 @@ class ExtractJobImage extends Model
         return $this->resegment_requested_at->gt(now()->subMinutes($minutes));
     }
 
+    /**
+     * The user's clockwise turn on top of the EXIF-corrected image. EXIF itself is not added here:
+     * browsers, thumbnails and OpenCV already apply it, so adding normalized_rotation would turn it twice.
+     */
     public function effectiveRotation(): int
     {
-        return $this->manual_rotation ?? $this->normalized_rotation ?? 0;
+        return $this->manual_rotation ?? 0;
+    }
+
+    /** The file the pipeline analysed: the baked upright copy when one was made, else the original. */
+    public function analysedPath(): string
+    {
+        return $this->upright_path ?? $this->stored_path;
     }
 
     public function effectivelyAccepted(): bool
