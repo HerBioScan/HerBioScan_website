@@ -35,13 +35,20 @@ docker compose up -d pgsql
 docker compose run --rm --no-deps app php artisan key:generate --show
 # -> paste into herbarium_digitisation\.env as APP_KEY=base64:...
 
-docker compose run --rm --no-deps -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp app php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32)), 'REVERB_APP_ID='.random_int(100000, 999999), 'REVERB_APP_KEY='.bin2hex(random_bytes(20)), 'REVERB_APP_SECRET='.bin2hex(random_bytes(20))]);"
-# -> paste all eight into herbarium_digitisation\.env, AND copy these out to
+docker compose run --rm --no-deps -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp app php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'HERBASCAN_API_KEY='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32)), 'REVERB_APP_ID='.random_int(100000, 999999), 'REVERB_APP_KEY='.bin2hex(random_bytes(20)), 'REVERB_APP_SECRET='.bin2hex(random_bytes(20))]);"
+# -> paste all nine into herbarium_digitisation\.env, AND copy these out to
 #    where else they're needed:
 #      IQC_CALLBACK_TOKEN            -> image_quality_check\.env
 #      CC_CALLBACK_TOKEN             -> colour_correction\.env
 #      OCR_CALLBACK_TOKEN            -> digitisation_pipeline\.env      (--profile dig only)
 #      IDENTIFICATION_API_KEY        -> ai_service_identification\.env  (--profile id only)
+#      HERBASCAN_API_KEY             -> ..\HerbaScan\herbascan\api\.env (--profile herbascan only;
+#                                        that file must already exist -- see step 1's herbascan
+#                                        profile. Unlike HERBASCAN_CALLBACK_TOKEN below, this key
+#                                        is NOT wired through docker-compose.yml at all, only
+#                                        through that optional env_file, so skipping this paste
+#                                        leaves /api/v1/measure and /resegment failing closed
+#                                        with 401 even though everything else comes up fine)
 #      HERBASCAN_CALLBACK_TOKEN      -> also paste into root .env (Compose can't read it
 #                                        out of herbarium_digitisation\.env for substitution)
 #      REVERB_APP_KEY                -> also paste into root .env as VITE_REVERB_APP_KEY
@@ -129,7 +136,7 @@ docker compose exec -T pgsql psql -U postgres -d herbarium_db -c "select count(*
 # the database, including any jobs you've run, so only do it on a fresh setup:
 Remove-Item Env:SEED_DATA -ErrorAction SilentlyContinue
 docker compose down
-docker volume rm cos40005_computing_technology_project_a_herbarium-pgdata
+docker volume rm cos140005_computing_technology_project_a_herbarium-pgdata
 docker compose up -d pgsql seaweedfs
 $env:SEED_DATA='true'; docker compose up migrate; Remove-Item Env:SEED_DATA
 docker compose up -d app queue-default queue-identification reverb scheduler
@@ -244,7 +251,7 @@ This writes straight into `sdm_pipeline\data\env\predictors_full.tif` and `sdm_p
 
 Budget hours, not minutes: ~65 species, CPU/RAM-bound (no GPU benefit), parallelized across half the machine's cores by default -- see `sdm_pipeline/README.md`'s "Running on a bigger machine" before running this on a shared box. Safe to interrupt and resume: stages 07/08 skip any species whose outputs already exist on disk, so a rerun only redoes what didn't finish. Each stage can also run standalone (`Rscript R/04_variable_selection.R`, etc.) to redo just one step without repeating an expensive download or model fit.
 
-Full detail (disk options, the full methodology): [`README.md`'s SDM section](../README.md#species-distribution-models-sdm) and [`sdm_pipeline/README.md`](../sdm_pipeline/README.md).
+Full detail (disk options, the full methodology): [`README.md`&#39;s SDM section](../README.md#species-distribution-models-sdm) and [`sdm_pipeline/README.md`](../sdm_pipeline/README.md).
 
 ## WFO (World Flora Online) species data
 
@@ -313,13 +320,13 @@ Remove-Item Env:COMPOSE_FILE                                            # back t
 
 What it changes: the decoupled file replaces the `environment:` block of the Laravel services, `iqc`, `cc`, `digitisation-pipeline` and `herbascan-api`, so the service-name overrides disappear and each container uses the value from **its own `.env`** instead. I checked this against the resolved config on this machine:
 
-| `app` setting | Local mode | Decoupled mode |
-|---|---|---|
-| `IQC_SERVICE_URL` | `http://iqc:9001` | whatever `herbarium_digitisation\.env` says (here `http://127.0.0.1:9001`) |
-| `CC_SERVICE_URL` | `http://cc:9002` | from `.env` |
-| `AWS_ENDPOINT` | `http://seaweedfs:8333` | from `.env` |
-| `REVERB_HOST` | `reverb` | from `.env` |
-| `DB_HOST`, `SEAWEED_FILER_URL` | `pgsql`, `http://seaweedfs:8888` | unchanged (kept on purpose) |
+| `app` setting                    | Local mode                           | Decoupled mode                                                                 |
+| ---------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------ |
+| `IQC_SERVICE_URL`                | `http://iqc:9001`                  | whatever `herbarium_digitisation\.env` says (here `http://127.0.0.1:9001`) |
+| `CC_SERVICE_URL`                 | `http://cc:9002`                   | from `.env`                                                                  |
+| `AWS_ENDPOINT`                   | `http://seaweedfs:8333`            | from `.env`                                                                  |
+| `REVERB_HOST`                    | `reverb`                           | from `.env`                                                                  |
+| `DB_HOST`, `SEAWEED_FILER_URL` | `pgsql`, `http://seaweedfs:8888` | unchanged (kept on purpose)                                                    |
 
 The same applies to the callback URLs in the other services' `.env` files (`IQC_CALLBACK_URL`, `CC_CALLBACK_URL`, `OCR_CALLBACK_URL`, HerbaScan's `LARAVEL_CALLBACK_URL`).
 
@@ -336,6 +343,7 @@ These are never overridden in either mode, because the *browser* talks to them d
 Profiles work exactly the same in both modes -- decoupled mode changes *where services look for each other*, not *which services this machine runs*.
 
 I have not run a real two-machine setup on this machine. The table above comes from the resolved config, not from a test across hosts.
+
 - **Demo measurements on the seeded sheets** are separate: they're generated by `DemoLeafMeasurementSeeder` during step 5 and need no GPU, but only for sheets that have an image path (hence `--images` and the CSV in step 3).
 
 ## If something doesn't come up
