@@ -606,6 +606,7 @@ export const zh: Dictionary = {
         processing: '处理中',
         analysing: '正在分析您的图像…',
         error: '错误',
+        failureReason: '失败原因',
         identificationFailed: '鉴定失败',
         noProgress: '没有进展',
         stuckBody: '此任务已有一段时间未更新，可能已卡住。',

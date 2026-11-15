@@ -617,6 +617,7 @@ export const en = {
         processing: 'Processing',
         analysing: 'Your image is being analysed…',
         error: 'Error',
+        failureReason: 'Failure Reason',
         identificationFailed: 'Identification failed',
         noProgress: 'No Progress',
         stuckBody: "This job hasn't updated in a while and may be stuck.",

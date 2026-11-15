@@ -363,16 +363,13 @@ function JobCard({
                 )}
 
                 {job.status === 'failed' && (
-                    <PredictionRow>
-                        <label>{t('history.error')}</label>
-                        <div className="species-name">
+                    <ErrorBlock>
+                        <ErrorLabel>{t('history.failureReason')}</ErrorLabel>
+                        <ErrorText>
                             {job.error_message ||
                                 t('history.identificationFailed')}
-                        </div>
-                        <BarBg>
-                            <BarFill $width={0} $color="#ef4444" />
-                        </BarBg>
-                    </PredictionRow>
+                        </ErrorText>
+                    </ErrorBlock>
                 )}
 
                 {job.is_stuck ? (

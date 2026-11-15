@@ -619,6 +619,7 @@ export const ms: Dictionary = {
         processing: 'Memproses',
         analysing: 'Imej anda sedang dianalisis…',
         error: 'Ralat',
+        failureReason: 'Sebab Kegagalan',
         identificationFailed: 'Pengecaman gagal',
         noProgress: 'Tiada Kemajuan',
         stuckBody:
