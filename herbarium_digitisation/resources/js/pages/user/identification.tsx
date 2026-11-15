@@ -81,9 +81,11 @@ const ImageCardHeader = styled.div`
 `;
 
 const ImageCardTitle = styled.h3`
-    font-size: ${typography.sizes.cardTitle};
+    font-size: ${typography.sizes.small};
     font-weight: 800;
-    color: ${(props) => props.theme.text};
+    color: ${(props) => props.theme.mutedText};
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
     margin: 0;
 `;
 
@@ -134,19 +136,19 @@ const InfoToggle = styled.button`
     align-items: center;
     justify-content: center;
     padding: 0;
-    width: 1.15rem;
-    height: 1.15rem;
-    border: 1px solid ${(props) => props.theme.accent}60;
+    width: 1.6rem;
+    height: 1.6rem;
+    border: 2px solid ${(props) => props.theme.accent};
     border-radius: 50%;
-    background: ${(props) => props.theme.accent}18;
-    color: ${(props) => props.theme.accent};
+    background: ${(props) => props.theme.accent};
+    color: ${(props) => props.theme.cardBg};
     cursor: pointer;
     flex-shrink: 0;
+    transition: opacity 0.15s;
 
     &:hover,
     &[data-state='open'] {
-        background: ${(props) => props.theme.accent};
-        color: ${(props) => props.theme.cardBg};
+        opacity: 0.8;
     }
 `;
 
@@ -1748,6 +1750,11 @@ export default function Identification() {
                                                 ? 'identification.hideExplanation'
                                                 : 'identification.whatDoTheseMean',
                                         )}
+                                        title={t(
+                                            showGlossary
+                                                ? 'identification.hideExplanation'
+                                                : 'identification.whatDoTheseMean',
+                                        )}
                                         aria-expanded={showGlossary}
                                         data-state={
                                             showGlossary ? 'open' : 'closed'
@@ -1756,7 +1763,7 @@ export default function Identification() {
                                             setShowGlossary((v) => !v)
                                         }
                                     >
-                                        <Info size={14} />
+                                        <Info size={16} />
                                     </InfoToggle>
                                 </HeaderRightGroup>
                             </ImageCardHeader>
