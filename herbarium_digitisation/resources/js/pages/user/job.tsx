@@ -924,7 +924,13 @@ function JobCard({
                         $variant="neutral"
                         disabled={retrying}
                         onClick={() => onRetry(item.job_id)}
-                        style={{ width: '100%', textAlign: 'center', marginTop: '0.4rem' }}
+                        style={{
+                            width: '100%',
+                            textAlign: 'center',
+                            marginTop: '0.4rem',
+                            padding: '0.65rem 1rem',
+                            fontSize: '0.8rem',
+                        }}
                     >
                         {retrying ? t('job.retrying') : t('job.retryJob')}
                     </SmallBtn>

@@ -392,6 +392,8 @@ function JobCard({
                             width: '100%',
                             textAlign: 'center',
                             marginTop: '0.4rem',
+                            padding: '0.65rem 1rem',
+                            fontSize: '0.8rem',
                         }}
                     >
                         {retrying
