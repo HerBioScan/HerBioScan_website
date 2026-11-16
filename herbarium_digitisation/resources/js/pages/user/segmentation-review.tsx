@@ -1,5 +1,13 @@
-import { usePage } from '@inertiajs/react';
-import { Minus, Plus } from 'lucide-react';
+import { router, usePage } from '@inertiajs/react';
+import {
+    ChevronRight,
+    CircleHelp,
+    Eye,
+    EyeOff,
+    Lightbulb,
+    Minus,
+    Plus,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import styled from 'styled-components';
@@ -339,7 +347,10 @@ const ChipRow = styled.div`
     gap: 0.35rem;
 `;
 
+// The page is one screen: what sits around the sheet (title, guide strip, toolbar, padding) is about 16rem, so
+// the sheet takes the rest and is fully in view without scrolling the page.
 const Layout = styled.div`
+    --stage-h: calc(100vh - 16rem);
     display: grid;
     grid-template-columns: minmax(0, 1fr) 22rem;
     gap: 1.25rem;
@@ -350,6 +361,30 @@ const Layout = styled.div`
     }
 `;
 
+// The page's own frame, tighter than the shared one: this is a workspace, not a reading page.
+const Main = styled(MainContent)`
+    padding: 1rem 2rem 1.25rem;
+`;
+
+const Top = styled(Header)`
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0 0 0.9rem;
+
+    h1 {
+        font-size: 1.75rem;
+    }
+
+    p {
+        text-transform: none;
+        letter-spacing: 0;
+        font-size: 0.95rem;
+        font-weight: 500;
+    }
+`;
+
 const StageCard = styled(GlassCard)`
     padding: 0.75rem;
     position: relative;
@@ -357,7 +392,7 @@ const StageCard = styled(GlassCard)`
 
 const Stage = styled.div`
     position: relative;
-    height: 72vh;
+    height: var(--stage-h);
     min-height: 26rem;
     border-radius: 1rem;
     overflow: hidden;
@@ -417,27 +452,113 @@ const TextButton = styled.button<{ $primary?: boolean }>`
     }
 `;
 
-const HowTo = styled.div`
+// The one place that says what to do now. Normally a single line of advice; while an outline or box
+// fix is open ($active) it holds that fix's instructions and its Save / Cancel buttons, so nothing
+// has to cover the sheet and the buttons are always in the same spot.
+const Guide = styled.div<{ $active?: boolean }>`
     display: flex;
-    align-items: flex-start;
-    gap: 1rem;
-    margin: 0 0 1rem;
-    padding: 0.8rem 1rem;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    box-sizing: border-box;
+    min-height: 3.6rem;
+    margin: 0 0 0.75rem;
+    padding: 0.5rem 0.9rem;
     border-radius: 0.9rem;
     font-size: 0.9rem;
+    line-height: 1.35;
     color: ${(p) => p.theme.text};
     background: ${(p) => p.theme.cardBg};
-    border: 1px solid ${(p) => p.theme.background};
+    border: 1px solid
+        ${(p) => (p.$active ? p.theme.accent : `${p.theme.mutedText}30`)};
     border-left: 4px solid ${(p) => p.theme.accent};
+    box-shadow: ${(p) =>
+        p.$active ? `0 0 0 3px ${p.theme.accent}26` : 'none'};
+`;
 
-    ol {
-        margin: 0.35rem 0 0;
-        padding-left: 1.2rem;
-        list-style: decimal;
-        display: flex;
-        flex-direction: column;
-        gap: 0.2rem;
+const GuideText = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex: 1 1 18rem;
+    min-width: 0;
+
+    > svg {
+        flex: 0 0 auto;
+        color: ${(p) => p.theme.accent};
     }
+`;
+
+// Quiet buttons for the view controls, so the review actions are the ones that stand out.
+const ToolButton = styled.button`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    height: 2.2rem;
+    padding: 0 0.6rem;
+    border-radius: 0.5rem;
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+    color: ${(p) => p.theme.mutedText};
+    background: transparent;
+    border: 0;
+
+    &:hover {
+        color: ${(p) => p.theme.text};
+        background: ${(p) => p.theme.background};
+    }
+
+    &[aria-pressed='true'] {
+        color: ${(p) => p.theme.accent};
+        background: ${(p) => `${p.theme.accent}14`};
+    }
+`;
+
+const ToolbarCaption = styled.span`
+    font-size: 0.8rem;
+    color: ${(p) => p.theme.mutedText};
+`;
+
+// A tag that is also a shortcut: it jumps to the thing it is warning about.
+const AttentionButton = styled.button<{ $tone: keyof typeof TAG_COLORS }>`
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1rem;
+    padding: 0.1rem 0.3rem 0.1rem 0.5rem;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.7rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    color: ${(p) => TAG_COLORS[p.$tone].color};
+    background: ${(p) => TAG_COLORS[p.$tone].background};
+    border: 1px solid ${(p) => TAG_COLORS[p.$tone].border};
+
+    &:hover:not(:disabled) {
+        text-decoration: underline;
+    }
+
+    &:disabled {
+        cursor: default;
+        opacity: 0.6;
+    }
+`;
+
+// Accepting the sheet ends every review, so it stays at the bottom of the panel, always in reach.
+const SideFooter = styled.div`
+    position: sticky;
+    bottom: -1rem;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: auto -1rem -1rem;
+    padding: 0.75rem 1rem 1rem;
+    background: ${(p) => p.theme.cardBg};
+    border-top: 1px solid ${(p) => p.theme.mutedText}30;
+    border-radius: 0 0 1.5rem 1.5rem;
 `;
 
 const SelectedCard = styled.div`
@@ -457,31 +578,24 @@ const SelectedTop = styled.div`
     gap: 0.6rem;
 `;
 
+// What can be done to the selected component, side by side; the destructive one is set apart.
 const ActionList = styled.div`
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     gap: 0.4rem;
 `;
 
 const Action = styled.button<{ $danger?: boolean }>`
-    display: flex;
-    flex-direction: column;
-    gap: 0.1rem;
-    text-align: left;
-    padding: 0.5rem 0.7rem;
+    padding: 0.4rem 0.75rem;
     border-radius: 0.6rem;
     font: inherit;
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     cursor: pointer;
+    margin-left: ${(p) => (p.$danger ? 'auto' : '0')};
     color: ${(p) => (p.$danger ? '#b91c1c' : p.theme.text)};
     background: ${(p) => p.theme.cardBg};
     border: 1px solid
         ${(p) => (p.$danger ? '#fecaca' : `${p.theme.mutedText}40`)};
-
-    span {
-        font-size: 0.78rem;
-        color: ${(p) => p.theme.mutedText};
-    }
 
     &:hover:not(:disabled) {
         border-color: ${(p) => (p.$danger ? '#b91c1c' : p.theme.accent)};
@@ -490,30 +604,6 @@ const Action = styled.button<{ $danger?: boolean }>`
     &:disabled {
         opacity: 0.5;
         cursor: not-allowed;
-    }
-`;
-
-// Instructions and buttons for outline editing sit over the image, where the user is looking.
-const EditBar = styled.div`
-    position: absolute;
-    top: 0.6rem;
-    left: 0.6rem;
-    right: 0.6rem;
-    z-index: 3;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.6rem 1rem;
-    padding: 0.6rem 0.8rem;
-    border-radius: 0.8rem;
-    color: #f8fafc;
-    background: rgba(15, 23, 42, 0.92);
-    border: 1px solid rgba(248, 250, 252, 0.25);
-
-    > div:first-child {
-        flex: 1 1 18rem;
-        font-size: 0.85rem;
-        line-height: 1.35;
     }
 `;
 
@@ -541,19 +631,42 @@ const Seg = styled.button<{ $on: boolean }>`
     }
 `;
 
+// The help overlay: the review steps, then the keyboard shortcuts. It scrolls when the stage is short.
 const ShortcutPanel = styled.div`
     position: absolute;
     left: 0.6rem;
     bottom: 0.6rem;
     z-index: 4;
-    max-width: 22rem;
-    padding: 0.7rem 0.9rem;
+    box-sizing: border-box;
+    width: min(26rem, calc(100% - 1.2rem));
+    max-height: calc(100% - 1.2rem);
+    overflow-y: auto;
+    padding: 0.8rem 1rem;
     border-radius: 0.8rem;
     font-size: 0.8rem;
+    line-height: 1.4;
     color: #f8fafc;
-    background: rgba(15, 23, 42, 0.95);
+    background: rgba(15, 23, 42, 0.96);
     border: 1px solid rgba(248, 250, 252, 0.25);
-    pointer-events: none;
+
+    h3 {
+        margin: 0.8rem 0 0;
+        font-size: 0.8rem;
+        font-weight: 700;
+    }
+
+    h3:first-child {
+        margin-top: 0;
+    }
+
+    ol {
+        margin: 0.35rem 0 0;
+        padding-left: 1.1rem;
+        list-style: decimal;
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+    }
 
     dl {
         margin: 0.4rem 0;
@@ -649,11 +762,14 @@ const Side = styled(GlassCard)`
     display: flex;
     flex-direction: column;
     gap: 1rem;
-    max-height: calc(72vh + 3.6rem);
+    /* the sheet card is the stage plus its toolbar and padding: match it, so the footer sits level with the card's bottom edge */
+    height: calc(var(--stage-h) + 4.6rem);
+    min-height: 30rem;
     overflow-y: auto;
 
     @media (max-width: 1100px) {
-        max-height: none;
+        height: auto;
+        min-height: 0;
     }
 `;
 
@@ -803,6 +919,25 @@ const Row = styled.button<{ $active: boolean; $hover?: boolean }>`
     }
 `;
 
+// A not-segmented detection: the row that shows it, and the button that turns it into a box.
+const DroppedItem = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+
+    > button:first-child {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    > button:last-child:not(:first-child) {
+        flex: none;
+        height: 2rem;
+        padding: 0 0.6rem;
+        font-size: 0.8rem;
+    }
+`;
+
 const RowMain = styled.span`
     display: flex;
     flex-direction: column;
@@ -891,24 +1026,8 @@ export default function SegmentationReview() {
     const [pickClass, setPickClass] = useState(0);
     // Where the pointer is while drawing, for the line that follows it.
     const [cursor, setCursor] = useState<Point | null>(null);
-    // The "how to review" strip shows until it is dismissed once in this browser.
-    const [showHelp, setShowHelp] = useState(() => {
-        try {
-            return localStorage.getItem('segReviewHelpDismissed') !== '1';
-        } catch {
-            return true;
-        }
-    });
-    const setHelp = (open: boolean) => {
-        setShowHelp(open);
-        try {
-            if (open) localStorage.removeItem('segReviewHelpDismissed');
-            else localStorage.setItem('segReviewHelpDismissed', '1');
-        } catch {
-            // storage blocked: the strip just comes back next visit
-        }
-    };
     const [droppedOpen, setDroppedOpen] = useState(false);
+    const droppedRef = useRef<HTMLDetailsElement | null>(null);
     const [draft, setDraft] = useState<Point[]>([]);
     const [scalePoints, setScalePoints] = useState<Point[]>([]);
     const [rulerCm, setRulerCm] = useState('');
@@ -1531,6 +1650,35 @@ export default function SegmentationReview() {
     );
     const classOptions = sheets?.plant_classes ?? [];
 
+    // The "Low confidence" and "Missed detections" tags are the review's to-do list: each jumps to
+    // the thing it flags. (`components` is sorted worst first; an unknown score is not "low".)
+    const reviewLowConfidence = () => {
+        const worst = components.find(
+            (c) =>
+                c.status !== 'deleted' &&
+                c.segmentation_score !== null &&
+                c.segmentation_score < lowThreshold,
+        );
+        if (!worst) return;
+        setHiddenClasses(new Set());
+        setTab('components');
+        setSelectedComponent(worst.component_id);
+        focusBox(worst.bbox_xyxy);
+    };
+    const reviewMissed = () => {
+        setTab('components');
+        setDroppedOpen(true);
+        const first = current?.dropped[0];
+        if (first) focusBox(first.bbox_xyxy);
+        // the list opens at the bottom of the panel: bring it into view once it has rendered open
+        requestAnimationFrame(() =>
+            droppedRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'nearest',
+            }),
+        );
+    };
+
     const draftOf = (c: Component): BoxDraft => ({
         key: `c${c.component_id}`,
         component_id: c.component_id,
@@ -1549,20 +1697,42 @@ export default function SegmentationReview() {
     const selectedGeometry: BoxDraft | null =
         selectedDraft ?? (selectedPlain ? draftOf(selectedPlain) : null);
 
-    const startBoxes = () => {
+    // Opens the box editor on the boxes already staged for this sheet; returns them.
+    const startBoxes = (): BoxDraft[] => {
         resetMode();
-        setBoxes(
-            (current?.pending_boxes ?? []).map((b) => ({
-                key:
-                    b.component_id === null
-                        ? `n${newBoxCounter.current++}`
-                        : `c${b.component_id}`,
-                component_id: b.component_id,
-                class_id: b.class_id,
-                bbox: b.bbox as Box,
-            })),
-        );
+        const staged = (current?.pending_boxes ?? []).map((b) => ({
+            key:
+                b.component_id === null
+                    ? `n${newBoxCounter.current++}`
+                    : `c${b.component_id}`,
+            component_id: b.component_id,
+            class_id: b.class_id,
+            bbox: b.bbox as Box,
+        }));
+        setBoxes(staged);
         setMode('boxes');
+        return staged;
+    };
+
+    // A detection that never became a mask, taken as a new box to re-segment: opens the box editor
+    // with it added, selected and in view, ready to be adjusted and saved. Taking the same one twice
+    // reuses the box already staged for it.
+    const addDroppedBox = (d: Dropped) => {
+        const bbox = d.bbox_xyxy as Box;
+        const staged = startBoxes().find(
+            (b) =>
+                b.component_id === null &&
+                b.bbox.every((v, i) => v === bbox[i]),
+        );
+        const key = staged?.key ?? `n${newBoxCounter.current++}`;
+        if (!staged) {
+            setBoxes((prev) => [
+                ...prev,
+                { key, component_id: null, class_id: d.class_id ?? 0, bbox },
+            ]);
+        }
+        setSelectedBox(key);
+        focusBox(bbox);
     };
 
     const beginBoxDrag = (
@@ -2155,24 +2325,54 @@ export default function SegmentationReview() {
         };
     });
 
+    // One line on what to do next, from where the sheet is in its review. While an outline or box
+    // fix is open the strip shows that fix instead (see below), so this is only the resting advice.
+    const guideText = !current
+        ? ''
+        : !canEdit
+          ? t('segmentationReview.nextStep.viewOnly')
+          : mode === 'scale'
+            ? t(
+                  scalePoints.length < 2
+                      ? 'segmentationReview.scale.pickPoints'
+                      : 'segmentationReview.scale.enterLength',
+              )
+            : current.review_status === 'resegmenting'
+              ? t('segmentationReview.nextStep.running')
+              : current.review_status === 'needs_resegment'
+                ? t('segmentationReview.nextStep.waiting')
+                : current.review_status === 'confirmed'
+                  ? nextUnreviewed
+                      ? t('segmentationReview.nextStep.confirmed')
+                      : t('segmentationReview.progressDone')
+                  : selected
+                    ? t('segmentationReview.nextStep.selected')
+                    : t('segmentationReview.nextStep.check');
+
     return (
         <PageContainer>
             <AppSidebar />
-            <MainContent>
-                <BackLink
-                    style={{ marginBottom: '0.5rem' }}
-                    href={`/digitisation1?job_id=${encodeURIComponent(jobId)}`}
-                >
-                    {t('segmentationReview.back')}
-                </BackLink>
-                <Header>
-                    <h1>{t('segmentationReview.title')}</h1>
-                    <p>
-                        {t('segmentationReview.subtitle', {
-                            name: sheets?.job_name ?? jobName ?? jobId,
-                        })}
-                    </p>
-                </Header>
+            <Main>
+                <Top>
+                    <div>
+                        <h1>{t('segmentationReview.title')}</h1>
+                        <p>
+                            {t('segmentationReview.subtitle', {
+                                name: sheets?.job_name ?? jobName ?? jobId,
+                            })}
+                        </p>
+                    </div>
+                    <TextButton
+                        type="button"
+                        onClick={() =>
+                            router.visit(
+                                `/digitisation1?job_id=${encodeURIComponent(jobId)}`,
+                            )
+                        }
+                    >
+                        {t('segmentationReview.back')}
+                    </TextButton>
+                </Top>
 
                 {!canEdit && (
                     <Notice>{t('segmentationReview.viewOnlyNote')}</Notice>
@@ -2204,36 +2404,205 @@ export default function SegmentationReview() {
 
                 {sheets !== null && sheets.sheets.length > 0 && (
                     <>
-                        {current && editable && showHelp && (
-                            <HowTo data-testid="how-to-review">
-                                <div style={{ flex: 1 }}>
-                                    <strong>
-                                        {t('segmentationReview.help.title')}
-                                    </strong>
-                                    <ol>
-                                        <li>
-                                            {t('segmentationReview.help.step1')}
-                                        </li>
-                                        <li>
-                                            {t('segmentationReview.help.step2')}
-                                        </li>
-                                        <li>
-                                            {t('segmentationReview.help.step3')}
-                                        </li>
-                                    </ol>
-                                </div>
-                                <TextButton
-                                    type="button"
-                                    onClick={() => setHelp(false)}
-                                >
-                                    {t('segmentationReview.help.dismiss')}
-                                </TextButton>
-                            </HowTo>
+                        {current &&
+                        editable &&
+                        (mode === 'edit' || mode === 'draw') ? (
+                            <Guide $active data-testid="edit-bar">
+                                <GuideText>
+                                    <div>
+                                        <strong>
+                                            {t(
+                                                mode === 'edit'
+                                                    ? 'segmentationReview.edit.editTitle'
+                                                    : 'segmentationReview.edit.drawTitle',
+                                            )}
+                                        </strong>
+                                        <div>
+                                            {mode === 'edit'
+                                                ? t(
+                                                      'segmentationReview.edit.hint',
+                                                  )
+                                                : t(
+                                                      'segmentationReview.edit.drawHint',
+                                                      { n: draft.length },
+                                                  )}
+                                        </div>
+                                    </div>
+                                </GuideText>
+                                <ChipRow>
+                                    {mode === 'edit' ? (
+                                        <>
+                                            <TextButton
+                                                $primary
+                                                type="button"
+                                                disabled={
+                                                    busy ||
+                                                    draft.length < MIN_POINTS
+                                                }
+                                                onClick={() => void saveDraft()}
+                                            >
+                                                {t(
+                                                    'segmentationReview.edit.save',
+                                                )}
+                                            </TextButton>
+                                            <TextButton
+                                                type="button"
+                                                disabled={busy}
+                                                title={t(
+                                                    'segmentationReview.selected.redrawDesc',
+                                                )}
+                                                onClick={startDraw}
+                                            >
+                                                {t(
+                                                    'segmentationReview.edit.redraw',
+                                                )}
+                                            </TextButton>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <TextButton
+                                                $primary
+                                                type="button"
+                                                disabled={
+                                                    draft.length < MIN_POINTS
+                                                }
+                                                onClick={() => setMode('edit')}
+                                            >
+                                                {t(
+                                                    'segmentationReview.edit.finish',
+                                                )}
+                                            </TextButton>
+                                            <TextButton
+                                                type="button"
+                                                disabled={draft.length === 0}
+                                                onClick={() =>
+                                                    setDraft((points) =>
+                                                        points.slice(0, -1),
+                                                    )
+                                                }
+                                            >
+                                                {t(
+                                                    'segmentationReview.edit.undoPoint',
+                                                )}
+                                            </TextButton>
+                                        </>
+                                    )}
+                                    <TextButton
+                                        type="button"
+                                        onClick={resetMode}
+                                    >
+                                        {t('segmentationReview.edit.cancel')}
+                                    </TextButton>
+                                </ChipRow>
+                            </Guide>
+                        ) : current && editable && mode === 'boxes' ? (
+                            <Guide $active data-testid="box-bar">
+                                <GuideText>
+                                    <div>
+                                        <strong>
+                                            {t(
+                                                'segmentationReview.boxes.barTitle',
+                                            )}
+                                        </strong>
+                                        <div>
+                                            {addingBox
+                                                ? t(
+                                                      'segmentationReview.boxes.addHint',
+                                                  )
+                                                : t(
+                                                      'segmentationReview.boxes.hint',
+                                                  )}
+                                        </div>
+                                    </div>
+                                </GuideText>
+                                <ChipRow>
+                                    {addingBox ? (
+                                        <>
+                                            <ToolbarLabel style={{ margin: 0 }}>
+                                                {t(
+                                                    'segmentationReview.boxes.newClass',
+                                                )}
+                                                <Select
+                                                    aria-label={t(
+                                                        'segmentationReview.boxes.classLabel',
+                                                    )}
+                                                    value={newBoxClass}
+                                                    onChange={(e) =>
+                                                        setNewBoxClass(
+                                                            Number(
+                                                                e.target.value,
+                                                            ),
+                                                        )
+                                                    }
+                                                >
+                                                    {classOptions.map((c) => (
+                                                        <option
+                                                            key={c.id}
+                                                            value={c.id}
+                                                        >
+                                                            {prettyClass(
+                                                                c.name,
+                                                            )}
+                                                        </option>
+                                                    ))}
+                                                </Select>
+                                            </ToolbarLabel>
+                                            <TextButton
+                                                type="button"
+                                                onClick={() =>
+                                                    setAddingBox(false)
+                                                }
+                                            >
+                                                {t(
+                                                    'segmentationReview.boxes.stopAdding',
+                                                )}
+                                            </TextButton>
+                                        </>
+                                    ) : (
+                                        <TextButton
+                                            type="button"
+                                            onClick={() => setAddingBox(true)}
+                                        >
+                                            +{' '}
+                                            {t('segmentationReview.boxes.add')}
+                                        </TextButton>
+                                    )}
+                                    <TextButton
+                                        $primary
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => void saveBoxes()}
+                                    >
+                                        {t('segmentationReview.boxes.save')}
+                                    </TextButton>
+                                    <TextButton
+                                        type="button"
+                                        onClick={resetMode}
+                                    >
+                                        {t('segmentationReview.boxes.cancel')}
+                                    </TextButton>
+                                </ChipRow>
+                            </Guide>
+                        ) : (
+                            current && (
+                                <Guide data-testid="next-step">
+                                    <GuideText>
+                                        <Lightbulb
+                                            size={16}
+                                            aria-hidden="true"
+                                        />
+                                        <span>{guideText}</span>
+                                    </GuideText>
+                                </Guide>
+                            )
                         )}
                         {current && (
                             <Layout>
                                 <StageCard>
                                     <Toolbar>
+                                        <ToolbarCaption>
+                                            {t('segmentationReview.view.label')}
+                                        </ToolbarCaption>
                                         <SegGroup
                                             role="radiogroup"
                                             aria-label={t(
@@ -2279,37 +2648,31 @@ export default function SegmentationReview() {
                                         >
                                             <Plus size={14} />
                                         </ZoomButton>
-                                        {editable && (
-                                            <TextButton
-                                                type="button"
-                                                aria-pressed={showKeys}
-                                                onClick={() =>
-                                                    setShowKeys((on) => !on)
-                                                }
-                                            >
-                                                {t(
-                                                    'segmentationReview.shortcuts.show',
-                                                )}
-                                            </TextButton>
-                                        )}
-                                        {editable && !showHelp && (
-                                            <TextButton
-                                                type="button"
-                                                onClick={() => setHelp(true)}
-                                            >
-                                                {t(
-                                                    'segmentationReview.help.show',
-                                                )}
-                                            </TextButton>
-                                        )}
-                                        <TextButton
+                                        <ToolButton
                                             type="button"
                                             onClick={() =>
                                                 fullView && setView(fullView)
                                             }
                                         >
                                             {t('segmentationReview.resetView')}
-                                        </TextButton>
+                                        </ToolButton>
+                                        {editable && (
+                                            <ToolButton
+                                                type="button"
+                                                aria-pressed={showKeys}
+                                                onClick={() =>
+                                                    setShowKeys((on) => !on)
+                                                }
+                                            >
+                                                <CircleHelp
+                                                    size={15}
+                                                    aria-hidden="true"
+                                                />
+                                                {t(
+                                                    'segmentationReview.help.button',
+                                                )}
+                                            </ToolButton>
+                                        )}
                                     </Toolbar>
                                     <Stage ref={stageRef}>
                                         {alignment === 'loading' && (
@@ -2874,246 +3237,35 @@ export default function SegmentationReview() {
                                                     </g>
                                                 </StageSvg>
                                             )}
-                                        {editable &&
-                                            (mode === 'edit' ||
-                                                mode === 'draw') && (
-                                                <EditBar data-testid="edit-bar">
-                                                    <div>
-                                                        <strong>
-                                                            {t(
-                                                                mode === 'edit'
-                                                                    ? 'segmentationReview.edit.editTitle'
-                                                                    : 'segmentationReview.edit.drawTitle',
-                                                            )}
-                                                        </strong>
-                                                        <div>
-                                                            {mode === 'edit'
-                                                                ? t(
-                                                                      'segmentationReview.edit.hint',
-                                                                  )
-                                                                : t(
-                                                                      'segmentationReview.edit.drawHint',
-                                                                      {
-                                                                          n: draft.length,
-                                                                      },
-                                                                  )}
-                                                        </div>
-                                                    </div>
-                                                    <ChipRow>
-                                                        {mode === 'edit' ? (
-                                                            <>
-                                                                <TextButton
-                                                                    $primary
-                                                                    type="button"
-                                                                    disabled={
-                                                                        busy ||
-                                                                        draft.length <
-                                                                            MIN_POINTS
-                                                                    }
-                                                                    onClick={() =>
-                                                                        void saveDraft()
-                                                                    }
-                                                                >
-                                                                    {t(
-                                                                        'segmentationReview.edit.save',
-                                                                    )}
-                                                                </TextButton>
-                                                                <TextButton
-                                                                    type="button"
-                                                                    disabled={
-                                                                        busy
-                                                                    }
-                                                                    title={t(
-                                                                        'segmentationReview.selected.redrawDesc',
-                                                                    )}
-                                                                    onClick={
-                                                                        startDraw
-                                                                    }
-                                                                >
-                                                                    {t(
-                                                                        'segmentationReview.edit.redraw',
-                                                                    )}
-                                                                </TextButton>
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <TextButton
-                                                                    $primary
-                                                                    type="button"
-                                                                    disabled={
-                                                                        draft.length <
-                                                                        MIN_POINTS
-                                                                    }
-                                                                    onClick={() =>
-                                                                        setMode(
-                                                                            'edit',
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    {t(
-                                                                        'segmentationReview.edit.finish',
-                                                                    )}
-                                                                </TextButton>
-                                                                <TextButton
-                                                                    type="button"
-                                                                    disabled={
-                                                                        draft.length ===
-                                                                        0
-                                                                    }
-                                                                    onClick={() =>
-                                                                        setDraft(
-                                                                            (
-                                                                                points,
-                                                                            ) =>
-                                                                                points.slice(
-                                                                                    0,
-                                                                                    -1,
-                                                                                ),
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    {t(
-                                                                        'segmentationReview.edit.undoPoint',
-                                                                    )}
-                                                                </TextButton>
-                                                            </>
-                                                        )}
-                                                        <TextButton
-                                                            type="button"
-                                                            onClick={resetMode}
-                                                        >
-                                                            {t(
-                                                                'segmentationReview.edit.cancel',
-                                                            )}
-                                                        </TextButton>
-                                                    </ChipRow>
-                                                </EditBar>
-                                            )}
-                                        {editable && mode === 'boxes' && (
-                                            <EditBar data-testid="box-bar">
-                                                <div>
-                                                    <strong>
-                                                        {t(
-                                                            'segmentationReview.boxes.barTitle',
-                                                        )}
-                                                    </strong>
-                                                    <div>
-                                                        {addingBox
-                                                            ? t(
-                                                                  'segmentationReview.boxes.addHint',
-                                                              )
-                                                            : t(
-                                                                  'segmentationReview.boxes.hint',
-                                                              )}
-                                                    </div>
-                                                </div>
-                                                <ChipRow>
-                                                    {addingBox ? (
-                                                        <>
-                                                            <ToolbarLabel
-                                                                style={{
-                                                                    color: '#f8fafc',
-                                                                    margin: 0,
-                                                                }}
-                                                            >
-                                                                {t(
-                                                                    'segmentationReview.boxes.newClass',
-                                                                )}
-                                                                <Select
-                                                                    aria-label={t(
-                                                                        'segmentationReview.boxes.classLabel',
-                                                                    )}
-                                                                    value={
-                                                                        newBoxClass
-                                                                    }
-                                                                    onChange={(
-                                                                        e,
-                                                                    ) =>
-                                                                        setNewBoxClass(
-                                                                            Number(
-                                                                                e
-                                                                                    .target
-                                                                                    .value,
-                                                                            ),
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    {classOptions.map(
-                                                                        (c) => (
-                                                                            <option
-                                                                                key={
-                                                                                    c.id
-                                                                                }
-                                                                                value={
-                                                                                    c.id
-                                                                                }
-                                                                            >
-                                                                                {prettyClass(
-                                                                                    c.name,
-                                                                                )}
-                                                                            </option>
-                                                                        ),
-                                                                    )}
-                                                                </Select>
-                                                            </ToolbarLabel>
-                                                            <TextButton
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    setAddingBox(
-                                                                        false,
-                                                                    )
-                                                                }
-                                                            >
-                                                                {t(
-                                                                    'segmentationReview.boxes.stopAdding',
-                                                                )}
-                                                            </TextButton>
-                                                        </>
-                                                    ) : (
-                                                        <TextButton
-                                                            type="button"
-                                                            onClick={() =>
-                                                                setAddingBox(
-                                                                    true,
-                                                                )
-                                                            }
-                                                        >
-                                                            +{' '}
-                                                            {t(
-                                                                'segmentationReview.boxes.add',
-                                                            )}
-                                                        </TextButton>
-                                                    )}
-                                                    <TextButton
-                                                        $primary
-                                                        type="button"
-                                                        disabled={busy}
-                                                        onClick={() =>
-                                                            void saveBoxes()
-                                                        }
-                                                    >
-                                                        {t(
-                                                            'segmentationReview.boxes.save',
-                                                        )}
-                                                    </TextButton>
-                                                    <TextButton
-                                                        type="button"
-                                                        onClick={resetMode}
-                                                    >
-                                                        {t(
-                                                            'segmentationReview.boxes.cancel',
-                                                        )}
-                                                    </TextButton>
-                                                </ChipRow>
-                                            </EditBar>
-                                        )}
                                         {showKeys && (
                                             <ShortcutPanel data-testid="shortcuts">
-                                                <strong>
+                                                <h3>
+                                                    {t(
+                                                        'segmentationReview.help.title',
+                                                    )}
+                                                </h3>
+                                                <ol>
+                                                    <li>
+                                                        {t(
+                                                            'segmentationReview.help.step1',
+                                                        )}
+                                                    </li>
+                                                    <li>
+                                                        {t(
+                                                            'segmentationReview.help.step2',
+                                                        )}
+                                                    </li>
+                                                    <li>
+                                                        {t(
+                                                            'segmentationReview.help.step3',
+                                                        )}
+                                                    </li>
+                                                </ol>
+                                                <h3>
                                                     {t(
                                                         'segmentationReview.shortcuts.title',
                                                     )}
-                                                </strong>
+                                                </h3>
                                                 <dl>
                                                     {SHORTCUTS.map(
                                                         ([keys, label]) => (
@@ -3256,114 +3408,45 @@ export default function SegmentationReview() {
                                                             : 'segmentationReview.statusUnreviewed',
                                                 )}
                                             </Tag>
-                                            {current.attention.map((reason) => (
-                                                <Tag
-                                                    key={reason}
-                                                    $tone={
-                                                        reason === 'low_score'
-                                                            ? 'warning'
-                                                            : 'danger'
-                                                    }
-                                                >
-                                                    {t(ATTENTION_KEYS[reason])}
-                                                    {reason === 'dropped'
-                                                        ? ` (${current.dropped_count})`
-                                                        : ''}
-                                                </Tag>
-                                            ))}
-                                        </ChipRow>
-                                        <ReviewLine data-testid="sheet-review">
-                                            <RowSub>
-                                                {current.review_status ===
-                                                'confirmed'
-                                                    ? t(
-                                                          'segmentationReview.review.confirmedBy',
-                                                          {
-                                                              name:
-                                                                  current.reviewed_by ??
-                                                                  '—',
-                                                              when: current.reviewed_at
-                                                                  ? new Date(
-                                                                        current.reviewed_at,
-                                                                    ).toLocaleString()
-                                                                  : '—',
-                                                          },
-                                                      )
-                                                    : t(
-                                                          'segmentationReview.review.notYet',
-                                                      )}
-                                            </RowSub>
-                                            {editable &&
-                                                (current.review_status ===
-                                                'confirmed' ? (
-                                                    canReopen && (
-                                                        <TextButton
-                                                            type="button"
-                                                            disabled={
-                                                                busy ||
-                                                                mode !== 'view'
-                                                            }
-                                                            onClick={() =>
-                                                                void send(
-                                                                    'POST',
-                                                                    'reopen',
-                                                                )
-                                                            }
-                                                        >
-                                                            {t(
-                                                                'segmentationReview.review.reopen',
-                                                            )}
-                                                        </TextButton>
-                                                    )
+                                            {current.attention.map((reason) => {
+                                                const label = `${t(ATTENTION_KEYS[reason])}${reason === 'dropped' ? ` (${current.dropped_count})` : ''}`;
+                                                const tone =
+                                                    reason === 'low_score'
+                                                        ? 'warning'
+                                                        : 'danger';
+                                                // "Nothing segmented" has nowhere to jump to
+                                                return reason ===
+                                                    'no_components' ? (
+                                                    <Tag
+                                                        key={reason}
+                                                        $tone={tone}
+                                                    >
+                                                        {label}
+                                                    </Tag>
                                                 ) : (
-                                                    <TextButton
-                                                        $primary
+                                                    <AttentionButton
+                                                        key={reason}
                                                         type="button"
+                                                        $tone={tone}
                                                         disabled={
-                                                            busy ||
-                                                            mode !== 'view' ||
-                                                            current.review_status ===
-                                                                'needs_resegment'
+                                                            mode !== 'view'
                                                         }
-                                                        title={
-                                                            current.review_status ===
-                                                            'needs_resegment'
-                                                                ? t(
-                                                                      'segmentationReview.boxes.lockedNote',
-                                                                  )
-                                                                : undefined
-                                                        }
-                                                        onClick={() =>
-                                                            void acceptSheet()
+                                                        onClick={
+                                                            reason ===
+                                                            'low_score'
+                                                                ? reviewLowConfidence
+                                                                : reviewMissed
                                                         }
                                                     >
-                                                        {t(
-                                                            'segmentationReview.review.accept',
-                                                        )}
-                                                    </TextButton>
-                                                ))}
-                                        </ReviewLine>
-                                        {current.review_status ===
-                                            'confirmed' &&
-                                            nextUnreviewed && (
-                                                <TextButton
-                                                    $primary
-                                                    type="button"
-                                                    data-testid="next-unreviewed"
-                                                    disabled={
-                                                        busy || mode !== 'view'
-                                                    }
-                                                    onClick={() =>
-                                                        chooseSheet(
-                                                            nextUnreviewed.image_id,
-                                                        )
-                                                    }
-                                                >
-                                                    {t(
-                                                        'segmentationReview.nextSheet',
-                                                    )}
-                                                </TextButton>
-                                            )}
+                                                        {label}
+                                                        <ChevronRight
+                                                            size={12}
+                                                            aria-hidden="true"
+                                                        />
+                                                    </AttentionButton>
+                                                );
+                                            })}
+                                        </ChipRow>
                                         <TabBar role="tablist">
                                             <Tab
                                                 type="button"
@@ -3422,21 +3505,24 @@ export default function SegmentationReview() {
                                                                         selected,
                                                                     )}
                                                                 </span>
-                                                                <Tag
-                                                                    $tone={
-                                                                        STATUS_TONES[
-                                                                            selected
-                                                                                .status
-                                                                        ]
-                                                                    }
-                                                                >
-                                                                    {t(
-                                                                        STATUS_KEYS[
-                                                                            selected
-                                                                                .status
-                                                                        ],
-                                                                    )}
-                                                                </Tag>
+                                                                {selected.status !==
+                                                                    'pending' && (
+                                                                    <Tag
+                                                                        $tone={
+                                                                            STATUS_TONES[
+                                                                                selected
+                                                                                    .status
+                                                                            ]
+                                                                        }
+                                                                    >
+                                                                        {t(
+                                                                            STATUS_KEYS[
+                                                                                selected
+                                                                                    .status
+                                                                            ],
+                                                                        )}
+                                                                    </Tag>
+                                                                )}
                                                             </ChipRow>
                                                         </div>
                                                         {mode === 'view' && (
@@ -3462,6 +3548,9 @@ export default function SegmentationReview() {
                                                                     disabled={
                                                                         busy
                                                                     }
+                                                                    title={t(
+                                                                        'segmentationReview.selected.outlineDesc',
+                                                                    )}
                                                                     onClick={() =>
                                                                         startEdit(
                                                                             selected,
@@ -3471,11 +3560,6 @@ export default function SegmentationReview() {
                                                                     {t(
                                                                         'segmentationReview.edit.outline',
                                                                     )}
-                                                                    <span>
-                                                                        {t(
-                                                                            'segmentationReview.selected.outlineDesc',
-                                                                        )}
-                                                                    </span>
                                                                 </Action>
                                                                 {selected.bbox_xyxy && (
                                                                     <Action
@@ -3484,6 +3568,9 @@ export default function SegmentationReview() {
                                                                         disabled={
                                                                             busy
                                                                         }
+                                                                        title={t(
+                                                                            'segmentationReview.selected.classDesc',
+                                                                        )}
                                                                         onClick={() => {
                                                                             setPickClass(
                                                                                 stagedFor(
@@ -3501,11 +3588,6 @@ export default function SegmentationReview() {
                                                                         {t(
                                                                             'segmentationReview.selected.classAction',
                                                                         )}
-                                                                        <span>
-                                                                            {t(
-                                                                                'segmentationReview.selected.classDesc',
-                                                                            )}
-                                                                        </span>
                                                                     </Action>
                                                                 )}
                                                                 <Action
@@ -3514,6 +3596,9 @@ export default function SegmentationReview() {
                                                                     disabled={
                                                                         busy
                                                                     }
+                                                                    title={t(
+                                                                        'segmentationReview.selected.deleteDesc',
+                                                                    )}
                                                                     onClick={() =>
                                                                         void send(
                                                                             'DELETE',
@@ -3533,11 +3618,6 @@ export default function SegmentationReview() {
                                                                     {t(
                                                                         'segmentationReview.edit.delete',
                                                                     )}
-                                                                    <span>
-                                                                        {t(
-                                                                            'segmentationReview.selected.deleteDesc',
-                                                                        )}
-                                                                    </span>
                                                                 </Action>
                                                             </ActionList>
                                                         )}
@@ -3706,26 +3786,8 @@ export default function SegmentationReview() {
                                                                 </ChipRow>
                                                             </div>
                                                         )}
-                                                    {editable &&
-                                                        (mode === 'edit' ||
-                                                            mode ===
-                                                                'draw') && (
-                                                            <MutedText>
-                                                                {t(
-                                                                    'segmentationReview.edit.inBar',
-                                                                )}
-                                                            </MutedText>
-                                                        )}
                                                 </SelectedCard>
                                             )}
-                                            {!selected && mode === 'view' && (
-                                                <MutedText>
-                                                    {t(
-                                                        'segmentationReview.selectHint',
-                                                    )}
-                                                </MutedText>
-                                            )}
-
                                             {classCounts.length > 0 && (
                                                 <div>
                                                     <SideHeading>
@@ -3773,6 +3835,23 @@ export default function SegmentationReview() {
                                                                         info.name,
                                                                     )}{' '}
                                                                     {info.count}
+                                                                    {hiddenClasses.has(
+                                                                        id,
+                                                                    ) ? (
+                                                                        <EyeOff
+                                                                            size={
+                                                                                13
+                                                                            }
+                                                                            aria-hidden="true"
+                                                                        />
+                                                                    ) : (
+                                                                        <Eye
+                                                                            size={
+                                                                                13
+                                                                            }
+                                                                            aria-hidden="true"
+                                                                        />
+                                                                    )}
                                                                 </ClassToggle>
                                                             ),
                                                         )}
@@ -3851,40 +3930,40 @@ export default function SegmentationReview() {
                                                                                 {areaText(
                                                                                     c,
                                                                                 )}
+                                                                                {c.segmentation_score !==
+                                                                                    null &&
+                                                                                    ` · ${t('segmentationReview.tooltipScore', { score: scoreText(c.segmentation_score) })}`}
                                                                             </RowSub>
                                                                         </RowMain>
-                                                                        <RowSub
-                                                                            style={
-                                                                                c.segmentation_score !==
-                                                                                    null &&
-                                                                                c.segmentation_score <
-                                                                                    lowThreshold
-                                                                                    ? {
-                                                                                          color: '#b45309',
-                                                                                          fontWeight: 700,
-                                                                                      }
-                                                                                    : undefined
-                                                                            }
-                                                                        >
-                                                                            {scoreText(
-                                                                                c.segmentation_score,
+                                                                        {c.segmentation_score !==
+                                                                            null &&
+                                                                            c.segmentation_score <
+                                                                                lowThreshold && (
+                                                                                <Tag $tone="warning">
+                                                                                    {t(
+                                                                                        'segmentationReview.attention.lowScore',
+                                                                                    )}
+                                                                                </Tag>
                                                                             )}
-                                                                        </RowSub>
-                                                                        <Tag
-                                                                            $tone={
-                                                                                STATUS_TONES[
-                                                                                    c
-                                                                                        .status
-                                                                                ]
-                                                                            }
-                                                                        >
-                                                                            {t(
-                                                                                STATUS_KEYS[
-                                                                                    c
-                                                                                        .status
-                                                                                ],
-                                                                            )}
-                                                                        </Tag>
+                                                                        {/* every row starts as "not reviewed": only a change is worth a tag */}
+                                                                        {c.status !==
+                                                                            'pending' && (
+                                                                            <Tag
+                                                                                $tone={
+                                                                                    STATUS_TONES[
+                                                                                        c
+                                                                                            .status
+                                                                                    ]
+                                                                                }
+                                                                            >
+                                                                                {t(
+                                                                                    STATUS_KEYS[
+                                                                                        c
+                                                                                            .status
+                                                                                    ],
+                                                                                )}
+                                                                            </Tag>
+                                                                        )}
                                                                     </Row>
                                                                 ),
                                                             )}
@@ -3959,6 +4038,7 @@ export default function SegmentationReview() {
 
                                             {current.dropped.length > 0 && (
                                                 <Details
+                                                    ref={droppedRef}
                                                     open={droppedOpen}
                                                     onToggle={(e) =>
                                                         setDroppedOpen(
@@ -3978,50 +4058,73 @@ export default function SegmentationReview() {
                                                     <RowList $max="none">
                                                         {current.dropped.map(
                                                             (d, i) => (
-                                                                <Row
+                                                                <DroppedItem
                                                                     key={`dropped-${i}`}
-                                                                    type="button"
-                                                                    $active={
-                                                                        false
-                                                                    }
-                                                                    onClick={() =>
-                                                                        focusBox(
-                                                                            d.bbox_xyxy,
-                                                                        )
-                                                                    }
                                                                 >
-                                                                    <Swatch
-                                                                        $color={colorFor(
-                                                                            d.class_id,
-                                                                        )}
-                                                                    />
-                                                                    <RowMain>
-                                                                        <span>
-                                                                            {prettyClass(
-                                                                                d.class_name,
+                                                                    <Row
+                                                                        type="button"
+                                                                        $active={
+                                                                            false
+                                                                        }
+                                                                        onClick={() =>
+                                                                            focusBox(
+                                                                                d.bbox_xyxy,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <Swatch
+                                                                            $color={colorFor(
+                                                                                d.class_id,
                                                                             )}
-                                                                        </span>
+                                                                        />
+                                                                        <RowMain>
+                                                                            <span>
+                                                                                {prettyClass(
+                                                                                    d.class_name,
+                                                                                )}
+                                                                            </span>
+                                                                            <RowSub>
+                                                                                {DROPPED_REASON_KEYS[
+                                                                                    d
+                                                                                        .reason
+                                                                                ]
+                                                                                    ? t(
+                                                                                          DROPPED_REASON_KEYS[
+                                                                                              d
+                                                                                                  .reason
+                                                                                          ],
+                                                                                      )
+                                                                                    : d.reason}
+                                                                            </RowSub>
+                                                                        </RowMain>
                                                                         <RowSub>
-                                                                            {DROPPED_REASON_KEYS[
-                                                                                d
-                                                                                    .reason
-                                                                            ]
-                                                                                ? t(
-                                                                                      DROPPED_REASON_KEYS[
-                                                                                          d
-                                                                                              .reason
-                                                                                      ],
-                                                                                  )
-                                                                                : d.reason}
+                                                                            {scoreText(
+                                                                                d.detector_score ??
+                                                                                    null,
+                                                                            )}
                                                                         </RowSub>
-                                                                    </RowMain>
-                                                                    <RowSub>
-                                                                        {scoreText(
-                                                                            d.detector_score ??
-                                                                                null,
+                                                                    </Row>
+                                                                    {editable &&
+                                                                        mode ===
+                                                                            'view' && (
+                                                                            <TextButton
+                                                                                type="button"
+                                                                                data-testid="use-dropped-box"
+                                                                                disabled={
+                                                                                    busy
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    addDroppedBox(
+                                                                                        d,
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                {t(
+                                                                                    'segmentationReview.boxes.useDropped',
+                                                                                )}
+                                                                            </TextButton>
                                                                         )}
-                                                                    </RowSub>
-                                                                </Row>
+                                                                </DroppedItem>
                                                             ),
                                                         )}
                                                     </RowList>
@@ -4100,16 +4203,7 @@ export default function SegmentationReview() {
                                                 {editable &&
                                                     mode === 'scale' && (
                                                         <div>
-                                                            <MutedText>
-                                                                {scalePoints.length <
-                                                                2
-                                                                    ? t(
-                                                                          'segmentationReview.scale.pickPoints',
-                                                                      )
-                                                                    : t(
-                                                                          'segmentationReview.scale.enterLength',
-                                                                      )}
-                                                            </MutedText>
+                                                            {/* the instruction for each step is in the guide strip above the sheet */}
                                                             <ToolbarLabel>
                                                                 {t(
                                                                     'segmentationReview.scale.lengthLabel',
@@ -4179,12 +4273,106 @@ export default function SegmentationReview() {
                                             {boxesPanel}
                                         </>
                                     )}
+                                    <SideFooter>
+                                        <ReviewLine data-testid="sheet-review">
+                                            <RowSub>
+                                                {current.review_status ===
+                                                'confirmed'
+                                                    ? t(
+                                                          'segmentationReview.review.confirmedBy',
+                                                          {
+                                                              name:
+                                                                  current.reviewed_by ??
+                                                                  '—',
+                                                              when: current.reviewed_at
+                                                                  ? new Date(
+                                                                        current.reviewed_at,
+                                                                    ).toLocaleString()
+                                                                  : '—',
+                                                          },
+                                                      )
+                                                    : t(
+                                                          'segmentationReview.review.notYet',
+                                                      )}
+                                            </RowSub>
+                                            {editable &&
+                                                (current.review_status ===
+                                                'confirmed' ? (
+                                                    canReopen && (
+                                                        <TextButton
+                                                            type="button"
+                                                            disabled={
+                                                                busy ||
+                                                                mode !== 'view'
+                                                            }
+                                                            onClick={() =>
+                                                                void send(
+                                                                    'POST',
+                                                                    'reopen',
+                                                                )
+                                                            }
+                                                        >
+                                                            {t(
+                                                                'segmentationReview.review.reopen',
+                                                            )}
+                                                        </TextButton>
+                                                    )
+                                                ) : (
+                                                    <TextButton
+                                                        $primary
+                                                        type="button"
+                                                        disabled={
+                                                            busy ||
+                                                            mode !== 'view' ||
+                                                            current.review_status ===
+                                                                'needs_resegment'
+                                                        }
+                                                        title={
+                                                            current.review_status ===
+                                                            'needs_resegment'
+                                                                ? t(
+                                                                      'segmentationReview.boxes.lockedNote',
+                                                                  )
+                                                                : undefined
+                                                        }
+                                                        onClick={() =>
+                                                            void acceptSheet()
+                                                        }
+                                                    >
+                                                        {t(
+                                                            'segmentationReview.review.accept',
+                                                        )}
+                                                    </TextButton>
+                                                ))}
+                                        </ReviewLine>
+                                        {current.review_status ===
+                                            'confirmed' &&
+                                            nextUnreviewed && (
+                                                <TextButton
+                                                    $primary
+                                                    type="button"
+                                                    data-testid="next-unreviewed"
+                                                    disabled={
+                                                        busy || mode !== 'view'
+                                                    }
+                                                    onClick={() =>
+                                                        chooseSheet(
+                                                            nextUnreviewed.image_id,
+                                                        )
+                                                    }
+                                                >
+                                                    {t(
+                                                        'segmentationReview.nextSheet',
+                                                    )}
+                                                </TextButton>
+                                            )}
+                                    </SideFooter>
                                 </Side>
                             </Layout>
                         )}
                     </>
                 )}
-            </MainContent>
+            </Main>
         </PageContainer>
     );
 }
