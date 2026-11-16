@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { Download, FileWarning, Search, X } from 'lucide-react';
+import { Download, FilePlus2, FileSearch, FileWarning, History, PenLine, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import styled, { css } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
@@ -27,6 +27,8 @@ import {
     PageHeader as Header,
     PrimaryButton,
     SearchClearButton,
+    SegmentButton,
+    SegmentedControl,
     selectChevron,
     typography,
 } from '@/styles/shared';
@@ -568,14 +570,16 @@ export default function LabelsPage() {
                     <p>{t('labels.pageSubtitle')}</p>
                 </Header>
 
-                <FilterBar style={{ marginBottom: '1.5rem' }}>
-                    <FilterPill $active={view === 'generate'} onClick={() => setView('generate')}>
+                <SegmentedControl style={{ marginBottom: '1.5rem' }}>
+                    <SegmentButton type="button" $active={view === 'generate'} onClick={() => setView('generate')}>
+                        <FilePlus2 size={16} />
                         {t('labels.viewGenerate')}
-                    </FilterPill>
-                    <FilterPill $active={view === 'history'} onClick={() => setView('history')}>
+                    </SegmentButton>
+                    <SegmentButton type="button" $active={view === 'history'} onClick={() => setView('history')}>
+                        <History size={16} />
                         {t('labels.viewHistory')}
-                    </FilterPill>
-                </FilterBar>
+                    </SegmentButton>
+                </SegmentedControl>
 
                 {view === 'generate' && (
                 <>
@@ -590,14 +594,16 @@ export default function LabelsPage() {
                 <GenerateLayout>
                 <FormColumn>
                 <Card $isColumn $gap="1.5rem" style={{ flex: 1 }}>
-                    <FilterBar style={{ marginBottom: 0 }}>
-                        <CardPill $active={mode === 'existing'} onClick={() => handleModeChange('existing')}>
+                    <SegmentedControl $inset>
+                        <SegmentButton type="button" $active={mode === 'existing'} onClick={() => handleModeChange('existing')}>
+                            <FileSearch size={16} />
                             {t('labels.modeExisting')}
-                        </CardPill>
-                        <CardPill $active={mode === 'manual'} onClick={() => handleModeChange('manual')}>
+                        </SegmentButton>
+                        <SegmentButton type="button" $active={mode === 'manual'} onClick={() => handleModeChange('manual')}>
+                            <PenLine size={16} />
                             {t('labels.modeManual')}
-                        </CardPill>
-                    </FilterBar>
+                        </SegmentButton>
+                    </SegmentedControl>
 
                     {mode === 'existing' && (
                         <SpecimenRow>
