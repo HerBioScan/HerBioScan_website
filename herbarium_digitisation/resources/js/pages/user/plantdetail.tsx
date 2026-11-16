@@ -3,6 +3,8 @@ import styled, { keyframes, useTheme } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { BackLink } from '@/components/back-link';
+import { useBackTarget } from '@/hooks/use-back-target';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
 import { imageNotFoundPlaceholder } from '@/lib/utils';
@@ -318,27 +320,6 @@ const DistMapLegend = styled.div`
     padding: 0.65rem 0.9rem;
 `;
 
-const BackButton = styled.button`
-    align-self: flex-start;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 0px;
-    background: transparent;
-    color: ${(props) => props.theme.accent};
-    border: none;
-    cursor: pointer;
-    font-size: ${typography.sizes.small};
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    transition: color 0.2s;
-
-    &:hover {
-        color: ${(props) => props.theme.text};
-    }
-`;
-
 function FitDistributionBounds({
     bounds,
     resetSignal,
@@ -390,6 +371,7 @@ const formatDateTime = (dateStr: string) => {
 };
 
 export default function PlantDetails() {
+    const backTarget = useBackTarget();
     const { plant, distributionModel, editHistory } = usePage().props as any;
     const theme = useTheme();
     const { t } = useTranslation();
@@ -430,22 +412,7 @@ export default function PlantDetails() {
             <PageContainer>
                 <AppSidebar />
                 <MainContent $gap="1.5rem">
-                    <BackButton onClick={() => window.history.back()}>
-                        <svg
-                            width="18"
-                            height="18"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                        >
-                            <line x1="19" y1="12" x2="5" y2="12"></line>
-                            <polyline points="12 19 5 12 12 5"></polyline>
-                        </svg>
-                        {t('common.back')}
-                    </BackButton>
+                    <BackLink href={backTarget.href}>{backTarget.label}</BackLink>
                     <p>{t('plantDetail.notFoundTitle')}</p>
                     <p>{t('plantDetail.notFoundBody')}</p>
                 </MainContent>
@@ -475,22 +442,7 @@ export default function PlantDetails() {
                 <AppSidebar />
 
                 <MainContent $gap="1.5rem">
-                    <BackButton onClick={() => window.history.back()}>
-                        <svg
-                            width="18"
-                            height="18"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                        >
-                            <line x1="19" y1="12" x2="5" y2="12"></line>
-                            <polyline points="12 19 5 12 12 5"></polyline>
-                        </svg>
-                        {t('common.back')}
-                    </BackButton>
+                    <BackLink href={backTarget.href}>{backTarget.label}</BackLink>
 
                     <SpecimenLayout>
                         <HerbariumImageContainer>
@@ -712,22 +664,7 @@ export default function PlantDetails() {
             <AppSidebar />
 
             <MainContent $gap="1.5rem">
-                <BackButton onClick={() => window.history.back()}>
-                    <svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                    >
-                        <line x1="19" y1="12" x2="5" y2="12"></line>
-                        <polyline points="12 19 5 12 12 5"></polyline>
-                    </svg>
-                    {t('common.back')}
-                </BackButton>
+                <BackLink href={backTarget.href}>{backTarget.label}</BackLink>
 
                 <SpecimenLayout>
                     <HerbariumImageContainer>

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import styled, { useTheme } from 'styled-components';
 import { router } from '@inertiajs/react';
+import { currentLocation } from '@/lib/backNavigation';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { Pagination } from '@/components/pagination';
@@ -41,6 +42,7 @@ import {
 } from '@/styles/shared';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
+import { queryNumber, readQuery, replaceQuery } from '@/lib/viewState';
 
 const StatGrid = styled.div`
     display: grid;
@@ -688,21 +690,40 @@ export default function StatsPage() {
     // allCountries is populated once from the first response and never replaced,
     // so the dropdown list stays stable while filter re-fetches happen.
     const [allCountries, setAllCountries] = useState<string[]>([]);
-    const [selectedCountry, setSelectedCountry] = useState('');
+    // The filters and the records table position live in the URL (s_*), so they
+    // come back after a trip to a specimen's detail page.
+    const initialQuery = React.useMemo(() => readQuery(), []);
+    const [selectedCountry, setSelectedCountry] = useState(
+        initialQuery.get('s_country') ?? '',
+    );
     const [allSpecies, setAllSpecies] = useState<string[]>([]);
-    const [selectedSpecies, setSelectedSpecies] = useState('');
+    const [selectedSpecies, setSelectedSpecies] = useState(
+        initialQuery.get('s_species') ?? '',
+    );
     const [coordsFilter, setCoordsFilter] = useState<
         'all' | 'with' | 'without'
-    >('all');
+    >(
+        initialQuery.get('s_coords') === 'with'
+            ? 'with'
+            : initialQuery.get('s_coords') === 'without'
+              ? 'without'
+              : 'all',
+    );
 
     const [tableData, setTableData] = useState<any[]>([]);
     const [tableTotal, setTableTotal] = useState(0);
-    const [tablePage, setTablePage] = useState(1);
+    const [tablePage, setTablePage] = useState(
+        Math.max(1, queryNumber(initialQuery, 's_page') ?? 1),
+    );
     const [tablePages, setTablePages] = useState(1);
     const [tableLoading, setTableLoading] = useState(true);
 
-    const [sortCol, setSortCol] = useState<string | null>(null);
-    const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+    const [sortCol, setSortCol] = useState<string | null>(
+        initialQuery.get('s_sort') || null,
+    );
+    const [sortDir, setSortDir] = useState<'asc' | 'desc'>(
+        initialQuery.get('s_dir') === 'desc' ? 'desc' : 'asc',
+    );
 
     const handleSort = (col: string) => {
         if (sortCol === col) {
@@ -765,10 +786,25 @@ export default function StatsPage() {
             });
     }, [selectedCountry, selectedSpecies, coordsFilter, tablePage, sortCol, sortDir]);
 
-    // Reset to page 1 when filters change
+    // Reset to page 1 when filters change (not on arrival, which may be a restored page).
+    const filterKeyRef = useRef(`${selectedCountry}|${selectedSpecies}|${coordsFilter}`);
     useEffect(() => {
+        const key = `${selectedCountry}|${selectedSpecies}|${coordsFilter}`;
+        if (filterKeyRef.current === key) return;
+        filterKeyRef.current = key;
         setTablePage(1);
     }, [selectedCountry, selectedSpecies, coordsFilter]);
+
+    useEffect(() => {
+        replaceQuery({
+            s_country: selectedCountry || null,
+            s_species: selectedSpecies || null,
+            s_coords: coordsFilter !== 'all' ? coordsFilter : null,
+            s_page: tablePage > 1 ? String(tablePage) : null,
+            s_sort: sortCol,
+            s_dir: sortCol ? sortDir : null,
+        });
+    }, [selectedCountry, selectedSpecies, coordsFilter, tablePage, sortCol, sortDir]);
 
     const isFiltered =
         selectedCountry !== '' || selectedSpecies !== '' || coordsFilter !== 'all';
@@ -1674,6 +1710,7 @@ export default function StatsPage() {
                                             onClick={() =>
                                                 router.get('/plant-details', {
                                                     sheet_id: row.sheet_id,
+                                                    from: currentLocation(),
                                                 })
                                             }
                                         >

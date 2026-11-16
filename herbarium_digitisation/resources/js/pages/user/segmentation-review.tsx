@@ -1,9 +1,10 @@
-import { router, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { Minus, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import styled from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
+import { BackLink } from '@/components/back-link';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
@@ -2158,6 +2159,12 @@ export default function SegmentationReview() {
         <PageContainer>
             <AppSidebar />
             <MainContent>
+                <BackLink
+                    style={{ marginBottom: '0.5rem' }}
+                    href={`/digitisation1?job_id=${encodeURIComponent(jobId)}`}
+                >
+                    {t('segmentationReview.back')}
+                </BackLink>
                 <Header>
                     <h1>{t('segmentationReview.title')}</h1>
                     <p>
@@ -2165,16 +2172,6 @@ export default function SegmentationReview() {
                             name: sheets?.job_name ?? jobName ?? jobId,
                         })}
                     </p>
-                    <TextButton
-                        type="button"
-                        onClick={() =>
-                            router.visit(
-                                `/digitisation1?job_id=${encodeURIComponent(jobId)}`,
-                            )
-                        }
-                    >
-                        {t('segmentationReview.back')}
-                    </TextButton>
                 </Header>
 
                 {!canEdit && (

@@ -8,6 +8,7 @@ import '@/bootstrap';
 import { initializeTheme } from '@/hooks/use-appearance';
 import { initializeLocale, syncServerLocale } from '@/hooks/use-locale';
 import { I18nProvider } from '@/lib/i18n';
+import { initScrollRestore } from '@/lib/scrollRestore';
 import { lightTheme, darkTheme } from './themes/theme';
 
 // When the session expires the server returns 419 (CSRF token mismatch).
@@ -25,6 +26,8 @@ router.on('invalid', (event) => {
 router.on('success', (event) => {
     syncServerLocale(event.detail.page.props.auth?.user?.locale ?? null);
 });
+
+initScrollRestore();
 
 const appName = import.meta.env.VITE_APP_NAME || 'HerbaScan';
 

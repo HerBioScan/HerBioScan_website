@@ -2,9 +2,12 @@ import { Link, usePage } from '@inertiajs/react';
 import { Leaf, User, Calendar, MapPin, Building2, Ruler } from 'lucide-react';
 import React from 'react';
 import styled from 'styled-components';
+import { withFrom } from '@/lib/backNavigation';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { Pagination } from '@/components/pagination';
+import { BackLink } from '@/components/back-link';
+import { useBackTarget } from '@/hooks/use-back-target';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
@@ -113,27 +116,6 @@ interface SpeciesDetailPageProps {
     synonyms: WfoLookupResult | null;
     measurementAverages: Partial<Record<ComponentType, MeasurementAverage>>;
 }
-
-const BackButton = styled.button`
-    align-self: flex-start;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 0px;
-    background: transparent;
-    color: ${(p) => p.theme.accent};
-    border: none;
-    cursor: pointer;
-    font-size: ${typography.sizes.small};
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    transition: color 0.2s;
-
-    &:hover {
-        color: ${(p) => p.theme.text};
-    }
-`;
 
 const GeneralInfoLayout = styled.div`
     display: flex;
@@ -365,6 +347,7 @@ function formatMeasurement(value: number | null | undefined, unit: string, t: Tr
 }
 
 export default function SpeciesDetailPage() {
+    const backTarget = useBackTarget();
     const { t } = useTranslation();
     const { species, referenceImages = [], herbariumSheets, identificationRequests, synonyms, measurementAverages } =
         usePage().props as unknown as SpeciesDetailPageProps;
@@ -378,13 +361,7 @@ export default function SpeciesDetailPage() {
             <PageContainer>
                 <AppSidebar />
                 <MainContent $gap="1.5rem">
-                    <BackButton onClick={() => window.history.back()}>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <line x1="19" y1="12" x2="5" y2="12"></line>
-                            <polyline points="12 19 5 12 12 5"></polyline>
-                        </svg>
-                        {t('common.back')}
-                    </BackButton>
+                    <BackLink href={backTarget.href}>{backTarget.label}</BackLink>
                     <EmptyStateText>{t('speciesDetail.notFound')}</EmptyStateText>
                 </MainContent>
             </PageContainer>
@@ -405,13 +382,7 @@ export default function SpeciesDetailPage() {
         <PageContainer>
             <AppSidebar />
             <MainContent $gap="1.5rem">
-                <BackButton onClick={() => window.history.back()}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <line x1="19" y1="12" x2="5" y2="12"></line>
-                        <polyline points="12 19 5 12 12 5"></polyline>
-                    </svg>
-                    {t('common.back')}
-                </BackButton>
+                <BackLink href={backTarget.href}>{backTarget.label}</BackLink>
 
                 <GeneralInfoLayout>
                     <SampleImageContainer>
@@ -565,7 +536,7 @@ export default function SpeciesDetailPage() {
                             {visibleSheets.map((sheet) => (
                                 <Link
                                     key={sheet.sheet_id}
-                                    href={`/plant-details?sheet_id=${sheet.sheet_id}`}
+                                    href={withFrom(`/plant-details?sheet_id=${sheet.sheet_id}`)}
                                     style={{ textDecoration: 'none', display: 'block', height: '100%' }}
                                 >
                                     <HistoryCard style={{ cursor: 'pointer', height: '100%' }}>
@@ -655,7 +626,7 @@ export default function SpeciesDetailPage() {
                                 return (
                                     <Link
                                         key={req.id}
-                                        href={`/identification/${req.id}`}
+                                        href={withFrom(`/identification/${req.id}`)}
                                         style={{ textDecoration: 'none', display: 'block', height: '100%' }}
                                     >
                                         <HistoryCard style={{ cursor: 'pointer' }}>

@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
+import { BackLink } from '@/components/back-link';
 import {
     PageContainer,
     MainContent,
@@ -11,6 +12,7 @@ import {
     PrimaryButton,
 } from '@/styles/shared';
 import { resolveXsrfCookie } from '@/lib/csrf';
+import { useTranslation } from '@/lib/i18n';
 
 type ReviewImage = {
     image_id: number;
@@ -89,6 +91,7 @@ const ReasonText = styled.p`
 
 export default function JobReview() {
     const jobId = new URLSearchParams(window.location.search).get('job_id');
+    const { t } = useTranslation();
 
     const [data, setData] = useState<JobStatus | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -184,6 +187,9 @@ export default function JobReview() {
             <AppSidebar />
             <MainContent>
                 <Header>
+                <BackLink href="/job" style={{ marginBottom: '0.5rem' }}>
+                    {t('common.backTo', { page: t('job.title') })}
+                </BackLink>
                     <h1>Review Job</h1>
                     <p>
                         Quality check status:{' '}

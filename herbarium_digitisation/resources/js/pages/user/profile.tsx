@@ -7,7 +7,6 @@ import {
     ShieldOff, Copy, RefreshCw,
     Camera,
     Save,
-    ArrowLeft,
     Lock,
     LogOut,
     Moon,
@@ -33,6 +32,7 @@ import {
     DialogClose,
 } from '@/components/ui/dialog';
 import { useChangeLocale } from '@/components/language-switcher';
+import { BackLink } from '@/components/back-link';
 import { SUPPORTED_LOCALES } from '@/hooks/use-locale';
 import type {Locale} from '@/hooks/use-locale';
 import { useServiceStatus } from '@/hooks/use-service-status';
@@ -78,22 +78,6 @@ const NavigationRow = styled.div`
     display: flex;
     justify-content: flex-start;
     margin-bottom: 0.5rem;
-`;
-
-const BackLink = styled(Link)`
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: ${(props) => props.theme.accent};
-    text-decoration: none;
-    font-weight: ${typography.weights.extrabold};
-    font-size: ${typography.sizes.labelSmall};
-    text-transform: uppercase;
-    letter-spacing: ${typography.letterSpacing.label};
-    transition: color 0.2s;
-    &:hover {
-        color: ${(props) => props.theme.text};
-    }
 `;
 
 const LayoutGrid = styled.div`
@@ -894,8 +878,7 @@ export default function ProfilePage() {
             <ContentArea>
                 <NavigationRow>
                     <BackLink href={homeHref}>
-                        <ArrowLeft size={16} strokeWidth={3} />
-                        {t('common.backToHome')}
+                        {user?.role === 'admin' ? t('admin.backToDashboard') : t('common.backToHome')}
                     </BackLink>
                 </NavigationRow>
 

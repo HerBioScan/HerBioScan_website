@@ -7,6 +7,7 @@ import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
+import { withFrom } from '@/lib/backNavigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
@@ -413,7 +414,7 @@ function JobCard({
 
     return isNavigable ? (
         <Link
-            href={`/identification/${job.id}`}
+            href={withFrom(`/identification/${job.id}`)}
             style={{ textDecoration: 'none', display: 'block', height: '100%' }}
         >
             {card}

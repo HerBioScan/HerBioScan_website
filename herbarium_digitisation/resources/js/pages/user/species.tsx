@@ -2,6 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { ChevronDown, ChevronUp, Info, LayoutGrid, List as ListIcon, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import styled from 'styled-components';
+import { withFrom } from '@/lib/backNavigation';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { Pagination } from '@/components/pagination';
@@ -1018,7 +1019,7 @@ export default function SpeciesGalleryPage() {
                     key: s.plant_id,
                     label: formatScientificName(s.scientific_name),
                     meta: `${t('species.table.digitisedRecords')}: ${s.sheets_count}`,
-                    onSelect: () => router.get(`/species/${s.plant_id}`),
+                    onSelect: () => router.get(withFrom(`/species/${s.plant_id}`)),
                 }));
         }
 
@@ -1029,7 +1030,7 @@ export default function SpeciesGalleryPage() {
                 key: s.sheet_id,
                 label: formatScientificName(s.scientific_name),
                 meta: [s.collector_name, s.locality, s.country].filter(Boolean).join(' · '),
-                onSelect: () => router.get(`/plant-details?sheet_id=${s.sheet_id}`),
+                onSelect: () => router.get(withFrom(`/plant-details?sheet_id=${s.sheet_id}`)),
             }));
     }, [query, catalogMode, species, specimens, t]);
 
@@ -1609,7 +1610,7 @@ export default function SpeciesGalleryPage() {
                                 {species.map((s) => (
                                     <Link
                                         key={s.plant_id}
-                                        href={`/species/${s.plant_id}`}
+                                        href={withFrom(`/species/${s.plant_id}`)}
                                         style={{ textDecoration: 'none', display: 'block', height: '100%' }}
                                     >
                                         <HistoryCard style={{ cursor: 'pointer', height: '100%' }}>
@@ -1666,7 +1667,7 @@ export default function SpeciesGalleryPage() {
                                 {species.map((s) => {
                                     const avg = s.measurements[componentType];
                                     return (
-                                        <ListRow key={s.plant_id} onClick={() => router.get(`/species/${s.plant_id}`)}>
+                                        <ListRow key={s.plant_id} onClick={() => router.get(withFrom(`/species/${s.plant_id}`))}>
                                             <ListTd>
                                                 <Tooltip>
                                                     <TooltipTrigger asChild>
@@ -1712,7 +1713,7 @@ export default function SpeciesGalleryPage() {
                                     {specimens.map((s) => (
                                         <Link
                                             key={s.sheet_id}
-                                            href={`/plant-details?sheet_id=${s.sheet_id}`}
+                                            href={withFrom(`/plant-details?sheet_id=${s.sheet_id}`)}
                                             style={{ textDecoration: 'none', display: 'block', height: '100%' }}
                                         >
                                             <HistoryCard
@@ -1780,7 +1781,7 @@ export default function SpeciesGalleryPage() {
                                     {specimens.map((s) => (
                                         <ListRow
                                             key={s.sheet_id}
-                                            onClick={() => router.get(`/plant-details?sheet_id=${s.sheet_id}`)}
+                                            onClick={() => router.get(withFrom(`/plant-details?sheet_id=${s.sheet_id}`))}
                                             style={
                                                 s.sheet_id === highlightSheetId
                                                     ? { boxShadow: 'inset 0 0 0 2px #16a34a', background: '#16a34a1a' }

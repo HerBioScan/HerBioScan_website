@@ -10,6 +10,8 @@ import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { UploadIconBadge } from '@/components/upload-icon-badge';
+import { BackLink } from '@/components/back-link';
+import { useBackTarget } from '@/hooks/use-back-target';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
 import {
@@ -1071,6 +1073,10 @@ export default function Identification() {
     //view history request ID from URL (if present)
     const { props } = usePage();
     const { id } = usePage().props as { id?: number };
+    const backTarget = useBackTarget({
+        href: '/history',
+        label: t('common.backTo', { page: t('nav.history') }),
+    });
     const isHistoryView = !!id;
     const currentUserId = (props.auth as any)?.user?.user_id;
     const isJunior = (props.auth as any)?.user?.role === 'junior_botanist';
@@ -1763,6 +1769,14 @@ export default function Identification() {
         <PageContainer>
             <AppSidebar />
             <MainContent>
+                {id !== undefined && (
+                    <BackLink
+                        href={backTarget.href}
+                        style={{ marginBottom: '0.5rem' }}
+                    >
+                        {backTarget.label}
+                    </BackLink>
+                )}
                 <Header>
                     <h1>{t('identification.title')}</h1>
                     <p>{t('identification.subtitle')}</p>

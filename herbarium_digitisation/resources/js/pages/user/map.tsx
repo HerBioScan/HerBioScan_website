@@ -38,6 +38,7 @@ import {
 } from '@/components/SpecimenMarker';
 import { SpecimenDetailPanel } from '@/components/SpecimenDetailPanel';
 import { useTranslation } from '@/lib/i18n';
+import { queryNumber, readQuery, replaceQuery } from '@/lib/viewState';
 
 declare module 'leaflet' {
     function heatLayer(
@@ -784,9 +785,22 @@ function ClusteredMarkers({
     );
 }
 
-function MapRecenter({ markers, reset }: { markers: any[]; reset?: boolean }) {
+function MapRecenter({
+    markers,
+    reset,
+    initialView,
+    ready,
+}: {
+    markers: any[];
+    reset?: boolean;
+    initialView?: { center: [number, number]; zoom: number } | null;
+    ready?: boolean;
+}) {
     const map = useMap();
     const prevResetRef = useRef(false);
+    const restoredRef = useRef(false);
+    // Refit when the set of markers changes, not on every parent render.
+    const markersKey = markers.map((m) => m.id).join(',');
 
     useEffect(() => {
         const handleZoom = () => {
@@ -827,6 +841,14 @@ function MapRecenter({ markers, reset }: { markers: any[]; reset?: boolean }) {
             map.fitBounds(bounds, { padding: [70, 70], duration: 1.5 });
         };
 
+        // Coming back from a detail page: put the map where the user left it
+        // instead of fitting to the markers, until the data has loaded.
+        if (initialView && !restoredRef.current) {
+            map.setView(initialView.center, initialView.zoom, { animate: false });
+            if (ready) restoredRef.current = true;
+            return;
+        }
+
         const wasReset = prevResetRef.current;
         prevResetRef.current = !!reset;
 
@@ -837,13 +859,51 @@ function MapRecenter({ markers, reset }: { markers: any[]; reset?: boolean }) {
         } else {
             fitMarkerBounds();
         }
-    }, [markers, map, reset]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [markersKey, ready, map, reset]);
+
+    return null;
+}
+
+// Keeps the map position in the URL so it survives a trip to a detail page.
+function ViewSync() {
+    const map = useMap();
+
+    useEffect(() => {
+        let timer: ReturnType<typeof setTimeout>;
+        const save = () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                const c = map.getCenter();
+                replaceQuery({
+                    m_lat: c.lat.toFixed(5),
+                    m_lng: c.lng.toFixed(5),
+                    m_z: String(map.getZoom()),
+                });
+            }, 400);
+        };
+        map.on('moveend', save);
+        return () => {
+            clearTimeout(timer);
+            map.off('moveend', save);
+        };
+    }, [map]);
 
     return null;
 }
 
 export default function PlantDetails() {
     const { t } = useTranslation();
+    // State kept in the URL by this page (m_*), read once on arrival.
+    const initialQuery = useMemo(() => readQuery(), []);
+    const initialView = useMemo(() => {
+        const lat = queryNumber(initialQuery, 'm_lat');
+        const lng = queryNumber(initialQuery, 'm_lng');
+        const zoom = queryNumber(initialQuery, 'm_z');
+        return lat !== null && lng !== null && zoom !== null
+            ? { center: [lat, lng] as [number, number], zoom }
+            : null;
+    }, [initialQuery]);
     // const theme = useTheme() as any;
     const [allSpecies, setAllSpecies] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -873,7 +933,27 @@ export default function PlantDetails() {
                         Math.max(a, b),
                     );
                     setYearBounds({ min: minY, max: maxY });
-                    setRange({ min: minY, max: maxY });
+                    setRange({
+                        min: queryNumber(initialQuery, 'm_ymin') ?? minY,
+                        max: queryNumber(initialQuery, 'm_ymax') ?? maxY,
+                    });
+                }
+
+                // Restore the panel selection from before a trip to a detail page.
+                const groupId = queryNumber(initialQuery, 'm_grp');
+                const specimenId = queryNumber(initialQuery, 'm_sel');
+                if (groupId !== null) {
+                    const member = data.find((s: any) => s.id === groupId);
+                    if (member) {
+                        const key = `${member.coords[0]},${member.coords[1]}`;
+                        setSelectedGroup(
+                            data.filter((s: any) => `${s.coords[0]},${s.coords[1]}` === key),
+                        );
+                    }
+                }
+                if (specimenId !== null) {
+                    const specimen = data.find((s: any) => s.id === specimenId);
+                    if (specimen) setSelectedSpecimen(specimen);
                 }
 
                 setLoading(false);
@@ -892,18 +972,48 @@ export default function PlantDetails() {
         max: new Date().getFullYear(),
     });
 
-    const [showHeatmap, setShowHeatmap] = useState(false);
-    const [basemapStyle, setBasemapStyle] = useState<'vector' | 'terrain'>(
-        'vector',
+    const [showHeatmap, setShowHeatmap] = useState(
+        initialQuery.get('m_heat') === '1',
     );
-    const [searchTerm, setSearchTerm] = useState('');
-    const [filterTerm, setFilterTerm] = useState('');
-    const [selectedId, setSelectedId] = useState<number | null>(null);
+    const [basemapStyle, setBasemapStyle] = useState<'vector' | 'terrain'>(
+        initialQuery.get('m_base') === 'terrain' ? 'terrain' : 'vector',
+    );
+    const [searchTerm, setSearchTerm] = useState(initialQuery.get('m_q') ?? '');
+    const [filterTerm, setFilterTerm] = useState(initialQuery.get('m_q') ?? '');
+    const [selectedId, setSelectedId] = useState<number | null>(
+        queryNumber(initialQuery, 'm_sid'),
+    );
     const [selectedSpecimen, setSelectedSpecimen] = useState<any>(null);
     const [selectedGroup, setSelectedGroup] = useState<any[] | null>(null);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [isResetting, setIsResetting] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
+
+    // Keep the filters and selection in the URL (after the data has loaded, so a
+    // restore isn't overwritten first).
+    useEffect(() => {
+        if (loading) return;
+        replaceQuery({
+            m_q: filterTerm || null,
+            m_sid: selectedId !== null ? String(selectedId) : null,
+            m_sel: selectedSpecimen ? String(selectedSpecimen.id) : null,
+            m_grp: selectedGroup?.length ? String(selectedGroup[0].id) : null,
+            m_heat: showHeatmap ? '1' : null,
+            m_base: basemapStyle === 'terrain' ? 'terrain' : null,
+            m_ymin: range.min !== yearBounds.min ? String(range.min) : null,
+            m_ymax: range.max !== yearBounds.max ? String(range.max) : null,
+        });
+    }, [
+        loading,
+        filterTerm,
+        selectedId,
+        selectedSpecimen,
+        selectedGroup,
+        showHeatmap,
+        basemapStyle,
+        range,
+        yearBounds,
+    ]);
 
     useEffect(() => {
         function handleClickOutside(event: MouseEvent) {
@@ -992,7 +1102,10 @@ export default function PlantDetails() {
                             <MapRecenter
                                 markers={visibleMarkers}
                                 reset={isResetting}
+                                initialView={initialView}
+                                ready={!loading}
                             />
+                            <ViewSync />
                             {showHeatmap ? (
                                 <HeatmapLayer markers={allSpecies} />
                             ) : (

@@ -51,7 +51,7 @@ test('By Specimen tab lists sheets and opens a specimen', async ({ page, expectN
     await page.locator('a[href^="/plant-details?sheet_id="]').first().click();
     await expect(page).toHaveURL(/\/plant-details\?sheet_id=\d+/);
     await expect(page.getByText('Specimen Not Found')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back to Species Catalogue' })).toBeVisible();
     expectNoPageErrors();
 });
 

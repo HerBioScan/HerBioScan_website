@@ -2,6 +2,7 @@ import React from 'react';
 import styled, { keyframes } from 'styled-components';
 import { X, CheckCircle2, XCircle, RefreshCw, Loader2, Bell, UploadCloud, ScanLine } from 'lucide-react';
 import { router } from '@inertiajs/react';
+import { withFrom } from '@/lib/backNavigation';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
 import { typography } from '@/styles/shared';
@@ -432,7 +433,7 @@ export function NotificationPanel({
                                     notification={n}
                                     onMarkRead={onMarkOneRead}
                                     onNavigate={() => {
-                                        router.visit(`/identification/${n.data.request_id}`);
+                                        router.visit(withFrom(`/identification/${n.data.request_id}`));
                                         onClose();
                                     }}
                                 />

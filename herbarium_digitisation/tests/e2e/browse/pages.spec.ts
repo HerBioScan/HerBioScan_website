@@ -11,7 +11,7 @@ const PAGES: Array<[path: string, visible: string | RegExp]> = [
     ['/job', /ALL\s*503/i],
     ['/manual-annotation', 'Editing'],
     ['/species-distribution', 'No published distribution models yet.'],
-    ['/plant-details?sheet_id=1', 'Back'],
+    ['/plant-details?sheet_id=1', 'Back to Home'],
     ['/settings/profile', 'Profile information'],
     ['/settings/password', 'Update password'],
     ['/settings/appearance', 'Appearance settings'],

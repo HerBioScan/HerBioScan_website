@@ -1,5 +1,6 @@
 import styled from 'styled-components';
 import { router } from '@inertiajs/react';
+import { currentLocation } from '@/lib/backNavigation';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { typography } from '@/styles/shared';
 import { useTranslation } from '@/lib/i18n';
@@ -328,6 +329,7 @@ export function SpecimenDetailPanel({
                             onClick={() => {
                                 router.get('/plant-details', {
                                     sheet_id: selectedSpecimen.id,
+                                    from: currentLocation(),
                                 });
                             }}
                         >

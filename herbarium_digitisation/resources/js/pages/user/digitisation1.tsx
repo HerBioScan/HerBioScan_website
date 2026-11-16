@@ -13,6 +13,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { CollectionDatePicker } from '@/components/CollectionDatePicker';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WorkflowStepper } from '@/components/workflow-stepper';
+import { BackLink } from '@/components/back-link';
 import { parseDecimalCoordinates } from '@/lib/coordinates';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
@@ -3017,6 +3018,9 @@ export default function Digitisation1() {
 
             <MainContent>
                 <ContentWrapper $maxWidth="88rem">
+                    <BackLink href="/job" style={{ marginBottom: '0.5rem' }}>
+                        {t('common.backTo', { page: t('job.title') })}
+                    </BackLink>
                     <Header id="plant-digitisation">
                         <h1>{t('digitisation.title')}</h1>
                         <p>{t('ocrResults.subtitle')}</p>

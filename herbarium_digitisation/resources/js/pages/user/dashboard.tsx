@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import React, { useRef, useState, useEffect } from 'react';
 import styled, { useTheme } from 'styled-components';
+import { currentLocation } from '@/lib/backNavigation';
 import { AppSidebar } from '@/components/app-sidebar';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -857,6 +858,7 @@ export default function Home() {
                                         onClick={() => {
                                             router.get('/plant-details', {
                                                 sheet_id: item.id,
+                                                from: currentLocation(),
                                             });
                                         }}
                                         style={{ cursor: 'pointer' }}

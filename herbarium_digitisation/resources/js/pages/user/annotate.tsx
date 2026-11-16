@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
+import { withFrom } from '@/lib/backNavigation';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { CollectionDatePicker } from '@/components/CollectionDatePicker';
@@ -573,7 +574,7 @@ export default function AdminAnnotate() {
                 // Opened from a specimen's gallery card and the annotator
                 // pushed the correction onto the live sheet — go back to
                 // that sheet's own detail page rather than the catalogue.
-                router.visit(`/plant-details?sheet_id=${linkedSheetId}`);
+                router.visit(withFrom(`/plant-details?sheet_id=${linkedSheetId}`));
             } else if (linkedSheetId !== null) {
                 // Draft save only - stay in the editor so the annotator can
                 // keep working instead of being bounced off the page.

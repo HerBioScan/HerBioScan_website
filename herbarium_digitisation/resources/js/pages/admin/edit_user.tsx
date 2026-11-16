@@ -3,10 +3,10 @@ import styled from 'styled-components';
 import { Link, usePage, useForm } from '@inertiajs/react';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { BackLink } from '@/components/back-link';
 import { useTranslation } from '@/lib/i18n';
 import { roleLabelKey } from '@/lib/roles';
 import {
-  ArrowLeft,
   Camera,
   Mail,
   Save,
@@ -43,23 +43,6 @@ const ContentArea = styled.div`
   flex-direction: column;
   gap: 1.5rem;
   flex: 1;
-`;
-
-const BackLink = styled(Link)`
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: ${(props) => props.theme.accent};
-  text-decoration: none;
-  font-weight: ${typography.weights.extrabold};
-  font-size: ${typography.sizes.small};
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 0.75rem;
-
-  &:hover {
-    color: ${(props) => props.theme.text};
-  }
 `;
 
 const LayoutGrid = styled.div`
@@ -351,10 +334,9 @@ export default function EditUserPage() {
       <MainContent $gap="1.5rem" $overflowY="auto">
         <ContentArea>
           <div>
-            <BackLink href="/admin/admin_dashboard">
-              <ArrowLeft size={16} strokeWidth={3} />
-              {t('admin.backToAccounts')}
-            </BackLink>
+            <BackLink href="/admin/admin_dashboard" style={{ marginBottom: '0.75rem' }}>
+{t('admin.backToDashboard')}
+</BackLink>
             <PageTitle>{t('admin.editTitle')}</PageTitle>
             <MutedText>{t('admin.editSubtitle')}</MutedText>
           </div>
