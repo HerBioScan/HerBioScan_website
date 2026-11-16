@@ -3,7 +3,9 @@
 use App\Models\ExtractJob;
 use App\Models\ExtractJobComponent;
 use App\Models\ExtractJobImage;
+use App\Models\HerbariumSheets;
 use App\Models\PlantMeasurement;
+use App\Models\PlantSpecies;
 use App\Models\User;
 use Illuminate\Support\Facades\File;
 
@@ -235,4 +237,55 @@ it('counts sheets whose segmentation is unreviewed on the jobs list', function (
 
     expect($item['segmentation_unreviewed_count'])->toBe(1)
         ->and($item['segmentation_review_url'])->toEndWith("/digitisation/jobs/{$job->external_job_id}/segmentation");
+});
+
+it('lets the Editing page pick a species, then a sheet, and link its segmentation review', function () {
+    $junior = User::factory()->create(['role' => 'junior_botanist']);
+    $senior = User::factory()->create(['role' => 'senior_botanist']);
+
+    $alatus = PlantSpecies::create(['scientific_name' => 'Dipterocarpus alatus']);
+    $empty = PlantSpecies::create(['scientific_name' => 'Shorea nosheets']);
+
+    $mine = reviewSheet(reviewJob($junior, 'job-mine'), 'a.jpg', [0.99]);
+    $theirs = reviewSheet(reviewJob($senior, 'job-theirs'), 'b.jpg', [0.99]);
+    $notIngested = reviewSheet(reviewJob($junior, 'job-empty'), 'c.jpg', [], ['components_imported_at' => null]);
+    $sheet = fn ($image) => HerbariumSheets::create([
+        'plant_id' => $alatus->plant_id, 'scientific_name' => $alatus->scientific_name, 'source_image_id' => $image->image_id,
+    ]);
+    $own = $sheet($mine);
+    $other = $sheet($theirs);
+    $none = $sheet($notIngested);
+
+    // Only species that have sheets, matched case-insensitively.
+    $this->actingAs($junior)->getJson('/api/editing/species?q=ALATUS')
+        ->assertOk()->assertJsonCount(1)->assertJsonPath('0.sheets_count', 3);
+    $this->actingAs($junior)->getJson('/api/editing/species?q=nosheets')->assertOk()->assertJsonCount(0);
+    expect($empty->plant_id)->not->toBe($alatus->plant_id);
+
+    $urls = fn (User $user) => collect($this->actingAs($user)->getJson("/api/editing/species/{$alatus->plant_id}/sheets")->assertOk()->json())
+        ->pluck('segmentation_url', 'sheet_id');
+
+    // A junior can open only their own job's review, and only when it has segmentation data.
+    $junior_urls = $urls($junior);
+    expect($junior_urls[$own->sheet_id])->toEndWith("/digitisation/jobs/job-mine/segmentation?image={$mine->image_id}")
+        ->and($junior_urls[$other->sheet_id])->toBeNull()
+        ->and($junior_urls[$none->sheet_id])->toBeNull();
+    expect($urls($senior)[$other->sheet_id])->not->toBeNull();
+});
+
+it('opens the segmentation review on the requested sheet, ignoring ids from other jobs', function () {
+    $user = User::factory()->create(['role' => 'senior_botanist']);
+    $job = reviewJob($user);
+    $first = reviewSheet($job, 'a.jpg', [0.5]);
+    $second = reviewSheet($job, 'b.jpg', [0.99]);
+    $foreign = reviewSheet(reviewJob($user, 'job-other'), 'z.jpg', [0.99]);
+
+    $focus = fn (?int $id) => $this->withoutVite()->actingAs($user)
+        ->get("/digitisation/jobs/{$job->external_job_id}/segmentation".($id ? "?image={$id}" : ''));
+
+    $focus($second->image_id)->assertInertia(fn ($page) => $page
+        ->where('focusImageId', $second->image_id)->where('initialSheet.image_id', $second->image_id));
+    $focus($foreign->image_id)->assertInertia(fn ($page) => $page
+        ->where('focusImageId', null)->where('initialSheet.image_id', $first->image_id));
+    $focus(null)->assertInertia(fn ($page) => $page->where('focusImageId', null));
 });

@@ -2,61 +2,99 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AnnotationBatch;
 use App\Models\HerbariumSheetEdit;
 use App\Models\HerbariumSheets;
 use App\Models\OcrAnnotation;
+use App\Models\PlantSpecies;
 use App\Support\PartialDate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
-use ZipArchive;
 
 class AnnotationController extends Controller
 {
-    private const FIELD_KEYS = [
-        'species', 'genus', 'family', 'vernacular_name', 'country', 'region', 'locality',
-        'elevation', 'coordinates', 'institution', 'collector', 'collection_date',
-    ];
-
     /**
-     * Show the manual annotation workspace and the list of past annotations.
+     * The Editing page: a species/specimen picker, or - with ?sheet_id= - the
+     * editor opened on that sheet.
      */
     public function index(Request $request): Response
     {
         $user = $request->user();
-
-        $annotations = OcrAnnotation::query()
-            ->with('annotator:user_id,name')
-            ->where('status', 'saved')
-            ->when(! $user->canViewSharedJobs(), fn ($q) => $q->where('annotator_id', $user->user_id))
-            ->latest()
-            ->get()
-            ->map(fn (OcrAnnotation $annotation) => [
-                'id'              => $annotation->annotation_id,
-                'sourceFilename'  => $annotation->source_filename,
-                'title'           => $annotation->title,
-                'annotatorName'   => $annotation->annotator?->name,
-                'hasOriginalImage'=> !empty($annotation->original_image_path),
-                'hasConcatImage'  => !empty($annotation->concat_image_path),
-                'createdAt'       => $annotation->created_at?->format('d/m/Y H:i'),
-            ]);
-
         $sheetId = $request->integer('sheet_id') ?: null;
 
         return Inertia::render('user/annotate', [
-            'annotations' => $annotations,
-            'batches'     => AnnotationBatch::summariesFor($request->user()->user_id),
             'openAnnotation' => $sheetId
                 ? $this->openOrCreateForSheet($sheetId, $user->user_id, ! $user->canViewSharedJobs())
                 : null,
         ]);
+    }
+
+    /**
+     * Species that have at least one specimen sheet, for the picker.
+     */
+    public function species(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('q', ''));
+
+        $species = PlantSpecies::query()
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('herbarium_sheets')
+                ->whereColumn('herbarium_sheets.plant_id', 'plant_species.plant_id'))
+            ->when($search !== '', fn ($q) => $q->whereRaw(
+                'LOWER(scientific_name) LIKE ?',
+                ['%' . addcslashes(mb_strtolower($search), '\\%_') . '%'],
+            ))
+            ->withCount(['sheets as sheets_count'])
+            ->orderBy('scientific_name')
+            ->limit(20)
+            ->get(['plant_id', 'scientific_name']);
+
+        return response()->json($species->map(fn (PlantSpecies $plant) => [
+            'plant_id'        => $plant->plant_id,
+            'scientific_name' => $plant->scientific_name,
+            'sheets_count'    => (int) $plant->sheets_count,
+        ])->values());
+    }
+
+    /**
+     * One species' specimen sheets, each with the segmentation review link
+     * when the sheet has segmentation data and the user may open its job.
+     */
+    public function speciesSheets(Request $request, int $plant): JsonResponse
+    {
+        $user = $request->user();
+
+        $sheets = HerbariumSheets::query()
+            ->where('plant_id', $plant)
+            ->with('sourceImage.job')
+            ->orderByDesc('created_at')
+            ->orderByDesc('sheet_id')
+            ->get();
+
+        return response()->json($sheets->map(function (HerbariumSheets $sheet) use ($user) {
+            $image = $sheet->sourceImage;
+            $job = $image?->job;
+            $reviewable = $image?->components_imported_at !== null && $job?->isViewableBy($user);
+
+            return [
+                'sheet_id'         => $sheet->sheet_id,
+                'scientific_name'  => $sheet->scientific_name,
+                'collector_name'   => $sheet->collector_name,
+                'locality'         => $sheet->locality,
+                'country'          => $sheet->country,
+                'collection_date'  => $sheet->collection_date?->toIso8601String(),
+                // Same fallback as the editor: no generated thumbnail -> the sheet's full image.
+                'thumbnail_url'    => ($thumb = $sheet->sheet_thumbnail_path ?? $sheet->sheet_original_path ?? $sheet->sheet_image_path)
+                    ? Storage::disk('s3')->temporaryUrl($thumb, now()->addMinutes(15))
+                    : null,
+                'segmentation_url' => $reviewable
+                    ? route('segmentation.review', ['externalJobId' => $job->external_job_id, 'image' => $image->image_id])
+                    : null,
+            ];
+        })->values());
     }
 
     /**
@@ -112,7 +150,7 @@ class AnnotationController extends Controller
      */
     public function show(Request $request, OcrAnnotation $annotation): JsonResponse
     {
-        $this->authorizeBatchOwner($request, $annotation);
+        $this->authorizeOwner($request, $annotation);
 
         return response()->json($this->toAnnotationDetail($annotation));
     }
@@ -139,210 +177,6 @@ class AnnotationController extends Controller
                 ? Storage::disk('s3')->temporaryUrl($annotation->concat_image_path, now()->addMinutes(15))
                 : null,
         ];
-    }
-
-    /**
-     * Download every saved annotation as a zip: one top-level "batch" folder
-     * for this export, containing one subfolder per annotation (mirroring
-     * the digitisation_pipeline batch layout — raw_ocr.txt + raw_ocr_cleaned.txt
-     * + concat.jpg/original.jpg alongside a labels.json), built fresh on each
-     * request and deleted from local disk immediately after it's sent.
-     */
-    public function export(Request $request): BinaryFileResponse
-    {
-        $user = $request->user();
-
-        $annotations = OcrAnnotation::query()
-            ->with('annotator:user_id,name')
-            ->where('status', 'saved')
-            ->when(! $user->canViewSharedJobs(), fn ($q) => $q->where('annotator_id', $user->user_id))
-            ->orderBy('annotation_id')
-            ->get();
-
-        $timestamp = now()->format('Ymd-His');
-        $zipPath = $this->buildAnnotationsZip($annotations, 'annotations-export-' . $timestamp);
-
-        return response()
-            ->download($zipPath, 'ocr-annotations-' . $timestamp . '.zip')
-            ->deleteFileAfterSend(true);
-    }
-
-    /**
-     * Download every "saved" annotation in one batch as a zip (same folder-per-
-     * image layout as export() above, just scoped to this batch instead of
-     * every annotation). Batch-owned annotations are already gated to their
-     * owner everywhere else (authorizeBatchOwner()); same check here since
-     * there's no OcrAnnotation instance yet to pass it.
-     */
-    public function exportBatch(Request $request, AnnotationBatch $batch): BinaryFileResponse
-    {
-        abort_unless(
-            $request->user()->canViewSharedJobs() || $batch->owner_id === $request->user()->user_id,
-            403,
-            "This batch belongs to another user.",
-        );
-
-        $annotations = OcrAnnotation::query()
-            ->with('annotator:user_id,name')
-            ->where('batch_id', $batch->batch_id)
-            ->where('status', 'saved')
-            ->orderBy('annotation_id')
-            ->get();
-
-        $sessionFolder = 'batch-' . $batch->batch_id . '-' . $this->sanitizeFolderSegment($batch->name);
-        $zipPath = $this->buildAnnotationsZip($annotations, $sessionFolder);
-
-        return response()
-            ->download($zipPath, 'annotation-batch-' . $batch->batch_id . '.zip')
-            ->deleteFileAfterSend(true);
-    }
-
-    /**
-     * Shared zip-building logic for export() and exportBatch(): one folder per
-     * annotation (raw_ocr.txt + raw_ocr_cleaned.txt + labels.json + whatever
-     * images it has) under the given session folder. Returns the zip's path
-     * in storage/app/tmp — caller is responsible for streaming + deleting it.
-     */
-    private function buildAnnotationsZip(\Illuminate\Support\Collection $annotations, string $sessionFolder): string
-    {
-        $tmpDir = storage_path('app/tmp');
-        if (!is_dir($tmpDir)) {
-            mkdir($tmpDir, 0755, true);
-        }
-
-        $zipPath = $tmpDir . '/' . $sessionFolder . '-' . Str::random(8) . '.zip';
-
-        $zip = new ZipArchive();
-        $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
-
-        foreach ($annotations as $annotation) {
-            $folder = $sessionFolder . '/' . $this->annotationZipFolder($annotation);
-
-            $zip->addFromString("{$folder}/raw_ocr.txt", $annotation->raw_ocr_text);
-            $zip->addFromString("{$folder}/raw_ocr_cleaned.txt", $annotation->raw_ocr_text);
-            $zip->addFromString(
-                "{$folder}/labels.json",
-                json_encode([
-                    'metadata'         => $this->toTrainingRecord($annotation)['metadata'],
-                    'edited_details'   => $annotation->edited_details ?? [],
-                    'field_validation' => $this->toFieldValidation($annotation->edited_details ?? []),
-                ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
-            );
-
-            $this->addStoredImageToZip($zip, $folder, 'original', $annotation->original_image_path);
-            $this->addStoredImageToZip($zip, $folder, 'concat', $annotation->concat_image_path);
-        }
-
-        $zip->close();
-
-        return $zipPath;
-    }
-
-    /**
-     * Folder name for one annotation inside the export zip — reuses the
-     * original batch source path (e.g. "3961887302/c4625fad...") when
-     * present, so the export mirrors the folder layout it was imported
-     * from; falls back to the annotation id for pasted/typed entries.
-     */
-    private function annotationZipFolder(OcrAnnotation $annotation): string
-    {
-        $base = $annotation->source_filename ?: $annotation->title;
-
-        return $base ? $this->sanitizeFolderSegment($base, 'annotation-' . $annotation->annotation_id)
-            : 'annotation-' . $annotation->annotation_id;
-    }
-
-    /**
-     * Strip anything that isn't safe as a zip folder segment (shared by the
-     * per-annotation folder naming above and exportBatch()'s session folder).
-     */
-    private function sanitizeFolderSegment(string $value, string $fallback = 'untitled'): string
-    {
-        $safe = trim(preg_replace('/[^A-Za-z0-9_\-\/]+/', '_', $value), '/');
-        $safe = str_replace('../', '', $safe);
-
-        return $safe !== '' ? $safe : $fallback;
-    }
-
-    /**
-     * Fetch a stored image from the s3 disk and add it to the zip under
-     * {folder}/{baseName}.{ext} — skips silently if the path is unset or
-     * the object can't be read (storage outage shouldn't fail the export).
-     */
-    private function addStoredImageToZip(ZipArchive $zip, string $folder, string $baseName, ?string $storagePath): void
-    {
-        if (!$storagePath) {
-            return;
-        }
-
-        try {
-            $contents = Storage::disk('s3')->get($storagePath);
-            if ($contents === null) {
-                return;
-            }
-        } catch (\Throwable $e) {
-            return;
-        }
-
-        $extension = pathinfo($storagePath, PATHINFO_EXTENSION) ?: 'jpg';
-        $zip->addFromString("{$folder}/{$baseName}.{$extension}", $contents);
-    }
-
-    /**
-     * Download a single annotation as a JSON file.
-     */
-    public function exportOne(Request $request, OcrAnnotation $annotation): JsonResponse
-    {
-        $this->authorizeBatchOwner($request, $annotation);
-        $annotation->loadMissing('annotator:user_id,name');
-
-        return response()->json(
-            $this->toTrainingRecord($annotation),
-            200,
-            ['Content-Disposition' => 'attachment; filename="annotation-' . $annotation->annotation_id . '.json"'],
-            JSON_PRETTY_PRINT,
-        );
-    }
-
-    /**
-     * The training-data shape: raw text + labeled fields kept separate from
-     * provenance/metadata, so the pair can be used as-is for fine-tuning
-     * while metadata stays available for traceability.
-     */
-    private function toTrainingRecord(OcrAnnotation $annotation): array
-    {
-        return [
-            'metadata' => [
-                'id'              => $annotation->annotation_id,
-                'title'           => $annotation->title,
-                'source_filename' => $annotation->source_filename,
-                'annotator'       => $annotation->annotator?->name,
-                'created_at'      => $annotation->created_at?->toIso8601String(),
-                'updated_at'      => $annotation->updated_at?->toIso8601String(),
-            ],
-            'raw_text'         => preg_split('/\r\n|\r|\n/', $annotation->raw_ocr_text),
-            'edited_details'   => $annotation->edited_details ?? [],
-            'field_validation' => $this->toFieldValidation($annotation->edited_details ?? []),
-        ];
-    }
-
-    /**
-     * Every canonical field always appears: "suggestion" is the annotator's
-     * value, "app_annotated" is whether they filled it in.
-     */
-    private function toFieldValidation(array $details): array
-    {
-        $validation = [];
-
-        foreach (self::FIELD_KEYS as $key) {
-            $value = trim((string) ($details[$key] ?? ''));
-            $validation[$key] = [
-                'suggestion'    => $value,
-                'app_annotated' => $value !== '',
-            ];
-        }
-
-        return $validation;
     }
 
     /**
@@ -420,7 +254,7 @@ class AnnotationController extends Controller
             'status'                => ['nullable', 'in:draft,saved'],
         ]);
 
-        $this->authorizeBatchOwner($request, $annotation);
+        $this->authorizeOwner($request, $annotation);
 
         if (isset($validated['status'])) {
             $annotation->status = $validated['status'];
@@ -604,48 +438,17 @@ class AnnotationController extends Controller
     }
 
     /**
-     * Delete a manual annotation.
+     * Annotations are open to everyone who can view shared work; everyone else
+     * (junior botanists) is limited to their own.
      */
-    public function destroy(Request $request, OcrAnnotation $annotation): JsonResponse
+    private function authorizeOwner(Request $request, OcrAnnotation $annotation): void
     {
-        $this->authorizeBatchOwner($request, $annotation);
-
-        if ($annotation->original_image_path) {
-            Storage::disk('s3')->delete($annotation->original_image_path);
-        }
-
-        if ($annotation->concat_image_path) {
-            Storage::disk('s3')->delete($annotation->concat_image_path);
-        }
-
-        $annotation->delete();
-
-        return response()->json(['message' => 'Annotation deleted.']);
-    }
-
-    /**
-     * Annotations that belong to a batch can only be touched by the batch's
-     * owner. Standalone annotations stay open to everyone, except for users who
-     * can't view shared work (junior botanists), who are limited to their own.
-     */
-    private function authorizeBatchOwner(Request $request, OcrAnnotation $annotation): void
-    {
-        if ($annotation->batch_id === null) {
-            $user = $request->user();
-
-            abort_unless(
-                $user->canViewSharedJobs() || $annotation->annotator_id === $user->user_id,
-                403,
-                'This annotation belongs to another user.',
-            );
-
-            return;
-        }
+        $user = $request->user();
 
         abort_unless(
-            $request->user()->canViewSharedJobs() || $annotation->batch?->owner_id === $request->user()->user_id,
+            $user->canViewSharedJobs() || $annotation->annotator_id === $user->user_id,
             403,
-            "This annotation belongs to another user's batch.",
+            'This annotation belongs to another user.',
         );
     }
 

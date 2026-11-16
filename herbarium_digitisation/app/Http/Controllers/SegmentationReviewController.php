@@ -41,13 +41,17 @@ class SegmentationReviewController extends Controller
         // The list and the first sheet ride along with the page, so the review opens without two
         // chained requests before the image can start loading.
         $list = $this->sheetsPayload($job, $request);
-        $firstId = $list['sheets'][0]['image_id'] ?? null;
+        // ?image= lets the Editing page open the review on a particular sheet.
+        $requested = $request->integer('image');
+        $focusId = collect($list['sheets'])->contains('image_id', $requested) ? $requested : null;
+        $firstId = $focusId ?? $list['sheets'][0]['image_id'] ?? null;
 
         return Inertia::render('user/segmentation-review', [
             'jobId' => $job->external_job_id,
             'jobName' => $job->job_name,
             'canEdit' => $job->isEditableBy($request->user()),
             'canReopen' => $request->user()->canReopenAcceptedSheets(),
+            'focusImageId' => $focusId,
             'initialSheets' => $list,
             'initialSheet' => $firstId === null ? null : $this->sheetPayload($job, $firstId),
         ]);

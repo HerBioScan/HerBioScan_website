@@ -1,12 +1,12 @@
 import { expect, test } from '../fixtures';
 import { requestAsSession } from '../helpers/api';
 
-// OCR annotation CRUD over the API the annotate page uses (store/show/update/export/destroy).
+// OCR annotation CRUD over the API the annotate page uses (store/show/update) and the species picker.
 test.describe.configure({ mode: 'serial' });
 
-test('hub shows no saved annotations initially', async ({ page, expectNoPageErrors }) => {
+test('opens on the species picker', async ({ page, expectNoPageErrors }) => {
     await page.goto('/manual-annotation');
-    await expect(page.getByText(/0\s*SAVED/i)).toBeVisible();
+    await expect(page.getByPlaceholder(/search the species catalog/i)).toBeVisible();
     expectNoPageErrors();
 });
 
@@ -18,7 +18,7 @@ test('saving requires raw text and details', async ({ page }) => {
     ).toBe(422);
 });
 
-test('create, read back, update, export, delete', async ({ page }) => {
+test('create, read back, update', async ({ page }) => {
     await page.goto('/manual-annotation');
 
     const created = await requestAsSession(page, 'POST', '/api/annotations', {
@@ -34,9 +34,6 @@ test('create, read back, update, export, delete', async ({ page }) => {
     // Values are trimmed and non-scalar values blanked.
     expect(shown.editedDetails).toMatchObject({ scientific_name: 'Dipterocarpus alatus', locality: 'Kuching', nested: '' });
 
-    await page.goto('/manual-annotation');
-    await expect(page.getByText(/1\s*SAVED/i)).toBeVisible();
-
     const updated = await requestAsSession(page, 'PUT', `/api/annotations/${id}`, {
         raw_ocr_text: 'edited text',
         edited_details: { scientific_name: 'Dipterocarpus alatus' },
@@ -51,9 +48,4 @@ test('create, read back, update, export, delete', async ({ page }) => {
         status: 'bogus',
     });
     expect(badStatus.status()).toBe(422);
-
-    expect((await requestAsSession(page, 'GET', `/api/annotations/${id}/export`)).ok()).toBeTruthy();
-
-    expect((await requestAsSession(page, 'DELETE', `/api/annotations/${id}`)).ok()).toBeTruthy();
-    expect((await requestAsSession(page, 'GET', `/api/annotations/${id}`)).status()).toBe(404);
 });

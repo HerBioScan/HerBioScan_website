@@ -112,6 +112,8 @@ type PageProps = {
     jobName: string | null;
     canEdit: boolean;
     canReopen: boolean;
+    // A sheet the Editing page asked to open on; null = start on the first sheet.
+    focusImageId: number | null;
     initialSheets: SheetsPayload;
     initialSheet: SheetDetail | null;
 };
@@ -831,12 +833,21 @@ function polygonPoints(polygon: number[][]): string {
 
 export default function SegmentationReview() {
     const { t } = useTranslation();
-    const { jobId, jobName, canEdit, canReopen, initialSheets, initialSheet } =
-        usePage<PageProps>().props;
+    const {
+        jobId,
+        jobName,
+        canEdit,
+        canReopen,
+        focusImageId,
+        initialSheets,
+        initialSheet,
+    } = usePage<PageProps>().props;
 
     const [sheets, setSheets] = useState<SheetsPayload | null>(initialSheets);
     const [loadError, setLoadError] = useState(false);
-    const [chosenId, setChosenId] = useState<number | null>(null);
+    const [chosenId, setChosenId] = useState<number | null>(
+        focusImageId ?? null,
+    );
     const [detail, setDetail] = useState<SheetDetail | null>(initialSheet);
     // Result of loading the image in the browser, keyed by URL so a stale result is never reused.
     const [probe, setProbe] = useState<{

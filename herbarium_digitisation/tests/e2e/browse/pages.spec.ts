@@ -9,7 +9,7 @@ const PAGES: Array<[path: string, visible: string | RegExp]> = [
     ['/digitisation1', 'Sheet Digitisation'],
     ['/digitisation/review', 'Review Job'],
     ['/job', /ALL\s*503/i],
-    ['/manual-annotation', 'Manual Annotation'],
+    ['/manual-annotation', 'Editing'],
     ['/species-distribution', 'No published distribution models yet.'],
     ['/plant-details?sheet_id=1', 'Back'],
     ['/settings/profile', 'Profile information'],

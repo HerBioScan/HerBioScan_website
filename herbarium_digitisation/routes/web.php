@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\AdminAccountController;
 use App\Http\Controllers\AdminPipelineSettingsController;
-use App\Http\Controllers\AnnotationBatchController;
 use App\Http\Controllers\AnnotationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DetailsController;
@@ -123,19 +122,12 @@ Route::middleware(['auth', 'botanist'])->group(function () {
     Route::get('/api/labels/history', [LabelController::class, 'history'])->name('labels.history');
     Route::post('/api/labels/history', [LabelController::class, 'logGeneration'])->name('labels.history.store');
 
-    Route::get('/api/annotations/export', [AnnotationController::class, 'export'])->name('annotations.export');
+    Route::get('/api/editing/species', [AnnotationController::class, 'species'])->name('editing.species');
+    Route::get('/api/editing/species/{plant}/sheets', [AnnotationController::class, 'speciesSheets'])->name('editing.species.sheets');
     Route::get('/api/annotations/{annotation}', [AnnotationController::class, 'show'])->name('annotations.show');
-    Route::get('/api/annotations/{annotation}/export', [AnnotationController::class, 'exportOne'])->name('annotations.export.one');
     Route::post('/api/annotations', [AnnotationController::class, 'store'])->middleware('throttle:120,1')->name('annotations.store');
     Route::put('/api/annotations/{annotation}', [AnnotationController::class, 'update'])->middleware('throttle:120,1')->name('annotations.update');
-    Route::delete('/api/annotations/{annotation}', [AnnotationController::class, 'destroy'])->name('annotations.destroy');
 
-    Route::get('/api/annotation-batches', [AnnotationBatchController::class, 'index'])->name('annotation-batches.index');
-    Route::post('/api/annotation-batches', [AnnotationBatchController::class, 'store'])->name('annotation-batches.store');
-    Route::get('/api/annotation-batches/{batch}', [AnnotationBatchController::class, 'show'])->name('annotation-batches.show');
-    Route::get('/api/annotation-batches/{batch}/export', [AnnotationController::class, 'exportBatch'])->name('annotation-batches.export');
-    Route::post('/api/annotation-batches/{batch}/entries', [AnnotationBatchController::class, 'storeEntry'])->middleware('throttle:300,1')->name('annotation-batches.entries.store');
-    Route::delete('/api/annotation-batches/{batch}', [AnnotationBatchController::class, 'destroy'])->name('annotation-batches.destroy');
 });
 
 Route::get('/admin/admin_dashboard', [AdminAccountController::class, 'index'])

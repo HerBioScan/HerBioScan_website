@@ -85,7 +85,6 @@ it('A5: refuses to edit or delete another user\'s standalone annotation', functi
     ]);
     expect($update->status())->toBe(403);
 
-    expect($this->deleteJson("/api/annotations/{$annotation->annotation_id}")->status())->toBe(403);
     expect(OcrAnnotation::find($annotation->annotation_id)?->raw_ocr_text)->toBe('Family: Dipterocarpaceae');
 })->group('security-findings');
 

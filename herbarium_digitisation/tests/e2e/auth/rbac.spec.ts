@@ -9,7 +9,7 @@ const BOTANICAL_APIS = [
     '/api/digitisation/jobs',
     '/api/identification-dashboard',
     '/api/labels/history',
-    '/api/annotation-batches',
+    '/api/editing/species',
     '/herbarium-sheets',
 ];
 

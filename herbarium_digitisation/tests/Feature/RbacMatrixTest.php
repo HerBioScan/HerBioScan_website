@@ -1,7 +1,7 @@
 <?php
 
-use App\Models\AnnotationBatch;
 use App\Models\AuditLog;
+use App\Models\OcrAnnotation;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -12,7 +12,7 @@ it('turns admins away from every botanical area but keeps their own account', fu
     $this->actingAs(User::factory()->create(['role' => 'admin']))->getJson($url)->assertForbidden();
 })->with([
     '/species', '/herbarium-sheets', '/home-data', '/api/digitisation/jobs', '/api/identification-dashboard',
-    '/api/labels/history', '/api/annotation-batches', '/api/annotations/export',
+    '/api/labels/history', '/api/editing/species',
 ]);
 
 it('lets an admin reach the account and admin pages', function () {
@@ -27,19 +27,14 @@ it('fails closed for a role the matrix does not know', function () {
     $this->actingAs(User::factory()->create(['role' => 'something_else']))->getJson('/species')->assertForbidden();
 });
 
-it('gives a senior botanist any batch and a junior only their own', function () {
+it('gives a senior botanist any annotation and a junior only their own', function () {
     $owner = User::factory()->create(['role' => 'junior_botanist']);
-    $batch = AnnotationBatch::create(['name' => 'b', 'total_entries' => 1, 'owner_id' => $owner->user_id]);
-    $url = "/api/annotation-batches/{$batch->batch_id}";
+    $annotation = OcrAnnotation::create(['raw_ocr_text' => 'x', 'edited_details' => [], 'annotator_id' => $owner->user_id]);
+    $url = "/api/annotations/{$annotation->annotation_id}";
 
     $this->actingAs(User::factory()->create(['role' => 'junior_botanist']))->getJson($url)->assertForbidden();
     $this->actingAs(User::factory()->create(['role' => 'senior_botanist']))->getJson($url)->assertOk();
     $this->actingAs($owner)->getJson($url)->assertOk();
-
-    $this->actingAs(User::factory()->create(['role' => 'senior_botanist']))
-        ->getJson('/api/annotation-batches')->assertJsonCount(1, 'batches');
-    $this->actingAs(User::factory()->create(['role' => 'junior_botanist']))
-        ->getJson('/api/annotation-batches')->assertJsonCount(0, 'batches');
 });
 
 // Rule 1, deny by default: a signed-in route needs an explicit role gate. Only Own Account may be auth-only.
