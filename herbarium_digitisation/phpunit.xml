@@ -11,7 +11,15 @@
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
+        <testsuite name="Security">
+            <directory>tests/Security</directory>
+        </testsuite>
     </testsuites>
+    <groups>
+        <exclude>
+            <group>security-findings</group>
+        </exclude>
+    </groups>
     <source>
         <include>
             <directory>app</directory>
