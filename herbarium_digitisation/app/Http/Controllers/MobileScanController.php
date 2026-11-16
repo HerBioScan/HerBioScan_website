@@ -108,7 +108,7 @@ class MobileScanController extends Controller
     {
         $userId = $request->query('uid') !== null ? (int) $request->query('uid') : null;
         if ($userId === null) {
-            return response()->json(['message' => 'Missing user context.'], 422);
+            return response()->json(['message' => __('Missing user context.')], 422);
         }
 
         $validator = Validator::make($request->all(), [
@@ -118,7 +118,7 @@ class MobileScanController extends Controller
         ]);
 
         if ($validator->fails()) {
-            return response()->json(['message' => 'Invalid status payload.'], 422);
+            return response()->json(['message' => __('Invalid status payload.')], 422);
         }
 
         $thumbnailDataUri = null;

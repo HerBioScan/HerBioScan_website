@@ -270,13 +270,13 @@ class DigitisationController extends Controller
 
         if ($request->expectsJson()) {
             return response()->json([
-                'message' => "Upload received for '{$job->job_name}'. Quality check is in progress.",
+                'message' => __("Upload received for ':name'. Quality check is in progress.", ['name' => $job->job_name]),
                 'job_id' => $job->external_job_id,
             ]);
         }
 
         return redirect()->route('digitisation')
-            ->with('success', "Upload received for '{$job->job_name}'. Quality check is in progress.");
+            ->with('success', __("Upload received for ':name'. Quality check is in progress.", ['name' => $job->job_name]));
     }
 
     /**
@@ -290,7 +290,7 @@ class DigitisationController extends Controller
 
         if (!$job) {
             return response()->json([
-                'message' => 'Digitisation job not found.',
+                'message' => __('Digitisation job not found.'),
             ], 404);
         }
 
@@ -384,7 +384,7 @@ class DigitisationController extends Controller
         $job = ExtractJob::visibleTo(auth()->user())->where('external_job_id', $externalJobId)->first();
 
         if (!$job) {
-            return response()->json(['message' => 'Digitisation job not found.'], 404);
+            return response()->json(['message' => __('Digitisation job not found.')], 404);
         }
 
         $isPendingReview = $job->iqc_status === 'completed'
@@ -392,7 +392,7 @@ class DigitisationController extends Controller
             && !str_contains((string) $job->progress_step, 'submitted');
 
         if (!$isPendingReview) {
-            return response()->json(['message' => 'Only jobs pending review can be removed.'], 422);
+            return response()->json(['message' => __('Only jobs pending review can be removed.')], 422);
         }
 
         $images = $job->images()->get(['stored_path', 'upright_path', 'thumbnail_path', 'corrected_path']);
@@ -419,7 +419,7 @@ class DigitisationController extends Controller
             }
         }
 
-        return response()->json(['message' => 'Job removed.']);
+        return response()->json(['message' => __('Job removed.')]);
     }
 
     /**
@@ -433,7 +433,7 @@ class DigitisationController extends Controller
 
         if (!$job) {
             return response()->json([
-                'message' => 'Digitisation job not found.',
+                'message' => __('Digitisation job not found.'),
             ], 404);
         }
 
@@ -442,7 +442,7 @@ class DigitisationController extends Controller
 
         if (!$retryOcr && !$retryHerbascan) {
             return response()->json([
-                'message' => 'Only failed or stuck jobs can be retried.',
+                'message' => __('Only failed or stuck jobs can be retried.'),
             ], 422);
         }
 
@@ -505,19 +505,19 @@ class DigitisationController extends Controller
 
         if (!$job) {
             return response()->json([
-                'message' => 'Digitisation job not found.',
+                'message' => __('Digitisation job not found.'),
             ], 404);
         }
 
         if ($job->iqc_status !== 'completed') {
             return response()->json([
-                'message' => 'Quality check is not completed yet.',
+                'message' => __('Quality check is not completed yet.'),
             ], 422);
         }
 
         if (str_contains((string) $job->progress_step, 'submitted')) {
             return response()->json([
-                'message' => 'This batch has already been submitted.',
+                'message' => __('This batch has already been submitted.'),
             ], 200);
         }
 
@@ -557,7 +557,7 @@ class DigitisationController extends Controller
 
         if ($acceptedImages === []) {
             return response()->json([
-                'message' => 'No accepted images are available for submission.',
+                'message' => __('No accepted images are available for submission.'),
             ], 422);
         }
 
@@ -679,7 +679,7 @@ class DigitisationController extends Controller
 
         if (!$job) {
             return response()->json([
-                'message' => 'Digitisation job not found.',
+                'message' => __('Digitisation job not found.'),
             ], 404);
         }
 
@@ -762,7 +762,7 @@ class DigitisationController extends Controller
 
         if (!$job) {
             return response()->json([
-                'message' => 'Digitisation job not found.',
+                'message' => __('Digitisation job not found.'),
             ], 404);
         }
 
@@ -906,14 +906,14 @@ class DigitisationController extends Controller
 
         if (!$job) {
             return response()->json([
-                'message' => 'Digitisation job not found.',
+                'message' => __('Digitisation job not found.'),
             ], 404);
         }
 
         $artifact = $job->artifacts()->where('artifact_id', $artifactId)->first();
         if (!$artifact || !$artifact->isStored()) {
             return response()->json([
-                'message' => 'Segmented artefact not available.',
+                'message' => __('Segmented artefact not available.'),
             ], 404);
         }
 
@@ -922,14 +922,14 @@ class DigitisationController extends Controller
 
         if (!$disk->exists($path)) {
             return response()->json([
-                'message' => 'Segmented artefact file is missing on disk.',
+                'message' => __('Segmented artefact file is missing on disk.'),
             ], 404);
         }
 
         $stream = $disk->readStream($path);
         if (!is_resource($stream)) {
             return response()->json([
-                'message' => 'Failed to read segmented artefact file.',
+                'message' => __('Failed to read segmented artefact file.'),
             ], 500);
         }
 
@@ -952,20 +952,20 @@ class DigitisationController extends Controller
 
         if (!$job) {
             return response()->json([
-                'message' => 'Digitisation job not found.',
+                'message' => __('Digitisation job not found.'),
             ], 404);
         }
 
         $image = $job->images()->where('image_id', $imageId)->first();
         if (!$image) {
             return response()->json([
-                'message' => 'Image not found for this job.',
+                'message' => __('Image not found for this job.'),
             ], 404);
         }
 
         if (!is_string($image->stored_path) || $image->stored_path === '') {
             return response()->json([
-                'message' => 'Image path is not available.',
+                'message' => __('Image path is not available.'),
             ], 422);
         }
 
@@ -978,7 +978,7 @@ class DigitisationController extends Controller
             }
 
             return response()->json([
-                'message' => 'Image file is missing on disk.',
+                'message' => __('Image file is missing on disk.'),
             ], 404);
         }
 
@@ -1000,14 +1000,14 @@ class DigitisationController extends Controller
 
         if (!$job) {
             return response()->json([
-                'message' => 'Digitisation job not found.',
+                'message' => __('Digitisation job not found.'),
             ], 404);
         }
 
         $image = $job->images()->where('image_id', $imageId)->first();
         if (!$image || $image->cc_decision !== 'corrected' || !is_string($image->corrected_path) || $image->corrected_path === '') {
             return response()->json([
-                'message' => 'Colour-corrected image not available.',
+                'message' => __('Colour-corrected image not available.'),
             ], 404);
         }
 
@@ -1016,14 +1016,14 @@ class DigitisationController extends Controller
 
         if (!$disk->exists($path)) {
             return response()->json([
-                'message' => 'Colour-corrected image file is missing on disk.',
+                'message' => __('Colour-corrected image file is missing on disk.'),
             ], 404);
         }
 
         $stream = $disk->readStream($path);
         if (!is_resource($stream)) {
             return response()->json([
-                'message' => 'Failed to read colour-corrected image file.',
+                'message' => __('Failed to read colour-corrected image file.'),
             ], 500);
         }
 
@@ -1046,7 +1046,7 @@ class DigitisationController extends Controller
 
         if ($validator->fails()) {
             return response()->json([
-                'message' => 'Invalid details payload.',
+                'message' => __('Invalid details payload.'),
                 'errors' => $validator->errors(),
             ], 422);
         }
@@ -1055,14 +1055,14 @@ class DigitisationController extends Controller
 
         if (!$job) {
             return response()->json([
-                'message' => 'Digitisation job not found.',
+                'message' => __('Digitisation job not found.'),
             ], 404);
         }
 
         $image = $job->images()->where('image_id', $imageId)->first();
         if (!$image) {
             return response()->json([
-                'message' => 'Image not found for this job.',
+                'message' => __('Image not found for this job.'),
             ], 404);
         }
 
@@ -1080,7 +1080,7 @@ class DigitisationController extends Controller
         $published = $this->herbariumSheets->publishFromImage($image, $editable);
 
         return response()->json([
-            'message' => 'Image details saved.',
+            'message' => __('Image details saved.'),
             'image_id' => $image->image_id,
             'editable_details' => $editable,
             'llm_verified' => $current,
@@ -1098,7 +1098,7 @@ class DigitisationController extends Controller
 
         if ($validator->fails()) {
             return response()->json([
-                'message' => 'Invalid correction payload.',
+                'message' => __('Invalid correction payload.'),
                 'errors'  => $validator->errors(),
             ], 422);
         }
@@ -1106,12 +1106,12 @@ class DigitisationController extends Controller
         $job = ExtractJob::visibleTo(auth()->user())->where('external_job_id', $externalJobId)->first();
 
         if (!$job) {
-            return response()->json(['message' => 'Digitisation job not found.'], 404);
+            return response()->json(['message' => __('Digitisation job not found.')], 404);
         }
 
         $image = $job->images()->where('image_id', $imageId)->first();
         if (!$image) {
-            return response()->json(['message' => 'Image not found for this job.'], 404);
+            return response()->json(['message' => __('Image not found for this job.')], 404);
         }
 
         $updates = [];
@@ -1120,7 +1120,7 @@ class DigitisationController extends Controller
             // HerbaScan's components are in the frame of the rotation baked in at submission.
             if (str_contains((string) $job->progress_step, 'submitted')) {
                 return response()->json([
-                    'message' => "Rotation can't change after the batch is submitted.",
+                    'message' => __("Rotation can't change after the batch is submitted."),
                 ], 422);
             }
 
@@ -1136,7 +1136,7 @@ class DigitisationController extends Controller
         }
 
         return response()->json([
-            'message'             => 'Image correction saved.',
+            'message'             => __('Image correction saved.'),
             'image_id'            => $image->image_id,
             'manual_rotation'     => $image->manual_rotation,
             'override_decision'   => $image->user_override_decision,
@@ -1149,12 +1149,12 @@ class DigitisationController extends Controller
         $job = ExtractJob::visibleTo(auth()->user())->where('external_job_id', $externalJobId)->first();
 
         if (!$job) {
-            return response()->json(['message' => 'Digitisation job not found.'], 404);
+            return response()->json(['message' => __('Digitisation job not found.')], 404);
         }
 
         $image = $job->images()->where('image_id', $imageId)->first();
         if (!$image) {
-            return response()->json(['message' => 'Image not found for this job.'], 404);
+            return response()->json(['message' => __('Image not found for this job.')], 404);
         }
 
         $removed = $this->herbariumSheets->removeForImage($image);

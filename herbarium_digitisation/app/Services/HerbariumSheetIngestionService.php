@@ -78,7 +78,7 @@ class HerbariumSheetIngestionService
 
         return ['sheet' => $sheet, 'warning' => $species ? null : (
             $speciesQuery !== ''
-                ? "Species \"{$speciesQuery}\" was not recognised in the World Flora Online registry. The sheet was still saved, but its species field needs to be set manually."
+                ? __('Species ":name" was not recognised in the World Flora Online registry. The sheet was still saved, but its species field needs to be set manually.', ['name' => $speciesQuery])
                 : null
         )];
     }

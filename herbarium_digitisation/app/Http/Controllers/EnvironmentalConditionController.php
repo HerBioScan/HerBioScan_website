@@ -46,7 +46,7 @@ class EnvironmentalConditionController extends Controller
         $lookup = $this->cachedLookupFiles();
         if ($lookup === null) {
             return response()->json([
-                'error' => 'Environmental data is not published yet (run scripts/export_env_lookup.py then sdm:publish in sdm_pipeline).',
+                'error' => __('Environmental data is not published yet (run scripts/export_env_lookup.py then sdm:publish in sdm_pipeline).'),
             ], 500);
         }
 
@@ -54,7 +54,7 @@ class EnvironmentalConditionController extends Controller
 
         $values = $this->readCell($binPath, $sidecar, (float) $validated['lat'], (float) $validated['lng']);
         if ($values === null) {
-            return response()->json(['error' => 'No environmental data at this location (outside the study area).'], 422);
+            return response()->json(['error' => __('No environmental data at this location (outside the study area).')], 422);
         }
 
         $variables = [];

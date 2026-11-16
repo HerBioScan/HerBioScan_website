@@ -123,13 +123,13 @@ class DetailsController extends Controller
             ->value('sheet_uncorrected_path');
 
         if (!is_string($path) || $path === '') {
-            return response()->json(['message' => 'Original image not available.'], 404);
+            return response()->json(['message' => __('Original image not available.')], 404);
         }
 
         $absolutePath = $uploadStorage->absolutePath($path);
 
         if (!file_exists($absolutePath)) {
-            return response()->json(['message' => 'Original image file is missing on disk.'], 404);
+            return response()->json(['message' => __('Original image file is missing on disk.')], 404);
         }
 
         return response()->file($absolutePath, [

@@ -18,13 +18,13 @@ class ImageCorrectionController extends Controller
         $job = ExtractJob::where('external_job_id', $externalJobId)->first();
 
         if (!$job) {
-            return response()->json(['message' => 'Digitisation job not found.'], 404);
+            return response()->json(['message' => __('Digitisation job not found.')], 404);
         }
 
         $image = $job->images()->where('image_id', $imageId)->first();
 
         if (!$image) {
-            return response()->json(['message' => 'Image not found for this job.'], 404);
+            return response()->json(['message' => __('Image not found for this job.')], 404);
         }
 
         $updates = [];

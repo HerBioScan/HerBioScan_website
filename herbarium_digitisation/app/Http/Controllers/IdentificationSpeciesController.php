@@ -15,7 +15,7 @@ class IdentificationSpeciesController extends Controller
     {
         if (!$this->catalog->exists()) {
             return response()->json([
-                'error' => 'Species file not found.',
+                'error' => __('Species file not found.'),
             ], 404);
         }
 

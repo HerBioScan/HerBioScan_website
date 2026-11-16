@@ -36,7 +36,7 @@ class PredictController extends Controller
             Log::error('Identification upload failed: could not write image to s3 disk');
 
             return response()->json([
-                'error' => 'Image storage is unavailable (upload failed). Please try again later.',
+                'error' => __('Image storage is unavailable (upload failed). Please try again later.'),
             ], 503);
         }
 
@@ -68,7 +68,7 @@ class PredictController extends Controller
 
         if ($identification->status !== 'failed' && !$identification->is_stuck) {
             return response()->json([
-                'error' => 'Only failed or stuck jobs can be retried.',
+                'error' => __('Only failed or stuck jobs can be retried.'),
             ], 422);
         }
 
@@ -143,7 +143,7 @@ class PredictController extends Controller
         if ($job->is_corrected && ! Auth::user()->canChangeConfirmedSpecies()) {
             return response()->json([
                 'success' => false,
-                'error' => 'Only senior botanists or admins can change a confirmed species.',
+                'error' => __('Only senior botanists or admins can change a confirmed species.'),
             ], 403);
         }
 
@@ -155,7 +155,7 @@ class PredictController extends Controller
         if ($resolution === null) {
             return response()->json([
                 'success' => false,
-                'error' => 'Species name not recognised in the World Flora Online registry.',
+                'error' => __('Species name not recognised in the World Flora Online registry.'),
             ], 422);
         }
 
