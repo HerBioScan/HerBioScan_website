@@ -849,6 +849,10 @@ export const ms: Dictionary = {
     annotate: {
         subtitle: 'Pilih spesies dan spesimen, kemudian sunting metadatanya atau semak segmentasinya',
         picker: {
+            recentAdded: 'Baru ditambah',
+            recentEdited: 'Baru disunting',
+            addedOn: 'Ditambah {{date}}',
+            editedBy: 'Disunting oleh {{name}}',
             stepsLabel: 'Langkah',
             step1: 'Pilih spesies',
             step2: 'Pilih helaian spesimen',

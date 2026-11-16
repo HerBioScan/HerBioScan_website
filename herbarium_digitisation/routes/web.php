@@ -123,6 +123,7 @@ Route::middleware(['auth', 'botanist'])->group(function () {
     Route::post('/api/labels/history', [LabelController::class, 'logGeneration'])->name('labels.history.store');
 
     Route::get('/api/editing/species', [AnnotationController::class, 'species'])->name('editing.species');
+    Route::get('/api/editing/recent', [AnnotationController::class, 'recent'])->name('editing.recent');
     Route::get('/api/editing/species/{plant}/sheets', [AnnotationController::class, 'speciesSheets'])->name('editing.species.sheets');
     Route::get('/api/annotations/{annotation}', [AnnotationController::class, 'show'])->name('annotations.show');
     Route::post('/api/annotations', [AnnotationController::class, 'store'])->middleware('throttle:120,1')->name('annotations.store');

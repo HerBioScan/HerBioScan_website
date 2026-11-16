@@ -17,6 +17,8 @@ use Inertia\Response;
 
 class AnnotationController extends Controller
 {
+    private const RECENT_LIMIT = 5;
+
     /**
      * The Editing page: a species/specimen picker, or - with ?sheet_id= - the
      * editor opened on that sheet.
@@ -65,36 +67,57 @@ class AnnotationController extends Controller
      */
     public function speciesSheets(Request $request, int $plant): JsonResponse
     {
-        $user = $request->user();
-
         $sheets = HerbariumSheets::query()
             ->where('plant_id', $plant)
-            ->with('sourceImage.job')
+            ->with(['sourceImage.job', 'lastAnnotatedBy:user_id,name'])
             ->orderByDesc('created_at')
             ->orderByDesc('sheet_id')
             ->get();
 
-        return response()->json($sheets->map(function (HerbariumSheets $sheet) use ($user) {
-            $image = $sheet->sourceImage;
-            $job = $image?->job;
-            $reviewable = $image?->components_imported_at !== null && $job?->isViewableBy($user);
+        return response()->json($sheets->map(fn (HerbariumSheets $sheet) => $this->sheetPayload($sheet, $request->user()))->values());
+    }
 
-            return [
-                'sheet_id'         => $sheet->sheet_id,
-                'scientific_name'  => $sheet->scientific_name,
-                'collector_name'   => $sheet->collector_name,
-                'locality'         => $sheet->locality,
-                'country'          => $sheet->country,
-                'collection_date'  => $sheet->collection_date?->toIso8601String(),
-                // Same fallback as the editor: no generated thumbnail -> the sheet's full image.
-                'thumbnail_url'    => ($thumb = $sheet->sheet_thumbnail_path ?? $sheet->sheet_original_path ?? $sheet->sheet_image_path)
-                    ? Storage::disk('s3')->temporaryUrl($thumb, now()->addMinutes(15))
-                    : null,
-                'segmentation_url' => $reviewable
-                    ? route('segmentation.review', ['externalJobId' => $job->external_job_id, 'image' => $image->image_id])
-                    : null,
-            ];
-        })->values());
+    /**
+     * The picker's "recently added" (newest sheets) and "recently edited"
+     * (last saved through the editor) shortcuts.
+     */
+    public function recent(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $base = fn () => HerbariumSheets::query()->with(['sourceImage.job', 'lastAnnotatedBy:user_id,name'])->limit(self::RECENT_LIMIT);
+
+        return response()->json([
+            'added'  => $base()->orderByDesc('created_at')->orderByDesc('sheet_id')->get()
+                ->map(fn (HerbariumSheets $sheet) => $this->sheetPayload($sheet, $user))->values(),
+            'edited' => $base()->whereNotNull('last_annotated_at')->orderByDesc('last_annotated_at')->get()
+                ->map(fn (HerbariumSheets $sheet) => $this->sheetPayload($sheet, $user))->values(),
+        ]);
+    }
+
+    private function sheetPayload(HerbariumSheets $sheet, $user): array
+    {
+        $image = $sheet->sourceImage;
+        $job = $image?->job;
+        $reviewable = $image?->components_imported_at !== null && $job?->isViewableBy($user);
+
+        return [
+            'sheet_id'              => $sheet->sheet_id,
+            'scientific_name'       => $sheet->scientific_name,
+            'collector_name'        => $sheet->collector_name,
+            'locality'              => $sheet->locality,
+            'country'               => $sheet->country,
+            'collection_date'       => $sheet->collection_date?->toIso8601String(),
+            'created_at'            => $sheet->created_at?->toIso8601String(),
+            'last_annotated_at'     => $sheet->last_annotated_at?->toIso8601String(),
+            'last_annotated_by_name' => $sheet->lastAnnotatedBy?->name,
+            // Same fallback as the editor: no generated thumbnail -> the sheet's full image.
+            'thumbnail_url'         => ($thumb = $sheet->sheet_thumbnail_path ?? $sheet->sheet_original_path ?? $sheet->sheet_image_path)
+                ? Storage::disk('s3')->temporaryUrl($thumb, now()->addMinutes(15))
+                : null,
+            'segmentation_url'      => $reviewable
+                ? route('segmentation.review', ['externalJobId' => $job->external_job_id, 'image' => $image->image_id])
+                : null,
+        ];
     }
 
     /**

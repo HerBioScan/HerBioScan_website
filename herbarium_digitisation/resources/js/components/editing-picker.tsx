@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { Check, FilePenLine, ImageOff, Leaf, ScanSearch, Search, X } from 'lucide-react';
+import type React from 'react';
 import { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { useTranslation } from '@/lib/i18n';
@@ -23,6 +24,9 @@ type SheetOption = {
     locality: string | null;
     country: string | null;
     collection_date: string | null;
+    created_at: string | null;
+    last_annotated_at: string | null;
+    last_annotated_by_name: string | null;
     thumbnail_url: string | null;
     segmentation_url: string | null;
 };
@@ -211,8 +215,10 @@ const SheetCard = styled.button<{ $on: boolean }>`
         font-weight: 700;
         font-size: ${typography.sizes.small};
         overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        word-break: break-word;
     }
 
     .meta {
@@ -342,6 +348,48 @@ const Muted = styled.p`
     color: ${(p) => p.theme.mutedText};
 `;
 
+type Recent = { added: SheetOption[]; edited: SheetOption[] };
+
+const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : '—');
+
+type CardProps = {
+    sheet: SheetOption;
+    on: boolean;
+    onSelect: () => void;
+    title: string;
+    lines: string[];
+    badge?: React.ReactNode;
+};
+
+/** One selectable specimen card; the caller decides which lines to show. */
+function SheetCardView({ sheet, on, onSelect, title, lines, badge }: CardProps) {
+    return (
+        <SheetCard type="button" $on={on} aria-pressed={on} onClick={onSelect}>
+            {sheet.thumbnail_url ? (
+                <img className="thumb" src={sheet.thumbnail_url} alt="" loading="lazy" />
+            ) : (
+                <div className="thumb">
+                    <ImageOff size={28} />
+                </div>
+            )}
+            {on && (
+                <span className="tick">
+                    <Check size={14} />
+                </span>
+            )}
+            <div className="body">
+                <span className="name">{title}</span>
+                {lines.map((line, i) => (
+                    <span key={i} className="meta">
+                        {line}
+                    </span>
+                ))}
+                {badge}
+            </div>
+        </SheetCard>
+    );
+}
+
 async function getJson<T>(url: string): Promise<T> {
     const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
     if (!response.ok) throw new Error(String(response.status));
@@ -356,10 +404,17 @@ export function EditingPicker() {
     const [open, setOpen] = useState(false);
     const [species, setSpecies] = useState<SpeciesOption | null>(null);
     const [sheets, setSheets] = useState<SheetOption[] | null>(null);
-    const [sheetId, setSheetId] = useState<number | null>(null);
+    const [selected, setSelected] = useState<SheetOption | null>(null);
+    const [recent, setRecent] = useState<Recent | null>(null);
     const [failed, setFailed] = useState(false);
     // The first page of species, kept for the "browse" chips shown before anything is typed.
     const [browse, setBrowse] = useState<SpeciesOption[]>([]);
+
+    useEffect(() => {
+        getJson<Recent>('/api/editing/recent')
+            .then(setRecent)
+            .catch(() => setRecent(null));
+    }, []);
 
     useEffect(() => {
         // ponytail: no abort on stale responses; a slow earlier request can overwrite a later one's list
@@ -380,12 +435,12 @@ export function EditingPicker() {
         setSpecies(option);
         setQuery(option.scientific_name);
         setSheets(null);
-        setSheetId(null);
+        setSelected(null);
         getJson<SheetOption[]>(`/api/editing/species/${option.plant_id}/sheets`)
             .then((list) => {
                 setSheets(list);
                 setFailed(false);
-                if (list.length === 1) setSheetId(list[0].sheet_id);
+                if (list.length === 1) setSelected(list[0]);
             })
             .catch(() => setFailed(true));
     };
@@ -394,10 +449,11 @@ export function EditingPicker() {
         setQuery('');
         setSpecies(null);
         setSheets(null);
-        setSheetId(null);
+        setSelected(null);
     };
 
-    const chosen = sheets?.find((s) => s.sheet_id === sheetId) ?? null;
+    const chosen = selected;
+    const hasRecent = (recent?.added.length ?? 0) + (recent?.edited.length ?? 0) > 0;
     const stepState = (n: 1 | 2 | 3) => {
         const at = chosen ? 3 : species ? 2 : 1;
         return n < at ? 'done' : n === at ? 'now' : 'todo';
@@ -469,7 +525,49 @@ export function EditingPicker() {
 
                     {failed && <Muted role="alert">{t('annotate.picker.loadFailed')}</Muted>}
 
-                    {!species && (
+                    {!species && hasRecent && recent && (
+                        <>
+                            {recent.added.length > 0 && (
+                                <div>
+                                    <Label>{t('annotate.picker.recentAdded')}</Label>
+                                    <SheetGrid style={{ maxHeight: 'none', gridTemplateColumns: 'repeat(auto-fill, minmax(7rem, 1fr))' }}>
+                                        {recent.added.map((s) => (
+                                            <SheetCardView
+                                                key={s.sheet_id}
+                                                sheet={s}
+                                                on={s.sheet_id === selected?.sheet_id}
+                                                onSelect={() => setSelected(s)}
+                                                title={s.scientific_name ?? t('common.unknown')}
+                                                lines={[t('annotate.picker.addedOn', { date: date(s.created_at) })]}
+                                            />
+                                        ))}
+                                    </SheetGrid>
+                                </div>
+                            )}
+                            {recent.edited.length > 0 && (
+                                <div>
+                                    <Label>{t('annotate.picker.recentEdited')}</Label>
+                                    <SheetGrid style={{ maxHeight: 'none', gridTemplateColumns: 'repeat(auto-fill, minmax(7rem, 1fr))' }}>
+                                        {recent.edited.map((s) => (
+                                            <SheetCardView
+                                                key={s.sheet_id}
+                                                sheet={s}
+                                                on={s.sheet_id === selected?.sheet_id}
+                                                onSelect={() => setSelected(s)}
+                                                title={s.scientific_name ?? t('common.unknown')}
+                                                lines={[
+                                                    s.last_annotated_by_name ? t('annotate.picker.editedBy', { name: s.last_annotated_by_name }) : '',
+                                                    date(s.last_annotated_at),
+                                                ].filter(Boolean)}
+                                            />
+                                        ))}
+                                    </SheetGrid>
+                                </div>
+                            )}
+                        </>
+                    )}
+
+                    {!species && !hasRecent && (
                         <Placeholder>
                             <Leaf size={36} />
                             <strong>{t('annotate.picker.emptyTitle')}</strong>
@@ -487,28 +585,19 @@ export function EditingPicker() {
                             ) : (
                                 <SheetGrid>
                                     {sheets.map((s) => (
-                                        <SheetCard key={s.sheet_id} type="button" $on={s.sheet_id === sheetId} aria-pressed={s.sheet_id === sheetId} onClick={() => setSheetId(s.sheet_id)}>
-                                            {s.thumbnail_url ? (
-                                                <img className="thumb" src={s.thumbnail_url} alt="" loading="lazy" />
-                                            ) : (
-                                                <div className="thumb">
-                                                    <ImageOff size={28} />
-                                                </div>
-                                            )}
-                                            {s.sheet_id === sheetId && (
-                                                <span className="tick">
-                                                    <Check size={14} />
-                                                </span>
-                                            )}
-                                            <div className="body">
-                                                <span className="name">{s.collector_name ?? t('common.unknown')}</span>
-                                                <span className="meta">{[s.locality, s.country].filter(Boolean).join(', ') || '—'}</span>
-                                                <span className="meta">{s.collection_date ? new Date(s.collection_date).toLocaleDateString() : '—'}</span>
+                                        <SheetCardView
+                                            key={s.sheet_id}
+                                            sheet={s}
+                                            on={s.sheet_id === selected?.sheet_id}
+                                            onSelect={() => setSelected(s)}
+                                            title={s.collector_name ?? t('common.unknown')}
+                                            lines={[[s.locality, s.country].filter(Boolean).join(', ') || '—', date(s.collection_date)]}
+                                            badge={
                                                 <Badge $on={s.segmentation_url !== null}>
                                                     {s.segmentation_url !== null ? t('annotate.picker.hasSegmentation') : t('annotate.picker.noSegmentation')}
                                                 </Badge>
-                                            </div>
-                                        </SheetCard>
+                                            }
+                                        />
                                     ))}
                                 </SheetGrid>
                             )}

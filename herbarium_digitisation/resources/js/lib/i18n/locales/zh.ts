@@ -817,6 +817,10 @@ export const zh: Dictionary = {
     annotate: {
         subtitle: '选择物种和标本，然后编辑其元数据或复核其分割结果',
         picker: {
+            recentAdded: '最近添加',
+            recentEdited: '最近编辑',
+            addedOn: '添加于 {{date}}',
+            editedBy: '编辑者：{{name}}',
             stepsLabel: '步骤',
             step1: '选择物种',
             step2: '选择标本台纸',

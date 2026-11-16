@@ -836,6 +836,10 @@ export const en = {
     annotate: {
         subtitle: 'Pick a species and specimen, then edit its metadata or review its segmentation',
         picker: {
+            recentAdded: 'Recently added',
+            recentEdited: 'Recently edited',
+            addedOn: 'Added {{date}}',
+            editedBy: 'Edited by {{name}}',
             stepsLabel: 'Steps',
             step1: 'Pick a species',
             step2: 'Choose a specimen sheet',
