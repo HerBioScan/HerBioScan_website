@@ -4,6 +4,7 @@ import styled from 'styled-components';
 import { SUPPORTED_LOCALES, useLocale } from '@/hooks/use-locale';
 import type { Locale } from '@/hooks/use-locale';
 import { typography } from '@/styles/shared';
+import { useTranslation } from '@/lib/i18n';
 
 const LOCALE_LABELS: Record<Locale, string> = {
     en: 'EN',
@@ -73,9 +74,10 @@ export function useChangeLocale() {
 
 export function LanguageSwitcher() {
     const { locale, changeLocale } = useChangeLocale();
+    const { t } = useTranslation();
 
     return (
-        <Toggle role="group" aria-label="Language">
+        <Toggle role="group" aria-label={t('nav.language')}>
             {SUPPORTED_LOCALES.map((code) => (
                 <Option
                     key={code}

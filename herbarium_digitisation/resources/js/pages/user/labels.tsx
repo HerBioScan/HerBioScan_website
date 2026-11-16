@@ -761,7 +761,7 @@ export default function LabelsPage() {
                             aria-label={t('labels.chooseSpecimenTitle')}
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <ModalClose type="button" aria-label="Close" onClick={() => setIsPickerOpen(false)}>
+                            <ModalClose type="button" aria-label={t('common.close')} onClick={() => setIsPickerOpen(false)}>
                                 <X size={20} />
                             </ModalClose>
                             <CardTitle $tone="accent">{t('labels.chooseSpecimenTitle')}</CardTitle>

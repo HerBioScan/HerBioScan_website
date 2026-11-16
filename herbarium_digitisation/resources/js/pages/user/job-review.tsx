@@ -13,6 +13,7 @@ import {
 } from '@/styles/shared';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
+import type { TranslateFn } from '@/lib/i18n';
 
 type ReviewImage = {
     image_id: number;
@@ -43,23 +44,23 @@ type JobStatus = {
     images: ReviewImage[];
 };
 
-function iqcLabel(image: ReviewImage, iqcEnabled: boolean): string {
-    if (!iqcEnabled) return 'IQC: disabled by admin (auto-accepted)';
-    return `IQC: ${image.iqc_decision ?? image.iqc_status}`;
+function iqcLabel(image: ReviewImage, iqcEnabled: boolean, t: TranslateFn): string {
+    if (!iqcEnabled) return t('jobReview.iqcOff');
+    return t('jobReview.iqcValue', { value: image.iqc_decision ?? image.iqc_status ?? '' });
 }
 
-function ccLabel(image: ReviewImage, ccEnabled: boolean): string {
-    if (!ccEnabled) return 'Colour correction: disabled by admin';
-    if (!image.accepted_for_submission) return 'Colour correction: n/a (image not accepted)';
+function ccLabel(image: ReviewImage, ccEnabled: boolean, t: TranslateFn): string {
+    if (!ccEnabled) return t('jobReview.ccOff');
+    if (!image.accepted_for_submission) return t('jobReview.ccNotAccepted');
     switch (image.cc_decision) {
         case 'corrected':
-            return 'Colour correction: ✓ corrected';
+            return t('jobReview.ccCorrected');
         case 'skipped':
-            return 'Colour correction: skipped (no colour card detected)';
+            return t('jobReview.ccSkipped');
         case 'failed':
-            return 'Colour correction: failed';
+            return t('jobReview.ccFailed');
         default:
-            return `Colour correction: ${image.cc_status ?? 'pending'}`;
+            return t('jobReview.ccValue', { value: image.cc_status ?? t('jobReview.pending') });
     }
 }
 
@@ -90,8 +91,8 @@ const ReasonText = styled.p`
 `;
 
 export default function JobReview() {
-    const jobId = new URLSearchParams(window.location.search).get('job_id');
     const { t } = useTranslation();
+    const jobId = new URLSearchParams(window.location.search).get('job_id');
 
     const [data, setData] = useState<JobStatus | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -157,7 +158,7 @@ export default function JobReview() {
                 `/digitisation1?job_id=${encodeURIComponent(jobId)}`,
             );
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Submit failed.');
+            setError(err instanceof Error ? err.message : t('jobReview.submitFailed'));
             setSubmitting(false);
         }
     };
@@ -168,9 +169,9 @@ export default function JobReview() {
                 <AppSidebar />
                 <MainContent>
                     <Header>
-                        <h1>Review Job</h1>
+                        <h1>{t('jobReview.title')}</h1>
                     </Header>
-                    <p>No job specified.</p>
+                    <p>{t('jobReview.noJob')}</p>
                 </MainContent>
             </PageContainer>
         );
@@ -186,29 +187,27 @@ export default function JobReview() {
         <PageContainer>
             <AppSidebar />
             <MainContent>
-                <Header>
                 <BackLink href="/job" style={{ marginBottom: '0.5rem' }}>
                     {t('common.backTo', { page: t('job.title') })}
                 </BackLink>
-                    <h1>Review Job</h1>
+                <Header>
+                    <h1>{t('jobReview.title')}</h1>
                     <p>
-                        Quality check status:{' '}
+                        {t('jobReview.qcStatus')}{' '}
                         <StatusBadge
                             $inline
                             $tone={iqcDone ? 'ready' : 'processing'}
                         >
-                            {data?.iqc_status ?? 'loading…'}
+                            {data?.iqc_status ?? t('jobReview.loading')}
                         </StatusBadge>
-                        {!iqcEnabled && ' (IQC disabled by admin)'}
-                        {!ccEnabled && ' (Colour correction disabled by admin)'}
+                        {!iqcEnabled && t('jobReview.iqcDisabledNote')}
+                        {!ccEnabled && t('jobReview.ccDisabledNote')}
                     </p>
                 </Header>
 
                 {!iqcDone && (
                     <p>
-                        Quality check is still running — images will appear
-                        here as they finish. This page refreshes
-                        automatically.
+                        {t('jobReview.stillRunning')}
                     </p>
                 )}
 
@@ -217,17 +216,17 @@ export default function JobReview() {
                         <ImgCard key={image.image_id}>
                             <Thumb
                                 src={`/api/digitisation/jobs/${encodeURIComponent(jobId)}/images/${image.image_id}/preview`}
-                                alt={image.original_filename ?? 'specimen'}
+                                alt={image.original_filename ?? t('jobReview.specimenAlt')}
                             />
                             <strong>
                                 {image.original_filename ?? `#${image.image_id}`}
                             </strong>
                             <ReasonText>
-                                {iqcLabel(image, iqcEnabled)}
+                                {iqcLabel(image, iqcEnabled, t)}
                                 {iqcEnabled &&
                                     image.user_override_decision ===
                                         'accept' &&
-                                    ' (manually accepted)'}
+                                    t('jobReview.manuallyAccepted')}
                             </ReasonText>
                             {iqcEnabled &&
                                 image.iqc_reasons?.map((reason, i) => (
@@ -236,7 +235,7 @@ export default function JobReview() {
                                     </ReasonText>
                                 ))}
                             <ReasonText>
-                                {ccLabel(image, ccEnabled)}
+                                {ccLabel(image, ccEnabled, t)}
                             </ReasonText>
                             {image.cc_reasons?.map((reason, i) => (
                                 <ReasonText key={`cc-${i}`}>
@@ -248,7 +247,7 @@ export default function JobReview() {
                                     type="button"
                                     onClick={() => forceAccept(image.image_id)}
                                 >
-                                    Force accept
+                                    {t('jobReview.forceAccept')}
                                 </PrimaryButton>
                             )}
                         </ImgCard>
@@ -263,8 +262,8 @@ export default function JobReview() {
                     onClick={handleSubmit}
                 >
                     {submitting
-                        ? 'Submitting…'
-                        : `Submit ${acceptedCount} accepted image${acceptedCount === 1 ? '' : 's'} for processing`}
+                        ? t('jobReview.submitting')
+                        : t('jobReview.submitCount', { count: acceptedCount })}
                 </PrimaryButton>
             </MainContent>
         </PageContainer>

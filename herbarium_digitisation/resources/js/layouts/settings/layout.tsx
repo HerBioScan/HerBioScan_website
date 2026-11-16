@@ -10,31 +10,32 @@ import { edit } from '@/routes/profile';
 import { show } from '@/routes/two-factor';
 import { edit as editPassword } from '@/routes/user-password';
 import type { NavItem } from '@/types';
-
-const sidebarNavItems: NavItem[] = [
-    {
-        title: 'Profile',
-        href: edit(),
-        icon: null,
-    },
-    {
-        title: 'Password',
-        href: editPassword(),
-        icon: null,
-    },
-    {
-        title: 'Two-factor auth',
-        href: show(),
-        icon: null,
-    },
-    {
-        title: 'Appearance',
-        href: editAppearance(),
-        icon: null,
-    },
-];
+import { useTranslation } from '@/lib/i18n';
 
 export default function SettingsLayout({ children }: PropsWithChildren) {
+    const { t } = useTranslation();
+    const sidebarNavItems: NavItem[] = [
+        {
+            title: t('settings.navProfile'),
+            href: edit(),
+            icon: null,
+        },
+        {
+            title: t('settings.navPassword'),
+            href: editPassword(),
+            icon: null,
+        },
+        {
+            title: t('settings.navTwoFactor'),
+            href: show(),
+            icon: null,
+        },
+        {
+            title: t('settings.navAppearance'),
+            href: editAppearance(),
+            icon: null,
+        },
+    ];
     const { isCurrentOrParentUrl } = useCurrentUrl();
 
     // When server-side rendering, we only render the layout on the client...
@@ -45,15 +46,15 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
     return (
         <div className="px-4 py-6">
             <Heading
-                title="Settings"
-                description="Manage your profile and account settings"
+                title={t('settings.title')}
+                description={t('settings.description')}
             />
 
             <div className="flex flex-col lg:flex-row lg:space-x-12">
                 <aside className="w-full max-w-xl lg:w-48">
                     <nav
                         className="flex flex-col space-y-1 space-x-0"
-                        aria-label="Settings"
+                        aria-label={t('settings.title')}
                     >
                         {sidebarNavItems.map((item, index) => (
                             <Button

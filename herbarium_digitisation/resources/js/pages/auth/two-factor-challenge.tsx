@@ -12,6 +12,7 @@ import HerbascanAuthLayout, {
 } from '@/layouts/auth/herbascan-auth-layout';
 import { store } from '@/routes/two-factor/login';
 import { PrimaryButton as SubmitButton } from '@/styles/shared';
+import { useTranslation } from '@/lib/i18n';
 
 const ChallengeForm = styled(Form)`
     display: flex;
@@ -90,6 +91,7 @@ function OTPSlot({ index, hasError }: { index: number; hasError?: boolean }) {
 }
 
 export default function TwoFactorChallenge() {
+    const { t } = useTranslation();
     const [showRecoveryInput, setShowRecoveryInput] = useState<boolean>(false);
     const [code, setCode] = useState<string>('');
 
@@ -100,20 +102,18 @@ export default function TwoFactorChallenge() {
     }>(() => {
         if (showRecoveryInput) {
             return {
-                title: 'Recovery code',
-                description:
-                    'Please confirm access to your account by entering one of your emergency recovery codes.',
-                toggleText: 'login using an authentication code',
+                title: t('auth.recoveryCodeTitle'),
+                description: t('auth.recoveryCodeDesc'),
+                toggleText: t('auth.recoveryCodeToggle'),
             };
         }
 
         return {
-            title: 'Authentication code',
-            description:
-                'Enter the authentication code provided by your authenticator application.',
-            toggleText: 'login using a recovery code',
+            title: t('auth.authCodeTitle'),
+            description: t('auth.authCodeDesc'),
+            toggleText: t('auth.authCodeToggle'),
         };
-    }, [showRecoveryInput]);
+    }, [showRecoveryInput, t]);
 
     const toggleRecoveryMode = (clearErrors: () => void): void => {
         setShowRecoveryInput(!showRecoveryInput);
@@ -126,7 +126,7 @@ export default function TwoFactorChallenge() {
             title={authConfigContent.title}
             subtitle={authConfigContent.description}
         >
-            <Head title="Two-factor authentication" />
+            <Head title={t('auth.twoFactorHead')} />
 
             <ChallengeForm
                 {...store.form()}
@@ -140,7 +140,7 @@ export default function TwoFactorChallenge() {
                                 <AuthInput
                                     name="recovery_code"
                                     type="text"
-                                    placeholder="Enter recovery code"
+                                    placeholder={t('auth.recoveryPlaceholder')}
                                     autoFocus={showRecoveryInput}
                                     $hasError={!!errors.recovery_code}
                                     required
@@ -184,11 +184,11 @@ export default function TwoFactorChallenge() {
                         )}
 
                         <SubmitButton type="submit" disabled={processing}>
-                            Continue
+                            {t('auth.continue')}
                         </SubmitButton>
 
                         <AuthBottomText style={{ marginTop: 0 }}>
-                            or you can{' '}
+                            {t('auth.orYouCan')}{' '}
                             <LinkButton
                                 type="button"
                                 onClick={() => toggleRecoveryMode(clearErrors)}

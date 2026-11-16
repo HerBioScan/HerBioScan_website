@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import styled, { createGlobalStyle } from 'styled-components';
 import { FormSubtitle, FormTitle, typography } from '@/styles/shared';
+import { useTranslation } from '@/lib/i18n';
 
 // Centred card shell (HerbaScan styling) used by the forgot-password and
 // reset-password pages.
@@ -145,6 +146,8 @@ export default function HerbascanAuthLayout({
     subtitle,
     children,
 }: HerbascanAuthLayoutProps) {
+    const { t } = useTranslation();
+
     return (
         <>
             <GlobalStyle />
@@ -157,8 +160,7 @@ export default function HerbascanAuthLayout({
                     {children}
                 </CenterCard>
                 <PageCopyright>
-                    &copy; {new Date().getFullYear()} HerbaScan. All rights
-                    reserved.
+                    {t('auth.copyright', { year: new Date().getFullYear() })}
                 </PageCopyright>
             </PageWrapper>
         </>

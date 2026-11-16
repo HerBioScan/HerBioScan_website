@@ -14,7 +14,7 @@ type DotPaths<T, Prefix extends string = ''> = {
 
 export type TranslationKey = DotPaths<Dictionary>;
 
-type TranslateFn = (key: TranslationKey, vars?: Record<string, string | number>) => string;
+export type TranslateFn = (key: TranslationKey, vars?: Record<string, string | number>) => string;
 
 const lookup = (dictionary: Dictionary, key: string): string | undefined => {
     return key

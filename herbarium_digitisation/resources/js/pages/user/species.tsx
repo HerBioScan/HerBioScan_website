@@ -10,6 +10,7 @@ import { RangeSlider, RangeSliderValue } from '@/components/RangeSlider';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
+import type { TranslationKey } from '@/lib/i18n';
 import { toTitleCase } from '@/lib/toTitleCase';
 import { imageNotFoundPlaceholder } from '@/lib/utils';
 import {
@@ -126,130 +127,130 @@ const FALLBACK_BOUNDS: RangeSliderValue = { min: 0, max: 1 };
 // the filter heading so non-botanists can tell what the terms below it mean.
 // Each entry is an intro line plus one term/meaning pair per line.
 interface TraitInfoData {
-    intro: string;
-    items: { term: string; meaning: string }[];
+    intro: TranslationKey;
+    items: { term: string; meaning: TranslationKey }[];
 }
 
 const TARGET_INFO: TraitInfoData = {
-    intro: 'Which part of the leaf the measurements below are based on:',
+    intro: 'gloss.i1',
     items: [
-        { term: 'Whole Leaf', meaning: 'blade + petiole together' },
-        { term: 'Blade', meaning: 'the flat leafy part only' },
-        { term: 'Petiole', meaning: 'the stalk only' },
-        { term: 'Aspect Ratio', meaning: 'length ÷ width — higher means a longer, narrower leaf' },
+        { term: 'Whole Leaf', meaning: 'gloss.m1' },
+        { term: 'Blade', meaning: 'gloss.m2' },
+        { term: 'Petiole', meaning: 'gloss.m3' },
+        { term: 'Aspect Ratio', meaning: 'gloss.m4' },
     ],
 };
 
 const TRAIT_INFO: Record<string, TraitInfoData> = {
     habit: {
-        intro: 'How tall the tree grows relative to the forest canopy:',
+        intro: 'gloss.i2',
         items: [
-            { term: 'Canopy', meaning: 'the upper leafy layer formed by the crowns of forest trees' },
-            { term: 'Emergent Tree', meaning: 'rises above the canopy' },
-            { term: 'Main Canopy Tree', meaning: 'part of the main canopy layer' },
+            { term: 'Canopy', meaning: 'gloss.m5' },
+            { term: 'Emergent Tree', meaning: 'gloss.m6' },
+            { term: 'Main Canopy Tree', meaning: 'gloss.m7' },
         ],
     },
     'leaf texture': {
-        intro: 'How thick and stiff the leaf feels:',
+        intro: 'gloss.i3',
         items: [
-            { term: 'Chartaceous', meaning: 'thin, paper-like' },
-            { term: 'Coriaceous', meaning: 'leathery' },
-            { term: 'Thickly Coriaceous', meaning: 'very thick and leathery' },
-            { term: 'Thinly Coriaceous', meaning: 'thin but leathery' },
+            { term: 'Chartaceous', meaning: 'gloss.m8' },
+            { term: 'Coriaceous', meaning: 'gloss.m9' },
+            { term: 'Thickly Coriaceous', meaning: 'gloss.m10' },
+            { term: 'Thinly Coriaceous', meaning: 'gloss.m11' },
         ],
     },
     'leaf surface': {
-        intro: "What the leaf's surface looks like:",
+        intro: 'gloss.i4',
         items: [
-            { term: 'Bullate', meaning: 'puckered or blistered' },
-            { term: 'Concave', meaning: 'curves inward' },
-            { term: 'Corrugated', meaning: 'ridged or wrinkled' },
-            { term: 'Flat', meaning: 'smooth and flat' },
-            { term: 'Folded Between Veins', meaning: 'pleated between the veins' },
-            { term: 'Shiny', meaning: 'glossy' },
-            { term: 'Undulate', meaning: 'wavy' },
+            { term: 'Bullate', meaning: 'gloss.m12' },
+            { term: 'Concave', meaning: 'gloss.m13' },
+            { term: 'Corrugated', meaning: 'gloss.m14' },
+            { term: 'Flat', meaning: 'gloss.m15' },
+            { term: 'Folded Between Veins', meaning: 'gloss.m16' },
+            { term: 'Shiny', meaning: 'gloss.m17' },
+            { term: 'Undulate', meaning: 'gloss.m18' },
         ],
     },
     'leaf blade': {
-        intro: 'The overall outline shape of the leaf:',
+        intro: 'gloss.i5',
         items: [
-            { term: 'Elliptic', meaning: 'oval, widest in the middle' },
-            { term: 'Lanceolate', meaning: 'narrow and pointed, like a lance' },
-            { term: 'Oblong', meaning: 'longer than wide, with parallel sides' },
-            { term: 'Obovate', meaning: 'egg-shaped, wider toward the tip' },
-            { term: 'Ovate', meaning: 'egg-shaped, wider toward the base' },
-            { term: 'Suborbicular', meaning: 'nearly circular' },
+            { term: 'Elliptic', meaning: 'gloss.m19' },
+            { term: 'Lanceolate', meaning: 'gloss.m20' },
+            { term: 'Oblong', meaning: 'gloss.m21' },
+            { term: 'Obovate', meaning: 'gloss.m22' },
+            { term: 'Ovate', meaning: 'gloss.m23' },
+            { term: 'Suborbicular', meaning: 'gloss.m24' },
         ],
     },
     'leaf base': {
-        intro: "The shape of the leaf's base, where it meets the stalk:",
+        intro: 'gloss.i6',
         items: [
-            { term: 'Cordate', meaning: 'heart-shaped' },
-            { term: 'Cuneate', meaning: 'tapering to a point' },
-            { term: 'Obtuse', meaning: 'blunt or rounded' },
-            { term: 'Subcordate', meaning: 'slightly heart-shaped' },
-            { term: 'Subpeltate', meaning: 'stalk attaches near, not at, the edge' },
+            { term: 'Cordate', meaning: 'gloss.m25' },
+            { term: 'Cuneate', meaning: 'gloss.m26' },
+            { term: 'Obtuse', meaning: 'gloss.m27' },
+            { term: 'Subcordate', meaning: 'gloss.m28' },
+            { term: 'Subpeltate', meaning: 'gloss.m29' },
         ],
     },
     'leaf apex': {
-        intro: 'The shape of the leaf tip:',
+        intro: 'gloss.i7',
         items: [
-            { term: 'Acuminate', meaning: 'tapering to a long point' },
-            { term: 'Acute', meaning: 'sharply pointed' },
-            { term: 'Cuspidate', meaning: 'ending in a short, sharp spine' },
-            { term: 'Obtuse', meaning: 'blunt or rounded' },
-            { term: 'Retuse', meaning: 'slightly notched' },
-            { term: 'Subacute', meaning: 'somewhat pointed' },
+            { term: 'Acuminate', meaning: 'gloss.m30' },
+            { term: 'Acute', meaning: 'gloss.m31' },
+            { term: 'Cuspidate', meaning: 'gloss.m32' },
+            { term: 'Obtuse', meaning: 'gloss.m27' },
+            { term: 'Retuse', meaning: 'gloss.m33' },
+            { term: 'Subacute', meaning: 'gloss.m34' },
         ],
     },
     'leaf margin': {
-        intro: "The shape of the leaf's edge:",
+        intro: 'gloss.i8',
         items: [
-            { term: 'Revolute', meaning: 'curled under' },
-            { term: 'Sinuate', meaning: 'wavy' },
-            { term: 'Straight', meaning: 'flat, even edge' },
-            { term: 'Undulate', meaning: 'gently wavy' },
+            { term: 'Revolute', meaning: 'gloss.m35' },
+            { term: 'Sinuate', meaning: 'gloss.m18' },
+            { term: 'Straight', meaning: 'gloss.m36' },
+            { term: 'Undulate', meaning: 'gloss.m37' },
         ],
     },
     midrib: {
-        intro: 'How the central vein (midrib) sits on the leaf surface:',
+        intro: 'gloss.i9',
         items: [
-            { term: 'Elevated Above', meaning: 'raised on the top surface' },
-            { term: 'Flat Above', meaning: 'level with the top surface' },
-            { term: 'Prominent Below', meaning: 'raised on the underside' },
-            { term: 'Sunken Above', meaning: 'set in a groove on top' },
+            { term: 'Elevated Above', meaning: 'gloss.m38' },
+            { term: 'Flat Above', meaning: 'gloss.m39' },
+            { term: 'Prominent Below', meaning: 'gloss.m40' },
+            { term: 'Sunken Above', meaning: 'gloss.m41' },
         ],
     },
     'lateral veins': {
-        intro: 'The side veins branching off the midrib:',
+        intro: 'gloss.i10',
         items: [
-            { term: 'Ascending', meaning: 'angled upward toward the tip' },
-            { term: 'Dense', meaning: 'closely spaced' },
-            { term: 'Forming Intramarginal Vein', meaning: 'joining into a vein running near the edge' },
-            { term: 'Prominent Below', meaning: 'raised on the underside' },
-            { term: 'Spreading', meaning: 'angled outward' },
-            { term: 'Sunken Above', meaning: 'set in a groove on top' },
-            { term: 'Well-Spaced', meaning: 'evenly spaced apart' },
+            { term: 'Ascending', meaning: 'gloss.m42' },
+            { term: 'Dense', meaning: 'gloss.m43' },
+            { term: 'Forming Intramarginal Vein', meaning: 'gloss.m44' },
+            { term: 'Prominent Below', meaning: 'gloss.m40' },
+            { term: 'Spreading', meaning: 'gloss.m45' },
+            { term: 'Sunken Above', meaning: 'gloss.m41' },
+            { term: 'Well-Spaced', meaning: 'gloss.m46' },
         ],
     },
     'intercostal venation': {
-        intro: 'The fine network of veins between the side veins:',
+        intro: 'gloss.i11',
         items: [
-            { term: 'Dense', meaning: 'tightly packed' },
-            { term: 'Elevated', meaning: 'raised above the surface' },
-            { term: 'Obscure', meaning: 'faint, hard to see' },
-            { term: 'Scalariform', meaning: 'ladder-like, with parallel crossbars' },
-            { term: 'Subreticulate', meaning: 'forming a loose net pattern' },
+            { term: 'Dense', meaning: 'gloss.m47' },
+            { term: 'Elevated', meaning: 'gloss.m48' },
+            { term: 'Obscure', meaning: 'gloss.m49' },
+            { term: 'Scalariform', meaning: 'gloss.m50' },
+            { term: 'Subreticulate', meaning: 'gloss.m51' },
         ],
     },
     petiole: {
-        intro: 'The leaf stalk connecting it to the stem:',
+        intro: 'gloss.i12',
         items: [
-            { term: 'Articulated', meaning: 'has a joint or swelling where it meets the leaf' },
-            { term: 'Geniculate', meaning: 'bent like a knee' },
-            { term: 'Rugose', meaning: 'wrinkled' },
-            { term: 'Slender', meaning: 'thin' },
-            { term: 'Stout', meaning: 'thick and sturdy' },
+            { term: 'Articulated', meaning: 'gloss.m52' },
+            { term: 'Geniculate', meaning: 'gloss.m53' },
+            { term: 'Rugose', meaning: 'gloss.m54' },
+            { term: 'Slender', meaning: 'gloss.m55' },
+            { term: 'Stout', meaning: 'gloss.m56' },
         ],
     },
 };
@@ -451,13 +452,14 @@ function TraitInfoButton({ open, onClick, label }: { open: boolean; onClick: () 
 }
 
 function TraitInfoContent({ data }: { data: TraitInfoData }) {
+    const { t } = useTranslation();
     return (
         <TraitInfoPanel>
-            <TraitInfoIntro>{data.intro}</TraitInfoIntro>
+            <TraitInfoIntro>{t(data.intro)}</TraitInfoIntro>
             <TraitInfoList>
                 {data.items.map((item) => (
                     <TraitInfoItem key={item.term}>
-                        <strong>{item.term}:</strong> {item.meaning}
+                        <strong>{item.term}:</strong> {t(item.meaning)}
                     </TraitInfoItem>
                 ))}
             </TraitInfoList>
@@ -1247,7 +1249,7 @@ export default function SpeciesGalleryPage() {
                             fontSize: typography.sizes.small,
                         }}
                     >
-                        Annotation saved — the updated specimen is highlighted below.
+                        {t('species.savedBanner')}
                     </div>
                 )}
 
@@ -1259,7 +1261,7 @@ export default function SpeciesGalleryPage() {
                             navigate({ tab: 'species', page: 1 });
                         }}
                     >
-                        By Species
+                        {t('species.bySpecies')}
                     </FilterPill>
                     <FilterPill
                         $active={catalogMode === 'specimens'}
@@ -1268,7 +1270,7 @@ export default function SpeciesGalleryPage() {
                             navigate({ tab: 'specimens', page: 1 });
                         }}
                     >
-                        By Specimen
+                        {t('species.bySpecimen')}
                     </FilterPill>
                 </FilterBar>
 
@@ -1337,7 +1339,7 @@ export default function SpeciesGalleryPage() {
                                     navigate({ mine: next, page: 1 });
                                 }}
                             >
-                                My uploads only
+                                {t('species.myUploads')}
                             </FilterPill>
                         )}
                         {catalogMode === 'species' && (
@@ -1706,7 +1708,7 @@ export default function SpeciesGalleryPage() {
                 {catalogMode === 'specimens' && (
                     viewMode === 'grid' ? (
                         specimens.length === 0 ? (
-                            <EmptyStateText>No specimens match your search.</EmptyStateText>
+                            <EmptyStateText>{t('species.noSpecimenMatch')}</EmptyStateText>
                         ) : (
                             <>
                                 <SpeciesGrid>
@@ -1727,12 +1729,12 @@ export default function SpeciesGalleryPage() {
                                             >
                                                 <CardImageStage $height="220px">
                                                     <CardImagePreview
-                                                        src={s.thumbnail_url ?? imageNotFoundPlaceholder(300, 220, 'No Image')}
+                                                        src={s.thumbnail_url ?? imageNotFoundPlaceholder(300, 220, t('species.noImage'))}
                                                         alt={s.scientific_name}
                                                         loading="lazy"
                                                         onError={(e) => {
                                                             (e.target as HTMLImageElement).src =
-                                                                imageNotFoundPlaceholder(300, 220, 'No Image');
+                                                                imageNotFoundPlaceholder(300, 220, t('species.noImage'));
                                                         }}
                                                     />
                                                     {(() => {
@@ -1745,7 +1747,7 @@ export default function SpeciesGalleryPage() {
                                                     })()}
                                                 </CardImageStage>
                                                 <SpeciesCardTitleArea>
-                                                    <div className="species-label">Specimen</div>
+                                                    <div className="species-label">{t('species.specimenLabel')}</div>
                                                     <h3>{formatScientificName(s.scientific_name)}</h3>
                                                     <CardMetaSlot>
                                                         {t('species.importedOn', { date: new Date(s.created_at).toLocaleDateString() })}
@@ -1764,16 +1766,16 @@ export default function SpeciesGalleryPage() {
                             </>
                         )
                     ) : specimens.length === 0 ? (
-                        <EmptyStateText>No specimens match your search.</EmptyStateText>
+                        <EmptyStateText>{t('species.noSpecimenMatch')}</EmptyStateText>
                     ) : (
                         <ListScrollArea>
                             <ListTable>
                                 <thead>
                                     <tr>
-                                        <ListTh>Specimen</ListTh>
-                                        <ListTh>Collector</ListTh>
-                                        <ListTh style={{ textAlign: 'left' }}>Uploaded By</ListTh>
-                                        <ListTh style={{ textAlign: 'left' }}>Added</ListTh>
+                                        <ListTh>{t('species.specimenLabel')}</ListTh>
+                                        <ListTh>{t('species.collectorLabel')}</ListTh>
+                                        <ListTh style={{ textAlign: 'left' }}>{t('species.uploadedBy')}</ListTh>
+                                        <ListTh style={{ textAlign: 'left' }}>{t('species.addedOn')}</ListTh>
                                         <ListTh style={{ textAlign: 'left' }}>{t('species.reviewStatus.columnHeader')}</ListTh>
                                     </tr>
                                 </thead>
@@ -1795,11 +1797,11 @@ export default function SpeciesGalleryPage() {
                                                     </TooltipTrigger>
                                                     <TooltipContent side="right">
                                                         <ThumbTooltipImg
-                                                            src={s.thumbnail_url ?? imageNotFoundPlaceholder(160, 120, 'No Image')}
+                                                            src={s.thumbnail_url ?? imageNotFoundPlaceholder(160, 120, t('species.noImage'))}
                                                             alt={s.scientific_name}
                                                             onError={(e) => {
                                                                 (e.target as HTMLImageElement).src =
-                                                                    imageNotFoundPlaceholder(160, 120, 'No Image');
+                                                                    imageNotFoundPlaceholder(160, 120, t('species.noImage'));
                                                             }}
                                                         />
                                                     </TooltipContent>
@@ -1808,8 +1810,8 @@ export default function SpeciesGalleryPage() {
                                             <ListTd>{s.collector_name ?? '—'}</ListTd>
                                             <ListTd style={{ textAlign: 'left' }}>
                                                 {s.uploaded_by_user_id === currentUserId
-                                                    ? 'You'
-                                                    : s.uploaded_by_name ?? <span style={{ opacity: 0.5 }}>Imported</span>}
+                                                    ? t('species.you')
+                                                    : s.uploaded_by_name ?? <span style={{ opacity: 0.5 }}>{t('species.imported')}</span>}
                                             </ListTd>
                                             <ListTd style={{ textAlign: 'left' }}>
                                                 {new Date(s.created_at).toLocaleDateString()}

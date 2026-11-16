@@ -1,12 +1,18 @@
 import React from 'react';
+import { useTranslation } from '@/lib/i18n';
 
 const INFRASPECIFIC_RANKS = new Set([
     'subsp.', 'var.', 'f.', 'ssp.', 'cv.', 'subvar.', 'fo.',
     'nothosubsp.', 'nothossp.',
 ]);
 
-export function formatScientificName(name: string, fallback: string = 'Unknown Species'): React.ReactNode {
-    if (!name) return fallback;
+function UnknownSpecies() {
+    const { t } = useTranslation();
+    return <>{t('common.unknownSpecies')}</>;
+}
+
+export function formatScientificName(name: string, fallback?: React.ReactNode): React.ReactNode {
+    if (!name) return fallback ?? <UnknownSpecies />;
 
     const parts = name.trim().split(/\s+/);
 

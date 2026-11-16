@@ -1,6 +1,7 @@
 import React from "react";
 import styled from "styled-components";
 
+import { useTranslation } from "@/lib/i18n";
 import type { WorkflowStep } from "@/lib/workflow-progress";
 import { typography } from "@/styles/shared";
 
@@ -107,6 +108,13 @@ const StepText = styled.span<{ $state: WorkflowStep["state"] }>`
 `;
 
 export function WorkflowStepper({ steps, compact = false }: WorkflowStepperProps) {
+  const { t } = useTranslation();
+  // The four steps have fixed ids; their translated names live in digitisation.steps.
+  const stepLabel = (step: WorkflowStep): string => {
+    const key = `digitisation.steps.s${step.id}` as const;
+    return step.id >= 1 && step.id <= 4 ? t(key as "digitisation.steps.s1") : step.label;
+  };
+
   if (steps.length === 0) {
     return null;
   }
@@ -120,7 +128,7 @@ export function WorkflowStepper({ steps, compact = false }: WorkflowStepperProps
           <React.Fragment key={step.id}>
             <StepWrapper>
               <StepCircle $state={step.state}>{marker}</StepCircle>
-              <StepText $state={step.state}>{step.label}</StepText>
+              <StepText $state={step.state}>{stepLabel(step)}</StepText>
             </StepWrapper>
 
             {index < steps.length - 1 ? <StepLine $state={step.state} /> : null}

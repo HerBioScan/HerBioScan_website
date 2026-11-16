@@ -131,7 +131,7 @@ export default function Register() {
 
                     <FormSubtitle>{t('auth.requestSubtitle')}</FormSubtitle>
 
-                    <Form onSubmit={submit} aria-label="form">
+                    <Form onSubmit={submit} aria-label={t('auth.formLabel')}>
                         <FormGroup>
                             <FormLabel>{t('auth.email')}</FormLabel>
                             <Input

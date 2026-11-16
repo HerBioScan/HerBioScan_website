@@ -326,10 +326,10 @@ export default function Login() {
                 {/* LEFT SIDE PANEL */}
                 <InfoPanelContainer>
                     <LeftPanelLogos>
-                        <img src="/Swinburne.png" alt="Swinburne logo" />
+                        <img src="/Swinburne.png" alt={t('auth.logoAlt', { name: 'Swinburne' })} />
                         <NeuonChip>
                             <div className="crop">
-                                <img src="/NeuonAi.png" alt="Neuon AI logo" />
+                                <img src="/NeuonAi.png" alt={t('auth.logoAlt', { name: 'Neuon AI' })} />
                             </div>
                         </NeuonChip>
                     </LeftPanelLogos>

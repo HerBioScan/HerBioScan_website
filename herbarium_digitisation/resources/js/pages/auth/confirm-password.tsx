@@ -11,6 +11,7 @@ import HerbascanAuthLayout, {
 } from '@/layouts/auth/herbascan-auth-layout';
 import { store } from '@/routes/password/confirm';
 import { FormLabel, PrimaryButton as SubmitButton } from '@/styles/shared';
+import { useTranslation } from '@/lib/i18n';
 
 // <Form> already renders the <form>, so this only provides the spacing.
 const FormBody = styled.div`
@@ -20,26 +21,27 @@ const FormBody = styled.div`
 `;
 
 export default function ConfirmPassword() {
+    const { t } = useTranslation();
     const [showPassword, setShowPassword] = useState(false);
 
     return (
         <HerbascanAuthLayout
-            title="Confirm your password"
-            subtitle="This is a secure area of the application. Please confirm your password before continuing."
+            title={t('auth.confirmTitle')}
+            subtitle={t('auth.confirmSubtitle')}
         >
-            <Head title="Confirm password" />
+            <Head title={t('auth.confirmHead')} />
 
             <Form {...store.form()} resetOnSuccess={['password']}>
                 {({ processing, errors }) => (
                     <FormBody>
                         <AuthFormGroup>
-                            <FormLabel htmlFor="password">Password</FormLabel>
+                            <FormLabel htmlFor="password">{t('auth.password')}</FormLabel>
                             <AuthPasswordWrapper>
                                 <AuthInput
                                     id="password"
                                     type={showPassword ? 'text' : 'password'}
                                     name="password"
-                                    placeholder="Enter your password"
+                                    placeholder={t('auth.enterPassword')}
                                     autoComplete="current-password"
                                     autoFocus
                                     $hasError={!!errors.password}
@@ -48,7 +50,7 @@ export default function ConfirmPassword() {
                                 <AuthToggleButton
                                     type="button"
                                     onClick={() => setShowPassword((v) => !v)}
-                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                    aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                                 >
                                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                                 </AuthToggleButton>
@@ -63,7 +65,7 @@ export default function ConfirmPassword() {
                             disabled={processing}
                             data-test="confirm-password-button"
                         >
-                            {processing ? 'Confirming...' : 'Confirm Password'}
+                            {processing ? t('auth.confirming') : t('auth.confirmPassword')}
                         </SubmitButton>
                     </FormBody>
                 )}

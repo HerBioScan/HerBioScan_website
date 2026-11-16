@@ -10,9 +10,11 @@ import HerbascanAuthLayout, {
     AuthSuccessBanner,
 } from '@/layouts/auth/herbascan-auth-layout';
 import { suggestedDomain } from '@/lib/emailUtils';
+import { useTranslation } from '@/lib/i18n';
 import { FormLabel, PrimaryButton as SubmitButton } from '@/styles/shared';
 
 export default function ForgotPassword({ status }: { status?: string }) {
+    const { t } = useTranslation();
     const { data, setData, post, processing, errors } = useForm({
         email: '',
     });
@@ -37,16 +39,16 @@ export default function ForgotPassword({ status }: { status?: string }) {
 
     return (
         <HerbascanAuthLayout
-            title="Forgot your password?"
-            subtitle="Enter your email and we'll send you a link to reset your password"
+            title={t('auth.forgotTitle')}
+            subtitle={t('auth.forgotSubtitle')}
         >
-            <Head title="Forgot password" />
+            <Head title={t('auth.forgotHead')} />
 
             {status && <AuthSuccessBanner>{status}</AuthSuccessBanner>}
 
             <AuthForm onSubmit={submit}>
                 <AuthFormGroup>
-                    <FormLabel>Email Address</FormLabel>
+                    <FormLabel>{t('auth.email')}</FormLabel>
                     <AuthInput
                         type="email"
                         placeholder="john@example.com"
@@ -66,12 +68,12 @@ export default function ForgotPassword({ status }: { status?: string }) {
                 </AuthFormGroup>
 
                 <SubmitButton type="submit" disabled={processing}>
-                    {processing ? 'Sending...' : 'Send Reset Link'}
+                    {processing ? t('auth.sending') : t('auth.sendResetLink')}
                 </SubmitButton>
             </AuthForm>
 
             <AuthBottomText>
-                Remember your password? <Link href="/login">Back to Login</Link>
+                {t('auth.rememberPassword')} <Link href="/login">{t('auth.backToLogin')}</Link>
             </AuthBottomText>
         </HerbascanAuthLayout>
     );

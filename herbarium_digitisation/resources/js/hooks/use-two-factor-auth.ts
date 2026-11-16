@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { qrCode, recoveryCodes, secretKey } from '@/routes/two-factor';
 import type { TwoFactorSecretKey, TwoFactorSetupData } from '@/types';
+import { useTranslation } from '@/lib/i18n';
 
 export type UseTwoFactorAuthReturn = {
     qrCodeSvg: string | null;
@@ -31,6 +32,7 @@ const fetchJson = async <T>(url: string): Promise<T> => {
 };
 
 export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
+    const { t } = useTranslation();
     const [qrCodeSvg, setQrCodeSvg] = useState<string | null>(null);
     const [manualSetupKey, setManualSetupKey] = useState<string | null>(null);
     const [recoveryCodesList, setRecoveryCodesList] = useState<string[]>([]);
@@ -46,10 +48,10 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
             const { svg } = await fetchJson<TwoFactorSetupData>(qrCode.url());
             setQrCodeSvg(svg);
         } catch {
-            setErrors((prev) => [...prev, 'Failed to fetch QR code']);
+            setErrors((prev) => [...prev, t('settings.errQr')]);
             setQrCodeSvg(null);
         }
-    }, []);
+    }, [t]);
 
     const fetchSetupKey = useCallback(async (): Promise<void> => {
         try {
@@ -58,10 +60,10 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
             );
             setManualSetupKey(key);
         } catch {
-            setErrors((prev) => [...prev, 'Failed to fetch a setup key']);
+            setErrors((prev) => [...prev, t('settings.errKey')]);
             setManualSetupKey(null);
         }
-    }, []);
+    }, [t]);
 
     const clearErrors = useCallback((): void => {
         setErrors([]);
@@ -79,10 +81,10 @@ export const useTwoFactorAuth = (): UseTwoFactorAuthReturn => {
             const codes = await fetchJson<string[]>(recoveryCodes.url());
             setRecoveryCodesList(codes);
         } catch {
-            setErrors((prev) => [...prev, 'Failed to fetch recovery codes']);
+            setErrors((prev) => [...prev, t('settings.errCodes')]);
             setRecoveryCodesList([]);
         }
-    }, [clearErrors]);
+    }, [clearErrors, t]);
 
     const fetchSetupData = useCallback(async (): Promise<void> => {
         try {

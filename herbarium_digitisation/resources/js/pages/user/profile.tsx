@@ -538,6 +538,7 @@ function TwoFactorSection({ twoFactorEnabled, twoFactorConfirmed }: {
     twoFactorEnabled: boolean;
     twoFactorConfirmed: boolean;
 }) {
+    const { t } = useTranslation();
     const [qrSvg, setQrSvg] = useState<string | null>(null);
     const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
     const [confirmCode, setConfirmCode] = useState('');
@@ -593,7 +594,7 @@ function TwoFactorSection({ twoFactorEnabled, twoFactorConfirmed }: {
     };
 
     const handleDisable = () => {
-        if (!confirm('Are you sure you want to disable two-factor authentication?')) return;
+        if (!confirm(t('profile.confirmDisable2fa'))) return;
         router.delete('/profile/two-factor', {
             preserveScroll: true,
         });
@@ -607,7 +608,7 @@ function TwoFactorSection({ twoFactorEnabled, twoFactorConfirmed }: {
 
     // Status badge
     const statusColor = twoFactorConfirmed ? '#16a34a' : twoFactorEnabled ? '#d97706' : '#dc2626';
-    const statusLabel = twoFactorConfirmed ? 'Enabled' : twoFactorEnabled ? 'Pending Setup' : 'Disabled';
+    const statusLabel = twoFactorConfirmed ? t('settings.enabled') : twoFactorEnabled ? t('profile.pendingSetup') : t('settings.disabled');
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -631,11 +632,11 @@ function TwoFactorSection({ twoFactorEnabled, twoFactorConfirmed }: {
             {!twoFactorEnabled && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                     <p style={{ fontSize: '0.85rem', color: '#64748b', margin: 0 }}>
-                        Add an extra layer of security to your account using a TOTP app like Google Authenticator or Authy.
+                        {t('profile.twoFactorIntro')}
                     </p>
                     <ChangePasswordBtn type="button" onClick={handleEnable} disabled={loading} style={{ width: 'fit-content' }}>
                         <ShieldCheck size={15} />
-                        {loading ? 'Enabling...' : 'Enable 2FA'}
+                        {loading ? t('profile.enabling') : t('settings.enable2fa')}
                     </ChangePasswordBtn>
                 </div>
             )}
@@ -644,7 +645,7 @@ function TwoFactorSection({ twoFactorEnabled, twoFactorConfirmed }: {
             {twoFactorEnabled && !twoFactorConfirmed && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                     <p style={{ fontSize: '0.85rem', color: '#64748b', margin: 0 }}>
-                        Scan this QR code with your authenticator app, then enter the 6-digit code below to confirm.
+                        {t('profile.scanQr')}
                     </p>
                     {qrSvg && (
                         <div
@@ -654,13 +655,13 @@ function TwoFactorSection({ twoFactorEnabled, twoFactorConfirmed }: {
                     )}
                     <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start', flexDirection: 'column' }}>
                         <InputGroup>
-                            <label>Confirmation Code</label>
+                            <label>{t('profile.confirmationCode')}</label>
                             <FieldWrapper>
                                 <ShieldCheck size={18} />
                                 <Input
                                     value={confirmCode}
                                     onChange={e => setConfirmCode(e.target.value)}
-                                    placeholder="Enter 6-digit code"
+                                    placeholder={t('profile.enterCode')}
                                     maxLength={6}
                                     style={{ width: '220px' }}
                                 />
@@ -669,10 +670,10 @@ function TwoFactorSection({ twoFactorEnabled, twoFactorConfirmed }: {
                         </InputGroup>
                         <div style={{ display: 'flex', gap: '0.75rem' }}>
                             <ModalSubmitBtn type="button" onClick={handleConfirm}>
-                                Confirm & Activate
+                                {t('profile.confirmActivate')}
                             </ModalSubmitBtn>
                             <ModalCancelBtn type="button" onClick={handleDisable}>
-                                Cancel Setup
+                                {t('profile.cancelSetup')}
                             </ModalCancelBtn>
                         </div>
                     </div>
@@ -683,16 +684,16 @@ function TwoFactorSection({ twoFactorEnabled, twoFactorConfirmed }: {
             {twoFactorEnabled && twoFactorConfirmed && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                     <p style={{ fontSize: '0.85rem', color: '#64748b', margin: 0 }}>
-                        Two-factor authentication is active. You'll be prompted for a code on each login.
+                        {t('profile.twoFactorActive')}
                     </p>
                     <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                         <ChangePasswordBtn type="button" onClick={handleShowRecoveryCodes}>
                             <Copy size={15} />
-                            {showRecovery ? 'Hide' : 'Show'} Recovery Codes
+                            {showRecovery ? t('profile.hideRecoveryCodes') : t('profile.showRecoveryCodes')}
                         </ChangePasswordBtn>
                         <ChangePasswordBtn type="button" onClick={handleDisable} style={{ borderColor: '#dc2626', color: '#dc2626' }}>
                             <ShieldOff size={15} />
-                            Disable 2FA
+                            {t('profile.disable2fa')}
                         </ChangePasswordBtn>
                     </div>
 
@@ -749,7 +750,7 @@ export default function ProfilePage() {
         return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     };
 
-    const initials = getInitials(user?.name || 'Guest User');
+    const initials = getInitials(user?.name || t('common.guest'));
 
     const {
         data,
@@ -803,21 +804,21 @@ export default function ProfilePage() {
     const confirmPasswordChange = () => {
         let valid = true;
         if (!data.current_password) {
-            setError('current_password', 'Please enter your current password.');
+            setError('current_password', t('profile.errCurrentPassword'));
             valid = false;
         }
         if (!allMet) {
-            setError('password', 'Password does not meet all requirements.');
+            setError('password', t('profile.errRequirements'));
             valid = false;
         }
         if (data.password !== data.password_confirmation) {
-            setError('password_confirmation', 'Passwords do not match.');
+            setError('password_confirmation', t('profile.errMismatch'));
             valid = false;
         }
         if (data.password && data.password === data.current_password) {
             setError(
                 'password',
-                'New password must be different from your current password.',
+                t('profile.errSamePassword'),
             );
             valid = false;
         }
@@ -848,7 +849,7 @@ export default function ProfilePage() {
             onSuccess: () => {
                 reset('current_password', 'password', 'password_confirmation');
                 setPasswordPending(false);
-                alert('Profile Updated!');
+                alert(t('profile.updated'));
             },
             onError: (errs) => {
                 if (
@@ -932,7 +933,7 @@ export default function ProfilePage() {
                                 fontWeight: 900,
                             }}
                         >
-                            {data.name || 'Guest User'}
+                            {data.name || t('common.guest')}
                         </h2>
                         {/* <div
                             style={{
@@ -1179,11 +1180,7 @@ export default function ProfilePage() {
                                                                 (v) => !v,
                                                             )
                                                         }
-                                                        aria-label={
-                                                            showCurrentPwd
-                                                                ? 'Hide'
-                                                                : 'Show'
-                                                        }
+                                                        aria-label={showCurrentPwd ? t('auth.hidePassword') : t('auth.showPassword')}
                                                     >
                                                         {showCurrentPwd ? (
                                                             <EyeOff size={16} />
@@ -1242,11 +1239,7 @@ export default function ProfilePage() {
                                                                 (v) => !v,
                                                             )
                                                         }
-                                                        aria-label={
-                                                            showNewPwd
-                                                                ? 'Hide'
-                                                                : 'Show'
-                                                        }
+                                                        aria-label={showNewPwd ? t('auth.hidePassword') : t('auth.showPassword')}
                                                     >
                                                         {showNewPwd ? (
                                                             <EyeOff size={16} />
@@ -1262,46 +1255,27 @@ export default function ProfilePage() {
                                                                 $met={
                                                                     reqs.minLength
                                                                 }
-                                                            >
-                                                                At least 8
-                                                                characters
-                                                            </Requirement>
+                                                            >{t('auth.req.minLength')}</Requirement>
                                                             <Requirement
                                                                 $met={
                                                                     reqs.hasUpper
                                                                 }
-                                                            >
-                                                                At least one
-                                                                uppercase letter
-                                                            </Requirement>
+                                                            >{t('auth.req.upper')}</Requirement>
                                                             <Requirement
                                                                 $met={
                                                                     reqs.hasLower
                                                                 }
-                                                            >
-                                                                At least one
-                                                                lowercase letter
-                                                            </Requirement>
+                                                            >{t('auth.req.lower')}</Requirement>
                                                             <Requirement
                                                                 $met={
                                                                     reqs.hasNumber
                                                                 }
-                                                            >
-                                                                At least one
-                                                                number
-                                                            </Requirement>
+                                                            >{t('auth.req.number')}</Requirement>
                                                             <Requirement
                                                                 $met={
                                                                     reqs.hasSymbol
                                                                 }
-                                                            >
-                                                                At least one
-                                                                special
-                                                                character (e.g.
-                                                                ! @ # $ % ^
-                                                                &amp; * _ - + =
-                                                                ?)
-                                                            </Requirement>
+                                                            >{t('auth.req.symbol', { examples: '! @ # $ % ^ & * _ - + = ?' })}</Requirement>
                                                         </RequirementsList>
                                                     )}
                                                 {errors.password && (
@@ -1356,11 +1330,7 @@ export default function ProfilePage() {
                                                                 (v) => !v,
                                                             )
                                                         }
-                                                        aria-label={
-                                                            showConfirmPwd
-                                                                ? 'Hide'
-                                                                : 'Show'
-                                                        }
+                                                        aria-label={showConfirmPwd ? t('auth.hidePassword') : t('auth.showPassword')}
                                                     >
                                                         {showConfirmPwd ? (
                                                             <EyeOff size={16} />
@@ -1426,8 +1396,7 @@ export default function ProfilePage() {
                                         color: '#4a6741',
                                     }}
                                 >
-                                    Password change pending — click Save
-                                    Changes to apply.
+                                    {t('profile.passwordPending')}
                                 </p>
                             )}
                         </div>

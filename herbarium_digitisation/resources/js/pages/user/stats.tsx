@@ -954,8 +954,8 @@ export default function StatsPage() {
 
     const coordPieData = data
         ? [
-              { name: 'With Coords', value: data.with_coords },
-              { name: 'Missing Coords', value: data.no_coords },
+              { name: t('stats.cards.withCoordinates'), value: data.with_coords },
+              { name: t('stats.cards.withoutCoordinates'), value: data.no_coords },
           ]
         : [];
 

@@ -12,6 +12,7 @@ import HerbascanAuthLayout, {
     AuthPasswordWrapper,
     AuthToggleButton,
 } from '@/layouts/auth/herbascan-auth-layout';
+import { useTranslation } from '@/lib/i18n';
 import { passwordRequirements } from '@/lib/passwordUtils';
 import {
     FormLabel,
@@ -46,6 +47,7 @@ type Props = {
 };
 
 export default function ResetPassword({ token, email }: Props) {
+    const { t } = useTranslation();
     const { data, setData, post, processing, errors, reset } = useForm({
         token,
         email,
@@ -68,24 +70,24 @@ export default function ResetPassword({ token, email }: Props) {
 
     return (
         <HerbascanAuthLayout
-            title="Reset your password"
-            subtitle="Choose a new password for your account"
+            title={t('auth.resetTitle')}
+            subtitle={t('auth.resetSubtitle')}
         >
-            <Head title="Reset password" />
+            <Head title={t('auth.resetHead')} />
 
             <AuthForm onSubmit={submit}>
                 <AuthFormGroup>
-                    <FormLabel>Email Address</FormLabel>
+                    <FormLabel>{t('auth.email')}</FormLabel>
                     <AuthInput type="email" value={data.email} readOnly />
                     {errors.email && <AuthFieldError>{errors.email}</AuthFieldError>}
                 </AuthFormGroup>
 
                 <AuthFormGroup>
-                    <FormLabel>New Password</FormLabel>
+                    <FormLabel>{t('auth.newPassword')}</FormLabel>
                     <AuthPasswordWrapper>
                         <AuthInput
                             type={showPassword ? 'text' : 'password'}
-                            placeholder="Create a strong password"
+                            placeholder={t('auth.createPasswordPlaceholder')}
                             maxLength={72}
                             autoFocus
                             value={data.password}
@@ -98,7 +100,7 @@ export default function ResetPassword({ token, email }: Props) {
                         <AuthToggleButton
                             type="button"
                             onClick={() => setShowPassword((v) => !v)}
-                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                         >
                             {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                         </AuthToggleButton>
@@ -106,20 +108,19 @@ export default function ResetPassword({ token, email }: Props) {
                     {data.password.length > 0 && !allMet && (
                         <RequirementsList>
                             <Requirement $met={reqs.minLength}>
-                                At least 8 characters
+                                {t('auth.req.minLength')}
                             </Requirement>
                             <Requirement $met={reqs.hasUpper}>
-                                At least one uppercase letter
+                                {t('auth.req.upper')}
                             </Requirement>
                             <Requirement $met={reqs.hasLower}>
-                                At least one lowercase letter
+                                {t('auth.req.lower')}
                             </Requirement>
                             <Requirement $met={reqs.hasNumber}>
-                                At least one number
+                                {t('auth.req.number')}
                             </Requirement>
                             <Requirement $met={reqs.hasSymbol}>
-                                At least one special character (e.g. ! @ # $ % ^
-                                &amp; * _ - + = ?)
+                                {t('auth.req.symbol', { examples: '! @ # $ % ^ & * _ - + = ?' })}
                             </Requirement>
                         </RequirementsList>
                     )}
@@ -129,11 +130,11 @@ export default function ResetPassword({ token, email }: Props) {
                 </AuthFormGroup>
 
                 <AuthFormGroup>
-                    <FormLabel>Confirm Password</FormLabel>
+                    <FormLabel>{t('auth.confirmPassword')}</FormLabel>
                     <AuthPasswordWrapper>
                         <AuthInput
                             type={showConfirmPassword ? 'text' : 'password'}
-                            placeholder="Re-enter password"
+                            placeholder={t('auth.confirmPasswordPlaceholder')}
                             maxLength={72}
                             value={data.password_confirmation}
                             $hasError={!!errors.password_confirmation}
@@ -146,7 +147,7 @@ export default function ResetPassword({ token, email }: Props) {
                             type="button"
                             onClick={() => setShowConfirmPassword((v) => !v)}
                             aria-label={
-                                showConfirmPassword ? 'Hide password' : 'Show password'
+                                showConfirmPassword ? t('auth.hidePassword') : t('auth.showPassword')
                             }
                         >
                             {showConfirmPassword ? (
@@ -162,12 +163,12 @@ export default function ResetPassword({ token, email }: Props) {
                 </AuthFormGroup>
 
                 <SubmitButton type="submit" disabled={processing}>
-                    {processing ? 'Resetting...' : 'Reset Password'}
+                    {processing ? t('auth.resetting') : t('auth.resetPassword')}
                 </SubmitButton>
             </AuthForm>
 
             <AuthBottomText>
-                Remember your password? <Link href="/login">Back to Login</Link>
+                {t('auth.rememberPassword')} <Link href="/login">{t('auth.backToLogin')}</Link>
             </AuthBottomText>
         </HerbascanAuthLayout>
     );

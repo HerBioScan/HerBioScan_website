@@ -2383,7 +2383,7 @@ export default function Digitisation1() {
                     ocrStartedAtRef.current > 0 &&
                     now - ocrStartedAtRef.current > STALL_TIMEOUT_MS
                 ) {
-                    newStalled.push('OCR Pipeline');
+                    newStalled.push(t('ocrResults.stallOcrPipeline'));
                 }
 
                 const leafActive =
