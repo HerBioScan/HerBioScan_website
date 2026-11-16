@@ -19,6 +19,7 @@ import {
     filterImages,
     folderInputProps,
 } from '@/lib/imageFiles';
+import { toTitleCase } from '@/lib/toTitleCase';
 import {
     ChevronRight,
     ChevronDown,
@@ -469,7 +470,8 @@ const ScoreText = styled.span`
 `;
 
 const ExpandedDetails = styled.div<{ $isExpanded: boolean }>`
-    max-height: ${(props) => (props.$isExpanded ? '180px' : '0')};
+    max-height: ${(props) => (props.$isExpanded ? '600px' : '0')};
+    overflow: hidden;
     opacity: ${(props) => (props.$isExpanded ? '1' : '0')};
     padding: ${(props) =>
         props.$isExpanded ? '0 1rem 1.25rem 2.85rem' : '0 1rem 0 2.85rem'};
@@ -513,6 +515,72 @@ const RefSquare = styled.div`
         opacity: 1;
     }
 `;
+
+const DetailsHeading = styled.h5`
+    font-size: ${typography.sizes.small};
+    text-transform: uppercase;
+    color: #9ca3af;
+    margin: 0 0 5px 0;
+`;
+
+const TraitsSection = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-top: 1rem;
+`;
+
+const TraitGroup = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+`;
+
+const TraitCategoryLabel = styled.span`
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    color: ${(props) => props.theme.text};
+`;
+
+const TraitChips = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+`;
+
+const TraitChip = styled.span`
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: ${typography.sizes.small};
+    font-weight: 600;
+    color: ${(props) => props.theme.accent};
+    background: ${(props) => props.theme.accent}14;
+    border: 1px solid ${(props) => props.theme.accent}40;
+`;
+
+const NoTraitsText = styled.p`
+    font-size: ${typography.sizes.small};
+    color: ${(props) => props.theme.mutedText};
+    margin: 0;
+`;
+
+type Trait = { name: string; category: string | null };
+
+// Group traits by category and strip the category prefix from each name
+// (e.g. "leaf blade elliptic" under "leaf blade" -> "elliptic"), same as the
+// Species page filter list.
+function groupTraits(traits: Trait[]): [string, string[]][] {
+    const groups = new Map<string, string[]>();
+    for (const trait of traits) {
+        const category = trait.category ?? 'other';
+        const label =
+            trait.category && trait.name.startsWith(`${trait.category} `)
+                ? trait.name.slice(trait.category.length + 1)
+                : trait.name;
+        groups.set(category, [...(groups.get(category) ?? []), label]);
+    }
+    return [...groups.entries()];
+}
 
 const ProgressBar = styled.div<{ $width: number }>`
     width: 100%;
@@ -922,15 +990,32 @@ const SpeciesInfoPanel = styled.div`
 // Cap rendered dropdown rows; the full catalog can be thousands of species.
 const MAX_DROPDOWN_ITEMS = 100;
 
+type Prediction = {
+    name: string;
+    score: number;
+    refs: string[];
+    traits: Trait[];
+};
+
+function getRefs(classId: number) {
+    return [
+        `/sample_thumbnails/${classId}/1.jpg`,
+        `/sample_thumbnails/${classId}/2.jpg`,
+        `/sample_thumbnails/${classId}/3.jpg`,
+    ];
+}
+
+// Map one prediction row from /api/identification-status to the card model.
+const toPrediction = (p: any): Prediction => ({
+    name: p.species,
+    score: Number(p.confidence),
+    refs: getRefs(p.class_index),
+    traits: Array.isArray(p.traits) ? p.traits : [],
+});
+
 export default function Identification() {
     const { t } = useTranslation();
 
-    //Prediction type
-    type Prediction = {
-        name: string;
-        score: number;
-        refs: string[];
-    };
 
     // Image upload
     const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -1078,13 +1163,7 @@ export default function Identification() {
                 // 2. Use the fully-formed heatmap_url returned from your Laravel controller
                 setHeatmapUrl(data.heatmap_url);
 
-                setPredictions(
-                    (data.predictions || []).map((p: any) => ({
-                        name: p.species,
-                        score: Number(p.confidence),
-                        refs: getRefs(p.class_index),
-                    })),
-                );
+                setPredictions((data.predictions || []).map(toPrediction));
                 setJobMeta(data);
                 setActiveTab('raw');
                 setPredictionLoading(false);
@@ -1140,11 +1219,7 @@ export default function Identification() {
 
                         if (data.status === 'completed') {
                             setPredictions(
-                                data.predictions.map((p: any) => ({
-                                    name: p.species,
-                                    score: Number(p.confidence),
-                                    refs: getRefs(p.class_index),
-                                })),
+                                (data.predictions || []).map(toPrediction),
                             );
                             setHeatmapUrl(data.heatmap_url);
                             setPredictionLoading(false);
@@ -1182,13 +1257,7 @@ export default function Identification() {
                 const data = await res.json();
 
                 if (data.status === 'completed') {
-                    setPredictions(
-                        (data.predictions || []).map((p: any) => ({
-                            name: p.species,
-                            score: Number(p.confidence),
-                            refs: getRefs(p.class_index),
-                        })),
-                    );
+                    setPredictions((data.predictions || []).map(toPrediction));
                     setHeatmapUrl(data.heatmap_url);
                     setPredictionLoading(false);
                     setJobMeta(data);
@@ -1653,14 +1722,6 @@ export default function Identification() {
         } finally {
             setRetryingStuckJob(false);
         }
-    }
-
-    function getRefs(classId: number) {
-        return [
-            `/sample_thumbnails/${classId}/1.jpg`,
-            `/sample_thumbnails/${classId}/2.jpg`,
-            `/sample_thumbnails/${classId}/3.jpg`,
-        ];
     }
 
     const handleZoomIn = () => setZoomScale((prev) => Math.min(prev + 0.25, 3));
@@ -2201,21 +2262,11 @@ export default function Identification() {
                                                         expandedIndex === i
                                                     }
                                                 >
-                                                    <h5
-                                                        style={{
-                                                            fontSize:
-                                                                typography.sizes
-                                                                    .small,
-                                                            textTransform:
-                                                                'uppercase',
-                                                            color: '#9ca3af',
-                                                            margin: '0 0 5px 0',
-                                                        }}
-                                                    >
+                                                    <DetailsHeading>
                                                         {t(
                                                             'identification.similarReferences',
                                                         )}
-                                                    </h5>
+                                                    </DetailsHeading>
 
                                                     <ReferenceGrid>
                                                         {res.refs.map(
@@ -2272,6 +2323,60 @@ export default function Identification() {
                                                             ),
                                                         )}
                                                     </ReferenceGrid>
+
+                                                    <TraitsSection>
+                                                        <DetailsHeading>
+                                                            {t(
+                                                                'identification.morphologicalTraits',
+                                                            )}
+                                                        </DetailsHeading>
+                                                        {res.traits.length ===
+                                                        0 ? (
+                                                            <NoTraitsText>
+                                                                {t(
+                                                                    'identification.noTraits',
+                                                                )}
+                                                            </NoTraitsText>
+                                                        ) : (
+                                                            groupTraits(
+                                                                res.traits,
+                                                            ).map(
+                                                                ([
+                                                                    category,
+                                                                    labels,
+                                                                ]) => (
+                                                                    <TraitGroup
+                                                                        key={
+                                                                            category
+                                                                        }
+                                                                    >
+                                                                        <TraitCategoryLabel>
+                                                                            {toTitleCase(
+                                                                                category,
+                                                                            )}
+                                                                        </TraitCategoryLabel>
+                                                                        <TraitChips>
+                                                                            {labels.map(
+                                                                                (
+                                                                                    label,
+                                                                                ) => (
+                                                                                    <TraitChip
+                                                                                        key={
+                                                                                            label
+                                                                                        }
+                                                                                    >
+                                                                                        {toTitleCase(
+                                                                                            label,
+                                                                                        )}
+                                                                                    </TraitChip>
+                                                                                ),
+                                                                            )}
+                                                                        </TraitChips>
+                                                                    </TraitGroup>
+                                                                ),
+                                                            )
+                                                        )}
+                                                    </TraitsSection>
                                                 </ExpandedDetails>
                                             </ResultCardContainer>
                                         ))}

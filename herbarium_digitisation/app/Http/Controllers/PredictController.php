@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
@@ -101,11 +102,35 @@ class PredictController extends Controller
 
         return response()->json([
             ...$request->toArray(),
+            'predictions' => $this->predictionsWithTraits($request->predictions),
             'heatmap_url' => $request->heatmap_path
                 ? Storage::disk('s3')->temporaryUrl($request->heatmap_path, now()->addMinutes(15))
                 : null,
         ]);
     }
+
+    /**
+     * Attach each predicted species' morphological traits (from the catalog)
+     * so the result card can show them. Species not in the catalog get [].
+     */
+    private function predictionsWithTraits(EloquentCollection $predictions): array
+    {
+        $plants = $predictions->values()->map(fn ($p) => $this->speciesResolver->findByName((string) $p->species));
+
+        EloquentCollection::make($plants->filter()->values())
+            ->load('traits:attribute_id,name,category');
+
+        return $predictions->values()->map(function ($prediction, $i) use ($plants) {
+            $traits = $plants[$i]?->traits
+                ->sortBy([['category', 'asc'], ['name', 'asc']])
+                ->map(fn ($trait) => ['name' => $trait->name, 'category' => $trait->category])
+                ->values()
+                ->all();
+
+            return [...$prediction->toArray(), 'traits' => $traits ?? []];
+        })->all();
+    }
+
     public function confirmIdentification(Request $request)
     {
         $request->validate([

@@ -588,6 +588,8 @@ export const ms: Dictionary = {
             'Imej ini tidak dikenali sebagai spesimen herbarium atau foto tumbuhan. Sila muat naik imej tumbuhan atau helaian herbarium yang jelas.',
         nameAndSimilarity: 'Nama Spesies & Persamaan',
         similarReferences: 'Rujukan Serupa',
+        morphologicalTraits: 'Ciri Morfologi',
+        noTraits: 'Tiada ciri morfologi direkodkan untuk spesies ini.',
         referenceAlt: 'Rujukan {{n}}',
         specimenView: 'Paparan Spesimen #{{id}}',
     },

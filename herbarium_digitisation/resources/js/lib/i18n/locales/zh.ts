@@ -575,6 +575,8 @@ export const zh: Dictionary = {
             '此图像未被识别为标本或植物照片。请上传清晰的植物或标本图像。',
         nameAndSimilarity: '物种名称与相似度',
         similarReferences: '相似参考',
+        morphologicalTraits: '形态特征',
+        noTraits: '该物种暂无形态特征记录。',
         referenceAlt: '参考 {{n}}',
         specimenView: '标本视图 #{{id}}',
     },

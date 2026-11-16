@@ -586,6 +586,8 @@ export const en = {
             'This image was not recognised as a herbarium specimen or plant photo. Please upload a clear image of a plant or herbarium sheet.',
         nameAndSimilarity: 'Species Name & Similarity',
         similarReferences: 'Similar References',
+        morphologicalTraits: 'Morphological Traits',
+        noTraits: 'No morphological traits recorded for this species.',
         referenceAlt: 'Reference {{n}}',
         specimenView: 'Specimen View #{{id}}',
     },

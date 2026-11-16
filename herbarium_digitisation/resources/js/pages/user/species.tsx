@@ -9,6 +9,7 @@ import { RangeSlider, RangeSliderValue } from '@/components/RangeSlider';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
+import { toTitleCase } from '@/lib/toTitleCase';
 import { imageNotFoundPlaceholder } from '@/lib/utils';
 import {
     PageContainer,
@@ -674,9 +675,6 @@ const AttributeRowLabel = styled.span`
     flex: 1;
     min-width: 0;
 `;
-
-const toTitleCase = (s: string) =>
-    s.replace(/\p{L}[\p{L}\p{N}']*/gu, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 
 const Toolbar = styled.div`
     display: flex;
