@@ -63,6 +63,7 @@ type PageProps = {
     openAnnotation?: AnnotationDetail | null;
     jobId?: string | null;
     jobName?: string | null;
+    view?: 'catalogue' | 'pending';
 };
 
 const MenuDescription = styled.p`
@@ -663,7 +664,7 @@ export default function AdminAnnotate() {
                     <p>{t('annotate.subtitle')}</p>
                 </Header>
 
-                {!page.props.openAnnotation && <EditingPicker jobId={page.props.jobId} jobName={page.props.jobName} />}
+                {!page.props.openAnnotation && <EditingPicker jobId={page.props.jobId} jobName={page.props.jobName} initialView={page.props.view} />}
 
                 {page.props.openAnnotation && selectedId !== null && (
                     <EditingBanner>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ExtractJob;
+use App\Models\ExtractJobImage;
 use App\Models\HerbariumSheetEdit;
 use App\Models\HerbariumSheets;
 use App\Models\OcrAnnotation;
@@ -38,8 +39,9 @@ class AnnotationController extends Controller
             'openAnnotation' => $sheetId
                 ? $this->openOrCreateForSheet($sheetId, $user->user_id, ! $user->canViewSharedJobs())
                 : null,
-            // Opens the picker on one digitisation job's saved sheets (the Jobs page's Edit metadata button).
+            // Opens the picker's Pending review view on one digitisation job (the Jobs page's Open in Editing button).
             'jobId' => $jobId,
+            'view' => $request->query('view') === 'pending' ? 'pending' : 'catalogue',
             'jobName' => $jobId
                 ? ExtractJob::query()->visibleTo($user)->where('external_job_id', $jobId)->value('job_name')
                 : null,
@@ -89,7 +91,7 @@ class AnnotationController extends Controller
     }
 
     /**
-     * The saved sheets of one digitisation job. 404 when the user cannot see that job.
+     * Every accepted sheet of one digitisation job, saved or not. 404 when the user cannot see that job.
      */
     public function jobSheets(Request $request, string $externalJobId): JsonResponse
     {
@@ -98,33 +100,43 @@ class AnnotationController extends Controller
             ->where('external_job_id', $externalJobId)
             ->firstOrFail();
 
-        $sheets = HerbariumSheets::query()
-            ->whereHas('sourceImage', fn ($q) => $q->where('job_id', $job->job_id))
-            ->with(['sourceImage.job', 'lastAnnotatedBy:user_id,name'])
-            ->orderByDesc('created_at')
-            ->orderByDesc('sheet_id')
-            ->get();
-
-        return response()->json($sheets->map(fn (HerbariumSheets $sheet) => $this->sheetPayload($sheet, $request->user()))->values());
+        return $this->reviewItems(ExtractJobImage::query()->where('job_id', $job->job_id), $request->user());
     }
 
     /**
-     * Saved sheets whose job is still In review (same stage rule as the Jobs page), for the picker's
-     * "Pending review" filter. Only jobs the user may see.
+     * Every accepted sheet of the jobs that are still In review (same stage rule as the Jobs page), saved
+     * or not, for the picker's "Pending review" view. Only jobs the user may see.
      */
     public function pendingSheets(Request $request): JsonResponse
     {
         $user = $request->user();
 
-        $sheets = HerbariumSheets::query()
-            ->whereHas('sourceImage.job', fn ($q) => $q->visibleTo($user)
-                ->whereRaw('('.DigitisationController::JOB_CATEGORY_SQL.") = 'in_review'"))
-            ->with(['sourceImage.job', 'lastAnnotatedBy:user_id,name'])
-            ->orderByDesc('created_at')
-            ->orderByDesc('sheet_id')
-            ->get();
+        return $this->reviewItems(ExtractJobImage::query()
+            ->whereHas('job', fn ($q) => $q->visibleTo($user)
+                ->whereRaw('('.DigitisationController::JOB_CATEGORY_SQL.") = 'in_review'")), $user);
+    }
 
-        return response()->json($sheets->map(fn (HerbariumSheets $sheet) => $this->sheetPayload($sheet, $user))->values());
+    /**
+     * One item per accepted image: its saved sheet's details, or a "not saved" stub. Segmentation review
+     * is per image, so it is offered either way.
+     */
+    private function reviewItems($images, $user): JsonResponse
+    {
+        $items = $images
+            ->where('accepted_for_submission', true)
+            ->with(['job', 'herbariumSheet.lastAnnotatedBy:user_id,name'])
+            ->orderByDesc('job_id')
+            ->orderBy('image_id')
+            ->get()
+            ->map(function (ExtractJobImage $image) use ($user) {
+                $sheet = $image->herbariumSheet;
+
+                return $sheet
+                    ? $this->sheetPayload($sheet->setRelation('sourceImage', $image), $user)
+                    : $this->unsavedPayload($image, $user);
+            });
+
+        return response()->json($items->values());
     }
 
     /**
@@ -152,6 +164,9 @@ class AnnotationController extends Controller
 
         return [
             'sheet_id' => $sheet->sheet_id,
+            'saved' => true,
+            'image_id' => $image?->image_id,
+            'job_id' => $job?->external_job_id,
             'job_name' => $job?->job_name,
             'scientific_name' => $sheet->scientific_name,
             'collector_name' => $sheet->collector_name,
@@ -164,6 +179,38 @@ class AnnotationController extends Controller
             // Same fallback as the editor: no generated thumbnail -> the sheet's full image.
             'thumbnail_url' => ($thumb = $sheet->sheet_thumbnail_path ?? $sheet->sheet_original_path ?? $sheet->sheet_image_path)
                 ? Storage::disk('s3')->temporaryUrl($thumb, now()->addMinutes(15))
+                : null,
+            'segmentation_url' => $reviewable
+                ? route('segmentation.review', ['externalJobId' => $job->external_job_id, 'image' => $image->image_id])
+                : null,
+        ];
+    }
+
+    /**
+     * An accepted image whose metadata has not been saved to the catalogue yet.
+     */
+    private function unsavedPayload(ExtractJobImage $image, $user): array
+    {
+        $job = $image->job;
+        $reviewable = $image->components_imported_at !== null && $job?->isViewableBy($user);
+
+        return [
+            'sheet_id' => null,
+            'saved' => false,
+            'image_id' => $image->image_id,
+            'job_id' => $job?->external_job_id,
+            'job_name' => $job?->job_name,
+            'filename' => $image->original_filename,
+            'scientific_name' => null,
+            'collector_name' => null,
+            'locality' => null,
+            'country' => null,
+            'collection_date' => null,
+            'created_at' => null,
+            'last_annotated_at' => null,
+            'last_annotated_by_name' => null,
+            'thumbnail_url' => $image->thumbnail_path
+                ? Storage::disk('s3')->temporaryUrl($image->thumbnail_path, now()->addMinutes(15))
                 : null,
             'segmentation_url' => $reviewable
                 ? route('segmentation.review', ['externalJobId' => $job->external_job_id, 'image' => $image->image_id])

@@ -95,37 +95,51 @@ it('puts every job in exactly one stage, matching the front-end rule', function 
     ]);
 });
 
-it('lists only the saved sheets of the requested job for the Editing picker', function () {
+it('lists every accepted sheet of the requested job, saved or not, for the Editing picker', function () {
     $job = stageJob('j-picker');
-    $image = stageImage($job);
-    $sheet = HerbariumSheets::forceCreate(['source_image_id' => $image->image_id, 'scientific_name' => 'Rosa']);
+    $saved = stageImage($job);
+    $sheet = HerbariumSheets::forceCreate(['source_image_id' => $saved->image_id, 'scientific_name' => 'Rosa']);
+    $unsaved = stageImage($job, ['components_imported_at' => now()]);
+    $job->images()->create([
+        'original_filename' => 'rejected.png', 'stored_path' => 'j-picker/rejected.png',
+        'iqc_status' => 'completed', 'iqc_decision' => 'reject', 'accepted_for_submission' => false,
+    ]);
     $other = stageJob('j-other');
     HerbariumSheets::forceCreate(['source_image_id' => stageImage($other)->image_id, 'scientific_name' => 'Acacia']);
 
-    $ids = collect($this->getJson('/api/editing/jobs/j-picker/sheets')->assertOk()->json())->pluck('sheet_id')->all();
+    $items = collect($this->getJson('/api/editing/jobs/j-picker/sheets')->assertOk()->json());
 
-    expect($ids)->toBe([$sheet->sheet_id]);
+    expect($items->pluck('image_id')->all())->toBe([$saved->image_id, $unsaved->image_id])
+        ->and($items[0]['sheet_id'])->toBe($sheet->sheet_id)
+        ->and($items[0]['saved'])->toBeTrue()
+        ->and($items[1]['sheet_id'])->toBeNull()
+        ->and($items[1]['saved'])->toBeFalse()
+        ->and($items[1]['filename'])->toBe('sheet.png')
+        // Segmentation review is per image, so it is offered without a saved sheet.
+        ->and($items[1]['segmentation_url'])->toContain("?image={$unsaved->image_id}")
+        ->and($items[0]['segmentation_url'])->toBeNull();
     $this->getJson('/api/editing/jobs/does-not-exist/sheets')->assertNotFound();
 });
 
-it('lists only the saved sheets of In review jobs for the Pending review filter', function () {
-    $sheetOf = function (string $id, array $job = [], array $image = []) {
-        $img = stageImage(stageJob($id, $job), $image);
-
-        return HerbariumSheets::forceCreate(['source_image_id' => $img->image_id, 'scientific_name' => 'Rosa'])->sheet_id;
-    };
-
-    $inReview = $sheetOf('p-review', [], ['review_status' => 'pending']);
-    $sheetOf('p-done', [], ['review_status' => 'confirmed']);
-    $sheetOf('p-running', ['status' => 'running']);
+it('lists the accepted sheets of In review jobs for the Pending review view', function () {
+    $review = stageJob('p-review');
+    $saved = stageImage($review, ['review_status' => 'pending']);
+    HerbariumSheets::forceCreate(['source_image_id' => $saved->image_id, 'scientific_name' => 'Rosa']);
+    $unsavedReview = stageImage($review, ['review_status' => 'pending']);
+    // Nothing saved at all: still pending review.
+    $untouched = stageImage(stageJob('p-unsaved'));
+    // Done and saved: Completed, not pending.
+    $done = stageImage(stageJob('p-done'), ['review_status' => 'confirmed']);
+    HerbariumSheets::forceCreate(['source_image_id' => $done->image_id, 'scientific_name' => 'Rosa']);
+    stageImage(stageJob('p-running', ['status' => 'running']));
     // A catalogue sheet with no source job is not pending review.
-    $manual = HerbariumSheets::forceCreate(['scientific_name' => 'Acacia']);
+    HerbariumSheets::forceCreate(['scientific_name' => 'Acacia']);
 
-    $pending = $this->getJson('/api/editing/pending')->assertOk()->json();
+    $pending = collect($this->getJson('/api/editing/pending')->assertOk()->json());
 
-    expect(collect($pending)->pluck('sheet_id')->all())->toBe([$inReview])
-        ->and($pending[0]['job_name'])->toBe('p-review')
-        ->and(collect($pending)->pluck('sheet_id'))->not->toContain($manual->sheet_id);
+    expect($pending->pluck('image_id')->sort()->values()->all())
+        ->toBe(collect([$saved->image_id, $unsavedReview->image_id, $untouched->image_id])->sort()->values()->all())
+        ->and($pending->firstWhere('image_id', $saved->image_id)['job_name'])->toBe('p-review');
 
     // A junior botanist sees only their own jobs' sheets.
     $junior = User::factory()->create(['role' => 'junior_botanist']);
