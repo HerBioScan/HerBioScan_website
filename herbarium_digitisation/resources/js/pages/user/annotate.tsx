@@ -24,7 +24,6 @@ import {
     MainContent,
     PageContainer,
     PageHeader as Header,
-    PrimaryButton,
     ResetZoomButton,
     ZoomButton,
     typography,
@@ -101,15 +100,41 @@ const RightColumn = styled(GlassCard)`
     overflow-y: auto;
 `;
 
-const SectionTitle = styled.h2`
-    font-size: ${typography.sizes.medium};
-    font-weight: 900;
-    color: ${(p) => p.theme.text};
+// Editor card headings - same look as digitisation1's DetailsTitle.
+const EditorSectionTitle = styled.h2`
+    text-align: center;
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    color: ${(p) => p.theme.mutedText};
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    margin: 0 0 0.9rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 2px solid ${(p) => p.theme.accent}40;
+    letter-spacing: 0.3em;
+    margin: 0 0 1.25rem;
+`;
+
+// Same look as digitisation1's SaveButton.
+const SaveButton = styled.button`
+    width: 100%;
+    background: ${(p) => p.theme.secondaryGreen};
+    color: white;
+    padding: 1rem;
+    border-radius: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    font-size: ${typography.sizes.small};
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 10px 15px -3px rgba(93, 115, 86, 0.3);
+    transition: background 0.2s;
+
+    &:hover:not(:disabled) {
+        background: ${(p) => p.theme.accent};
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
 `;
 
 const RawTextArea = styled.textarea`
@@ -644,7 +669,7 @@ export default function AdminAnnotate() {
                 {page.props.openAnnotation && (
                 <LayoutGrid>
                     <LeftColumn>
-                        <SectionTitle>{t('annotate.editor.specimenImage')}</SectionTitle>
+                        <EditorSectionTitle>{t('annotate.editor.specimenImage')}</EditorSectionTitle>
 
                         <ImageStage
                             onMouseDown={handleMouseDown}
@@ -775,7 +800,7 @@ export default function AdminAnnotate() {
                     </LeftColumn>
 
                     <RightColumn>
-                        <SectionTitle>{t('annotate.editor.titleLabel')}</SectionTitle>
+                        <EditorSectionTitle>{t('annotate.editor.titleLabel')}</EditorSectionTitle>
                         <FieldInput
                             type="text"
                             value={title}
@@ -784,7 +809,7 @@ export default function AdminAnnotate() {
                             style={{ marginBottom: '1.25rem' }}
                         />
 
-                        <SectionTitle>{t('annotate.editor.rawOcr')}</SectionTitle>
+                        <EditorSectionTitle>{t('annotate.editor.rawOcr')}</EditorSectionTitle>
 
                         <RawTextArea
                             value={rawText}
@@ -793,7 +818,7 @@ export default function AdminAnnotate() {
                             style={{ marginBottom: '1.5rem' }}
                         />
 
-                        <SectionTitle>{t('annotate.editor.structured')}</SectionTitle>
+                        <EditorSectionTitle>{t('annotate.editor.structured')}</EditorSectionTitle>
 
                         <FieldGrid>
                             {FIELD_ORDER.map((key) => (
@@ -857,8 +882,8 @@ export default function AdminAnnotate() {
                             ))}
                         </FieldGrid>
 
-                        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-                            <PrimaryButton
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                            <SaveButton
                                 onClick={() => handleSave()}
                                 disabled={isSaving}
                             >
@@ -869,10 +894,10 @@ export default function AdminAnnotate() {
                                       : selectedId !== null
                                         ? t('annotate.editor.update')
                                         : t('annotate.editor.save')}
-                            </PrimaryButton>
+                            </SaveButton>
 
                             {linkedSheetId !== null && (
-                                <PrimaryButton
+                                <SaveButton
                                     onClick={() => handleSave({ markSaved: true })}
                                     disabled={isSaving}
                                     style={{ background: '#166534' }}
@@ -881,7 +906,7 @@ export default function AdminAnnotate() {
                                     {isSaving
                                         ? t('annotate.saving')
                                         : t('annotate.editor.saveAndUpdateSheet')}
-                                </PrimaryButton>
+                                </SaveButton>
                             )}
                         </div>
 

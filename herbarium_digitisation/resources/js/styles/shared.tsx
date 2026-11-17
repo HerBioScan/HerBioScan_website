@@ -357,6 +357,69 @@ export const FormSubtitle = styled.p`
 `;
 
 // Controls
+// Compact segmented toggle (e.g. Start annotation / Generate Label views).
+export const SegmentedControl = styled.div<{ $inset?: boolean }>`
+    display: inline-flex;
+    align-self: flex-start;
+    width: fit-content;
+    gap: 0.25rem;
+    padding: 0.3rem;
+    margin-bottom: 0.5rem;
+    border-radius: 1rem;
+    border: 1px solid ${(p) => p.theme.mutedText}20;
+    background: ${(p) => p.theme.cardBg};
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+
+    @media (max-width: 600px) {
+        display: flex;
+        flex-direction: column;
+        align-self: stretch;
+        width: auto;
+    }
+
+    /* Lighter variant for use inside a card: full-width tinted track whose
+       options split the width evenly. */
+    ${(p) =>
+        p.$inset &&
+        css`
+            display: flex;
+            flex-direction: row;
+            align-self: stretch;
+            width: 100%;
+            margin-bottom: 0;
+            border: none;
+            box-shadow: none;
+            background: ${p.theme.background};
+            box-sizing: border-box;
+
+            & > button {
+                flex: 1;
+            }
+        `}
+`;
+
+export const SegmentButton = styled.button<{ $active: boolean }>`
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.65rem 1.25rem;
+    border: none;
+    border-radius: 0.75rem;
+    background: ${(p) => (p.$active ? p.theme.accent : 'transparent')};
+    color: ${(p) => (p.$active ? '#fff' : p.theme.mutedText)};
+    box-shadow: ${(p) =>
+        p.$active ? '0 4px 10px -4px rgba(0, 0, 0, 0.3)' : 'none'};
+    font-weight: 700;
+    font-size: ${typography.sizes.small};
+    cursor: pointer;
+    transition: all 0.2s ease;
+
+    &:hover {
+        color: ${(p) => (p.$active ? '#fff' : p.theme.accent)};
+    }
+`;
+
 export const PrimaryButton = styled.button`
     padding: 1rem;
     border: none;
