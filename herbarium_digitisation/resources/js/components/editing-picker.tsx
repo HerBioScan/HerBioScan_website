@@ -515,6 +515,20 @@ export function EditingPicker() {
     // The first page of species, kept for the "browse" chips shown before anything is typed.
     const [browse, setBrowse] = useState<SpeciesOption[]>([]);
 
+    // Close the suggestion list when a click or the keyboard focus lands outside the search box.
+    useEffect(() => {
+        if (!open) return;
+        const close = (e: Event) => {
+            if (!searchRef.current?.contains(e.target as Node)) setOpen(false);
+        };
+        document.addEventListener('mousedown', close);
+        document.addEventListener('focusin', close);
+        return () => {
+            document.removeEventListener('mousedown', close);
+            document.removeEventListener('focusin', close);
+        };
+    }, [open]);
+
     useEffect(() => {
         getJson<Recent>('/api/editing/recent')
             .then(setRecent)
@@ -534,15 +548,6 @@ export function EditingPicker() {
         }, 250);
         return () => window.clearTimeout(timer);
     }, [query]);
-
-    // A click anywhere outside the search box closes its suggestions.
-    useEffect(() => {
-        const onMouseDown = (event: MouseEvent) => {
-            if (searchRef.current && !searchRef.current.contains(event.target as Node)) setOpen(false);
-        };
-        document.addEventListener('mousedown', onMouseDown);
-        return () => document.removeEventListener('mousedown', onMouseDown);
-    }, []);
 
     // Enter: show the species that match what was typed (an empty box goes back to the browse list).
     const submitSearch = () => {
