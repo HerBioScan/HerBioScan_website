@@ -1,10 +1,13 @@
 import { router } from '@inertiajs/react';
-import { Check, FilePenLine, ImageOff, Leaf, ScanSearch, Search, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, FilePenLine, ImageOff, Leaf, ScanSearch, Search, X } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
+import { WorkflowStepper } from '@/components/workflow-stepper';
 import { withFrom } from '@/lib/backNavigation';
+import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
+import type { WorkflowStep } from '@/lib/workflow-progress';
 import {
     GlassCard,
     PrimaryButton,
@@ -59,37 +62,6 @@ const SidePanel = styled(Panel)`
     }
 `;
 
-const Steps = styled.ol`
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1.25rem;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-`;
-
-const Step = styled.li<{ $state: 'done' | 'now' | 'todo' }>`
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: ${typography.sizes.small};
-    font-weight: 700;
-    color: ${(p) => (p.$state === 'todo' ? p.theme.mutedText : p.theme.text)};
-
-    .dot {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 1.5rem;
-        height: 1.5rem;
-        border-radius: 50%;
-        font-size: 0.75rem;
-        color: ${(p) => (p.$state === 'todo' ? p.theme.mutedText : 'white')};
-        background: ${(p) => (p.$state === 'todo' ? 'transparent' : p.$state === 'done' ? p.theme.secondaryGreen : p.theme.accent)};
-        border: 1px solid ${(p) => (p.$state === 'todo' ? `${p.theme.mutedText}60` : 'transparent')};
-    }
-`;
-
 const Label = styled.h2`
     font-size: ${typography.sizes.small};
     font-weight: 900;
@@ -99,13 +71,14 @@ const Label = styled.h2`
     margin: 0 0 0.6rem;
 `;
 
+// The search box looks and behaves like the species catalogue's (pages/user/species.tsx).
 const SearchWrap = styled.div`
     position: relative;
 
     .search-icon {
         position: absolute;
         top: 50%;
-        left: 1rem;
+        left: 0.9rem;
         transform: translateY(-50%);
         color: ${(p) => p.theme.mutedText};
     }
@@ -114,8 +87,8 @@ const SearchWrap = styled.div`
 const SearchInput = styled.input`
     width: 100%;
     box-sizing: border-box;
-    padding: 0.85rem 2.5rem 0.85rem 2.8rem;
-    border-radius: 0.9rem;
+    padding: 0.65rem 2.25rem 0.65rem 2.5rem;
+    border-radius: 0.75rem;
     border: 1px solid ${(p) => p.theme.mutedText}30;
     background: ${(p) => p.theme.cardBg};
     color: ${(p) => p.theme.text};
@@ -124,15 +97,17 @@ const SearchInput = styled.input`
     &:focus {
         outline: none;
         border-color: ${(p) => p.theme.accent};
-        box-shadow: 0 0 0 3px ${(p) => p.theme.accent}25;
     }
 `;
 
-const Chips = styled.div`
+// Opened up to every species, a long list scrolls inside the panel rather than pushing the page down.
+const Chips = styled.div<{ $open?: boolean }>`
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
     margin-top: 0.9rem;
+    max-height: ${(p) => (p.$open ? '14rem' : 'none')};
+    overflow-y: ${(p) => (p.$open ? 'auto' : 'visible')};
 `;
 
 const Chip = styled.button`
@@ -159,6 +134,14 @@ const Chip = styled.button`
         color: ${(p) => p.theme.accent};
     }
 `;
+
+const ChipsToggle = styled(Chip)`
+    font-style: normal;
+    font-weight: 700;
+    border-style: dashed;
+`;
+
+const CHIPS_COLLAPSED = 8; // species chips shown before "Show all"
 
 const SheetGrid = styled.div`
     display: grid;
@@ -349,9 +332,122 @@ const Muted = styled.p`
     color: ${(p) => p.theme.mutedText};
 `;
 
+// The recent rows show one row of cards, as many as fit the width, paged with ‹ › (styled like the
+// catalogue's pagination buttons) instead of wrapping onto more rows.
+const RailHead = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.6rem;
+
+    h2 {
+        margin: 0;
+    }
+`;
+
+const RailButtons = styled.div`
+    display: flex;
+    gap: 0.4rem;
+`;
+
+const RailButton = styled.button`
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 8px;
+    border: 1.5px solid ${(p) => p.theme.mutedText}40;
+    background: ${(p) => p.theme.cardBg};
+    color: ${(p) => p.theme.text};
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        border-color: ${(p) => p.theme.accent};
+        color: ${(p) => p.theme.accent};
+    }
+
+    &:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+`;
+
+// Equal columns: a last page with fewer cards keeps the same card width as the others.
+const RailGrid = styled.div<{ $n: number }>`
+    display: grid;
+    grid-template-columns: repeat(${(p) => p.$n}, minmax(0, 1fr));
+    gap: 0.9rem;
+    padding: 0.25rem;
+`;
+
+const RAIL_CARD_MIN = 128; // px: the narrowest a card gets, which decides how many fit
+const RAIL_GAP = 14.4; // px: the grid's 0.9rem gap
+const RAIL_PADDING = 8; // px: the grid's 0.25rem padding on both sides
+
 type Recent = { added: SheetOption[]; edited: SheetOption[] };
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : '—');
+
+type RailProps = {
+    label: string;
+    sheets: SheetOption[];
+    selectedId: number | undefined;
+    onSelect: (sheet: SheetOption) => void;
+    lines: (sheet: SheetOption) => string[];
+};
+
+function CardRail({ label, sheets, selectedId, onSelect, lines }: RailProps) {
+    const { t } = useTranslation();
+    const gridRef = useRef<HTMLDivElement>(null);
+    const [perPage, setPerPage] = useState(5);
+    const [page, setPage] = useState(0);
+
+    useEffect(() => {
+        const el = gridRef.current;
+        if (!el) return;
+        const measure = () => setPerPage(Math.max(1, Math.floor((el.clientWidth - RAIL_PADDING + RAIL_GAP) / (RAIL_CARD_MIN + RAIL_GAP))));
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
+
+    const pages = Math.max(1, Math.ceil(sheets.length / perPage));
+    // a wider window can leave the remembered page past the end: clamp rather than show nothing
+    const at = Math.min(page, pages - 1);
+
+    return (
+        <div>
+            <RailHead>
+                <Label>{label}</Label>
+                {pages > 1 && (
+                    <RailButtons>
+                        <RailButton type="button" aria-label={t('common.pagination.previous')} disabled={at <= 0} onClick={() => setPage(at - 1)}>
+                            <ChevronLeft size={16} />
+                        </RailButton>
+                        <RailButton type="button" aria-label={t('common.pagination.next')} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>
+                            <ChevronRight size={16} />
+                        </RailButton>
+                    </RailButtons>
+                )}
+            </RailHead>
+            <RailGrid ref={gridRef} $n={perPage}>
+                {sheets.slice(at * perPage, (at + 1) * perPage).map((s) => (
+                    <SheetCardView
+                        key={s.sheet_id}
+                        sheet={s}
+                        on={s.sheet_id === selectedId}
+                        onSelect={() => onSelect(s)}
+                        title={s.scientific_name ?? t('common.unknown')}
+                        lines={lines(s)}
+                    />
+                ))}
+            </RailGrid>
+        </div>
+    );
+}
 
 type CardProps = {
     sheet: SheetOption;
@@ -364,10 +460,12 @@ type CardProps = {
 
 /** One selectable specimen card; the caller decides which lines to show. */
 function SheetCardView({ sheet, on, onSelect, title, lines, badge }: CardProps) {
+    // an image that fails to load falls back to the placeholder, as in the species catalogue
+    const [broken, setBroken] = useState(false);
     return (
         <SheetCard type="button" $on={on} aria-pressed={on} onClick={onSelect}>
-            {sheet.thumbnail_url ? (
-                <img className="thumb" src={sheet.thumbnail_url} alt="" loading="lazy" />
+            {sheet.thumbnail_url && !broken ? (
+                <img className="thumb" src={sheet.thumbnail_url} alt="" loading="lazy" onError={() => setBroken(true)} />
             ) : (
                 <div className="thumb">
                     <ImageOff size={28} />
@@ -403,6 +501,12 @@ export function EditingPicker() {
     const [query, setQuery] = useState('');
     const [options, setOptions] = useState<SpeciesOption[]>([]);
     const [open, setOpen] = useState(false);
+    const searchRef = useRef<HTMLDivElement>(null);
+    // Like the species catalogue: typing only fills the suggestion dropdown; the species shown below
+    // change when the search is accepted (Enter) or cleared. null = nothing accepted, show the browse list.
+    const [applied, setApplied] = useState<SpeciesOption[] | null>(null);
+    // false: the first few species chips; true: all of them.
+    const [showAllChips, setShowAllChips] = useState(false);
     const [species, setSpecies] = useState<SpeciesOption | null>(null);
     const [sheets, setSheets] = useState<SheetOption[] | null>(null);
     const [selected, setSelected] = useState<SheetOption | null>(null);
@@ -431,6 +535,32 @@ export function EditingPicker() {
         return () => window.clearTimeout(timer);
     }, [query]);
 
+    // A click anywhere outside the search box closes its suggestions.
+    useEffect(() => {
+        const onMouseDown = (event: MouseEvent) => {
+            if (searchRef.current && !searchRef.current.contains(event.target as Node)) setOpen(false);
+        };
+        document.addEventListener('mousedown', onMouseDown);
+        return () => document.removeEventListener('mousedown', onMouseDown);
+    }, []);
+
+    // Enter: show the species that match what was typed (an empty box goes back to the browse list).
+    const submitSearch = () => {
+        const q = query.trim();
+        setOpen(false);
+        setShowAllChips(false);
+        if (q === '') {
+            setApplied(null);
+            return;
+        }
+        getJson<SpeciesOption[]>(`/api/editing/species?q=${encodeURIComponent(q)}`)
+            .then((list) => {
+                setApplied(list);
+                setFailed(false);
+            })
+            .catch(() => setFailed(true));
+    };
+
     const pick = (option: SpeciesOption) => {
         setOpen(false);
         setSpecies(option);
@@ -448,6 +578,9 @@ export function EditingPicker() {
 
     const clear = () => {
         setQuery('');
+        setOpen(false);
+        setApplied(null);
+        setShowAllChips(false);
         setSpecies(null);
         setSheets(null);
         setSelected(null);
@@ -455,28 +588,32 @@ export function EditingPicker() {
 
     const chosen = selected;
     const hasRecent = (recent?.added.length ?? 0) + (recent?.edited.length ?? 0) > 0;
-    const stepState = (n: 1 | 2 | 3) => {
-        const at = chosen ? 3 : species ? 2 : 1;
-        return n < at ? 'done' : n === at ? 'now' : 'todo';
-    };
+    // The same stepper as the digitisation page, with this page's three steps.
+    const at = chosen ? 3 : species ? 2 : 1;
+    const steps: WorkflowStep[] = ([1, 2, 3] as const).map((n) => ({
+        id: n,
+        label: t(`annotate.picker.step${n}` as 'annotate.picker.step1'),
+        state: n < at ? 'completed' : n === at ? 'active' : 'pending',
+    }));
+    // The species chips: what the last accepted search found, else every species to browse; only the
+    // first few show until "Show all".
+    const chips = applied ?? browse;
+    const shownChips = showAllChips ? chips : chips.slice(0, CHIPS_COLLAPSED);
+    // Suggestions come from the server for the typed text; keep only those that still match it, as the
+    // list can lag a keystroke behind.
+    const needle = query.trim().toLowerCase();
+    const suggestions = needle ? options.filter((o) => o.scientific_name.toLowerCase().includes(needle)).slice(0, 8) : [];
 
     return (
         <>
-            <Steps aria-label={t('annotate.picker.stepsLabel')}>
-                {([1, 2, 3] as const).map((n) => (
-                    <Step key={n} $state={stepState(n)}>
-                        <span className="dot">{stepState(n) === 'done' ? <Check size={14} /> : n}</span>
-                        {t(`annotate.picker.step${n}` as 'annotate.picker.step1')}
-                    </Step>
-                ))}
-            </Steps>
+            <WorkflowStepper steps={steps} />
 
             <Layout>
                 <Panel>
                     <div>
                         <Label>{t('annotate.picker.title')}</Label>
-                        <SearchWrap>
-                            <Search size={18} className="search-icon" />
+                        <SearchWrap ref={searchRef} role="search">
+                            <Search size={16} className="search-icon" />
                             <SearchInput
                                 type="text"
                                 placeholder={t('annotate.picker.searchPlaceholder')}
@@ -486,23 +623,21 @@ export function EditingPicker() {
                                     setQuery(e.target.value);
                                     setOpen(true);
                                 }}
-                                onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') submitSearch();
+                                    else if (e.key === 'Escape') setOpen(false);
+                                }}
                             />
                             {query && (
                                 <SearchClearButton type="button" aria-label={t('annotate.picker.clear')} onClick={clear}>
                                     <X size={14} />
                                 </SearchClearButton>
                             )}
-                            {open && (
+                            {open && suggestions.length > 0 && (
                                 <SearchSuggestionList>
-                                    {options.length === 0 && (
-                                        <SearchSuggestionItem style={{ cursor: 'default' }}>
-                                            <SearchSuggestionMeta>{t('annotate.picker.noSpecies')}</SearchSuggestionMeta>
-                                        </SearchSuggestionItem>
-                                    )}
-                                    {options.map((o) => (
+                                    {suggestions.map((o) => (
                                         <SearchSuggestionItem key={o.plant_id} onClick={() => pick(o)}>
-                                            <SearchSuggestionName>{o.scientific_name}</SearchSuggestionName>
+                                            <SearchSuggestionName>{formatScientificName(o.scientific_name)}</SearchSuggestionName>
                                             <SearchSuggestionMeta className="suggestion-meta">
                                                 {t('annotate.picker.sheetsCount', { n: o.sheets_count })}
                                             </SearchSuggestionMeta>
@@ -512,16 +647,25 @@ export function EditingPicker() {
                             )}
                         </SearchWrap>
 
-                        {!species && browse.length > 0 && (
-                            <Chips aria-label={t('annotate.picker.browse')}>
-                                {browse.slice(0, 8).map((o) => (
-                                    <Chip key={o.plant_id} type="button" onClick={() => pick(o)}>
-                                        {o.scientific_name}
-                                        <span>{o.sheets_count}</span>
-                                    </Chip>
-                                ))}
-                            </Chips>
+                        {!species && chips.length > 0 && (
+                            <>
+                                <Chips aria-label={t('annotate.picker.browse')} $open={showAllChips}>
+                                    {shownChips.map((o) => (
+                                        <Chip key={o.plant_id} type="button" onClick={() => pick(o)}>
+                                            {o.scientific_name}
+                                            <span>{o.sheets_count}</span>
+                                        </Chip>
+                                    ))}
+                                </Chips>
+                                {/* outside the scrolling list, so it is always in view */}
+                                {chips.length > CHIPS_COLLAPSED && (
+                                    <ChipsToggle type="button" style={{ marginTop: '0.6rem' }} onClick={() => setShowAllChips((on) => !on)}>
+                                        {showAllChips ? t('annotate.picker.showFewer') : t('annotate.picker.showAll', { n: chips.length })}
+                                    </ChipsToggle>
+                                )}
+                            </>
                         )}
+                        {!species && applied?.length === 0 && <Muted style={{ marginTop: '0.9rem' }}>{t('annotate.picker.noSpecies')}</Muted>}
                     </div>
 
                     {failed && <Muted role="alert">{t('annotate.picker.loadFailed')}</Muted>}
@@ -529,41 +673,24 @@ export function EditingPicker() {
                     {!species && hasRecent && recent && (
                         <>
                             {recent.added.length > 0 && (
-                                <div>
-                                    <Label>{t('annotate.picker.recentAdded')}</Label>
-                                    <SheetGrid style={{ maxHeight: 'none', gridTemplateColumns: 'repeat(auto-fill, minmax(7rem, 1fr))' }}>
-                                        {recent.added.map((s) => (
-                                            <SheetCardView
-                                                key={s.sheet_id}
-                                                sheet={s}
-                                                on={s.sheet_id === selected?.sheet_id}
-                                                onSelect={() => setSelected(s)}
-                                                title={s.scientific_name ?? t('common.unknown')}
-                                                lines={[t('annotate.picker.addedOn', { date: date(s.created_at) })]}
-                                            />
-                                        ))}
-                                    </SheetGrid>
-                                </div>
+                                <CardRail
+                                    label={t('annotate.picker.recentAdded')}
+                                    sheets={recent.added}
+                                    selectedId={selected?.sheet_id}
+                                    onSelect={setSelected}
+                                    lines={(s) => [t('annotate.picker.addedOn', { date: date(s.created_at) })]}
+                                />
                             )}
                             {recent.edited.length > 0 && (
-                                <div>
-                                    <Label>{t('annotate.picker.recentEdited')}</Label>
-                                    <SheetGrid style={{ maxHeight: 'none', gridTemplateColumns: 'repeat(auto-fill, minmax(7rem, 1fr))' }}>
-                                        {recent.edited.map((s) => (
-                                            <SheetCardView
-                                                key={s.sheet_id}
-                                                sheet={s}
-                                                on={s.sheet_id === selected?.sheet_id}
-                                                onSelect={() => setSelected(s)}
-                                                title={s.scientific_name ?? t('common.unknown')}
-                                                lines={[
-                                                    s.last_annotated_by_name ? t('annotate.picker.editedBy', { name: s.last_annotated_by_name }) : '',
-                                                    date(s.last_annotated_at),
-                                                ].filter(Boolean)}
-                                            />
-                                        ))}
-                                    </SheetGrid>
-                                </div>
+                                <CardRail
+                                    label={t('annotate.picker.recentEdited')}
+                                    sheets={recent.edited}
+                                    selectedId={selected?.sheet_id}
+                                    onSelect={setSelected}
+                                    lines={(s) =>
+                                        [s.last_annotated_by_name ? t('annotate.picker.editedBy', { name: s.last_annotated_by_name }) : '', date(s.last_annotated_at)].filter(Boolean)
+                                    }
+                                />
                             )}
                         </>
                     )}

@@ -17,7 +17,11 @@ use Inertia\Response;
 
 class AnnotationController extends Controller
 {
-    private const RECENT_LIMIT = 5;
+    // Enough for the picker to page through; it shows as many as fit its width at a time.
+    private const RECENT_LIMIT = 20;
+
+    // The picker lists every species that has a sheet; this only guards against an unbounded response.
+    private const SPECIES_LIMIT = 500;
 
     /**
      * The Editing page: a species/specimen picker, or - with ?sheet_id= - the
@@ -51,7 +55,7 @@ class AnnotationController extends Controller
             ))
             ->withCount(['sheets as sheets_count'])
             ->orderBy('scientific_name')
-            ->limit(20)
+            ->limit(self::SPECIES_LIMIT)
             ->get(['plant_id', 'scientific_name']);
 
         return response()->json($species->map(fn (PlantSpecies $plant) => [

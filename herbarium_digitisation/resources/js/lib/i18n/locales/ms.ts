@@ -980,6 +980,8 @@ export const ms: Dictionary = {
             searchPlaceholder: 'Cari katalog spesies…',
             clear: 'Kosongkan',
             noSpecies: 'Tiada spesies dengan helaian spesimen ditemui.',
+            showAll: 'Tunjukkan semua {{n}} spesies',
+            showFewer: 'Tunjukkan lebih sedikit',
             sheetsCount: '{{n}} helaian spesimen',
             sheetsHeading: 'Helaian spesimen — {{name}}',
             noSheets: 'Tiada helaian spesimen untuk spesies ini.',

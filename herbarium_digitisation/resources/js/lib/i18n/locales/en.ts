@@ -967,6 +967,8 @@ export const en = {
             searchPlaceholder: 'Search the species catalog…',
             clear: 'Clear',
             noSpecies: 'No species with specimen sheets found.',
+            showAll: 'Show all {{n}} species',
+            showFewer: 'Show fewer',
             sheetsCount: '{{n}} specimen sheet(s)',
             sheetsHeading: 'Specimen sheets — {{name}}',
             noSheets: 'No specimen sheets for this species.',

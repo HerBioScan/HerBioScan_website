@@ -948,6 +948,8 @@ export const zh: Dictionary = {
             searchPlaceholder: '搜索物种目录…',
             clear: '清除',
             noSpecies: '未找到含标本台纸的物种。',
+            showAll: '显示全部 {{n}} 个物种',
+            showFewer: '收起',
             sheetsCount: '{{n}} 张标本台纸',
             sheetsHeading: '标本台纸 — {{name}}',
             noSheets: '该物种暂无标本台纸。',
