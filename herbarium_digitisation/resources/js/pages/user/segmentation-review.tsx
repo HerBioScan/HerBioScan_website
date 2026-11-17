@@ -1625,6 +1625,12 @@ export default function SegmentationReview() {
             s.review_status === 'needs_resegment' && s.pending_boxes.length > 0,
     );
     const classOptions = sheets?.plant_classes ?? [];
+    // Staged box changes block Accept, so the Re-segment action is surfaced in the top banner.
+    const needsResegment =
+        canEdit &&
+        mode === 'view' &&
+        current?.review_status === 'needs_resegment' &&
+        (current?.pending_boxes.length ?? 0) > 0;
 
     // The "Low confidence" and "Missed detections" tags are the review's to-do list: each jumps to
     // the thing it flags. (`components` is sorted worst first; an unknown score is not "low".)
@@ -2023,6 +2029,7 @@ export default function SegmentationReview() {
                         current.pending_boxes.length > 0 && (
                             <>
                                 <TextButton
+                                    $primary
                                     type="button"
                                     disabled={busy}
                                     onClick={() =>
@@ -2556,7 +2563,10 @@ export default function SegmentationReview() {
                             </Guide>
                         ) : (
                             current && (
-                                <Guide data-testid="next-step">
+                                <Guide
+                                    data-testid="next-step"
+                                    $active={needsResegment}
+                                >
                                     <GuideText>
                                         <Lightbulb
                                             size={16}
@@ -2564,6 +2574,59 @@ export default function SegmentationReview() {
                                         />
                                         <span>{guideText}</span>
                                     </GuideText>
+                                    {needsResegment && (
+                                        <ChipRow>
+                                            <TextButton
+                                                $primary
+                                                type="button"
+                                                data-testid="resegment-banner"
+                                                disabled={busy}
+                                                onClick={() =>
+                                                    void resegmentSheets([
+                                                        current.image_id,
+                                                    ])
+                                                }
+                                            >
+                                                {t(
+                                                    'segmentationReview.boxes.resegmentSheet',
+                                                )}
+                                            </TextButton>
+                                            {waitingSheets.length > 1 && (
+                                                <TextButton
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() =>
+                                                        void resegmentSheets(
+                                                            waitingSheets.map(
+                                                                (s) =>
+                                                                    s.image_id,
+                                                            ),
+                                                        )
+                                                    }
+                                                >
+                                                    {t(
+                                                        'segmentationReview.boxes.resegmentAll',
+                                                        {
+                                                            n: waitingSheets.length,
+                                                        },
+                                                    )}
+                                                </TextButton>
+                                            )}
+                                            <TextButton
+                                                type="button"
+                                                disabled={busy}
+                                                onClick={() =>
+                                                    void send('PUT', 'boxes', {
+                                                        boxes: [],
+                                                    })
+                                                }
+                                            >
+                                                {t(
+                                                    'segmentationReview.boxes.discard',
+                                                )}
+                                            </TextButton>
+                                        </ChipRow>
+                                    )}
                                 </Guide>
                             )
                         )}
@@ -4316,6 +4379,15 @@ export default function SegmentationReview() {
                                                     </TextButton>
                                                 ))}
                                         </ReviewLine>
+                                        {editable &&
+                                            current.review_status ===
+                                                'needs_resegment' && (
+                                                <RowSub>
+                                                    {t(
+                                                        'segmentationReview.boxes.lockedNote',
+                                                    )}
+                                                </RowSub>
+                                            )}
                                         {current.review_status ===
                                             'confirmed' &&
                                             nextUnreviewed && (
