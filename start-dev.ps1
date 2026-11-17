@@ -187,13 +187,13 @@ Start-Service -Name "AI-ID" `
 Write-Host "[8/10] Image quality check (port 9001)" -ForegroundColor Yellow
 Start-Service -Name "IQC" `
     -WorkDir "$Root\image_quality_check" `
-    -Command ".\.venv\Scripts\Activate.ps1; uvicorn app.main:app --host 0.0.0.0 --port 9001 --reload"
+    -Command ".\.venv\Scripts\Activate.ps1; python -m uvicorn app.main:app --host 0.0.0.0 --port 9001 --reload"
 
 # 8b. Colour correction microservice
 Write-Host "[8b] Colour correction (port 9002)" -ForegroundColor Yellow
 Start-Service -Name "CC" `
     -WorkDir "$Root\colour_correction" `
-    -Command ".\.venv\Scripts\Activate.ps1; uvicorn app.main:app --host 0.0.0.0 --port 9002 --reload"
+    -Command ".\.venv\Scripts\Activate.ps1; python -m uvicorn app.main:app --host 0.0.0.0 --port 9002 --reload"
 
 # 9. Ollama
 if (-not $SkipOllama) {
@@ -221,7 +221,7 @@ if (-not $SkipHerbascan) {
     if (Test-Path $HerbascanPath) {
         Start-Service -Name "HerbaScan" `
             -WorkDir $HerbascanPath `
-            -Command ".\.venv\Scripts\Activate.ps1; uvicorn herbascan.api.main:app --host 0.0.0.0 --reload --port 9000"
+            -Command ".\.venv\Scripts\Activate.ps1; python -m uvicorn herbascan.api.main:app --host 0.0.0.0 --reload --port 9000"
     } else {
         Write-Host "  HerbascanPath not found: $HerbascanPath (pass -HerbascanPath to override)" -ForegroundColor Red
     }

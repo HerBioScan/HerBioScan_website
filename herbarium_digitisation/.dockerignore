@@ -7,6 +7,7 @@ vendor
 node_modules
 public/storage
 public/build
+public/hot
 
 # User-generated content, not application code -- mounted as volumes
 # in docker-compose.yml instead (storage/app alone was 2.1GB, uploads
