@@ -102,3 +102,17 @@ it('does not open another user\'s job image for a junior botanist', function () 
 
     $this->actingAs($junior)->get("/manual-annotation?image_id={$image->image_id}")->assertNotFound();
 });
+
+it('tells the picker the name and stage of the job it was opened for', function () {
+    $image = unsavedImage();
+    $job = $image->job;
+
+    // Nothing saved yet, so the job is In review.
+    $this->get("/manual-annotation?job_id={$job->external_job_id}")->assertInertia(fn (Assert $page) => $page
+        ->where('jobName', 'Unsaved job')
+        ->where('jobStage', 'in_review'));
+
+    $this->get('/manual-annotation')->assertInertia(fn (Assert $page) => $page
+        ->where('jobName', null)
+        ->where('jobStage', null));
+});

@@ -38,6 +38,11 @@ class AnnotationController extends Controller
         $sheetId = $request->integer('sheet_id') ?: null;
         $imageId = $request->integer('image_id') ?: null;
         $jobId = $request->query('job_id');
+        // The job's name and stage (same rule as the Jobs page) for the picker's job chip.
+        $job = $jobId
+            ? ExtractJob::query()->visibleTo($user)->where('external_job_id', $jobId)
+                ->selectRaw('job_name, ('.DigitisationController::JOB_CATEGORY_SQL.') as stage')->first()
+            : null;
 
         return Inertia::render('user/annotate', [
             'openAnnotation' => match (true) {
@@ -48,9 +53,8 @@ class AnnotationController extends Controller
             // Opens the picker's Pending review view on one digitisation job (the Jobs page's Open in Editing button).
             'jobId' => $jobId,
             'view' => $request->query('view') === 'pending' ? 'pending' : 'catalogue',
-            'jobName' => $jobId
-                ? ExtractJob::query()->visibleTo($user)->where('external_job_id', $jobId)->value('job_name')
-                : null,
+            'jobName' => $job?->job_name,
+            'jobStage' => $job?->stage,
         ]);
     }
 

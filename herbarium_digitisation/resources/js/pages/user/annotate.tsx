@@ -64,6 +64,7 @@ type PageProps = {
     openAnnotation?: AnnotationDetail | null;
     jobId?: string | null;
     jobName?: string | null;
+    jobStage?: 'pending_start' | 'in_progress' | 'in_review' | 'completed' | 'failed' | null;
     view?: 'catalogue' | 'pending';
 };
 
@@ -679,7 +680,7 @@ export default function AdminAnnotate() {
                     <p>{t('annotate.subtitle')}</p>
                 </Header>
 
-                {!page.props.openAnnotation && <EditingPicker jobId={page.props.jobId} jobName={page.props.jobName} initialView={page.props.view} />}
+                {!page.props.openAnnotation && <EditingPicker jobId={page.props.jobId} jobName={page.props.jobName} jobStage={page.props.jobStage} initialView={page.props.view} />}
 
                 {page.props.openAnnotation && selectedId !== null && (
                     <EditingBanner>

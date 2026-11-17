@@ -519,13 +519,23 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 /** Species catalog search -> that species' specimen sheets -> edit the sheet's metadata or review its segmentation. */
+const JOB_STAGE_KEY = {
+    pending_start: 'job.status.pendingStart',
+    in_progress: 'job.status.inProgress',
+    in_review: 'job.status.inReview',
+    completed: 'job.status.completed',
+    failed: 'job.status.failed',
+} as const;
+
 export function EditingPicker({
     jobId,
     jobName,
+    jobStage,
     initialView,
 }: {
     jobId?: string | null;
     jobName?: string | null;
+    jobStage?: keyof typeof JOB_STAGE_KEY | null;
     initialView?: 'catalogue' | 'pending';
 }) {
     const { t } = useTranslation();
@@ -683,10 +693,10 @@ export function EditingPicker({
             <Layout>
                 <Panel>
                     <div role="group" aria-label={t('annotate.picker.title')} style={{ display: 'flex', gap: '0.5rem' }}>
-                        <ViewTab type="button" $on={view === 'catalogue'} aria-pressed={view === 'catalogue'} onClick={() => selectView('catalogue')}>
+                        <ViewTab type="button" $on={!jobId && view === 'catalogue'} aria-pressed={!jobId && view === 'catalogue'} onClick={() => selectView('catalogue')}>
                             {t('annotate.picker.viewCatalogue')}
                         </ViewTab>
-                        <ViewTab type="button" $on={view === 'pending'} aria-pressed={view === 'pending'} onClick={() => selectView('pending')}>
+                        <ViewTab type="button" $on={!jobId && view === 'pending'} aria-pressed={!jobId && view === 'pending'} onClick={() => selectView('pending')}>
                             {t('annotate.picker.viewPending')}
                         </ViewTab>
                     </div>
@@ -805,6 +815,7 @@ export function EditingPicker({
                                     onClick={() => router.visit('/manual-annotation?view=pending')}
                                 >
                                     {t('annotate.picker.jobChip', { name: jobName ?? jobId })}
+                                    {jobStage && ` · ${t(JOB_STAGE_KEY[jobStage])}`}
                                     <X size={14} />
                                 </ChipsToggle>
                             )}
