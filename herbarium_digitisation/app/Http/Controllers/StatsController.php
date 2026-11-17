@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Concerns\SignsS3Urls;
 use App\Models\HerbariumSheets;
-use Illuminate\Support\Facades\Storage;
 
 class StatsController extends Controller
 {
+    use SignsS3Urls;
+
     public function getStats(\Illuminate\Http\Request $request)
     {
         $country  = $request->query('country');   // e.g. "Australia"
@@ -226,7 +228,7 @@ class StatsController extends Controller
             return [
                 'id' => $sheet->sheet_id,
                 'name' => $sheet->identified_as ?? $sheet->scientific_name ?? 'Unknown Species',
-                'image_path' => Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15)),
+                'image_path' => $this->signedUrl($sheet->sheet_thumbnail_path),
             ];
         });
 
@@ -240,7 +242,7 @@ class StatsController extends Controller
                 return [
                     'id' => $sheet->sheet_id,
                     'name' => $sheet->identified_as ?? $sheet->scientific_name ?? 'Unknown Species',
-                    'image' => Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15)),
+                    'image' => $this->signedUrl($sheet->sheet_thumbnail_path),
                 ];
             });
         // 3. Return both sets of data in a single API call

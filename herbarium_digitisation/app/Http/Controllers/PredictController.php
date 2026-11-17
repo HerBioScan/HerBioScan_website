@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
+use App\Concerns\SignsS3Urls;
 use App\Models\AuditLog;
 use App\Models\JobStatus;
 use App\Models\IdentificationRequest;
@@ -18,6 +18,7 @@ use App\Services\SpeciesResolution;
 
 class PredictController extends Controller
 {
+    use SignsS3Urls;
 
     public function __construct(private PlantSpeciesResolutionService $speciesResolver)
     {
@@ -104,7 +105,7 @@ class PredictController extends Controller
             ...$request->toArray(),
             'predictions' => $this->predictionsWithTraits($request->predictions),
             'heatmap_url' => $request->heatmap_path
-                ? Storage::disk('s3')->temporaryUrl($request->heatmap_path, now()->addMinutes(15))
+                ? $this->signedUrl($request->heatmap_path)
                 : null,
         ]);
     }

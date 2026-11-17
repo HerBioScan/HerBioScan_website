@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Concerns\SignsS3Urls;
 use App\Models\HerbariumSheets;
 use App\Models\IdentificationRequest;
 use App\Models\OcrAnnotation;
@@ -12,11 +13,12 @@ use App\Services\WfoSpeciesLookupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 class SpeciesController extends Controller
 {
+    use SignsS3Urls;
+
     private const PAGE_SIZE = 10;
 
     // Grid-view "list mode" shows every row that matches the current filters
@@ -367,23 +369,6 @@ class SpeciesController extends Controller
     {
         $tokens = preg_split('/\s+/', trim($name));
         return implode(' ', array_slice($tokens, 0, 2));
-    }
-
-    /**
-     * S3 presigned URLs are computed locally (HMAC signing, no network round
-     * trip) but still cost CPU per call, and these pages can sign dozens of
-     * them per request. Cache a bit short of the URL's own validity window so
-     * a cached URL is never served past its expiry.
-     */
-    private function signedUrl(string $path, int $validMinutes = 15): string
-    {
-        $cacheKey = 'species-gallery:signed-url:' . md5($path);
-
-        return Cache::remember(
-            $cacheKey,
-            now()->addMinutes($validMinutes - 5),
-            fn () => Storage::disk('s3')->temporaryUrl($path, now()->addMinutes($validMinutes)),
-        );
     }
 
     /**

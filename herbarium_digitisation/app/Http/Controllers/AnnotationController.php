@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Concerns\SignsS3Urls;
 use App\Models\ExtractJob;
 use App\Models\ExtractJobImage;
 use App\Models\HerbariumSheetEdit;
@@ -20,6 +21,8 @@ use Inertia\Response;
 
 class AnnotationController extends Controller
 {
+    use SignsS3Urls;
+
     // Enough for the picker to page through; it shows as many as fit its width at a time.
     private const RECENT_LIMIT = 20;
 
@@ -188,7 +191,7 @@ class AnnotationController extends Controller
             'last_annotated_by_name' => $sheet->lastAnnotatedBy?->name,
             // Same fallback as the editor: no generated thumbnail -> the sheet's full image.
             'thumbnail_url' => ($thumb = $sheet->sheet_thumbnail_path ?? $sheet->sheet_original_path ?? $sheet->sheet_image_path)
-                ? Storage::disk('s3')->temporaryUrl($thumb, now()->addMinutes(15))
+                ? $this->signedUrl($thumb)
                 : null,
             'segmentation_url' => $reviewable
                 ? route('segmentation.review', ['externalJobId' => $job->external_job_id, 'image' => $image->image_id])
@@ -220,7 +223,7 @@ class AnnotationController extends Controller
             'last_annotated_at' => null,
             'last_annotated_by_name' => null,
             'thumbnail_url' => $image->thumbnail_path
-                ? Storage::disk('s3')->temporaryUrl($image->thumbnail_path, now()->addMinutes(15))
+                ? $this->signedUrl($image->thumbnail_path)
                 : null,
             'segmentation_url' => $reviewable
                 ? route('segmentation.review', ['externalJobId' => $job->external_job_id, 'image' => $image->image_id])
@@ -348,10 +351,10 @@ class AnnotationController extends Controller
             'rawOcrText' => $annotation->raw_ocr_text,
             'editedDetails' => $annotation->edited_details ?? [],
             'originalImageUrl' => $annotation->original_image_path
-                ? Storage::disk('s3')->temporaryUrl($annotation->original_image_path, now()->addMinutes(15))
+                ? $this->signedUrl($annotation->original_image_path)
                 : null,
             'concatImageUrl' => $annotation->concat_image_path
-                ? Storage::disk('s3')->temporaryUrl($annotation->concat_image_path, now()->addMinutes(15))
+                ? $this->signedUrl($annotation->concat_image_path)
                 : null,
         ];
     }

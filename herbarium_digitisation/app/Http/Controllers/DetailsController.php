@@ -2,17 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Concerns\SignsS3Urls;
 use App\Models\HerbariumSheetEdit;
 use App\Models\SpeciesDistributionModel;
 use App\Services\UploadStorageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 class DetailsController extends Controller
 {
+    use SignsS3Urls;
+
     public function show(Request $request)
     {
         $sheetId = $request->query('sheet_id');
@@ -70,11 +72,11 @@ class DetailsController extends Controller
             unset($plant->source_cc_decision);
 
             $plant->sheet_original_path = $plant->sheet_original_path
-                ? Storage::disk('s3')->temporaryUrl($plant->sheet_original_path, now()->addMinutes(15))
+                ? $this->signedUrl($plant->sheet_original_path)
                 : ($plant->sheet_image_path ?? null);
 
             $plant->sheet_thumbnail_path = $plant->sheet_thumbnail_path
-                ? Storage::disk('s3')->temporaryUrl($plant->sheet_thumbnail_path, now()->addMinutes(15))
+                ? $this->signedUrl($plant->sheet_thumbnail_path)
                 : $plant->sheet_original_path;
 
             // sheet_uncorrected_path is a path on the local upload disk (the
@@ -133,7 +135,7 @@ class DetailsController extends Controller
         }
 
         return response()->file($absolutePath, [
-            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Cache-Control' => 'private, max-age=0, must-revalidate',
         ]);
     }
 }

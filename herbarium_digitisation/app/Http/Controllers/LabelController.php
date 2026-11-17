@@ -2,16 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Concerns\SignsS3Urls;
 use App\Models\HerbariumSheets;
 use App\Models\LabelGeneration;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class LabelController extends Controller
 {
+    use SignsS3Urls;
+
     /**
      * Show the label generator: a picker over existing sheets (mode 1) plus a
      * manual-entry form (mode 2), both filling the same pdf-lib template.
@@ -47,7 +49,7 @@ class LabelController extends Controller
                 'country' => $sheet->country,
                 'collection_date' => $sheet->collection_date?->toIso8601String(),
                 'thumbnail_url' => $sheet->sheet_thumbnail_path
-                    ? Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15))
+                    ? $this->signedUrl($sheet->sheet_thumbnail_path)
                     : null,
                 'uploaded_by_name' => $sheet->sourceImage?->job?->user?->name,
                 'created_at' => $sheet->created_at?->toIso8601String(),

@@ -2,14 +2,14 @@
 
 namespace App\Models;
 
+use App\Concerns\SignsS3Urls;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
 
 class Inferences extends Model
 {
-    use HasFactory;
+    use HasFactory, SignsS3Urls;
 
     protected $primaryKey = 'inference_id';
 
@@ -35,7 +35,7 @@ class Inferences extends Model
                     return null;
                 }
 
-                return Storage::disk('s3')->temporaryUrl($this->inference_image_path, now()->addMinutes(15));
+                return $this->signedUrl($this->inference_image_path);
             }
         );
     }

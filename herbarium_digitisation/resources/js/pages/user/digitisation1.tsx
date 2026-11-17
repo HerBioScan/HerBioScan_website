@@ -18,6 +18,7 @@ import { parseDecimalCoordinates } from '@/lib/coordinates';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatElapsedDuration } from '@/lib/formatElapsedDuration';
+import { useProgressiveImage } from '@/hooks/use-progressive-image';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
 import {
@@ -2949,8 +2950,13 @@ export default function Digitisation1() {
     const hasCorrectedImage =
         selectedCard?.cc_decision === 'corrected' &&
         !!selectedCard.corrected_preview_url;
+    // Shows the (already-cached, S3-direct) thumbnail immediately and swaps to
+    // the full-resolution original once it has preloaded in the background,
+    // instead of blocking the compare view on a multi-MB download every time
+    // it opens.
     const originalImageUrl =
-        selectedCard?.full_url ?? selectedCard?.preview_url;
+        useProgressiveImage(selectedCard?.preview_url, selectedCard?.full_url) ??
+        undefined;
     const displayedImageUrl =
         imageView === 'corrected' && hasCorrectedImage
             ? selectedCard!.corrected_preview_url!

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Concerns\SignsS3Urls;
 use App\Http\Requests\SubmitDigitisationJobRequest;
 use App\Models\ExtractJob;
 use App\Models\ExtractJobArtifact;
@@ -28,6 +29,8 @@ use Throwable;
 
 class DigitisationController extends Controller
 {
+    use SignsS3Urls;
+
     // No callback received while actively submitted for this long → treat as stuck.
     private const STUCK_AFTER_MINUTES = 15;
 
@@ -214,7 +217,7 @@ class DigitisationController extends Controller
                 'has_imported_results' => $job->hasPublishedSheets(),
                 'preview_url' => $previewImage
                     ? ($previewImage->thumbnail_path
-                        ? Storage::disk('s3')->temporaryUrl($previewImage->thumbnail_path, now()->addMinutes(15))
+                        ? $this->signedUrl($previewImage->thumbnail_path)
                         : route('digitisation.jobs.images.preview', [
                             'externalJobId' => $job->external_job_id,
                             'imageId' => $previewImage->image_id,
@@ -713,7 +716,7 @@ class DigitisationController extends Controller
                 'original_filename' => $image->original_filename,
                 'stored_path' => $image->stored_path,
                 'preview_url' => $image->thumbnail_path
-                    ? Storage::disk('s3')->temporaryUrl($image->thumbnail_path, now()->addMinutes(15))
+                    ? $this->signedUrl($image->thumbnail_path)
                     : route('digitisation.jobs.images.preview', [
                         'externalJobId' => $job->external_job_id,
                         'imageId' => $image->image_id,
@@ -724,11 +727,13 @@ class DigitisationController extends Controller
                 ]),
                 'cc_status' => $image->cc_status,
                 'cc_decision' => $image->cc_decision,
-                'corrected_preview_url' => $image->cc_decision === 'corrected'
-                    ? route('digitisation.jobs.images.corrected-preview', [
-                        'externalJobId' => $job->external_job_id,
-                        'imageId' => $image->image_id,
-                    ])
+                // A presigned SeaweedFS URL lets the browser fetch this directly
+                // instead of proxying every byte through this PHP process (the
+                // old corrected-preview route), and signedUrl()'s short cache
+                // keeps the URL - and so the browser's HTTP cache - stable
+                // across reloads of the compare dialog.
+                'corrected_preview_url' => $image->cc_decision === 'corrected' && is_string($image->corrected_path) && $image->corrected_path !== ''
+                    ? $this->signedUrl($image->corrected_path)
                     : null,
                 'ocr_status' => $image->ocr_status ?? 'pending',
                 // ocr_text is the raw string produced by GLM-OCR before the multistage classifier runs.
@@ -998,7 +1003,7 @@ class DigitisationController extends Controller
         if (!file_exists($absolutePath)) {
             if (Storage::disk('public')->exists($image->stored_path)) {
                 return response()->file(Storage::disk('public')->path($image->stored_path), [
-                    'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+                    'Cache-Control' => 'private, max-age=0, must-revalidate',
                 ]);
             }
 
@@ -1007,8 +1012,14 @@ class DigitisationController extends Controller
             ], 404);
         }
 
+        // stored_path's bytes never change in place once uploaded, but we still
+        // force a revalidation round trip rather than max-age caching, so a
+        // browser gets a cheap 304 (via response()->file()'s built-in
+        // Last-Modified/ETag support) instead of re-downloading the full
+        // multi-MB original on every repeat view - unlike the old
+        // "no-store, no-cache" header, which disabled even that.
         return response()->file($absolutePath, [
-            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Cache-Control' => 'private, max-age=0, must-revalidate',
         ]);
     }
 

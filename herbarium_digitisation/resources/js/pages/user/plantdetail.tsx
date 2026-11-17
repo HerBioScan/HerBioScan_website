@@ -5,6 +5,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { BackLink } from '@/components/back-link';
 import { useBackTarget } from '@/hooks/use-back-target';
+import { useProgressiveImage } from '@/hooks/use-progressive-image';
 import { withFrom } from '@/lib/backNavigation';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
@@ -383,6 +384,17 @@ export default function PlantDetails() {
     const [distResetSignal, setDistResetSignal] = useState(0);
     const [imageView, setImageView] = useState<'display' | 'original'>('display');
 
+    // sheet_uncorrected_path has no thumbnail of its own, so the thumbnail-first
+    // swap only applies to the normal "display" view.
+    const showingUncorrected = imageView === 'original' && plant?.has_corrected_version;
+    const progressiveSrc = useProgressiveImage(
+        showingUncorrected
+            ? null
+            : (plant?.sheet_thumbnail_path ?? plant?.sheet_original_path ?? plant?.sheet_image_path),
+        showingUncorrected ? null : (plant?.sheet_original_path ?? plant?.sheet_image_path),
+    );
+    const imageSrc = showingUncorrected ? plant?.sheet_uncorrected_path : progressiveSrc;
+
     useEffect(() => {
         setImageLoading(true);
     }, [plant?.sheet_image_path, imageView]);
@@ -737,11 +749,7 @@ export default function PlantDetails() {
                                     $x={position.x}
                                     $y={position.y}
                                     $isDragging={isDragging}
-                                    src={
-                                        imageView === 'original' && plant.has_corrected_version
-                                            ? plant.sheet_uncorrected_path
-                                            : plant.sheet_original_path ?? plant.sheet_image_path
-                                    }
+                                    src={imageSrc}
                                     alt={plant.scientific_name}
                                     onMouseDown={handleMouseDown}
                                     onMouseMove={handleMouseMove}

@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Concerns\SignsS3Urls;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\User;
-use Illuminate\Support\Facades\Storage;
 
 class IdentificationRequest extends Model
 {
+    use SignsS3Urls;
+
     protected $fillable = [
         'user_id',
         'is_shared',
@@ -76,7 +78,7 @@ class IdentificationRequest extends Model
                     return null;
                 }
 
-                return Storage::disk('s3')->temporaryUrl($this->image_path, now()->addMinutes(15));
+                return $this->signedUrl($this->image_path);
             }
         );
     }
@@ -92,7 +94,7 @@ class IdentificationRequest extends Model
                     return null;
                 }
 
-                return Storage::disk('s3')->temporaryUrl($this->heatmap_path, now()->addMinutes(15));
+                return $this->signedUrl($this->heatmap_path);
             }
         );
     }

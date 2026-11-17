@@ -2,13 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Concerns\SignsS3Urls;
 use App\Models\HerbariumSheets;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Carbon\Carbon;
 
 class MapController extends Controller
 {
+    use SignsS3Urls;
+
     public function getSpecimens()
     {
         // PERF: Added limit(2000) — previously fetched unbounded rows into PHP memory.
@@ -51,7 +53,7 @@ class MapController extends Controller
                 'year' => $sheet->collection_date ? Carbon::parse($sheet->collection_date)->year : null,
                 'full_date' => $sheet->collection_date ? Carbon::parse($sheet->collection_date)->format('d M Y') : 'N/A',
                 'image' => $sheet->sheet_thumbnail_path
-                    ? Storage::disk('s3')->temporaryUrl($sheet->sheet_thumbnail_path, now()->addMinutes(15))
+                    ? $this->signedUrl($sheet->sheet_thumbnail_path)
                     : null,
             ];
         });
