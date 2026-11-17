@@ -1086,7 +1086,8 @@ export default function Digitisation() {
         setStatusMsg({
             type: 'success',
             text: iqcEnabled
-                ? t('digitisation.msg.uploadedRunning', {
+                ? t('digitisation.msg.uploadingProgress', {
+                      done: 0,
                       n: uploadEntries.length,
                   })
                 : t('digitisation.msg.uploadingOnly', {
@@ -1163,6 +1164,16 @@ export default function Digitisation() {
 
             if (!newJobId) {
                 throw new Error(t('digitisation.msg.noJobId'));
+            }
+
+            // Every chunk is on the server; only now is the quality check running.
+            if (iqcEnabled) {
+                setStatusMsg({
+                    type: 'success',
+                    text: t('digitisation.msg.uploadedRunning', {
+                        n: uploadEntries.length,
+                    }),
+                });
             }
 
             setCurrentJobId(newJobId);

@@ -15,6 +15,8 @@ class UsersSeeder extends Seeder
             [
                 'name'     => 'Test User',
                 'password' => Hash::make('1234'),
+                'role'     => 'senior_botanist',
+                'status'   => 'active',
             ]
         );
 
