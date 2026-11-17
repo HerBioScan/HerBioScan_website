@@ -124,6 +124,7 @@ Route::middleware(['auth', 'botanist'])->group(function () {
 
     Route::get('/api/editing/species', [AnnotationController::class, 'species'])->name('editing.species');
     Route::get('/api/editing/recent', [AnnotationController::class, 'recent'])->name('editing.recent');
+    Route::get('/api/editing/pending', [AnnotationController::class, 'pendingSheets'])->name('editing.pending');
     Route::get('/api/editing/species/{plant}/sheets', [AnnotationController::class, 'speciesSheets'])->name('editing.species.sheets');
     Route::get('/api/editing/jobs/{externalJobId}/sheets', [AnnotationController::class, 'jobSheets'])->name('editing.job.sheets');
     Route::get('/api/annotations/{annotation}', [AnnotationController::class, 'show'])->name('annotations.show');

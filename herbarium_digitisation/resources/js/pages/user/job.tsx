@@ -403,18 +403,6 @@ const IqcReasons = styled.div`
     line-height: 1.4;
 `;
 
-const ActionRow = styled.div`
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.5rem;
-    margin-top: 0.4rem;
-
-    button {
-        padding: 0.65rem 0.6rem;
-        font-size: 0.75rem;
-    }
-`;
-
 const ImgActions = styled.div`
     display: flex;
     gap: 0.4rem;
@@ -835,10 +823,8 @@ function JobCard({
           ? `/digitisation/review?job_id=${encodeURIComponent(item.job_id)}`
           : `/digitisation1?job_id=${encodeURIComponent(item.job_id)}`;
 
-    // Metadata can be saved once OCR has results; segmentation exists once measurement has finished.
+    // The Editing page is useful once OCR has results (metadata can be saved from then on).
     const ocrDone = ['completed', 'skipped'].includes(item.ocr_status);
-    const herbascanDone = ['completed', 'skipped'].includes(item.herbascan_status);
-    const reviewHref = herbascanDone ? item.segmentation_review_url : null;
 
     return (
         <HistoryCard key={item.job_id}>
@@ -902,29 +888,16 @@ function JobCard({
                     </TodoList>
                 )}
 
-                <ActionRow>
-                    <SmallBtn
-                        type="button"
-                        $variant="neutral"
-                        disabled={!ocrDone}
-                        onClick={() =>
-                            router.visit(withFrom(`/manual-annotation?job_id=${encodeURIComponent(item.job_id)}`))
-                        }
-                    >
-                        {t('job.editMetadata')}
-                    </SmallBtn>
-                    <SmallBtn
-                        type="button"
-                        $variant="success"
-                        disabled={!reviewHref}
-                        onClick={() => reviewHref && router.visit(reviewHref)}
-                    >
-                        {t('job.reviewSegmentation')}
-                        {reviewHref && item.segmentation_unreviewed_count > 0
-                            ? ` · ${t('job.reviewLeft', { n: item.segmentation_unreviewed_count })}`
-                            : ''}
-                    </SmallBtn>
-                </ActionRow>
+                <SmallBtn
+                    type="button"
+                    $variant="success"
+                    disabled={!ocrDone}
+                    onClick={() =>
+                        router.visit(withFrom(`/manual-annotation?job_id=${encodeURIComponent(item.job_id)}`))
+                    }
+                >
+                    {t('job.openEditing')}
+                </SmallBtn>
 
                 {failed && (item.ocr_error_message || item.error_message) ? (
                     <ErrorBlock>
