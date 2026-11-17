@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\OcrJobStatusUpdated;
 use App\Models\ExtractJob;
 
 class OcrJobStateService
@@ -38,6 +39,7 @@ class OcrJobStateService
                 'ocr_progress_step' => $payload['progress_step'] ?? 'ocr_running',
                 'ocr_started_at' => $job->ocr_started_at ?? now(),
             ]);
+            event(new OcrJobStatusUpdated($job));
             return;
         }
 
@@ -48,6 +50,7 @@ class OcrJobStateService
                 'ocr_error_message' => $payload['error_message'] ?? 'OCR pipeline failed.',
                 'ocr_failed_at' => now(),
             ]);
+            event(new OcrJobStatusUpdated($job));
             return;
         }
 
@@ -92,5 +95,6 @@ class OcrJobStateService
             'ocr_error_message' => null,
             'ocr_completed_at' => now(),
         ]);
+        event(new OcrJobStatusUpdated($job));
     }
 }

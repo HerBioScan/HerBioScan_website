@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { Columns2, Minus, Plus, RotateCcw } from 'lucide-react';
 import React, {
     useCallback,
@@ -2207,6 +2207,10 @@ export default function Digitisation1() {
         return params.get('job_id');
     }, []);
 
+    // Same channel job.tsx already subscribes to for DigitisationJobStatusUpdated.
+    const userId = (usePage().props as any).auth?.user?.user_id as number | undefined;
+    const pollNowRef = useRef<() => void>(() => {});
+
     const didScrollToSection = useRef(false);
 
     const [data, setData] = useState<OcrResultsResponse | null>(null);
@@ -2433,19 +2437,34 @@ export default function Digitisation1() {
 
             const ocrResolved = ocrTerminal || stallDetectedRef.current;
             const leafResolved = leafTerminal || stallDetectedRef.current;
-            // ponytail: capped at 30 polls (~2 min) so a sheet with no leaves doesn't poll forever.
+            // ponytail: capped at 3 polls (~2 min at the 45s lifeline interval
+            // below) so a sheet with no leaves doesn't poll forever.
             const awaitingArtifacts =
                 leafState === 'completed' &&
                 !artifactsReadyRef.current &&
-                artifactWaitPollsRef.current++ < 30;
+                artifactWaitPollsRef.current++ < 3;
             const shouldContinue =
                 !status || !ocrResolved || !leafResolved || awaitingArtifacts;
 
             if (shouldContinue) {
+                // Both OCR and HerbaScan are primarily push-driven now (see the
+                // Echo subscription effect below) - this is just the fallback
+                // lifeline for a missed broadcast, not how completion is
+                // normally discovered, hence the long interval.
                 timerId = window.setTimeout(() => {
                     void poll();
-                }, 4000);
+                }, 45000);
             }
+        };
+
+        pollNowRef.current = () => {
+            // Cancel the pending lifeline tick so a websocket-triggered refresh
+            // doesn't leave a redundant one still queued behind it.
+            if (timerId !== null) {
+                window.clearTimeout(timerId);
+                timerId = null;
+            }
+            void poll();
         };
 
         void poll();
@@ -2457,6 +2476,34 @@ export default function Digitisation1() {
             }
         };
     }, [jobId, fetchOutputs]);
+
+    // WebSocket live-updates: OcrJobStatusUpdated (new, OCR-specific) and
+    // DigitisationJobStatusUpdated (already fires for HerbaScan's progress -
+    // job.tsx already listens for it on this same channel) both trigger an
+    // immediate refresh instead of waiting for the 45s lifeline poll above.
+    useEffect(() => {
+        if (!jobId || !window.Echo || !userId) return;
+
+        const channel = window.Echo.private(`digitisation.user.${userId}`);
+
+        channel.listen(
+            '.OcrJobStatusUpdated',
+            (event: { job_id: string }) => {
+                if (event.job_id === jobId) pollNowRef.current();
+            },
+        );
+
+        channel.listen(
+            'DigitisationJobStatusUpdated',
+            (event: { job_id: string }) => {
+                if (event.job_id === jobId) pollNowRef.current();
+            },
+        );
+
+        return () => {
+            window.Echo?.leave(`digitisation.user.${userId}`);
+        };
+    }, [jobId, userId]);
 
     const cards = data?.images ?? [];
     const statusText = data?.ocr_status ?? 'pending';
