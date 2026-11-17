@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ExtractJob extends Model
 {
-    protected $table      = 'extract_jobs';
+    protected $table = 'extract_jobs';
+
     protected $primaryKey = 'job_id';
 
     protected $fillable = [
@@ -52,30 +53,30 @@ class ExtractJob extends Model
     ];
 
     protected $casts = [
-        'result_files'       => 'array',
-        'iqc_summary'        => 'array',
-        'config_overrides'   => 'array',
-        'callback_payload'   => 'array',
+        'result_files' => 'array',
+        'iqc_summary' => 'array',
+        'config_overrides' => 'array',
+        'callback_payload' => 'array',
         'accepted_images_count' => 'integer',
         'rejected_images_count' => 'integer',
-        'iqc_started_at'     => 'datetime',
-        'iqc_completed_at'   => 'datetime',
-        'iqc_failed_at'      => 'datetime',
-        'cc_summary'         => 'array',
+        'iqc_started_at' => 'datetime',
+        'iqc_completed_at' => 'datetime',
+        'iqc_failed_at' => 'datetime',
+        'cc_summary' => 'array',
         'corrected_images_count' => 'integer',
         'skipped_images_count' => 'integer',
         'failed_images_count' => 'integer',
-        'cc_started_at'      => 'datetime',
-        'cc_completed_at'    => 'datetime',
-        'cc_failed_at'       => 'datetime',
-        'ocr_started_at'     => 'datetime',
-        'ocr_completed_at'   => 'datetime',
-        'ocr_failed_at'      => 'datetime',
-        'accepted_at'        => 'datetime',
-        'started_at'         => 'datetime',
-        'completed_at'       => 'datetime',
-        'failed_at'          => 'datetime',
-        'results_imported_at'=> 'datetime',
+        'cc_started_at' => 'datetime',
+        'cc_completed_at' => 'datetime',
+        'cc_failed_at' => 'datetime',
+        'ocr_started_at' => 'datetime',
+        'ocr_completed_at' => 'datetime',
+        'ocr_failed_at' => 'datetime',
+        'accepted_at' => 'datetime',
+        'started_at' => 'datetime',
+        'completed_at' => 'datetime',
+        'failed_at' => 'datetime',
+        'results_imported_at' => 'datetime',
     ];
 
     // ─── Relationships ────────────────────────────────────────────────────────
@@ -185,7 +186,7 @@ class ExtractJob extends Model
 
     public function canImportResults(): bool
     {
-        return $this->status === 'completed' && !empty($this->result_files);
+        return $this->status === 'completed' && ! empty($this->result_files);
     }
 
     public function hasImportedResults(): bool
@@ -214,5 +215,13 @@ class ExtractJob extends Model
 
         return HerbariumSheets::whereIn('source_image_id', $acceptedImageIds)->count()
             === $acceptedImageIds->count();
+    }
+
+    /** Sheets still waiting on (or in the middle of) a segmentation review. */
+    public const UNREVIEWED_STATUSES = ['pending', 'needs_resegment', 'resegmenting'];
+
+    public function unreviewedSheetCount(): int
+    {
+        return $this->images()->whereIn('review_status', self::UNREVIEWED_STATUSES)->count();
     }
 }

@@ -145,9 +145,9 @@ const CHIPS_COLLAPSED = 8; // species chips shown before "Show all"
 
 const SheetGrid = styled.div`
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-    gap: 0.9rem;
-    max-height: 30rem;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 1.5rem;
+    max-height: 36rem;
     overflow-y: auto;
     padding: 0.25rem;
 `;
@@ -159,7 +159,7 @@ const SheetCard = styled.button<{ $on: boolean }>`
     text-align: left;
     padding: 0;
     overflow: hidden;
-    border-radius: 0.9rem;
+    border-radius: 1.5rem;
     cursor: pointer;
     color: ${(p) => p.theme.text};
     background: ${(p) => p.theme.cardBg};
@@ -178,9 +178,10 @@ const SheetCard = styled.button<{ $on: boolean }>`
     }
 
     .thumb {
-        aspect-ratio: 3 / 4;
+        /* same image area as the species catalogue cards */
+        height: 220px;
         width: 100%;
-        object-fit: cover;
+        object-fit: contain;
         background: ${(p) => p.theme.background};
         display: flex;
         align-items: center;
@@ -378,12 +379,12 @@ const RailButton = styled.button`
 const RailGrid = styled.div<{ $n: number }>`
     display: grid;
     grid-template-columns: repeat(${(p) => p.$n}, minmax(0, 1fr));
-    gap: 0.9rem;
+    gap: 1.5rem;
     padding: 0.25rem;
 `;
 
-const RAIL_CARD_MIN = 128; // px: the narrowest a card gets, which decides how many fit
-const RAIL_GAP = 14.4; // px: the grid's 0.9rem gap
+const RAIL_CARD_MIN = 250; // px: the narrowest a card gets (as in the species catalogue), which decides how many fit
+const RAIL_GAP = 24; // px: the grid's 1.5rem gap
 const RAIL_PADDING = 8; // px: the grid's 0.25rem padding on both sides
 
 type Recent = { added: SheetOption[]; edited: SheetOption[] };
@@ -496,7 +497,7 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 /** Species catalog search -> that species' specimen sheets -> edit the sheet's metadata or review its segmentation. */
-export function EditingPicker() {
+export function EditingPicker({ jobId }: { jobId?: string | null }) {
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
     const [options, setOptions] = useState<SpeciesOption[]>([]);
@@ -509,6 +510,8 @@ export function EditingPicker() {
     const [showAllChips, setShowAllChips] = useState(false);
     const [species, setSpecies] = useState<SpeciesOption | null>(null);
     const [sheets, setSheets] = useState<SheetOption[] | null>(null);
+    // With ?job_id= the picker opens on that digitisation job's saved sheets instead of the species step.
+    const [jobSheets, setJobSheets] = useState<SheetOption[] | null>(null);
     const [selected, setSelected] = useState<SheetOption | null>(null);
     const [recent, setRecent] = useState<Recent | null>(null);
     const [failed, setFailed] = useState(false);
@@ -528,6 +531,16 @@ export function EditingPicker() {
             document.removeEventListener('focusin', close);
         };
     }, [open]);
+
+    useEffect(() => {
+        if (!jobId) return;
+        getJson<SheetOption[]>(`/api/editing/jobs/${encodeURIComponent(jobId)}/sheets`)
+            .then((list) => {
+                setJobSheets(list);
+                if (list.length === 1) setSelected(list[0]);
+            })
+            .catch(() => setFailed(true));
+    }, [jobId]);
 
     useEffect(() => {
         getJson<Recent>('/api/editing/recent')
@@ -594,7 +607,9 @@ export function EditingPicker() {
     const chosen = selected;
     const hasRecent = (recent?.added.length ?? 0) + (recent?.edited.length ?? 0) > 0;
     // The same stepper as the digitisation page, with this page's three steps.
-    const at = chosen ? 3 : species ? 2 : 1;
+    const showSheets = species !== null || !!jobId;
+    const listed = species ? sheets : jobId ? jobSheets : null;
+    const at = chosen ? 3 : showSheets ? 2 : 1;
     const steps: WorkflowStep[] = ([1, 2, 3] as const).map((n) => ({
         id: n,
         label: t(`annotate.picker.step${n}` as 'annotate.picker.step1'),
@@ -652,7 +667,7 @@ export function EditingPicker() {
                             )}
                         </SearchWrap>
 
-                        {!species && chips.length > 0 && (
+                        {!showSheets && chips.length > 0 && (
                             <>
                                 <Chips aria-label={t('annotate.picker.browse')} $open={showAllChips}>
                                     {shownChips.map((o) => (
@@ -670,12 +685,12 @@ export function EditingPicker() {
                                 )}
                             </>
                         )}
-                        {!species && applied?.length === 0 && <Muted style={{ marginTop: '0.9rem' }}>{t('annotate.picker.noSpecies')}</Muted>}
+                        {!showSheets && applied?.length === 0 && <Muted style={{ marginTop: '0.9rem' }}>{t('annotate.picker.noSpecies')}</Muted>}
                     </div>
 
                     {failed && <Muted role="alert">{t('annotate.picker.loadFailed')}</Muted>}
 
-                    {!species && hasRecent && recent && (
+                    {!showSheets && hasRecent && recent && (
                         <>
                             {recent.added.length > 0 && (
                                 <CardRail
@@ -700,7 +715,7 @@ export function EditingPicker() {
                         </>
                     )}
 
-                    {!species && !hasRecent && (
+                    {!showSheets && !hasRecent && (
                         <Placeholder>
                             <Leaf size={36} />
                             <strong>{t('annotate.picker.emptyTitle')}</strong>
@@ -708,16 +723,23 @@ export function EditingPicker() {
                         </Placeholder>
                     )}
 
-                    {species && !sheets && <Muted>{t('annotate.picker.loading')}</Muted>}
+                    {showSheets && !listed && <Muted>{t('annotate.picker.loading')}</Muted>}
 
-                    {species && sheets && (
+                    {showSheets && listed && (
                         <div>
-                            <Label>{t('annotate.picker.sheetsHeading', { name: species.scientific_name })}</Label>
-                            {sheets.length === 0 ? (
-                                <Muted>{t('annotate.picker.noSheets')}</Muted>
+                            <Label>
+                                {species ? t('annotate.picker.sheetsHeading', { name: species.scientific_name }) : t('annotate.picker.jobSheetsHeading')}
+                            </Label>
+                            {!species && (
+                                <ChipsToggle type="button" style={{ marginBottom: '0.6rem' }} onClick={() => router.visit('/manual-annotation')}>
+                                    {t('annotate.picker.allSpecies')}
+                                </ChipsToggle>
+                            )}
+                            {listed.length === 0 ? (
+                                <Muted>{species ? t('annotate.picker.noSheets') : t('annotate.picker.noJobSheets')}</Muted>
                             ) : (
                                 <SheetGrid>
-                                    {sheets.map((s) => (
+                                    {listed.map((s) => (
                                         <SheetCardView
                                             key={s.sheet_id}
                                             sheet={s}

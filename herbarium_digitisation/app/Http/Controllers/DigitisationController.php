@@ -31,14 +31,30 @@ class DigitisationController extends Controller
     // No callback received while actively submitted for this long → treat as stuck.
     private const STUCK_AFTER_MINUTES = 15;
 
-    // SQL twin of getJobCategory() in resources/js/pages/user/job.tsx — keep in sync.
-    // Order matters: pending review, then completed, then failed, else in progress.
+    // SQL twin of jobStage() in resources/js/lib/workflow-progress.ts — keep in sync.
+    // Order matters: failed, then OCR + measurement done (completed only when every accepted sheet
+    // is saved to the catalogue and none still needs a segmentation review, else in review), then
+    // pending start, else in progress.
+    private const JOB_CATEGORIES = ['pending_start', 'in_progress', 'in_review', 'completed', 'failed'];
+
     private const JOB_CATEGORY_SQL = "CASE
-        WHEN iqc_status = 'completed' AND (ocr_status IS NULL OR ocr_status = 'pending')
-            AND (progress_step IS NULL OR progress_step NOT LIKE '%submitted%') THEN 'pending_review'
-        WHEN ocr_status IN ('completed', 'skipped') AND status IN ('completed', 'skipped') THEN 'successful'
         WHEN iqc_status = 'failed' OR ocr_status = 'failed' OR status = 'failed' THEN 'failed'
-        ELSE 'processing'
+        WHEN ocr_status IN ('completed', 'skipped') AND status IN ('completed', 'skipped') THEN
+            CASE
+                WHEN EXISTS (SELECT 1 FROM extract_job_images i
+                        WHERE i.job_id = extract_jobs.job_id AND i.accepted_for_submission = true)
+                    AND NOT EXISTS (SELECT 1 FROM extract_job_images i
+                        WHERE i.job_id = extract_jobs.job_id AND i.accepted_for_submission = true
+                        AND NOT EXISTS (SELECT 1 FROM herbarium_sheets h WHERE h.source_image_id = i.image_id))
+                    AND NOT EXISTS (SELECT 1 FROM extract_job_images i
+                        WHERE i.job_id = extract_jobs.job_id
+                        AND i.review_status IN ('pending', 'needs_resegment', 'resegmenting'))
+                THEN 'completed'
+                ELSE 'in_review'
+            END
+        WHEN iqc_status = 'completed' AND (ocr_status IS NULL OR ocr_status = 'pending')
+            AND (progress_step IS NULL OR progress_step NOT LIKE '%submitted%') THEN 'pending_start'
+        ELSE 'in_progress'
     END";
 
     public function __construct(
@@ -113,7 +129,7 @@ class DigitisationController extends Controller
         // filter and page size (otherwise old failed jobs vanish behind 24
         // newer completed ones).
         $counts = array_merge(
-            ['pending_review' => 0, 'successful' => 0, 'processing' => 0, 'failed' => 0],
+            ['pending_start' => 0, 'in_progress' => 0, 'in_review' => 0, 'completed' => 0, 'failed' => 0],
             ExtractJob::query()->visibleTo(auth()->user())
                 ->tap($visible)
                 ->selectRaw(self::JOB_CATEGORY_SQL.' as category, count(*) as total')
@@ -132,10 +148,13 @@ class DigitisationController extends Controller
                 ->orderBy('image_id'),
         ])
             ->withCount(['images as segmentation_unreviewed_count' => fn($query) => $query
-                ->whereIn('review_status', ['pending', 'needs_resegment', 'resegmenting'])])
+                ->whereIn('review_status', ExtractJob::UNREVIEWED_STATUSES)])
+            ->withCount(['images as saved_sheets_count' => fn($query) => $query
+                ->where('accepted_for_submission', true)
+                ->whereHas('herbariumSheet')])
             ->tap($visible)
             ->when(
-                in_array($filter, ['pending_review', 'successful', 'processing', 'failed'], true),
+                in_array($filter, self::JOB_CATEGORIES, true),
                 fn($query) => $query->whereRaw('('.self::JOB_CATEGORY_SQL.') = ?', [$filter])
             )
             // Newest first; the page groups into sections itself. (The old
@@ -189,6 +208,8 @@ class DigitisationController extends Controller
                 // pending_review below, which is the pre-submission quality-check state.
                 'segmentation_unreviewed_count' => (int) ($job->segmentation_unreviewed_count ?? 0),
                 'segmentation_review_url' => $this->segmentationReviewUrl($job, $request),
+                // Accepted sheets whose metadata is saved to the catalogue (accepted_images_count is the total).
+                'saved_sheets_count' => (int) ($job->saved_sheets_count ?? 0),
                 'pending_review' => $isPendingReview,
                 'has_imported_results' => $job->hasPublishedSheets(),
                 'preview_url' => $previewImage
@@ -318,6 +339,8 @@ class DigitisationController extends Controller
             'corrected_images_count' => $job->corrected_images_count ?? 0,
             'skipped_images_count' => $job->skipped_images_count ?? 0,
             'failed_images_count' => $job->failed_images_count ?? 0,
+            'has_imported_results' => $job->hasPublishedSheets(),
+            'segmentation_unreviewed_count' => $job->unreviewedSheetCount(),
             'images' => $job->images->map(fn($image) => [
                 'image_id' => $image->image_id,
                 'original_filename' => $image->original_filename,
@@ -739,6 +762,8 @@ class DigitisationController extends Controller
             'herbascan_started_at' => $job->started_at?->toIso8601String(),
             'herbascan_completed_at' => $job->completed_at?->toIso8601String(),
             'herbascan_failed_at' => $job->failed_at?->toIso8601String(),
+            'has_imported_results' => $job->hasPublishedSheets(),
+            'segmentation_unreviewed_count' => $job->unreviewedSheetCount(),
             'images' => $images,
         ]);
     }

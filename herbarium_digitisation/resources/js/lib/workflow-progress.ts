@@ -17,9 +17,15 @@ export type WorkflowProgressInput = {
   iqcStatus?: string | null;
   ocrStatus?: string | null;
   herbascanStatus?: string | null;
-  ocrProgressStep?: string | null;
-  herbascanProgressStep?: string | null;
+  // Metadata of every accepted sheet is saved to the species catalogue.
+  metadataSaved?: boolean;
+  // Sheets whose segmentation still needs a reviewer (null review data counts as reviewed).
+  unreviewedSheets?: number;
+  // IQC passed but the job has not been started yet (the "Review & Start Job" state).
+  pendingStart?: boolean;
 };
+
+export type JobStage = "pending_start" | "in_progress" | "in_review" | "completed" | "failed";
 
 const normalizeStatus = (value?: string | null): string => (value ?? "").trim().toLowerCase();
 
@@ -32,27 +38,6 @@ export const isFailedStatus = (value?: string | null): boolean => normalizeStatu
 export const isTerminalStatus = (value?: string | null): boolean => {
   const normalized = normalizeStatus(value);
   return normalized === "completed" || normalized === "failed";
-};
-
-const hasServiceSubmission = (input: WorkflowProgressInput): boolean => {
-  const ocrStatus = normalizeStatus(input.ocrStatus);
-  const ocrStep = normalizeStatus(input.ocrProgressStep);
-  const leafStep = normalizeStatus(input.herbascanProgressStep);
-
-  if (["queued", "running", "completed", "failed"].includes(ocrStatus)) {
-    return true;
-  }
-
-  if (
-    ocrStep.includes("queued")
-    || ocrStep.includes("running")
-    || ocrStep.includes("completed")
-    || ocrStep.includes("failed")
-  ) {
-    return true;
-  }
-
-  return leafStep.includes("submitted");
 };
 
 const stateFor = (
@@ -75,52 +60,60 @@ const stateFor = (
   return "pending";
 };
 
-export const buildMainWorkflowProgress = (input: WorkflowProgressInput): WorkflowProgress => {
+const serviceDone = (status: string): boolean => status === "completed" || status === "skipped";
+
+// The one lifecycle every page shares: Pending start > In progress > In review > Completed (or Failed).
+// Completed needs the metadata saved to the catalogue AND no sheet left to review.
+export const jobStage = (input: WorkflowProgressInput): JobStage => {
   const iqcStatus = normalizeStatus(input.iqcStatus);
   const ocrStatus = normalizeStatus(input.ocrStatus);
   const herbascanStatus = normalizeStatus(input.herbascanStatus);
 
-  const step1Completed = input.hasUploadedImages;
-  const step1Failed = false;
+  if (iqcStatus === "failed" || ocrStatus === "failed" || herbascanStatus === "failed") {
+    return "failed";
+  }
 
-  const step2Completed = iqcStatus === "completed";
-  const step2Failed = iqcStatus === "failed";
+  if (serviceDone(ocrStatus) && serviceDone(herbascanStatus)) {
+    return input.metadataSaved && (input.unreviewedSheets ?? 0) === 0 ? "completed" : "in_review";
+  }
 
-  const step3Completed = hasServiceSubmission(input);
-  const step3Failed = false;
+  return input.pendingStart ? "pending_start" : "in_progress";
+};
 
-  const ocrDone = ocrStatus === "completed" || ocrStatus === "skipped";
-  const herbascanDone = herbascanStatus === "completed" || herbascanStatus === "skipped";
-  const step4Completed = ocrDone && herbascanDone;
-  const step4Failed = ocrStatus === "failed" || herbascanStatus === "failed";
+export const buildMainWorkflowProgress = (input: WorkflowProgressInput): WorkflowProgress => {
+  const stage = jobStage(input);
+  const uploaded = input.hasUploadedImages;
+  const extractionDone = stage === "in_review" || stage === "completed";
+  const completed = stage === "completed";
+  const failed = stage === "failed";
 
   const steps: WorkflowStep[] = [
     {
       id: 1,
       label: "Upload Image",
-      state: stateFor(step1Completed, !step1Completed, step1Failed),
+      state: stateFor(uploaded, !uploaded, false),
     },
     {
       id: 2,
-      label: "Image Quality Check",
-      state: stateFor(step2Completed, step1Completed && !step2Completed && !step2Failed, step2Failed),
+      label: "Extraction",
+      state: stateFor(extractionDone, uploaded && !failed, failed),
     },
     {
       id: 3,
-      label: "Extraction",
-      state: stateFor(step3Completed, step2Completed && !step3Completed && !step4Failed, step3Failed),
+      label: "Under Review",
+      state: stateFor(completed, extractionDone, false),
     },
     {
       id: 4,
       label: "Completed",
-      state: stateFor(step4Completed, step3Completed && !step4Completed && !step4Failed, step4Failed),
+      state: stateFor(completed, false, false),
     },
   ];
 
   return {
     steps,
-    isCompleted: step4Completed,
-    isFailed: steps.some((step) => step.state === "failed"),
+    isCompleted: completed,
+    isFailed: failed,
   };
 };
 

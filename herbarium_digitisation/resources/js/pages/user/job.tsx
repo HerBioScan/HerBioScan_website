@@ -4,13 +4,12 @@ import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { Pagination } from '@/components/pagination';
-import {
-    buildMainWorkflowProgress,
-    normalizeWorkflowStatus,
-    serviceProgressPercent,
-} from '@/lib/workflow-progress';
+import { withFrom } from '@/lib/backNavigation';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
+import type { TranslationKey } from '@/lib/i18n';
+import { jobStage, serviceProgressPercent } from '@/lib/workflow-progress';
+import type { JobStage } from '@/lib/workflow-progress';
 import {
     PageContainer,
     MainContent,
@@ -33,7 +32,7 @@ import type { StatusTone } from '@/styles/shared';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type FilterKey = 'all' | 'pending_review' | 'successful' | 'processing' | 'failed';
+type FilterKey = 'all' | JobStage;
 
 type JobSummaryItem = {
     job_id: string;
@@ -57,9 +56,10 @@ type JobSummaryItem = {
     is_active: boolean;
     is_stuck: boolean;
     // Sheets whose segmentation nobody has looked at yet (not the same as pending_review below,
-    // which is the pre-submission quality-check state). The url is null unless the user may open it.
+    // which is the pre-submission "pending start" state). The url is null unless the user may open it.
     segmentation_unreviewed_count: number;
     segmentation_review_url: string | null;
+    saved_sheets_count: number;
     pending_review: boolean;
     has_imported_results: boolean;
     preview_url: string | null;
@@ -128,7 +128,7 @@ const FETCH_INIT: RequestInit = {
     credentials: 'same-origin',
 };
 
-const FILTERS: FilterKey[] = ['all', 'pending_review', 'successful', 'processing', 'failed'];
+const FILTERS: FilterKey[] = ['all', 'pending_start', 'in_progress', 'in_review', 'completed', 'failed'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -137,20 +137,26 @@ function normalizeRotationDegrees(value: number | null | undefined): number {
     return ((Math.round(value) % 360) + 360) % 360;
 }
 
-function getJobCategory(item: JobSummaryItem): Exclude<FilterKey, 'all'> {
-    if (item.pending_review) return 'pending_review';
-    const wf = buildMainWorkflowProgress({
+// Same rule as JOB_CATEGORY_SQL in DigitisationController, which feeds the filter pills.
+function getJobStage(item: JobSummaryItem): JobStage {
+    return jobStage({
         hasUploadedImages: item.uploaded_images_count > 0,
         iqcStatus: item.iqc_status,
         ocrStatus: item.ocr_status,
         herbascanStatus: item.herbascan_status,
-        ocrProgressStep: item.ocr_progress_step,
-        herbascanProgressStep: item.herbascan_progress_step,
+        metadataSaved: item.has_imported_results,
+        unreviewedSheets: item.segmentation_unreviewed_count,
+        pendingStart: item.pending_review,
     });
-    if (wf.isCompleted) return 'successful';
-    if (wf.isFailed) return 'failed';
-    return 'processing';
 }
+
+const STAGE_BADGE: Record<JobStage, { tone: StatusTone; key: TranslationKey }> = {
+    pending_start: { tone: 'neutral', key: 'job.status.pendingStart' },
+    in_progress: { tone: 'processing', key: 'job.status.inProgress' },
+    in_review: { tone: 'info', key: 'job.status.inReview' },
+    completed: { tone: 'ready', key: 'job.status.completed' },
+    failed: { tone: 'failed', key: 'job.status.failed' },
+};
 
 // ─── Styled components ────────────────────────────────────────────────────────
 
@@ -209,6 +215,26 @@ const ClickableModule = styled(Link)<{ $enabled: boolean }>`
             color: ${(props) => props.theme.accent};
             opacity: ${(props) => (props.$enabled ? 1 : 0)};
         }
+    }
+`;
+
+// What still stands between an "In review" job and Completed.
+const TodoList = styled.ul`
+    list-style: none;
+    margin: 0;
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.75rem;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+
+    li::before {
+        content: '○ ';
     }
 `;
 
@@ -375,6 +401,18 @@ const IqcReasons = styled.div`
     font-size: 0.7rem;
     color: ${(p) => p.theme.mutedText};
     line-height: 1.4;
+`;
+
+const ActionRow = styled.div`
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+
+    button {
+        padding: 0.65rem 0.6rem;
+        font-size: 0.75rem;
+    }
 `;
 
 const ImgActions = styled.div`
@@ -719,8 +757,7 @@ function PendingReviewCard({
     const rotation = normalizeRotationDegrees(item.preview_rotation);
     return (
         <HistoryCard>
-            {/* ponytail: badge tone 'warning' not in StatusTone — use processing as orange proxy */}
-            <StatusBadge $tone="processing">{t('job.status.pendingReview')}</StatusBadge>
+            <StatusBadge $tone={STAGE_BADGE.pending_start.tone}>{t(STAGE_BADGE.pending_start.key)}</StatusBadge>
 
             <JobTitleArea>
                 <div className="species-label">{t('job.runName')}</div>
@@ -782,51 +819,30 @@ function JobCard({
     const { t } = useTranslation();
     const ocrProgress = serviceProgressPercent(item.ocr_status, item.ocr_progress_step);
     const herbascanProgress = serviceProgressPercent(item.herbascan_status, item.herbascan_progress_step);
+    // One bar for the whole job: both services count equally.
+    const progress = Math.round((ocrProgress + herbascanProgress) / 2);
 
-    const workflow = buildMainWorkflowProgress({
-        hasUploadedImages: item.uploaded_images_count > 0,
-        iqcStatus: item.iqc_status,
-        ocrStatus: item.ocr_status,
-        herbascanStatus: item.herbascan_status,
-        ocrProgressStep: item.ocr_progress_step,
-        herbascanProgressStep: item.herbascan_progress_step,
-    });
+    const stage = getJobStage(item);
+    const failed = stage === 'failed';
+    const badge = STAGE_BADGE[stage];
 
-    const isOcrDone = ['completed', 'skipped'].includes(normalizeWorkflowStatus(item.ocr_status));
-    const isHerbascanDone = ['completed', 'skipped'].includes(normalizeWorkflowStatus(item.herbascan_status));
     const canOpenDetails =
         item.iqc_status === 'completed' || ocrProgress > 0 || herbascanProgress > 0;
     const notYetSubmitted = ocrProgress === 0 && herbascanProgress === 0;
-    const buildDetailsHref = (section: 'ocr' | 'herbascan') =>
-        !canOpenDetails
-            ? '#'
-            : notYetSubmitted
-              ? `/digitisation/review?job_id=${encodeURIComponent(item.job_id)}`
-              : `/digitisation1?job_id=${encodeURIComponent(item.job_id)}#${section === 'herbascan' ? 'persisted-outputs' : 'plant-digitisation'}`;
+    const detailsHref = !canOpenDetails
+        ? '#'
+        : notYetSubmitted
+          ? `/digitisation/review?job_id=${encodeURIComponent(item.job_id)}`
+          : `/digitisation1?job_id=${encodeURIComponent(item.job_id)}`;
 
-    // Four states the catalogue needs distinguished, beyond the
-    // pending-review/failed cards handled elsewhere: queued (submitted but
-    // neither service has started), actively running, finished but not yet
-    // pushed into herbarium_sheets, and finished + persisted.
-    let badgeTone: StatusTone = 'processing';
-    let statusText = t('job.status.processing');
-
-    if (workflow.isCompleted) {
-        badgeTone = item.has_imported_results ? 'ready' : 'info';
-        statusText = item.has_imported_results
-            ? t('job.status.completedSaved')
-            : t('job.status.completedUnsaved');
-    } else if (workflow.isFailed) {
-        badgeTone = 'failed';
-        statusText = t('job.status.failed');
-    } else if (notYetSubmitted) {
-        badgeTone = 'neutral';
-        statusText = t('job.status.notStarted');
-    }
+    // Metadata can be saved once OCR has results; segmentation exists once measurement has finished.
+    const ocrDone = ['completed', 'skipped'].includes(item.ocr_status);
+    const herbascanDone = ['completed', 'skipped'].includes(item.herbascan_status);
+    const reviewHref = herbascanDone ? item.segmentation_review_url : null;
 
     return (
         <HistoryCard key={item.job_id}>
-            <StatusBadge $tone={badgeTone}>{statusText}</StatusBadge>
+            <StatusBadge $tone={badge.tone}>{t(badge.key)}</StatusBadge>
 
             <JobTitleArea>
                 <div className="species-label">{t('job.runName')}</div>
@@ -860,31 +876,57 @@ function JobCard({
                     </InlineMeta>
                 )}
 
-                <ClickableModule href={buildDetailsHref('ocr')} $enabled={canOpenDetails}>
+                <ClickableModule href={detailsHref} $enabled={canOpenDetails}>
                     <label>
-                        <span>{t('job.ocrModule')} {(isOcrDone || workflow.isFailed) && '→'}</span>
-                        <span className="action-text">
-                            {canOpenDetails ? t('job.viewDetails') : `${ocrProgress}%`}
-                        </span>
+                        <span>{t('job.progress')} {progress}%</span>
+                        <span className="action-text">{t('job.viewDetails')}</span>
                     </label>
                     <BarBg>
-                        <BarFill $width={ocrProgress} $color={isOcrDone ? '#4a6741' : '#5d7356'} />
+                        <BarFill $width={progress} $color={progress === 100 ? '#4a6741' : '#5d7356'} />
                     </BarBg>
                 </ClickableModule>
 
-                <ClickableModule href={buildDetailsHref('herbascan')} $enabled={canOpenDetails}>
-                    <label>
-                        <span>{t('job.herbascanModule')} {(isHerbascanDone || workflow.isFailed) && '→'}</span>
-                        <span className="action-text">
-                            {canOpenDetails ? t('job.viewDetails') : `${herbascanProgress}%`}
-                        </span>
-                    </label>
-                    <BarBg>
-                        <BarFill $width={herbascanProgress} $color={isHerbascanDone ? '#4a6741' : '#5d7356'} />
-                    </BarBg>
-                </ClickableModule>
+                {stage === 'in_review' && (!item.has_imported_results || item.segmentation_unreviewed_count > 0) && (
+                    <TodoList data-testid="job-todo">
+                        {!item.has_imported_results && (
+                            <li>
+                                {t('job.todo.metadata', {
+                                    saved: item.saved_sheets_count,
+                                    total: item.accepted_images_count,
+                                })}
+                            </li>
+                        )}
+                        {item.segmentation_unreviewed_count > 0 && (
+                            <li>{t('job.todo.segmentation', { n: item.segmentation_unreviewed_count })}</li>
+                        )}
+                    </TodoList>
+                )}
 
-                {workflow.isFailed && (item.ocr_error_message || item.error_message) ? (
+                <ActionRow>
+                    <SmallBtn
+                        type="button"
+                        $variant="neutral"
+                        disabled={!ocrDone}
+                        onClick={() =>
+                            router.visit(withFrom(`/manual-annotation?job_id=${encodeURIComponent(item.job_id)}`))
+                        }
+                    >
+                        {t('job.editMetadata')}
+                    </SmallBtn>
+                    <SmallBtn
+                        type="button"
+                        $variant="success"
+                        disabled={!reviewHref}
+                        onClick={() => reviewHref && router.visit(reviewHref)}
+                    >
+                        {t('job.reviewSegmentation')}
+                        {reviewHref && item.segmentation_unreviewed_count > 0
+                            ? ` · ${t('job.reviewLeft', { n: item.segmentation_unreviewed_count })}`
+                            : ''}
+                    </SmallBtn>
+                </ActionRow>
+
+                {failed && (item.ocr_error_message || item.error_message) ? (
                     <ErrorBlock>
                         <ErrorLabel>{t('job.failureReason')}</ErrorLabel>
                         {item.ocr_error_message ? (
@@ -894,32 +936,14 @@ function JobCard({
                     </ErrorBlock>
                 ) : null}
 
-                {!workflow.isFailed && item.is_stuck ? (
+                {!failed && item.is_stuck ? (
                     <ErrorBlock>
                         <ErrorLabel>{t('job.noProgress')}</ErrorLabel>
                         <ErrorText>{t('job.stuckBody')}</ErrorText>
                     </ErrorBlock>
                 ) : null}
 
-                {!workflow.isFailed &&
-                item.segmentation_unreviewed_count > 0 &&
-                item.segmentation_review_url ? (
-                    <ErrorBlock>
-                        <ErrorLabel>{t('segmentationReview.statusUnreviewed')}</ErrorLabel>
-                        <ErrorText>
-                            {t('segmentationReview.banner', { n: item.segmentation_unreviewed_count })}
-                        </ErrorText>
-                        <SmallBtn
-                            $variant="success"
-                            onClick={() => router.visit(item.segmentation_review_url!)}
-                            style={{ width: '100%', textAlign: 'center', marginTop: '0.4rem' }}
-                        >
-                            {t('segmentationReview.openReview')}
-                        </SmallBtn>
-                    </ErrorBlock>
-                ) : null}
-
-                {workflow.isFailed || item.is_stuck ? (
+                {failed || item.is_stuck ? (
                     <SmallBtn
                         $variant="neutral"
                         disabled={retrying}
@@ -1008,7 +1032,7 @@ export default function HistoryPage() {
                 const counts = (payload as JobsSummaryResponse).counts;
                 if (counts) setServerCounts(counts);
                 // Keep polling while anything anywhere is still moving, not just in this filtered view.
-                const anythingActive = counts ? counts.processing > 0 || counts.pending_review > 0 : false;
+                const anythingActive = counts ? counts.in_progress > 0 || counts.pending_start > 0 : false;
                 if (nextJobs.length === 0 || anythingActive || nextJobs.some((j) => j.is_active || j.pending_review)) {
                     timerId = window.setTimeout(() => { void poll(); }, POLL_INTERVAL_MS);
                 }
@@ -1096,7 +1120,7 @@ export default function HistoryPage() {
             );
             setServerCounts((prev) =>
                 prev
-                    ? { ...prev, all: Math.max(0, prev.all - 1), pending_review: Math.max(0, prev.pending_review - 1) }
+                    ? { ...prev, all: Math.max(0, prev.all - 1), pending_start: Math.max(0, prev.pending_start - 1) }
                     : prev,
             );
         } catch (err) {
@@ -1109,9 +1133,10 @@ export default function HistoryPage() {
     // Totals come from the server so pills stay correct beyond the loaded page.
     const counts: Record<FilterKey, number> = serverCounts ?? {
         all: jobs.length,
-        pending_review: 0,
-        successful: 0,
-        processing: 0,
+        pending_start: 0,
+        in_progress: 0,
+        in_review: 0,
+        completed: 0,
         failed: 0,
     };
 
@@ -1163,7 +1188,7 @@ export default function HistoryPage() {
                             filter pills above are the categories. */}
                         <HistoryGrid>
                             {visibleJobs.map((item) =>
-                                getJobCategory(item) === 'pending_review' ? (
+                                getJobStage(item) === 'pending_start' ? (
                                     <PendingReviewCard
                                         key={item.job_id}
                                         item={item}

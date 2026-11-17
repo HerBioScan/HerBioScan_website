@@ -4,6 +4,7 @@ import {
     isCompletedStatus,
     isFailedStatus,
     isTerminalStatus,
+    jobStage,
     normalizeWorkflowStatus,
     serviceProgressPercent,
 } from './workflow-progress';
@@ -30,6 +31,65 @@ describe('status helpers', () => {
     });
 });
 
+const done = {
+    hasUploadedImages: true,
+    iqcStatus: 'completed',
+    ocrStatus: 'completed',
+    herbascanStatus: 'completed',
+};
+
+describe('jobStage', () => {
+    it('is pending start until the job is started', () => {
+        expect(
+            jobStage({
+                hasUploadedImages: true,
+                iqcStatus: 'completed',
+                pendingStart: true,
+            }),
+        ).toBe('pending_start');
+    });
+
+    it('is in progress while OCR or HerbaScan is still working', () => {
+        expect(
+            jobStage({
+                hasUploadedImages: true,
+                ocrStatus: 'running',
+                herbascanStatus: 'completed',
+            }),
+        ).toBe('in_progress');
+        expect(jobStage({ hasUploadedImages: true })).toBe('in_progress');
+    });
+
+    it('is in review once both services finish (skipped counts) but nothing is saved or reviewed', () => {
+        expect(jobStage(done)).toBe('in_review');
+        expect(
+            jobStage({
+                ...done,
+                ocrStatus: 'skipped',
+                herbascanStatus: 'skipped',
+            }),
+        ).toBe('in_review');
+    });
+
+    it('stays in review while metadata is unsaved or a sheet is unreviewed', () => {
+        expect(jobStage({ ...done, metadataSaved: true, unreviewedSheets: 2 })).toBe('in_review');
+        expect(jobStage({ ...done, metadataSaved: false, unreviewedSheets: 0 })).toBe('in_review');
+    });
+
+    it('completes when metadata is saved and no sheet is left to review', () => {
+        expect(jobStage({ ...done, metadataSaved: true, unreviewedSheets: 0 })).toBe('completed');
+        expect(jobStage({ ...done, metadataSaved: true })).toBe('completed');
+    });
+
+    it.each([
+        ['iqc', { iqcStatus: 'failed' }],
+        ['ocr', { ocrStatus: 'failed' }],
+        ['herbascan', { herbascanStatus: 'failed' }],
+    ] as [string, Partial<WorkflowProgressInput>][])('fails when %s fails', (_label, extra) => {
+        expect(jobStage({ hasUploadedImages: true, ...extra })).toBe('failed');
+    });
+});
+
 describe('buildMainWorkflowProgress', () => {
     it('starts with upload active and everything else pending', () => {
         expect(states({ hasUploadedImages: false })).toEqual([
@@ -40,130 +100,70 @@ describe('buildMainWorkflowProgress', () => {
         ]);
     });
 
-    it('moves to the quality check once images are uploaded', () => {
+    it('moves to extraction once images are uploaded', () => {
         expect(states({ hasUploadedImages: true })).toEqual([
             'completed',
             'active',
             'pending',
             'pending',
         ]);
-        expect(
-            states({ hasUploadedImages: true, iqcStatus: 'running' }),
-        ).toEqual(['completed', 'active', 'pending', 'pending']);
     });
 
-    it('marks the quality check failed and stops the rest from becoming active', () => {
-        const progress = buildMainWorkflowProgress({
-            hasUploadedImages: true,
-            iqcStatus: 'failed',
-        });
-
-        expect(progress.steps.map((s) => s.state)).toEqual([
+    it('moves to under review when extraction is done', () => {
+        expect(states(done)).toEqual([
             'completed',
-            'failed',
-            'pending',
+            'completed',
+            'active',
             'pending',
         ]);
-        expect(progress.isFailed).toBe(true);
-        expect(progress.isCompleted).toBe(false);
     });
 
-    it('waits at extraction until a service has been given the batch', () => {
-        expect(
-            states({ hasUploadedImages: true, iqcStatus: 'completed' }),
-        ).toEqual(['completed', 'completed', 'active', 'pending']);
-    });
-
-    it.each([
-        ['ocr status queued', { ocrStatus: 'queued' }],
-        ['ocr status running', { ocrStatus: 'running' }],
-        ['ocr step mentions queued', { ocrProgressStep: 'ocr_queued' }],
-        [
-            'herbascan step submitted',
-            { herbascanProgressStep: 'leaf_submitted' },
-        ],
-    ] as [string, Partial<WorkflowProgressInput>][])(
-        'counts %s as submitted',
-        (_label, extra) => {
-            expect(
-                states({
-                    hasUploadedImages: true,
-                    iqcStatus: 'completed',
-                    ...extra,
-                }),
-            ).toEqual(['completed', 'completed', 'completed', 'active']);
-        },
-    );
-
-    it('completes only when OCR and HerbaScan are both done (skipped counts as done)', () => {
-        const base = { hasUploadedImages: true, iqcStatus: 'completed' };
-
-        expect(
-            buildMainWorkflowProgress({
-                ...base,
-                ocrStatus: 'completed',
-                herbascanStatus: 'completed',
-            }).isCompleted,
-        ).toBe(true);
-        expect(
-            buildMainWorkflowProgress({
-                ...base,
-                ocrStatus: 'completed',
-                herbascanStatus: 'skipped',
-            }).isCompleted,
-        ).toBe(true);
-        expect(
-            buildMainWorkflowProgress({
-                ...base,
-                ocrStatus: 'skipped',
-                herbascanStatus: 'skipped',
-            }).isCompleted,
-        ).toBe(true);
-        expect(
-            buildMainWorkflowProgress({
-                ...base,
-                ocrStatus: 'completed',
-                herbascanStatus: 'running',
-            }).isCompleted,
-        ).toBe(false);
-        expect(
-            buildMainWorkflowProgress({ ...base, ocrStatus: 'completed' })
-                .isCompleted,
-        ).toBe(false);
-    });
-
-    it('fails the last step when either service fails, and drops extraction from active', () => {
+    it('completes every step once saved and reviewed', () => {
         const progress = buildMainWorkflowProgress({
-            hasUploadedImages: true,
-            iqcStatus: 'completed',
-            ocrStatus: 'failed',
-            herbascanStatus: 'completed',
+            ...done,
+            metadataSaved: true,
+            unreviewedSheets: 0,
         });
 
         expect(progress.steps.map((s) => s.state)).toEqual([
             'completed',
             'completed',
             'completed',
-            'failed',
+            'completed',
         ]);
-        expect(progress.isFailed).toBe(true);
-        expect(progress.isCompleted).toBe(false);
+        expect(progress.isCompleted).toBe(true);
+        expect(progress.isFailed).toBe(false);
     });
 
-    it('treats a HerbaScan failure the same way', () => {
-        expect(
-            states({
+    it('fails the extraction step (not the later ones) on any failure', () => {
+        for (const extra of [
+            { iqcStatus: 'failed' },
+            { ocrStatus: 'failed' },
+            { herbascanStatus: 'failed' },
+        ]) {
+            const progress = buildMainWorkflowProgress({
                 hasUploadedImages: true,
-                iqcStatus: 'completed',
-                ocrStatus: 'running',
-                herbascanStatus: 'failed',
-            })[3],
-        ).toBe('failed');
+                ...extra,
+            });
+
+            expect(progress.steps.map((s) => s.state)).toEqual([
+                'completed',
+                'failed',
+                'pending',
+                'pending',
+            ]);
+            expect(progress.isFailed).toBe(true);
+            expect(progress.isCompleted).toBe(false);
+        }
     });
 
     it('ignores case and padding in statuses', () => {
         expect(
-            states({ hasUploadedImages: true, iqcStatus: ' COMPLETED ' })[1],
+            states({
+                hasUploadedImages: true,
+                ocrStatus: ' COMPLETED ',
+                herbascanStatus: 'Skipped',
+            })[1],
         ).toBe('completed');
     });
 
@@ -174,8 +174,8 @@ describe('buildMainWorkflowProgress', () => {
             ),
         ).toEqual([
             [1, 'Upload Image'],
-            [2, 'Image Quality Check'],
-            [3, 'Extraction'],
+            [2, 'Extraction'],
+            [3, 'Under Review'],
             [4, 'Completed'],
         ]);
     });

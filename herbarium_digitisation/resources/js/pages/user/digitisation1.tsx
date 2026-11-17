@@ -81,6 +81,9 @@ type OcrResultsResponse = {
     herbascan_started_at: string | null;
     herbascan_completed_at: string | null;
     herbascan_failed_at: string | null;
+    // Every accepted sheet saved to the catalogue / sheets still waiting on a segmentation review.
+    has_imported_results?: boolean;
+    segmentation_unreviewed_count?: number;
     images: OcrImageResult[];
 };
 
@@ -2498,8 +2501,8 @@ export default function Digitisation1() {
         iqcStatus,
         ocrStatus: normalizeWorkflowStatus(statusText),
         herbascanStatus: normalizeWorkflowStatus(herbascanStatus),
-        ocrProgressStep: data?.ocr_progress_step ?? null,
-        herbascanProgressStep: data?.herbascan_progress_step ?? null,
+        metadataSaved: data?.has_imported_results ?? false,
+        unreviewedSheets: data?.segmentation_unreviewed_count ?? 0,
     });
 
     const measurements = outputs?.measurements ?? [];

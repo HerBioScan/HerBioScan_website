@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ExtractJob;
 use App\Models\HerbariumSheetEdit;
 use App\Models\HerbariumSheets;
 use App\Models\OcrAnnotation;
@@ -36,6 +37,8 @@ class AnnotationController extends Controller
             'openAnnotation' => $sheetId
                 ? $this->openOrCreateForSheet($sheetId, $user->user_id, ! $user->canViewSharedJobs())
                 : null,
+            // Opens the picker on one digitisation job's saved sheets (the Jobs page's Edit metadata button).
+            'jobId' => $request->query('job_id'),
         ]);
     }
 
@@ -51,7 +54,7 @@ class AnnotationController extends Controller
                 ->whereColumn('herbarium_sheets.plant_id', 'plant_species.plant_id'))
             ->when($search !== '', fn ($q) => $q->whereRaw(
                 'LOWER(scientific_name) LIKE ?',
-                ['%' . addcslashes(mb_strtolower($search), '\\%_') . '%'],
+                ['%'.addcslashes(mb_strtolower($search), '\\%_').'%'],
             ))
             ->withCount(['sheets as sheets_count'])
             ->orderBy('scientific_name')
@@ -59,9 +62,9 @@ class AnnotationController extends Controller
             ->get(['plant_id', 'scientific_name']);
 
         return response()->json($species->map(fn (PlantSpecies $plant) => [
-            'plant_id'        => $plant->plant_id,
+            'plant_id' => $plant->plant_id,
             'scientific_name' => $plant->scientific_name,
-            'sheets_count'    => (int) $plant->sheets_count,
+            'sheets_count' => (int) $plant->sheets_count,
         ])->values());
     }
 
@@ -82,6 +85,26 @@ class AnnotationController extends Controller
     }
 
     /**
+     * The saved sheets of one digitisation job. 404 when the user cannot see that job.
+     */
+    public function jobSheets(Request $request, string $externalJobId): JsonResponse
+    {
+        $job = ExtractJob::query()
+            ->visibleTo($request->user())
+            ->where('external_job_id', $externalJobId)
+            ->firstOrFail();
+
+        $sheets = HerbariumSheets::query()
+            ->whereHas('sourceImage', fn ($q) => $q->where('job_id', $job->job_id))
+            ->with(['sourceImage.job', 'lastAnnotatedBy:user_id,name'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('sheet_id')
+            ->get();
+
+        return response()->json($sheets->map(fn (HerbariumSheets $sheet) => $this->sheetPayload($sheet, $request->user()))->values());
+    }
+
+    /**
      * The picker's "recently added" (newest sheets) and "recently edited"
      * (last saved through the editor) shortcuts.
      */
@@ -91,7 +114,7 @@ class AnnotationController extends Controller
         $base = fn () => HerbariumSheets::query()->with(['sourceImage.job', 'lastAnnotatedBy:user_id,name'])->limit(self::RECENT_LIMIT);
 
         return response()->json([
-            'added'  => $base()->orderByDesc('created_at')->orderByDesc('sheet_id')->get()
+            'added' => $base()->orderByDesc('created_at')->orderByDesc('sheet_id')->get()
                 ->map(fn (HerbariumSheets $sheet) => $this->sheetPayload($sheet, $user))->values(),
             'edited' => $base()->whereNotNull('last_annotated_at')->orderByDesc('last_annotated_at')->get()
                 ->map(fn (HerbariumSheets $sheet) => $this->sheetPayload($sheet, $user))->values(),
@@ -105,20 +128,20 @@ class AnnotationController extends Controller
         $reviewable = $image?->components_imported_at !== null && $job?->isViewableBy($user);
 
         return [
-            'sheet_id'              => $sheet->sheet_id,
-            'scientific_name'       => $sheet->scientific_name,
-            'collector_name'        => $sheet->collector_name,
-            'locality'              => $sheet->locality,
-            'country'               => $sheet->country,
-            'collection_date'       => $sheet->collection_date?->toIso8601String(),
-            'created_at'            => $sheet->created_at?->toIso8601String(),
-            'last_annotated_at'     => $sheet->last_annotated_at?->toIso8601String(),
+            'sheet_id' => $sheet->sheet_id,
+            'scientific_name' => $sheet->scientific_name,
+            'collector_name' => $sheet->collector_name,
+            'locality' => $sheet->locality,
+            'country' => $sheet->country,
+            'collection_date' => $sheet->collection_date?->toIso8601String(),
+            'created_at' => $sheet->created_at?->toIso8601String(),
+            'last_annotated_at' => $sheet->last_annotated_at?->toIso8601String(),
             'last_annotated_by_name' => $sheet->lastAnnotatedBy?->name,
             // Same fallback as the editor: no generated thumbnail -> the sheet's full image.
-            'thumbnail_url'         => ($thumb = $sheet->sheet_thumbnail_path ?? $sheet->sheet_original_path ?? $sheet->sheet_image_path)
+            'thumbnail_url' => ($thumb = $sheet->sheet_thumbnail_path ?? $sheet->sheet_original_path ?? $sheet->sheet_image_path)
                 ? Storage::disk('s3')->temporaryUrl($thumb, now()->addMinutes(15))
                 : null,
-            'segmentation_url'      => $reviewable
+            'segmentation_url' => $reviewable
                 ? route('segmentation.review', ['externalJobId' => $job->external_job_id, 'image' => $image->image_id])
                 : null,
         ];
@@ -134,7 +157,7 @@ class AnnotationController extends Controller
     {
         $sheet = HerbariumSheets::with('sourceImage')->find($sheetId);
 
-        if (!$sheet) {
+        if (! $sheet) {
             return null;
         }
 
@@ -143,27 +166,27 @@ class AnnotationController extends Controller
             ->latest()
             ->first();
 
-        if (!$annotation) {
+        if (! $annotation) {
             $annotation = OcrAnnotation::create([
-                'herbarium_sheet_id'  => $sheetId,
-                'status'              => 'draft',
-                'raw_ocr_text'        => $sheet->sourceImage?->ocr_text ?? '',
-                'source_filename'     => $sheet->sourceImage?->original_filename,
-                'title'               => $sheet->scientific_name,
+                'herbarium_sheet_id' => $sheetId,
+                'status' => 'draft',
+                'raw_ocr_text' => $sheet->sourceImage?->ocr_text ?? '',
+                'source_filename' => $sheet->sourceImage?->original_filename,
+                'title' => $sheet->scientific_name,
                 'original_image_path' => $sheet->sheet_original_path ?? $sheet->sheet_image_path,
-                'annotator_id'        => $userId,
-                'edited_details'      => [
-                    'species'         => $sheet->scientific_name ?? '',
-                    'genus'           => $sheet->genus ?? '',
-                    'family'          => $sheet->family_name ?? '',
+                'annotator_id' => $userId,
+                'edited_details' => [
+                    'species' => $sheet->scientific_name ?? '',
+                    'genus' => $sheet->genus ?? '',
+                    'family' => $sheet->family_name ?? '',
                     'vernacular_name' => $sheet->vernacular_name ?? '',
-                    'country'         => $sheet->country ?? '',
-                    'region'          => $sheet->region ?? '',
-                    'locality'        => $sheet->locality ?? '',
-                    'elevation'       => $sheet->elevation ?? '',
-                    'coordinates'     => $sheet->coordinates ?? '',
-                    'institution'     => $sheet->institution_name ?? '',
-                    'collector'       => $sheet->collector_name ?? '',
+                    'country' => $sheet->country ?? '',
+                    'region' => $sheet->region ?? '',
+                    'locality' => $sheet->locality ?? '',
+                    'elevation' => $sheet->elevation ?? '',
+                    'coordinates' => $sheet->coordinates ?? '',
+                    'institution' => $sheet->institution_name ?? '',
+                    'collector' => $sheet->collector_name ?? '',
                     'collection_date' => $sheet->collection_date?->format('Y-m-d') ?? '',
                 ],
             ]);
@@ -190,17 +213,17 @@ class AnnotationController extends Controller
     private function toAnnotationDetail(OcrAnnotation $annotation): array
     {
         return [
-            'status'            => $annotation->status,
-            'id'                => $annotation->annotation_id,
-            'herbariumSheetId'  => $annotation->herbarium_sheet_id,
-            'sourceFilename'    => $annotation->source_filename,
-            'title'             => $annotation->title,
-            'rawOcrText'        => $annotation->raw_ocr_text,
-            'editedDetails'     => $annotation->edited_details ?? [],
-            'originalImageUrl'  => $annotation->original_image_path
+            'status' => $annotation->status,
+            'id' => $annotation->annotation_id,
+            'herbariumSheetId' => $annotation->herbarium_sheet_id,
+            'sourceFilename' => $annotation->source_filename,
+            'title' => $annotation->title,
+            'rawOcrText' => $annotation->raw_ocr_text,
+            'editedDetails' => $annotation->edited_details ?? [],
+            'originalImageUrl' => $annotation->original_image_path
                 ? Storage::disk('s3')->temporaryUrl($annotation->original_image_path, now()->addMinutes(15))
                 : null,
-            'concatImageUrl'    => $annotation->concat_image_path
+            'concatImageUrl' => $annotation->concat_image_path
                 ? Storage::disk('s3')->temporaryUrl($annotation->concat_image_path, now()->addMinutes(15))
                 : null,
         ];
@@ -212,20 +235,20 @@ class AnnotationController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'raw_ocr_text'    => ['required', 'string'],
+            'raw_ocr_text' => ['required', 'string'],
             'source_filename' => ['nullable', 'string', 'max:255'],
-            'title'           => ['nullable', 'string', 'max:255'],
-            'edited_details'  => ['required', 'array'],
-            'original_image'  => ['nullable', 'image', 'max:51200'],
-            'concat_image'    => ['nullable', 'image', 'max:51200'],
+            'title' => ['nullable', 'string', 'max:255'],
+            'edited_details' => ['required', 'array'],
+            'original_image' => ['nullable', 'image', 'max:51200'],
+            'concat_image' => ['nullable', 'image', 'max:51200'],
         ]);
 
         $annotation = new OcrAnnotation([
-            'raw_ocr_text'    => $validated['raw_ocr_text'],
+            'raw_ocr_text' => $validated['raw_ocr_text'],
             'source_filename' => $validated['source_filename'] ?? null,
-            'title'           => $validated['title'] ?? null,
-            'edited_details'  => $this->normalizeEditableDetails($validated['edited_details']),
-            'annotator_id'    => $request->user()->user_id,
+            'title' => $validated['title'] ?? null,
+            'edited_details' => $this->normalizeEditableDetails($validated['edited_details']),
+            'annotator_id' => $request->user()->user_id,
         ]);
 
         $uploadFailed = false;
@@ -248,7 +271,7 @@ class AnnotationController extends Controller
             'message' => $uploadFailed
                 ? 'Annotation saved, but one or more images failed to upload to storage.'
                 : 'Annotation saved.',
-            'id'      => $annotation->annotation_id,
+            'id' => $annotation->annotation_id,
         ]);
     }
 
@@ -270,15 +293,15 @@ class AnnotationController extends Controller
     public function update(Request $request, OcrAnnotation $annotation): JsonResponse
     {
         $validated = $request->validate([
-            'raw_ocr_text'          => ['required', 'string'],
-            'source_filename'       => ['nullable', 'string', 'max:255'],
-            'title'                 => ['nullable', 'string', 'max:255'],
-            'edited_details'        => ['required', 'array'],
-            'original_image'        => ['nullable', 'image', 'max:51200'],
-            'concat_image'          => ['nullable', 'image', 'max:51200'],
+            'raw_ocr_text' => ['required', 'string'],
+            'source_filename' => ['nullable', 'string', 'max:255'],
+            'title' => ['nullable', 'string', 'max:255'],
+            'edited_details' => ['required', 'array'],
+            'original_image' => ['nullable', 'image', 'max:51200'],
+            'concat_image' => ['nullable', 'image', 'max:51200'],
             'remove_original_image' => ['nullable', 'boolean'],
-            'remove_concat_image'   => ['nullable', 'boolean'],
-            'status'                => ['nullable', 'in:draft,saved'],
+            'remove_concat_image' => ['nullable', 'boolean'],
+            'status' => ['nullable', 'in:draft,saved'],
         ]);
 
         $this->authorizeOwner($request, $annotation);
@@ -455,10 +478,10 @@ class AnnotationController extends Controller
             ? array_filter([$sheet->sheet_original_path, $sheet->sheet_image_path, $sheet->sheet_thumbnail_path, $sheet->sheet_uncorrected_path])
             : [];
 
-        if ($annotation->original_image_path && !in_array($annotation->original_image_path, $sheetImagePaths, true)) {
+        if ($annotation->original_image_path && ! in_array($annotation->original_image_path, $sheetImagePaths, true)) {
             Storage::disk('s3')->delete($annotation->original_image_path);
         }
-        if ($annotation->concat_image_path && !in_array($annotation->concat_image_path, $sheetImagePaths, true)) {
+        if ($annotation->concat_image_path && ! in_array($annotation->concat_image_path, $sheetImagePaths, true)) {
             Storage::disk('s3')->delete($annotation->concat_image_path);
         }
         $annotation->delete();
@@ -484,7 +507,7 @@ class AnnotationController extends Controller
         $normalized = [];
 
         foreach ($input as $key => $value) {
-            if (!is_string($key)) {
+            if (! is_string($key)) {
                 continue;
             }
 

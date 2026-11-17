@@ -1487,8 +1487,6 @@ export default function Digitisation() {
         iqcStatus: workflowSnapshot.iqcStatus,
         ocrStatus: workflowSnapshot.ocrStatus,
         herbascanStatus: workflowSnapshot.herbascanStatus,
-        ocrProgressStep: workflowSnapshot.ocrProgressStep,
-        herbascanProgressStep: workflowSnapshot.herbascanProgressStep,
     });
 
     // Reset image
