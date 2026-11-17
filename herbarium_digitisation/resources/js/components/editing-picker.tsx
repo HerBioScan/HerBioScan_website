@@ -3,6 +3,7 @@ import { Check, FilePenLine, ImageOff, Leaf, ScanSearch, Search, X } from 'lucid
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import styled from 'styled-components';
+import { withFrom } from '@/lib/backNavigation';
 import { useTranslation } from '@/lib/i18n';
 import {
     GlassCard,
@@ -626,7 +627,7 @@ export function EditingPicker() {
                                     {t('annotate.picker.metadataExtraction')}
                                 </div>
                                 <p>{t('annotate.picker.metadataDesc')}</p>
-                                <PrimaryButton type="button" onClick={() => router.visit(`/manual-annotation?sheet_id=${chosen.sheet_id}`)}>
+                                <PrimaryButton type="button" onClick={() => router.visit(withFrom(`/manual-annotation?sheet_id=${chosen.sheet_id}`))}>
                                     {t('annotate.picker.metadataExtraction')}
                                 </PrimaryButton>
                             </ActionCard>

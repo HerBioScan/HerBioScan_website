@@ -5,6 +5,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { BackLink } from '@/components/back-link';
 import { useBackTarget } from '@/hooks/use-back-target';
+import { withFrom } from '@/lib/backNavigation';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
 import { imageNotFoundPlaceholder } from '@/lib/utils';
@@ -777,7 +778,7 @@ export default function PlantDetails() {
                             </h2>
                             {plant.sheet_id && (
                                 <div style={{ display: 'flex', gap: '0.6rem' }}>
-                                    <Link href={`/manual-annotation?sheet_id=${plant.sheet_id}`}>
+                                    <Link href={withFrom(`/manual-annotation?sheet_id=${plant.sheet_id}`)}>
                                         <PrimaryButton
                                             type="button"
                                             style={{

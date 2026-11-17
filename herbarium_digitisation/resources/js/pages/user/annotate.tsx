@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
+import { BackLink } from '@/components/back-link';
+import { useBackTarget } from '@/hooks/use-back-target';
 import { withFrom } from '@/lib/backNavigation';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
@@ -390,6 +392,10 @@ const EditingBanner = styled.div`
 export default function AdminAnnotate() {
     const { t } = useTranslation();
     const page = usePage<PageProps>();
+    const backTarget = useBackTarget({
+        href: '/manual-annotation',
+        label: t('common.backTo', { page: t('nav.manualAnnotation') }),
+    });
     // Set when the editor was opened from a specimen's gallery card (deep
     // link with ?sheet_id=) rather than the general annotations list — saving
     // with "Save & Update Sheet" marks the annotation done, which pushes the
@@ -647,6 +653,9 @@ export default function AdminAnnotate() {
         <PageContainer>
             <AppSidebar />
             <MainContent $gap="2rem" $overflowY="auto">
+                {page.props.openAnnotation && (
+                    <BackLink href={backTarget.href}>{backTarget.label}</BackLink>
+                )}
                 <Header>
                     <h1>{t('annotate.title')}</h1>
                     <p>{t('annotate.subtitle')}</p>

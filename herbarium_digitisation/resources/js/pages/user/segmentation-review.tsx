@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import {
     ChevronRight,
     CircleHelp,
@@ -347,10 +347,10 @@ const ChipRow = styled.div`
     gap: 0.35rem;
 `;
 
-// The page is one screen: what sits around the sheet (title, guide strip, toolbar, padding) is about 16rem, so
+// The page is one screen: what sits around the sheet (page padding, back link, title, guide strip, toolbar) is about 23rem, so
 // the sheet takes the rest and is fully in view without scrolling the page.
 const Layout = styled.div`
-    --stage-h: calc(100vh - 16rem);
+    --stage-h: calc(100vh - 23rem);
     display: grid;
     grid-template-columns: minmax(0, 1fr) 22rem;
     gap: 1.25rem;
@@ -358,30 +358,6 @@ const Layout = styled.div`
 
     @media (max-width: 1100px) {
         grid-template-columns: minmax(0, 1fr);
-    }
-`;
-
-// The page's own frame, tighter than the shared one: this is a workspace, not a reading page.
-const Main = styled(MainContent)`
-    padding: 1rem 2rem 1.25rem;
-`;
-
-const Top = styled(Header)`
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0 0 0.9rem;
-
-    h1 {
-        font-size: 1.75rem;
-    }
-
-    p {
-        text-transform: none;
-        letter-spacing: 0;
-        font-size: 0.95rem;
-        font-weight: 500;
     }
 `;
 
@@ -2352,8 +2328,13 @@ export default function SegmentationReview() {
     return (
         <PageContainer>
             <AppSidebar />
-            <Main>
-                <Top>
+            <MainContent>
+                <BackLink
+                    href={`/digitisation1?job_id=${encodeURIComponent(jobId)}`}
+                >
+                    {t('segmentationReview.back')}
+                </BackLink>
+                <Header>
                     <div>
                         <h1>{t('segmentationReview.title')}</h1>
                         <p>
@@ -2362,17 +2343,7 @@ export default function SegmentationReview() {
                             })}
                         </p>
                     </div>
-                    <TextButton
-                        type="button"
-                        onClick={() =>
-                            router.visit(
-                                `/digitisation1?job_id=${encodeURIComponent(jobId)}`,
-                            )
-                        }
-                    >
-                        {t('segmentationReview.back')}
-                    </TextButton>
-                </Top>
+                </Header>
 
                 {!canEdit && (
                     <Notice>{t('segmentationReview.viewOnlyNote')}</Notice>
@@ -4372,7 +4343,7 @@ export default function SegmentationReview() {
                         )}
                     </>
                 )}
-            </Main>
+            </MainContent>
         </PageContainer>
     );
 }
