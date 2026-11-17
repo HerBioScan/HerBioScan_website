@@ -107,3 +107,27 @@ it('lists only the saved sheets of the requested job for the Editing picker', fu
     expect($ids)->toBe([$sheet->sheet_id]);
     $this->getJson('/api/editing/jobs/does-not-exist/sheets')->assertNotFound();
 });
+
+it('lists only the saved sheets of In review jobs for the Pending review filter', function () {
+    $sheetOf = function (string $id, array $job = [], array $image = []) {
+        $img = stageImage(stageJob($id, $job), $image);
+
+        return HerbariumSheets::forceCreate(['source_image_id' => $img->image_id, 'scientific_name' => 'Rosa'])->sheet_id;
+    };
+
+    $inReview = $sheetOf('p-review', [], ['review_status' => 'pending']);
+    $sheetOf('p-done', [], ['review_status' => 'confirmed']);
+    $sheetOf('p-running', ['status' => 'running']);
+    // A catalogue sheet with no source job is not pending review.
+    $manual = HerbariumSheets::forceCreate(['scientific_name' => 'Acacia']);
+
+    $pending = $this->getJson('/api/editing/pending')->assertOk()->json();
+
+    expect(collect($pending)->pluck('sheet_id')->all())->toBe([$inReview])
+        ->and($pending[0]['job_name'])->toBe('p-review')
+        ->and(collect($pending)->pluck('sheet_id'))->not->toContain($manual->sheet_id);
+
+    // A junior botanist sees only their own jobs' sheets.
+    $junior = User::factory()->create(['role' => 'junior_botanist']);
+    $this->actingAs($junior)->getJson('/api/editing/pending')->assertOk()->assertExactJson([]);
+});

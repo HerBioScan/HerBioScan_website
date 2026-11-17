@@ -8,7 +8,6 @@ import {
     ListChecks,
     ScanSearch,
     FileScan,
-    FilePenLine,
     Trees,
     Database,
     History,
@@ -735,11 +734,12 @@ export function AppSidebar() {
                     // The processing/results page is a separate route from the upload page.
                     alsoActiveOn: ['/digitisation1'],
                 },
-                { href: '/job', label: t('nav.job'), icon: ListChecks },
                 {
-                    href: '/manual-annotation',
-                    label: t('nav.manualAnnotation'),
-                    icon: FilePenLine,
+                    href: '/job',
+                    label: t('nav.job'),
+                    icon: ListChecks,
+                    // Editing is opened from a job card, not from the sidebar.
+                    alsoActiveOn: ['/manual-annotation'],
                 },
                 { href: '/labels', label: t('nav.labels'), icon: Printer },
             ],

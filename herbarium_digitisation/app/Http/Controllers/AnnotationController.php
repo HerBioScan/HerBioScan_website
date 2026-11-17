@@ -32,13 +32,17 @@ class AnnotationController extends Controller
     {
         $user = $request->user();
         $sheetId = $request->integer('sheet_id') ?: null;
+        $jobId = $request->query('job_id');
 
         return Inertia::render('user/annotate', [
             'openAnnotation' => $sheetId
                 ? $this->openOrCreateForSheet($sheetId, $user->user_id, ! $user->canViewSharedJobs())
                 : null,
             // Opens the picker on one digitisation job's saved sheets (the Jobs page's Edit metadata button).
-            'jobId' => $request->query('job_id'),
+            'jobId' => $jobId,
+            'jobName' => $jobId
+                ? ExtractJob::query()->visibleTo($user)->where('external_job_id', $jobId)->value('job_name')
+                : null,
         ]);
     }
 
@@ -105,6 +109,25 @@ class AnnotationController extends Controller
     }
 
     /**
+     * Saved sheets whose job is still In review (same stage rule as the Jobs page), for the picker's
+     * "Pending review" filter. Only jobs the user may see.
+     */
+    public function pendingSheets(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $sheets = HerbariumSheets::query()
+            ->whereHas('sourceImage.job', fn ($q) => $q->visibleTo($user)
+                ->whereRaw('('.DigitisationController::JOB_CATEGORY_SQL.") = 'in_review'"))
+            ->with(['sourceImage.job', 'lastAnnotatedBy:user_id,name'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('sheet_id')
+            ->get();
+
+        return response()->json($sheets->map(fn (HerbariumSheets $sheet) => $this->sheetPayload($sheet, $user))->values());
+    }
+
+    /**
      * The picker's "recently added" (newest sheets) and "recently edited"
      * (last saved through the editor) shortcuts.
      */
@@ -129,6 +152,7 @@ class AnnotationController extends Controller
 
         return [
             'sheet_id' => $sheet->sheet_id,
+            'job_name' => $job?->job_name,
             'scientific_name' => $sheet->scientific_name,
             'collector_name' => $sheet->collector_name,
             'locality' => $sheet->locality,

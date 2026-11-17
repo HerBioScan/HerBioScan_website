@@ -37,7 +37,7 @@ class DigitisationController extends Controller
     // pending start, else in progress.
     private const JOB_CATEGORIES = ['pending_start', 'in_progress', 'in_review', 'completed', 'failed'];
 
-    private const JOB_CATEGORY_SQL = "CASE
+    public const JOB_CATEGORY_SQL = "CASE
         WHEN iqc_status = 'failed' OR ocr_status = 'failed' OR status = 'failed' THEN 'failed'
         WHEN ocr_status IN ('completed', 'skipped') AND status IN ('completed', 'skipped') THEN
             CASE

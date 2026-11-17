@@ -23,6 +23,7 @@ type SpeciesOption = { plant_id: number; scientific_name: string; sheets_count: 
 
 type SheetOption = {
     sheet_id: number;
+    job_name: string | null;
     scientific_name: string | null;
     collector_name: string | null;
     locality: string | null;
@@ -139,6 +140,19 @@ const ChipsToggle = styled(Chip)`
     font-style: normal;
     font-weight: 700;
     border-style: dashed;
+`;
+
+// The Catalogue / Pending review switch.
+const ViewTab = styled(Chip)<{ $on: boolean }>`
+    font-style: normal;
+    font-weight: 700;
+    background: ${(p) => (p.$on ? p.theme.accent : 'transparent')};
+    border-color: ${(p) => (p.$on ? p.theme.accent : `${p.theme.mutedText}30`)};
+    color: ${(p) => (p.$on ? '#fff' : p.theme.text)};
+
+    &:hover {
+        color: ${(p) => (p.$on ? '#fff' : p.theme.accent)};
+    }
 `;
 
 const CHIPS_COLLAPSED = 8; // species chips shown before "Show all"
@@ -497,7 +511,7 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 /** Species catalog search -> that species' specimen sheets -> edit the sheet's metadata or review its segmentation. */
-export function EditingPicker({ jobId }: { jobId?: string | null }) {
+export function EditingPicker({ jobId, jobName }: { jobId?: string | null; jobName?: string | null }) {
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
     const [options, setOptions] = useState<SpeciesOption[]>([]);
@@ -512,6 +526,9 @@ export function EditingPicker({ jobId }: { jobId?: string | null }) {
     const [sheets, setSheets] = useState<SheetOption[] | null>(null);
     // With ?job_id= the picker opens on that digitisation job's saved sheets instead of the species step.
     const [jobSheets, setJobSheets] = useState<SheetOption[] | null>(null);
+    // Without a job: browse the species catalogue, or list the saved sheets whose job is still In review.
+    const [view, setView] = useState<'catalogue' | 'pending'>('catalogue');
+    const [pendingSheets, setPendingSheets] = useState<SheetOption[] | null>(null);
     const [selected, setSelected] = useState<SheetOption | null>(null);
     const [recent, setRecent] = useState<Recent | null>(null);
     const [failed, setFailed] = useState(false);
@@ -541,6 +558,13 @@ export function EditingPicker({ jobId }: { jobId?: string | null }) {
             })
             .catch(() => setFailed(true));
     }, [jobId]);
+
+    useEffect(() => {
+        if (view !== 'pending' || pendingSheets) return;
+        getJson<SheetOption[]>('/api/editing/pending')
+            .then(setPendingSheets)
+            .catch(() => setFailed(true));
+    }, [view, pendingSheets]);
 
     useEffect(() => {
         getJson<Recent>('/api/editing/recent')
@@ -604,11 +628,17 @@ export function EditingPicker({ jobId }: { jobId?: string | null }) {
         setSelected(null);
     };
 
+    const selectView = (next: 'catalogue' | 'pending') => {
+        clear();
+        setView(next);
+    };
+
     const chosen = selected;
     const hasRecent = (recent?.added.length ?? 0) + (recent?.edited.length ?? 0) > 0;
     // The same stepper as the digitisation page, with this page's three steps.
-    const showSheets = species !== null || !!jobId;
-    const listed = species ? sheets : jobId ? jobSheets : null;
+    const pendingView = !jobId && view === 'pending';
+    const showSheets = species !== null || !!jobId || pendingView;
+    const listed = species ? sheets : jobId ? jobSheets : pendingView ? pendingSheets : null;
     const at = chosen ? 3 : showSheets ? 2 : 1;
     const steps: WorkflowStep[] = ([1, 2, 3] as const).map((n) => ({
         id: n,
@@ -630,6 +660,18 @@ export function EditingPicker({ jobId }: { jobId?: string | null }) {
 
             <Layout>
                 <Panel>
+                    {!jobId && (
+                        <div role="group" aria-label={t('annotate.picker.title')} style={{ display: 'flex', gap: '0.5rem' }}>
+                            <ViewTab type="button" $on={view === 'catalogue'} aria-pressed={view === 'catalogue'} onClick={() => selectView('catalogue')}>
+                                {t('annotate.picker.viewCatalogue')}
+                            </ViewTab>
+                            <ViewTab type="button" $on={view === 'pending'} aria-pressed={view === 'pending'} onClick={() => selectView('pending')}>
+                                {t('annotate.picker.viewPending')}
+                            </ViewTab>
+                        </div>
+                    )}
+
+                    {!pendingView && !jobId && (
                     <div>
                         <Label>{t('annotate.picker.title')}</Label>
                         <SearchWrap ref={searchRef} role="search">
@@ -687,6 +729,7 @@ export function EditingPicker({ jobId }: { jobId?: string | null }) {
                         )}
                         {!showSheets && applied?.length === 0 && <Muted style={{ marginTop: '0.9rem' }}>{t('annotate.picker.noSpecies')}</Muted>}
                     </div>
+                    )}
 
                     {failed && <Muted role="alert">{t('annotate.picker.loadFailed')}</Muted>}
 
@@ -728,15 +771,38 @@ export function EditingPicker({ jobId }: { jobId?: string | null }) {
                     {showSheets && listed && (
                         <div>
                             <Label>
-                                {species ? t('annotate.picker.sheetsHeading', { name: species.scientific_name }) : t('annotate.picker.jobSheetsHeading')}
+                                {species
+                                    ? t('annotate.picker.sheetsHeading', { name: species.scientific_name })
+                                    : jobId
+                                      ? t('annotate.picker.jobSheetsHeading')
+                                      : t('annotate.picker.pendingHeading')}
                             </Label>
-                            {!species && (
-                                <ChipsToggle type="button" style={{ marginBottom: '0.6rem' }} onClick={() => router.visit('/manual-annotation')}>
-                                    {t('annotate.picker.allSpecies')}
+                            {!species && jobId && (
+                                <ChipsToggle
+                                    type="button"
+                                    style={{ marginBottom: '0.6rem' }}
+                                    title={t('annotate.picker.clearJob')}
+                                    onClick={() => router.visit('/manual-annotation')}
+                                >
+                                    {t('annotate.picker.jobChip', { name: jobName ?? jobId })}
+                                    <X size={14} />
                                 </ChipsToggle>
                             )}
                             {listed.length === 0 ? (
-                                <Muted>{species ? t('annotate.picker.noSheets') : t('annotate.picker.noJobSheets')}</Muted>
+                                <>
+                                    <Muted>
+                                        {species ? t('annotate.picker.noSheets') : jobId ? t('annotate.picker.noJobSheets') : t('annotate.picker.noPending')}
+                                    </Muted>
+                                    {!species && jobId && (
+                                        <ChipsToggle
+                                            type="button"
+                                            style={{ marginTop: '0.6rem' }}
+                                            onClick={() => router.visit(withFrom(`/digitisation1?job_id=${encodeURIComponent(jobId)}`))}
+                                        >
+                                            {t('annotate.picker.openJobDetails')}
+                                        </ChipsToggle>
+                                    )}
+                                </>
                             ) : (
                                 <SheetGrid>
                                     {listed.map((s) => (
@@ -746,7 +812,11 @@ export function EditingPicker({ jobId }: { jobId?: string | null }) {
                                             on={s.sheet_id === selected?.sheet_id}
                                             onSelect={() => setSelected(s)}
                                             title={s.collector_name ?? t('common.unknown')}
-                                            lines={[[s.locality, s.country].filter(Boolean).join(', ') || '—', date(s.collection_date)]}
+                                            lines={[
+                                                [s.locality, s.country].filter(Boolean).join(', ') || '—',
+                                                date(s.collection_date),
+                                                ...(pendingView && s.job_name ? [t('annotate.picker.jobChip', { name: s.job_name })] : []),
+                                            ]}
                                             badge={
                                                 <Badge $on={s.segmentation_url !== null}>
                                                     {s.segmentation_url !== null ? t('annotate.picker.hasSegmentation') : t('annotate.picker.noSegmentation')}
