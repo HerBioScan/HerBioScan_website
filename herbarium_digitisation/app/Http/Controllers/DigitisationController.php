@@ -1337,7 +1337,8 @@ class DigitisationController extends Controller
         return str_contains(strtolower($normalizedPath), $folder);
     }
 
-    private function extractEditableDetails(array $llmVerified): array
+    // Public: the Editing page prefills an unsaved sheet's editor from the same OCR details.
+    public function extractEditableDetails(array $llmVerified): array
     {
         if (isset($llmVerified['edited_details']) && is_array($llmVerified['edited_details'])) {
             return $this->normalizeEditableDetails($llmVerified['edited_details']);

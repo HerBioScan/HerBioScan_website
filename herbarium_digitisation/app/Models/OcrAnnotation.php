@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class OcrAnnotation extends Model
 {
     protected $table = 'ocr_annotations';
+
     protected $primaryKey = 'annotation_id';
 
     protected $fillable = [
@@ -20,6 +21,7 @@ class OcrAnnotation extends Model
         'concat_image_path',
         'edited_details',
         'annotator_id',
+        'source_image_id',
     ];
 
     protected $casts = [
@@ -29,6 +31,11 @@ class OcrAnnotation extends Model
     public function annotator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'annotator_id', 'user_id');
+    }
+
+    public function sourceImage(): BelongsTo
+    {
+        return $this->belongsTo(ExtractJobImage::class, 'source_image_id', 'image_id');
     }
 
     public function herbariumSheet(): BelongsTo

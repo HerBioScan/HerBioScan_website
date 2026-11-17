@@ -870,18 +870,18 @@ export function EditingPicker({
                                 <p>{chosen.saved ? t('annotate.picker.metadataDesc') : t('annotate.picker.saveMetadataDesc')}</p>
                                 <PrimaryButton
                                     type="button"
-                                    disabled={!chosen.saved && !chosen.job_id}
+                                    disabled={!chosen.saved && chosen.image_id === null}
                                     onClick={() =>
                                         router.visit(
                                             withFrom(
                                                 chosen.saved
                                                     ? `/manual-annotation?sheet_id=${chosen.sheet_id}`
-                                                    : `/digitisation1?job_id=${encodeURIComponent(chosen.job_id ?? '')}`,
+                                                    : `/manual-annotation?image_id=${chosen.image_id}&job_id=${encodeURIComponent(chosen.job_id ?? '')}`,
                                             ),
                                         )
                                     }
                                 >
-                                    {chosen.saved ? t('annotate.picker.metadataExtraction') : t('annotate.picker.saveMetadata')}
+                                    {t('annotate.picker.metadataExtraction')}
                                 </PrimaryButton>
                             </ActionCard>
 

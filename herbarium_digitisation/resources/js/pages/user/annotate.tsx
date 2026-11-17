@@ -51,6 +51,7 @@ function pickDefaultVersion(
 type AnnotationDetail = {
     id: number;
     herbariumSheetId?: number | null;
+    sourceImageId?: number | null;
     sourceFilename: string | null;
     title: string | null;
     rawOcrText: string;
@@ -408,6 +409,12 @@ export default function AdminAnnotate() {
         () => page.props.openAnnotation?.herbariumSheetId ?? null,
     );
 
+    // Set when the editor was opened on an accepted image whose metadata is not in the catalogue yet:
+    // "Save & Update Sheet" creates the sheet.
+    const [sourceImageId, setSourceImageId] = useState<number | null>(
+        () => page.props.openAnnotation?.sourceImageId ?? null,
+    );
+
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const [sourceFilename, setSourceFilename] = useState('');
     const [title, setTitle] = useState('');
@@ -514,6 +521,7 @@ export default function AdminAnnotate() {
     const applyAnnotationDetail = (detail: AnnotationDetail) => {
         setSelectedId(detail.id);
         setLinkedSheetId(detail.herbariumSheetId ?? null);
+        setSourceImageId(detail.sourceImageId ?? null);
         setSourceFilename(detail.sourceFilename ?? '');
         setTitle(detail.title ?? '');
         setRawText(detail.rawOcrText);
@@ -604,12 +612,19 @@ export default function AdminAnnotate() {
                 throw new Error(payload.message || t('annotate.msg.saveFailed'));
             }
 
-            if (linkedSheetId !== null && options?.markSaved) {
+            if (sourceImageId !== null && options?.markSaved) {
+                // Sheet created from an unsaved image: back to the job's sheets, where it now shows as saved.
+                router.visit(
+                    page.props.jobId
+                        ? `/manual-annotation?job_id=${encodeURIComponent(page.props.jobId)}`
+                        : '/manual-annotation?view=pending',
+                );
+            } else if (linkedSheetId !== null && options?.markSaved) {
                 // Opened from a specimen's gallery card and the annotator
                 // pushed the correction onto the live sheet — go back to
                 // that sheet's own detail page rather than the catalogue.
                 router.visit(withFrom(`/plant-details?sheet_id=${linkedSheetId}`));
-            } else if (linkedSheetId !== null) {
+            } else if (linkedSheetId !== null || sourceImageId !== null) {
                 // Draft save only - stay in the editor so the annotator can
                 // keep working instead of being bounced off the page.
                 setStatusMsg({
@@ -901,14 +916,14 @@ export default function AdminAnnotate() {
                             >
                                 {isSaving
                                     ? t('annotate.saving')
-                                    : linkedSheetId !== null
+                                    : linkedSheetId !== null || sourceImageId !== null
                                       ? t('annotate.editor.saveDraft')
                                       : selectedId !== null
                                         ? t('annotate.editor.update')
                                         : t('annotate.editor.save')}
                             </SaveButton>
 
-                            {linkedSheetId !== null && (
+                            {(linkedSheetId !== null || sourceImageId !== null) && (
                                 <SaveButton
                                     onClick={() => handleSave({ markSaved: true })}
                                     disabled={isSaving}

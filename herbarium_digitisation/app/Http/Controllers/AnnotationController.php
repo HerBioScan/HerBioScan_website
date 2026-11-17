@@ -8,6 +8,7 @@ use App\Models\HerbariumSheetEdit;
 use App\Models\HerbariumSheets;
 use App\Models\OcrAnnotation;
 use App\Models\PlantSpecies;
+use App\Services\HerbariumSheetIngestionService;
 use App\Support\PartialDate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,8 @@ class AnnotationController extends Controller
     // The picker lists every species that has a sheet; this only guards against an unbounded response.
     private const SPECIES_LIMIT = 500;
 
+    public function __construct(private readonly HerbariumSheetIngestionService $herbariumSheets) {}
+
     /**
      * The Editing page: a species/specimen picker, or - with ?sheet_id= - the
      * editor opened on that sheet.
@@ -33,12 +36,15 @@ class AnnotationController extends Controller
     {
         $user = $request->user();
         $sheetId = $request->integer('sheet_id') ?: null;
+        $imageId = $request->integer('image_id') ?: null;
         $jobId = $request->query('job_id');
 
         return Inertia::render('user/annotate', [
-            'openAnnotation' => $sheetId
-                ? $this->openOrCreateForSheet($sheetId, $user->user_id, ! $user->canViewSharedJobs())
-                : null,
+            'openAnnotation' => match (true) {
+                $sheetId !== null => $this->openOrCreateForSheet($sheetId, $user->user_id, ! $user->canViewSharedJobs()),
+                $imageId !== null => $this->openOrCreateForImage($imageId, $user),
+                default => null,
+            },
             // Opens the picker's Pending review view on one digitisation job (the Jobs page's Open in Editing button).
             'jobId' => $jobId,
             'view' => $request->query('view') === 'pending' ? 'pending' : 'catalogue',
@@ -267,6 +273,51 @@ class AnnotationController extends Controller
     }
 
     /**
+     * Open the editor on an accepted image whose metadata is not saved to the catalogue yet: a draft
+     * annotation prefilled from the image's OCR results. Saving it creates the herbarium_sheets row
+     * (see syncToHerbariumSheet). 404 when the user cannot see the image's job.
+     */
+    private function openOrCreateForImage(int $imageId, $user): ?array
+    {
+        $image = ExtractJobImage::query()
+            ->whereHas('job', fn ($q) => $q->visibleTo($user))
+            ->with('herbariumSheet')
+            ->findOrFail($imageId);
+
+        // Saved in the meantime (or from the job details page): edit the sheet itself.
+        if ($image->herbariumSheet) {
+            return $this->openOrCreateForSheet($image->herbariumSheet->sheet_id, $user->user_id, ! $user->canViewSharedJobs());
+        }
+
+        $annotation = OcrAnnotation::where('source_image_id', $imageId)
+            ->whereNull('herbarium_sheet_id')
+            ->when(! $user->canViewSharedJobs(), fn ($q) => $q->where('annotator_id', $user->user_id))
+            ->latest()
+            ->first();
+
+        if (! $annotation) {
+            $details = array_intersect_key(
+                app(DigitisationController::class)->extractEditableDetails(is_array($image->ocr_llm_verified) ? $image->ocr_llm_verified : []),
+                array_flip(array_keys(self::SHEET_FIELD_MAP)),
+            );
+
+            $annotation = OcrAnnotation::create([
+                'source_image_id' => $imageId,
+                'status' => 'draft',
+                'raw_ocr_text' => $image->ocr_text ?? '',
+                'source_filename' => $image->original_filename,
+                'title' => $details['species'] ?? null,
+                // Same pointer rule as HerbariumSheetIngestionService::publishFromImage.
+                'original_image_path' => $image->corrected_path ?? $image->thumbnail_path,
+                'annotator_id' => $user->user_id,
+                'edited_details' => $details,
+            ]);
+        }
+
+        return $this->toAnnotationDetail($annotation);
+    }
+
+    /**
      * Return the full record (raw text, fields, image URLs) for editing.
      */
     public function show(Request $request, OcrAnnotation $annotation): JsonResponse
@@ -287,6 +338,7 @@ class AnnotationController extends Controller
             'status' => $annotation->status,
             'id' => $annotation->annotation_id,
             'herbariumSheetId' => $annotation->herbarium_sheet_id,
+            'sourceImageId' => $annotation->source_image_id,
             'sourceFilename' => $annotation->source_filename,
             'title' => $annotation->title,
             'rawOcrText' => $annotation->raw_ocr_text,
@@ -424,12 +476,14 @@ class AnnotationController extends Controller
 
         $annotation->save();
 
-        $this->syncToHerbariumSheet($annotation, $request->user()->user_id);
+        $synced = $this->syncToHerbariumSheet($annotation, $request->user()->user_id);
 
         return response()->json([
             'message' => $uploadFailed
                 ? 'Annotation updated, but one or more images failed to upload to storage.'
                 : 'Annotation updated.',
+            'herbarium_sheet_id' => $synced['sheet_id'],
+            'sheet_warning' => $synced['warning'],
         ]);
     }
 
@@ -461,10 +515,37 @@ class AnnotationController extends Controller
      * rather than clearing existing sheet data (the annotator may simply not
      * have filled in every field).
      */
-    private function syncToHerbariumSheet(OcrAnnotation $annotation, ?int $editedBy): void
+    private function syncToHerbariumSheet(OcrAnnotation $annotation, ?int $editedBy): array
     {
+        $none = ['sheet_id' => null, 'warning' => null];
+        $warning = null;
+
+        // A draft opened on an unsaved image: saving it creates the catalogue row first (the same publish
+        // the job details page does), then the corrections below are applied on top like any other sheet.
+        if ($annotation->herbarium_sheet_id === null && $annotation->source_image_id !== null && $annotation->status === 'saved') {
+            $image = $annotation->sourceImage;
+            if ($image === null) {
+                return $none;
+            }
+
+            $details = $annotation->edited_details ?? [];
+            $published = $this->herbariumSheets->publishFromImage($image, $details);
+            $warning = $published['warning'];
+
+            // Keep the job details page showing the same values.
+            $verified = is_array($image->ocr_llm_verified) ? $image->ocr_llm_verified : [];
+            $verified['edited_details'] = $details;
+            $image->update(['ocr_llm_verified' => $verified]);
+
+            // Saved through the editor, so it counts as edited by this user even if nothing differs from the OCR.
+            $published['sheet']?->update(['last_annotated_at' => now(), 'last_annotated_by' => $editedBy]);
+
+            $annotation->herbarium_sheet_id = $published['sheet']?->sheet_id;
+            $annotation->save();
+        }
+
         if ($annotation->herbarium_sheet_id === null || $annotation->status !== 'saved') {
-            return;
+            return $none;
         }
 
         $sheet = HerbariumSheets::find($annotation->herbarium_sheet_id);
@@ -555,7 +636,10 @@ class AnnotationController extends Controller
         if ($annotation->concat_image_path && ! in_array($annotation->concat_image_path, $sheetImagePaths, true)) {
             Storage::disk('s3')->delete($annotation->concat_image_path);
         }
+        $sheetId = $annotation->herbarium_sheet_id;
         $annotation->delete();
+
+        return ['sheet_id' => $sheetId, 'warning' => $warning];
     }
 
     /**
