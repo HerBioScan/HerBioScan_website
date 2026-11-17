@@ -11,6 +11,7 @@ import {
     ScanText,
     Leaf,
     Bot,
+    Flame,
 } from 'lucide-react';
 import type { StatusTone } from '@/styles/shared';
 
@@ -32,6 +33,7 @@ export const SERVICE_ORDER = [
     'laravel',
     'vite',
     'database',
+    'redis',
     'reverb',
     'seaweedfs',
     'identification',
@@ -48,6 +50,7 @@ export const SERVICE_ICONS: Record<ServiceKey, LucideIcon> = {
     laravel: Server,
     vite: Zap,
     database: Database,
+    redis: Flame,
     reverb: Radio,
     seaweedfs: HardDrive,
     identification: Cpu,

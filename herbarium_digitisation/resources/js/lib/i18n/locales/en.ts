@@ -197,6 +197,7 @@ export const en = {
             },
             services: {
                 database: 'Database',
+                redis: 'Redis',
                 laravel: 'Laravel Backend',
                 vite: 'Vite Dev Server',
                 reverb: 'Reverb WebSocket',

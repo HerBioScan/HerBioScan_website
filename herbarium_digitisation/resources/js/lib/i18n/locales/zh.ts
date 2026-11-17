@@ -199,6 +199,7 @@ export const zh: Dictionary = {
             },
             services: {
                 database: '数据库',
+                redis: 'Redis',
                 laravel: 'Laravel 后端',
                 vite: 'Vite 开发服务器',
                 reverb: 'Reverb WebSocket',

@@ -1,14 +1,19 @@
 # Profiles: `ai-identification` (profile `id`), `ollama`+`digitisation-pipeline`
-# (profile `dig`), and `herbascan-api`+`herbascan-cli` (profile `herbascan`) are
-# opt-in -- all heavy enough (RAM, or GPU + a sibling repo's own image build)
-# that they shouldn't start on a plain `docker compose up`. Everything else
+# (profile `dig`), `herbascan-api`+`herbascan-cli` (profile `herbascan`), and
+# `redis` (profile `redis`) are opt-in -- the first three are heavy enough
+# (RAM, or GPU + a sibling repo's own image build) that they shouldn't start
+# on a plain `docker compose up`; `redis` is opt-in instead because nothing
+# uses it by default (CACHE_STORE/SESSION_DRIVER/QUEUE_CONNECTION all default
+# to `database` in .env.example) -- see herbarium_digitisation/.env.example
+# for how to actually point the app at it once it's running. Everything else
 # always starts.
 #
-#   docker compose up -d                              # everything except id/dig/herbascan
+#   docker compose up -d                              # everything except id/dig/herbascan/redis
 #   docker compose --profile id up -d                  # + ai-identification
 #   docker compose --profile dig up -d                 # + ollama, digitisation-pipeline
 #   docker compose --profile herbascan up -d herbascan-api   # + herbascan-api
-#   docker compose --profile id --profile dig --profile herbascan up -d   # + all three
+#   docker compose --profile redis up -d redis          # + redis (standalone, no other profile needed)
+#   docker compose --profile id --profile dig --profile herbascan --profile redis up -d   # + all four
 #
 # (`--profile` is a flag on `docker compose` itself, before the `up` subcommand --
 # it can't be passed as a plain argument after `up -d`. Equivalently, set
@@ -113,6 +118,13 @@ x-laravel-app: &laravel-app
     # the check defaults to 127.0.0.1:11434 -- the Laravel container itself -- and
     # shows Ollama as offline even while it is running (--profile dig).
     OLLAMA_URL: http://ollama:11434
+    # .env's REDIS_HOST=127.0.0.1 is for a *native* Redis (or the redis
+    # container's published port, see below) reached from the host; inside
+    # Docker that's this container itself, so override to the service name --
+    # same pattern as DB_HOST above. Only takes effect once something actually
+    # sets SESSION_DRIVER/CACHE_STORE/QUEUE_CONNECTION to `redis` and the
+    # `redis` container is started (--profile redis).
+    REDIS_HOST: redis
     # The app container serves with `php -S`, which handles one request at a time by
     # default: a slow request blocks every other user, and the status board's check of
     # the app's own /up can never be answered while it is being served (shows "offline").
@@ -257,6 +269,30 @@ services:
       test: ['CMD', 'pg_isready', '-q', '-d', 'herbarium_db', '-U', 'postgres']
       retries: 3
       timeout: 5s
+    restart: unless-stopped
+
+  # Opt-in (profile `redis`) -- CACHE_STORE/SESSION_DRIVER/QUEUE_CONNECTION
+  # all default to `database` (Postgres) in .env.example, so this container
+  # sits unused unless someone explicitly starts it AND flips one of those
+  # three to `redis` in their own .env. Standalone: nothing depends on it,
+  # it depends on nothing else, so `docker compose --profile redis up -d redis`
+  # works on its own.
+  #
+  # Port published (127.0.0.1-only, like the filer UI below) so this same
+  # container works whether Laravel itself runs inside Docker (reaches it via
+  # the `redis:6379` service name, see x-laravel-app's REDIS_HOST override
+  # above) or natively via XAMPP (reaches it via .env's plain
+  # REDIS_HOST=127.0.0.1) -- you don't need a second, separately-installed
+  # Redis for the native setup.
+  redis:
+    image: redis:7-alpine
+    profiles: ['redis']
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - redis-data:/data
+    networks:
+      - herbarium
     restart: unless-stopped
 
   # One-shot: runs migrations, then exits. The app/queue/reverb/scheduler
@@ -498,4 +534,6 @@ volumes:
   herbarium-pgdata:
     driver: local
   ollama-data:
+    driver: local
+  redis-data:
     driver: local

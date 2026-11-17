@@ -15,12 +15,17 @@ use Illuminate\Support\Facades\Storage;
  *
  * Originally SpeciesController::signedUrl(); pulled out here once the same
  * need turned up in enough other controllers/models to be worth sharing.
+ *
+ * Keyed on path + validity window only, not the calling class - the signed
+ * URL for a given file doesn't depend on who asked for it, so every
+ * controller/model that displays the same file now shares one cache row
+ * and one signing call instead of one each.
  */
 trait SignsS3Urls
 {
     protected function signedUrl(string $path, int $validMinutes = 15): string
     {
-        $cacheKey = 'signed-url:' . static::class . ':' . md5($path);
+        $cacheKey = 'signed-url:' . md5($path . ':' . $validMinutes);
 
         return Cache::remember(
             $cacheKey,

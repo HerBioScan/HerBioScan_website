@@ -19,6 +19,7 @@
         "laravel/tinker": "^2.10.1",
         "laravel/wayfinder": "^0.1.9",
         "league/flysystem-aws-s3-v3": "^3.35",
+        "predis/predis": "^3.7",
         "pusher/pusher-php-server": "^7.2"
     },
     "require-dev": {

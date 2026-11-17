@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Redis;
 use Throwable;
 
 class ServiceStatusController extends Controller
@@ -23,6 +23,7 @@ class ServiceStatusController extends Controller
     {
         $services = [
             $this->databaseService(),
+            $this->redisService(),
             $this->httpHealthService('laravel', 'Laravel Backend', config('app.url'), '/up'),
             $this->tcpService('vite', 'Vite Dev Server', env('VITE_DEV_SERVER_URL', 'http://127.0.0.1:5173')),
             $this->tcpService('reverb', 'Reverb WebSocket', $this->reverbUrl()),
@@ -64,6 +65,26 @@ class ServiceStatusController extends Controller
     }
 
     /**
+     * Real PING, not just a TCP connect - mirrors databaseService(). Redis is
+     * opt-in (see docker-compose.yml's `redis` profile): CACHE_STORE/
+     * SESSION_DRIVER/QUEUE_CONNECTION can all still be `database` while this
+     * reports 'offline', which is the expected state until someone starts the
+     * container and switches one of those over.
+     */
+    private function redisService(): array
+    {
+        $start = microtime(true);
+
+        try {
+            Redis::connection()->ping();
+
+            return $this->result('redis', 'Redis', 'online', $this->elapsedMs($start));
+        } catch (Throwable) {
+            return $this->result('redis', 'Redis', 'offline', null);
+        }
+    }
+
+    /**
      * Calls the service's own `$path` (default `/health`) and trusts its
      * answer instead of just proving the port is open. A non-2xx response or
      * a connection failure/timeout both mean "offline"; a JSON body with
@@ -81,7 +102,12 @@ class ServiceStatusController extends Controller
 
         try {
             $response = Http::timeout(2)->get(rtrim($url, '/').$path);
-        } catch (ConnectionException) {
+        } catch (Throwable) {
+            // Anything client-side counts as "offline" for this widget, not just
+            // a refused connection - a malformed URL from a bad env value (e.g.
+            // IQC_SERVICE_URL missing its host) throws before any network
+            // attempt even happens, and shouldn't crash the whole status board
+            // over one misconfigured service.
             return $this->result($key, $label, 'offline', null);
         }
 

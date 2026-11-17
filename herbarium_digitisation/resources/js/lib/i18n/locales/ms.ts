@@ -199,6 +199,7 @@ export const ms: Dictionary = {
             },
             services: {
                 database: 'Pangkalan Data',
+                redis: 'Redis',
                 laravel: 'Backend Laravel',
                 vite: 'Pelayan Vite',
                 reverb: 'WebSocket Reverb',
