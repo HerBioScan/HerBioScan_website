@@ -9,5 +9,5 @@ torchvision==0.28.0+cu130
 open_clip_torch==3.3.0
 uvicorn==0.34.3
 grad-cam==1.5.7
-python-multipart==0.0.32
+python-multipart==0.0.33
 python-dotenv==1.2.2
