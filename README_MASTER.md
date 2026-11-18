@@ -1019,6 +1019,51 @@ Open `https://<machine>.<tailnet>.ts.net`. With `TRUSTED_PROXIES` set (`trustPro
 
 ---
 
+## Redis (optional — cache/session/queue)
+
+Applies to the root `docker-compose.yml` (not `docker-compose.app.yml`, the legacy app-only file used in [Docker Website Setup](#docker-website-setup) above). Off by default: `CACHE_STORE`/`SESSION_DRIVER`/`QUEUE_CONNECTION` in `herbarium_digitisation/.env.example` all default to `database` (Postgres), and the `redis` service won't start on a plain `docker compose up`. Nobody has to install or run anything to keep today's behaviour.
+
+**Why it exists:** those three subsystems all default to Postgres, which means every cached signed image URL, every session read/write, and every queued job poll is a query against the same database the app's actual data lives in. Redis is a drop-in alternative for all three — same Laravel config keys, zero application code changes — that takes that load off Postgres and (for cache/session) evicts expired data natively instead of needing a cleanup job.
+
+**1. Start the container** (standalone — doesn't need `--profile id/dig/herbascan`, and they don't need it either):
+```bash
+docker compose --profile redis up -d redis
+```
+
+**2. Install the Redis client** (one-time, per machine):
+```bash
+cd herbarium_digitisation
+composer require predis/predis
+```
+`predis/predis` is a pure-PHP Redis client — no PHP extension to compile, no Dockerfile/image rebuild. `REDIS_CLIENT=predis` in `.env` tells Laravel to use it instead of the `phpredis` extension (which isn't installed here).
+
+**3. Point the app at it.** `herbarium_digitisation/.env` already has `REDIS_HOST`/`REDIS_PORT`/`REDIS_CLIENT=predis` filled in (works whether Laravel runs natively via XAMPP, reaching the container's published port at `127.0.0.1:6379`, or inside Docker, where `x-laravel-app` overrides the host to the `redis` service name — same split as `DB_HOST`). Flip any/all of these to `redis`, independently of each other:
+```
+SESSION_DRIVER=redis
+CACHE_STORE=redis
+QUEUE_CONNECTION=redis
+```
+
+**4. Restart** whatever's serving the app (`php artisan serve`, or the Docker `app`/`queue-*` containers) so the new `.env` values are read.
+
+**Notes**
+- Flipping `SESSION_DRIVER` logs out everyone currently signed in on that environment (old sessions live in Postgres, Redis starts empty) — harmless for local dev, a one-time inconvenience.
+- Flipping a driver to `redis` without the container actually running fails every request that touches it — start the container first.
+- Staying on `database` for any of the three is fully supported long-term, not just "not migrated yet": a scheduled `php artisan cache:prune-expired` command (see `routes/console.php`) keeps the Postgres `cache`/`cache_locks` tables from growing unbounded, since that driver doesn't expire rows on its own the way Redis does.
+
+**Testing whether Redis actually helped:** `php artisan serve` can't show this — on native Windows its multi-worker mode (`PHP_CLI_SERVER_WORKERS`) is a silent no-op (no `pcntl`/`fork()` on Windows), so it only ever serves one request at a time regardless of cache backend, and any benchmark through it just measures that queuing, not Redis. Serve through the existing Apache vhost instead (`C:/xampp/apache/conf/extra/httpd-vhosts.conf`, already points at `herbarium.local` / `herbarium_digitisation.test` → this app's `public/`) — Apache's Windows MPM uses real threads, so it actually serves requests in parallel:
+
+```powershell
+# one-time: start Apache from XAMPP Control Panel if it isn't running
+
+# benchmark a cache-heavy page (signs a URL per row) with CACHE_STORE=database, then again with =redis - compare the two
+C:\xampp\apache\bin\ab.exe -n 100 -c 10 -C "herbascan-session=<cookie value, from your browser's devtools after logging in>" http://herbarium_digitisation.test/labels
+```
+
+Compare `Requests per second` and `Time per request` between the two runs — that's the real answer, not a guess.
+
+---
+
 ## Full docs index
 
 - [`sdm_pipeline/README.md`](sdm_pipeline/README.md) — SDM pipeline methodology, verification checklist, known limitations (long-form science reference, not setup steps).
