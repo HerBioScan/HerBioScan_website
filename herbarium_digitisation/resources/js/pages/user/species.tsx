@@ -972,13 +972,10 @@ export default function SpeciesGalleryPage() {
         };
         if (q) params.q = q;
 
-        if (tab === 'species') {
-            if (attrs.length) params.attrs = attrs.join(',');
-            const rangesParam = activeRangesParam(ranges, boundsByOrgan);
-            if (Object.keys(rangesParam).length) params.ranges = JSON.stringify(rangesParam);
-        } else if (mine) {
-            params.mine = 1;
-        }
+        if (attrs.length) params.attrs = attrs.join(',');
+        const rangesParam = activeRangesParam(ranges, boundsByOrgan);
+        if (Object.keys(rangesParam).length) params.ranges = JSON.stringify(rangesParam);
+        if (tab === 'specimens' && mine) params.mine = 1;
 
         router.get('/species', params, { preserveState: true, preserveScroll: true, replace: true });
     };
@@ -1115,7 +1112,7 @@ export default function SpeciesGalleryPage() {
     const activeFilterCount =
         selectedAttributes.size + COMPONENT_TYPES.reduce((n, { value }) => n + activeFieldsByOrgan[value].length, 0);
 
-    const drawerVisible = drawerOpen && catalogMode === 'species';
+    const drawerVisible = drawerOpen;
 
     // The drawer edits draft copies; they only reach the live filters on Apply.
     const openDrawer = () => {
@@ -1342,13 +1339,11 @@ export default function SpeciesGalleryPage() {
                                 {t('species.myUploads')}
                             </FilterPill>
                         )}
-                        {catalogMode === 'species' && (
-                            <FilterPill $active={activeFilterCount > 0} onClick={openDrawer} aria-haspopup="dialog">
-                                <SlidersHorizontal size={14} />
-                                {t('species.filter')}
-                                {activeFilterCount > 0 && <PillCount $active>{activeFilterCount}</PillCount>}
-                            </FilterPill>
-                        )}
+                        <FilterPill $active={activeFilterCount > 0} onClick={openDrawer} aria-haspopup="dialog">
+                            <SlidersHorizontal size={14} />
+                            {t('species.filter')}
+                            {activeFilterCount > 0 && <PillCount $active>{activeFilterCount}</PillCount>}
+                        </FilterPill>
                         <FilterPill
                             $active={viewMode === 'grid'}
                             onClick={() => {
@@ -1372,7 +1367,7 @@ export default function SpeciesGalleryPage() {
                     </FilterBar>
                 </Toolbar>
 
-                {catalogMode === 'species' && activeFilterCount > 0 && (
+                {activeFilterCount > 0 && (
                     <FilterBar style={{ marginTop: '-0.75rem', marginBottom: '1.5rem', alignItems: 'center' }}>
                         <AttributeCategoryLabel>{t('species.selectedFilters')}</AttributeCategoryLabel>
                         {activeMeasurementChips.map((c) => (
@@ -1590,7 +1585,8 @@ export default function SpeciesGalleryPage() {
                                 <RotateCcw size={14} />
                                 {t('species.resetAll')}
                             </ResetButton>
-                            {draftAttributes.size > 0 && (
+                            {/* matchCount counts species, so it's only meaningful on the species tab. */}
+                            {catalogMode === 'species' && draftAttributes.size > 0 && (
                                 <AttributeCategoryLabel aria-live="polite" style={{ margin: 0 }}>
                                     {t('species.matchCount', { n: matchCount })}
                                 </AttributeCategoryLabel>

@@ -56,7 +56,7 @@ class SpeciesController extends Controller
             'specimens' => $specimensResult['data'],
             'specimensMeta' => $specimensResult['meta'],
             'attributes' => $attributes,
-            'speciesAttributeMap' => $tab === 'species' ? (object) $this->speciesAttributeMap() : (object) [],
+            'speciesAttributeMap' => (object) $this->speciesAttributeMap(),
             'measurementBounds' => $this->measurements->globalBoundsByComponentType(),
         ]);
     }
@@ -172,6 +172,8 @@ class SpeciesController extends Controller
     {
         $search = trim((string) $request->query('q', ''));
         $mineOnly = $request->boolean('mine');
+        $attributeIds = $this->toIntArray($request->query('attrs', []));
+        $ranges = $this->parseRanges($request->query('ranges', []));
         $page = max(1, (int) $request->query('page', 1));
         $highlightSheetId = $request->query('highlight');
         $currentUserId = $request->user()?->user_id;
@@ -193,6 +195,35 @@ class SpeciesController extends Controller
                 $w->whereRaw('LOWER(scientific_name) LIKE ?', [$pattern])
                     ->orWhereRaw('LOWER(collector_name) LIKE ?', [$pattern]);
             });
+        }
+
+        // Attribute filter: sheets whose species satisfies the same faceted
+        // rule as the species tab (OR within a category, AND across).
+        foreach ($this->groupAttributeIdsByCategory($attributeIds) as $groupIds) {
+            $query->whereIn('plant_id', fn ($q) => $q->select('plant_id')
+                ->from('plant_species_attribute')
+                ->whereIn('attribute_id', $groupIds));
+        }
+
+        // Measurement-range filter: compared against each sheet's OWN averages
+        // (not its species'), so it has to be resolved in PHP before paginating.
+        if (!empty($ranges)) {
+            $sheetAverages = $this->measurements->averagesBySheetIds(
+                (clone $query)->pluck('sheet_id')->all(),
+            );
+
+            $passingIds = collect($sheetAverages)->filter(function ($averages) use ($ranges) {
+                foreach ($ranges as [$organ, $field, $min, $max]) {
+                    $value = $averages[$organ][$field] ?? null;
+                    if ($value === null || $value < $min || $value > $max) {
+                        return false;
+                    }
+                }
+
+                return true;
+            })->keys()->all();
+
+            $query->whereIn('sheet_id', $passingIds);
         }
 
         $query->orderByDesc('created_at')->orderByDesc('sheet_id');
