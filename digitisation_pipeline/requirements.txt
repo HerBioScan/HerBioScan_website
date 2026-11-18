@@ -1,4 +1,4 @@
-﻿--extra-index-url https://download.pytorch.org/whl/cu128
+--extra-index-url https://download.pytorch.org/whl/cu128
 accelerate==1.13.0
 annotated-doc==0.0.4
 annotated-types==0.7.0
@@ -108,7 +108,7 @@ ultralytics==8.4.22
 ultralytics-thop==2.0.18
 urllib3==2.8.0
 uv==0.13.4
-uvicorn==0.42.0
+uvicorn==0.54.0
 watchfiles==1.1.1
 websocket-client==1.9.0
 websockets==16.0
