@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.15-slim
 
 LABEL org.opencontainers.image.title="digitisation-pipeline" \
       org.opencontainers.image.description="FastAPI GLM-OCR + taxonomy cross-check + LLM extraction microservice (GPU required)"
