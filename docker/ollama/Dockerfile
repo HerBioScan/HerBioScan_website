@@ -3,7 +3,7 @@
 # OLLAMA_MODELS/STAGE_DIR and re-downloading the model -- accepted risk:
 # internal-only service, no published ports. Trivy's AVD-DS-0002 is
 # suppressed for this file in /.trivyignore.yaml.
-FROM ollama/ollama:0.32.6
+FROM ollama/ollama:0.40.16
 
 # The base image has neither -- needed so entrypoint.sh can fetch the model
 # straight from Hugging Face itself.
