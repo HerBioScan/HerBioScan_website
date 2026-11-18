@@ -11,7 +11,7 @@
     "require": {
         "php": "^8.2",
         "fakerphp/faker": "^1.23",
-        "inertiajs/inertia-laravel": "^2.0",
+        "inertiajs/inertia-laravel": "^3.7",
         "intervention/image": "*",
         "laravel/fortify": "^1.37",
         "laravel/framework": "^12.0",
