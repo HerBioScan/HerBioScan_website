@@ -20,7 +20,7 @@ jobs:
   sca-php:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.2', tools: composer:v2, coverage: none }
       - name: composer audit (app)
@@ -32,7 +32,7 @@ jobs:
   sca-node:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - name: npm audit (production deps)
@@ -52,7 +52,7 @@ jobs:
           - ai_service_identification/docker/requirements-gpu.txt
           - digitisation_pipeline/requirements.txt
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - run: pip install pip-audit==2.7.3
@@ -70,7 +70,7 @@ jobs:
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: gitleaks (full history)
         run: >-
@@ -81,7 +81,7 @@ jobs:
     runs-on: ubuntu-latest
     container: semgrep/semgrep:1.100.0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: Report all findings
         run: >-
@@ -104,7 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - run: pip install bandit==1.8.6
@@ -117,7 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Trivy misconfiguration scan (Dockerfiles, compose)
         run: >-
           docker run --rm -v "$PWD:/src" aquasec/trivy:0.58.1
@@ -147,7 +147,7 @@ jobs:
       run:
         working-directory: herbarium_digitisation
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.2', tools: composer:v2, extensions: pdo_pgsql, pgsql, gd, zip, coverage: none }
       - uses: actions/setup-node@v4
