@@ -96,7 +96,7 @@ jobs:
           semgrep scan --metrics=off --config .semgrep/herbarium.yml
           --severity ERROR --error
           --baseline-commit "origin/${{ github.base_ref }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: semgrep-sarif, path: semgrep.sarif }
 
