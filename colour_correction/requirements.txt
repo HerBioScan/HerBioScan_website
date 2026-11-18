@@ -20,7 +20,7 @@ python-dotenv==1.2.2
 torch==2.13.0+cpu
 torchvision==0.28.0+cpu
 colour-science==0.4.7
-pandas==3.0.1
+pandas==3.1.1
 
 # Transitive requirements of torch.hub.load('ultralytics/yolov5', 'custom', ...)
 # -- not imported directly by our code, but the cached yolov5 hub module
