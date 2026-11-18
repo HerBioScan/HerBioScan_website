@@ -10,7 +10,7 @@ numpy==2.1.3
 opencv-python==4.12.0.88
 Pillow==13.0.0
 python-multipart==0.0.32
-python-dotenv==1.2.2
+python-dotenv==1.2.4
 
 # colour_correct.py's own dependencies (card detection + colour-correction fit).
 # torch/torchvision versions are whatever's compatible on your platform --
