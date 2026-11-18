@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.15-slim
 
 ARG RUNTIME=cpu
 LABEL org.opencontainers.image.title="ai-service-identification" \
