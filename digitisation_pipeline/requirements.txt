@@ -1,4 +1,4 @@
-﻿--extra-index-url https://download.pytorch.org/whl/cu128
+--extra-index-url https://download.pytorch.org/whl/cu128
 accelerate==1.13.0
 annotated-doc==0.0.4
 annotated-types==0.7.0
@@ -75,7 +75,7 @@ pyparsing==3.3.2
 PyPika==0.51.1
 pyproject_hooks==1.2.0
 python-dateutil==2.9.0.post0
-python-dotenv==1.2.2
+python-dotenv==1.2.4
 python-multipart==0.0.32
 PyYAML==6.0.3
 RapidFuzz==3.14.3
