@@ -102,6 +102,23 @@ function Get-LastNonEmptyLine {
     return ''
 }
 
+# rasterio (sdm_pipeline\requirements.txt) only ships prebuilt Windows wheels
+# for specific Python versions -- `py -m venv` alone uses whatever the `py`
+# launcher's default happens to be (could be newer/older than that range),
+# which fails with "no matching distribution found for rasterio==X" on a
+# machine whose default isn't one of them. docs/INSTALLATION_MANUAL.md's
+# documented, tested version is 3.11, so prefer that explicitly if installed.
+function New-RootVenv {
+    py -3.11 -c "pass" 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "  Creating .venv with Python 3.11..." -ForegroundColor DarkGray
+        py -3.11 -m venv .venv
+    } else {
+        Write-Host "  Python 3.11 isn't installed via the py launcher -- falling back to its default. If the next step fails with 'no matching distribution for rasterio', install Python 3.11, delete .venv, and re-run (py -0 lists what's installed)." -ForegroundColor DarkYellow
+        py -m venv .venv
+    }
+}
+
 # ---------------------------------------------------------------------------
 # -Status: read-only report, no changes, no containers started.
 # ---------------------------------------------------------------------------
@@ -299,10 +316,14 @@ if ($SkipModels) {
 } else {
     Write-Host "[3/5] Model weights + seeded images" -ForegroundColor Yellow
     if (-not (Test-Path '.venv\Scripts\python.exe')) {
-        py -m venv .venv
+        New-RootVenv
     }
     & '.venv\Scripts\python.exe' -m pip install huggingface_hub -r sdm_pipeline\requirements.txt
-    Stop-OnFailure "pip install huggingface_hub -r sdm_pipeline\requirements.txt"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[FAIL] pip install huggingface_hub -r sdm_pipeline\requirements.txt (exit code $LASTEXITCODE)" -ForegroundColor Red
+        Write-Host "  If the error above mentions rasterio having no matching distribution, .venv's Python version has no rasterio wheel for it -- delete .venv, install Python 3.11, and re-run (py -0 lists what's installed)." -ForegroundColor Red
+        exit 1
+    }
     & '.venv\Scripts\python.exe' fetch_models.py --check-only
 
     $fetchArgs = @()
