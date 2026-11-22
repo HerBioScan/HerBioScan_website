@@ -3,10 +3,13 @@ Docker one-command setup -- the automated version of handover/QUICKSTART.md's
 manual steps 1-5 (see that doc for the full explanation of *why* each step
 works the way it does, SDM/WFO setup, decoupled mode, and troubleshooting).
 
-Usage:
+Usage (see docs/INSTALLATION_MANUAL.md section 2 for the full list of
+variations with their download sizes):
   .\quickstart.ps1                      # base stack: herbarium_digitisation + iqc + cc
   .\quickstart.ps1 -Profiles id,dig      # also bring up ai-identification / digitisation-pipeline
-  .\quickstart.ps1 -Profiles herbascan   # also HerbaScan (decoupled mode's .env; local mode needs no extra .env)
+  .\quickstart.ps1 -Profiles herbascan   # also HerbaScan (~18GB weights, clones ../HerbaScan/detectron2)
+  .\quickstart.ps1 -Sdm                  # also species-distribution maps (~13.6GB, needs a seeded DB)
+  .\quickstart.ps1 -Full                 # everything above at once: id + dig + herbascan + SDM
   .\quickstart.ps1 -SkipImages           # skip the ~2.1GB demo image set (homepage gallery stays empty)
   .\quickstart.ps1 -SkipModels           # skip model weights + images entirely
   .\quickstart.ps1 -RotateS3Secret       # replace the default SeaweedFS secret before first boot
@@ -14,14 +17,36 @@ Usage:
 
 Safe to re-run: never regenerates a token/APP_KEY that's already set, and never
 re-seeds a database that already has rows (db:seed isn't safe to re-run).
+
+If you already hit this (fixed 2026-11-23): a run from before this date could
+have corrupted herbarium_digitisation\.env's APP_KEY or AWS_SECRET_ACCESS_KEY
+line with extra text like "Waiting for PostgreSQL..." / "PostgreSQL is ready!"
+baked into the value -- see Get-LastNonEmptyLine below for why. Symptom: Compose
+refuses to start with `failed to read ...\.env: line N: unexpected character
+"!" in variable name "PostgreSQL is ready!..."`. Fix: open that .env, delete
+the corrupted APP_KEY/AWS_SECRET_ACCESS_KEY line entirely (including any extra
+wrapped lines under it that aren't their own KEY=VALUE pair), then re-run this
+script -- it will regenerate just that missing value cleanly.
 #>
 param(
     [string[]]$Profiles = @(),
+    [switch]$Sdm,
+    [switch]$Full,
     [switch]$SkipImages,
     [switch]$SkipModels,
     [switch]$RotateS3Secret,
     [switch]$Status
 )
+
+if ($Full) {
+    $Profiles = @($Profiles + @('id', 'dig', 'herbascan') | Select-Object -Unique)
+    $Sdm = $true
+}
+
+if ($Sdm -and $SkipModels) {
+    Write-Host "-Sdm needs the model-fetching venv/steps that -SkipModels turns off -- pass one or the other, not both." -ForegroundColor Red
+    exit 1
+}
 
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
@@ -56,6 +81,25 @@ function Set-EnvValue {
 function Test-DockerRunning {
     docker info | Out-Null
     return ($LASTEXITCODE -eq 0)
+}
+
+function Stop-OnFailure {
+    param([string]$Description)
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[FAIL] $Description (exit code $LASTEXITCODE)" -ForegroundColor Red
+        exit 1
+    }
+}
+
+# docker/app/entrypoint.sh echoes "Waiting for PostgreSQL..."/"PostgreSQL is
+# ready!" to stdout before exec'ing the real command, so `docker compose run`
+# output always has that boilerplate ahead of the actual result -- the real
+# value is reliably the last non-blank line.
+function Get-LastNonEmptyLine {
+    param($Output)
+    $last = $Output | Where-Object { $_.Trim() } | Select-Object -Last 1
+    if ($last) { return $last.Trim() }
+    return ''
 }
 
 # ---------------------------------------------------------------------------
@@ -105,10 +149,15 @@ if ($Status) {
     }
 
     if (Test-Path '.venv\Scripts\python.exe') {
-        Write-Host "[ok]   .venv exists -- checking model weights/images (read-only)" -ForegroundColor Green
+        Write-Host "[ok]   .venv exists -- checking model weights/images (read-only, reports herbascan/sdm too)" -ForegroundColor Green
         & '.venv\Scripts\python.exe' fetch_models.py --check-only
     } else {
         Write-Host "[fail] .venv doesn't exist yet -- run quickstart.ps1 to fetch model weights" -ForegroundColor Red
+    }
+
+    if ($Profiles -contains 'herbascan') {
+        if (Test-Path '..\HerbaScan\detectron2\setup.py') { Write-Host "[ok]   ..\HerbaScan\detectron2 present" -ForegroundColor Green }
+        else { Write-Host "[fail] ..\HerbaScan\detectron2 missing -- re-run with -Profiles herbascan to clone it" -ForegroundColor Red }
     }
 
     if (Test-DockerRunning) {
@@ -124,6 +173,17 @@ if ($Status) {
                 }
             } else {
                 Write-Host "[warn] Couldn't query herbarium_sheets -- migrations may not have run yet" -ForegroundColor DarkYellow
+            }
+            if ($Sdm) {
+                $sdmCount = docker compose exec -T pgsql psql -U postgres -d herbarium_db -t -c "select count(*) from species_distribution_models;"
+                if ($LASTEXITCODE -eq 0) {
+                    $sn = ($sdmCount | Out-String).Trim()
+                    if ($sn -match '^\d+$' -and [int]$sn -gt 0) {
+                        Write-Host "[ok]   SDM published ($sn species_distribution_models rows)" -ForegroundColor Green
+                    } else {
+                        Write-Host "[warn] SDM not published yet (0 species_distribution_models rows)" -ForegroundColor DarkYellow
+                    }
+                }
             }
         } else {
             Write-Host "[warn] pgsql container isn't running -- stack hasn't been brought up yet" -ForegroundColor DarkYellow
@@ -158,13 +218,16 @@ Write-Host "[1/5] Env files" -ForegroundColor Yellow
 #    reports healthy instead of racing the key:generate call below.
 Write-Host "[2/5] APP_KEY + tokens" -ForegroundColor Yellow
 docker compose up -d --wait pgsql
+Stop-OnFailure "docker compose up -d --wait pgsql"
 
 $appKey = Get-EnvValue -Path $LaravelEnv -Key 'APP_KEY'
 if ($appKey) {
     Write-Host "  Skip (already set): APP_KEY" -ForegroundColor DarkGray
 } else {
     Write-Host "  Generating APP_KEY (first run here builds the app image -- 10-20+ min)..." -ForegroundColor DarkGray
-    $appKey = (docker compose run --rm --no-deps app php artisan key:generate --show | Out-String).Trim()
+    $appKeyRaw = docker compose run --rm --no-deps app php artisan key:generate --show
+    Stop-OnFailure "docker compose run app php artisan key:generate"
+    $appKey = Get-LastNonEmptyLine $appKeyRaw
     Set-EnvValue -Path $LaravelEnv -Key 'APP_KEY' -Value $appKey
     Write-Host "  Set: APP_KEY" -ForegroundColor Green
 }
@@ -175,6 +238,7 @@ if ($herbascanToken) {
 } else {
     $tokenPhp = "echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'HERBASCAN_API_KEY='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32)), 'REVERB_APP_ID='.random_int(100000, 999999), 'REVERB_APP_KEY='.bin2hex(random_bytes(20)), 'REVERB_APP_SECRET='.bin2hex(random_bytes(20))]);"
     $tokenOutput = docker compose run --rm --no-deps -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp app php artisan tinker --execute="$tokenPhp"
+    Stop-OnFailure "docker compose run app php artisan tinker (token generation)"
     $tokens = @{}
     foreach ($line in $tokenOutput) {
         if ($line -match '^([A-Z0-9_]+)=(.+)$') { $tokens[$matches[1]] = $matches[2].Trim() }
@@ -215,7 +279,9 @@ if ($herbascanToken) {
 #     seaweedfs's s3.json at container start.
 if ($RotateS3Secret) {
     Write-Host "  Rotating AWS_SECRET_ACCESS_KEY..." -ForegroundColor DarkGray
-    $newSecret = (docker compose run --rm --no-deps -e HOME=/tmp app php -r "echo bin2hex(random_bytes(24));" | Out-String).Trim()
+    $newSecretRaw = docker compose run --rm --no-deps -e HOME=/tmp app php -r "echo bin2hex(random_bytes(24));"
+    Stop-OnFailure "docker compose run app php -r (S3 secret rotation)"
+    $newSecret = Get-LastNonEmptyLine $newSecretRaw
     Set-EnvValue -Path $LaravelEnv -Key 'AWS_SECRET_ACCESS_KEY' -Value $newSecret
     $running = docker compose ps --status running --format '{{.Service}}'
     if ($running -contains 'seaweedfs') {
@@ -225,9 +291,9 @@ if ($RotateS3Secret) {
     Write-Host "  Set: AWS_SECRET_ACCESS_KEY (rotated)" -ForegroundColor Green
 }
 
-# 3. Model weights + seeded images -- one venv at the repo root for every
-#    Python-only step here (also reused by the SDM section in
-#    handover/QUICKSTART.md, not run by this script).
+# 3. Model weights + seeded images (+ --herbascan/--sdm if requested) -- one
+#    venv at the repo root for every Python-only step here, including the SDM
+#    export scripts below.
 if ($SkipModels) {
     Write-Host "[3/5] Model weights skipped (-SkipModels)" -ForegroundColor DarkGray
 } else {
@@ -235,14 +301,20 @@ if ($SkipModels) {
     if (-not (Test-Path '.venv\Scripts\python.exe')) {
         py -m venv .venv
     }
-    & '.venv\Scripts\python.exe' -m pip install --quiet huggingface_hub -r sdm_pipeline\requirements.txt
+    & '.venv\Scripts\python.exe' -m pip install huggingface_hub -r sdm_pipeline\requirements.txt
+    Stop-OnFailure "pip install huggingface_hub -r sdm_pipeline\requirements.txt"
     & '.venv\Scripts\python.exe' fetch_models.py --check-only
 
+    $fetchArgs = @()
+    if (-not $SkipImages) { $fetchArgs += '--images' }
+    if ($Profiles -contains 'herbascan') { $fetchArgs += '--herbascan' }   # ~18GB
+    if ($Sdm) { $fetchArgs += '--sdm' }                                     # ~13.6GB
+    & '.venv\Scripts\python.exe' fetch_models.py @fetchArgs
+    Stop-OnFailure "fetch_models.py $fetchArgs"
+
     if ($SkipImages) {
-        & '.venv\Scripts\python.exe' fetch_models.py
         Write-Host "  Seeded images skipped (-SkipImages) -- homepage gallery will be empty" -ForegroundColor DarkGray
     } else {
-        & '.venv\Scripts\python.exe' fetch_models.py --images
         New-Item -ItemType Directory -Force herbarium_digitisation\app\Console\util | Out-Null
         $csvPath = 'herbarium_digitisation\app\Console\util\seeder_image_mapping.csv'
         if (-not (Test-Path $csvPath)) {
@@ -254,13 +326,42 @@ if ($SkipModels) {
     }
 }
 
+# 3b. HerbaScan needs its detectron2 CUDA ops compiled from source before the
+#     first build -- the image build runs `pip install detectron2/` itself,
+#     but ../HerbaScan/detectron2 is gitignored, so a fresh clone doesn't have
+#     it and the build fails with "File 'detectron2/' does not exist".
+if ($Profiles -contains 'herbascan') {
+    if (-not (Test-Path '..\HerbaScan')) {
+        Write-Host "  ..\HerbaScan sibling repo not found -- clone it first, then re-run with -Profiles herbascan" -ForegroundColor Red
+        exit 1
+    }
+    if (-not (Test-Path '..\HerbaScan\detectron2\setup.py')) {
+        Write-Host "  Cloning detectron2 into ..\HerbaScan\detectron2 (one-off, needed before the herbascan-api build)..." -ForegroundColor DarkGray
+        git clone --depth 1 https://github.com/facebookresearch/detectron2.git '..\HerbaScan\detectron2'
+        Stop-OnFailure "git clone detectron2"
+    } else {
+        Write-Host "  Skip (already present): ..\HerbaScan\detectron2" -ForegroundColor DarkGray
+    }
+}
+
 # 4. Bring the whole base stack (+ requested profiles) up. One command
 #    orders everything correctly via depends_on, and does the first build
 #    of `app`, which bakes in VITE_REVERB_APP_KEY from step 2.
+#    herbascan is brought up separately, naming herbascan-api explicitly --
+#    its profile also covers herbascan-cli, a one-off batch CLI tool that
+#    isn't meant to be started via `up -d` (no restart policy, exits
+#    immediately with no real work to do).
 Write-Host "[4/5] Bringing the stack up" -ForegroundColor Yellow
 $profileArgs = @()
-foreach ($p in $Profiles) { $profileArgs += @('--profile', $p) }
+foreach ($p in ($Profiles | Where-Object { $_ -ne 'herbascan' })) { $profileArgs += @('--profile', $p) }
 docker compose @profileArgs up -d --build
+Stop-OnFailure "docker compose up -d --build"
+
+if ($Profiles -contains 'herbascan') {
+    Write-Host "  Building herbascan-api (long first build -- compiles detectron2's CUDA ops)..." -ForegroundColor DarkGray
+    docker compose --profile herbascan up -d --build herbascan-api
+    Stop-OnFailure "docker compose --profile herbascan up -d --build herbascan-api"
+}
 
 # 5. First time only -- seed demo accounts/sheets/thumbnails. db:seed isn't
 #    safe to re-run, so only do it when herbarium_sheets is still empty.
@@ -273,7 +374,24 @@ if ($n -match '^\d+$' -and [int]$n -gt 0) {
     Write-Host "  Seeding demo accounts/sheets/thumbnails..." -ForegroundColor DarkGray
     $env:SEED_DATA = 'true'
     docker compose up migrate
+    Stop-OnFailure "docker compose up migrate (SEED_DATA=true)"
     Remove-Item Env:SEED_DATA
+}
+
+# 6. SDM (species distribution maps) -- optional, needs the seeded DB from
+#    step 5 so plant_species has the matching species rows. export_web_rasters
+#    shrinks each raster ~35-40x; export_env_lookup builds the map-click grid.
+#    Re-running sdm:publish (no --force) is safe -- it skips files already
+#    published on the target disk.
+if ($Sdm) {
+    Write-Host "[SDM] Species distribution maps" -ForegroundColor Yellow
+    & '.venv\Scripts\python.exe' sdm_pipeline\scripts\export_web_rasters.py
+    Stop-OnFailure "sdm_pipeline\scripts\export_web_rasters.py"
+    & '.venv\Scripts\python.exe' sdm_pipeline\scripts\export_env_lookup.py
+    Stop-OnFailure "sdm_pipeline\scripts\export_env_lookup.py"
+    docker compose exec app php artisan sdm:publish --dry-run
+    docker compose exec app php artisan sdm:publish
+    Stop-OnFailure "docker compose exec app php artisan sdm:publish"
 }
 
 Write-Host ""
@@ -281,5 +399,5 @@ Write-Host "Done: http://localhost:8000" -ForegroundColor Green
 Write-Host "  login test@example.com / 1234  (or admin123@gmail.com / Admin123!)" -ForegroundColor Green
 Write-Host ""
 Write-Host "Check anytime with: .\quickstart.ps1 -Status" -ForegroundColor DarkGray
-Write-Host "For SDM setup, WFO data, decoupled mode and troubleshooting, see handover\QUICKSTART.md" -ForegroundColor DarkGray
+Write-Host "For WFO data, decoupled mode and troubleshooting, see handover\QUICKSTART.md" -ForegroundColor DarkGray
 Write-Host ""

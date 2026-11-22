@@ -1,5 +1,47 @@
 # Docker Quick Start — First-Time Setup
 
+## Automated version
+
+`quickstart.ps1` (repo root) runs everything in the **Manual version** below for you.
+Prerequisite: Docker Desktop installed and running, nothing else.
+
+```powershell
+.\quickstart.ps1              # base stack: herbarium_digitisation + iqc + cc
+.\quickstart.ps1 -Status      # read-only -- report what's missing/broken, change nothing
+```
+
+Safe to re-run: never regenerates a token/`APP_KEY` that's already set, never re-seeds a
+database that already has rows, and never overwrites a `.env` that already exists.
+
+Variations (combine freely, e.g. `-Profiles id -SkipImages`):
+
+| Command                                | Adds                                                                                              | Extra download |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------- |
+| `.\quickstart.ps1 -Profiles id`        | species identification (`ai-identification`)                                                       | included in the base fetch |
+| `.\quickstart.ps1 -Profiles dig`       | OCR (`digitisation-pipeline` + `ollama`) — GPU required                                           | none (GLM-OCR weights are manual, see below) |
+| `.\quickstart.ps1 -Profiles herbascan` | HerbaScan (leaf/plant measurements) — GPU required; clones `../HerbaScan/detectron2` if missing     | ~18GB |
+| `.\quickstart.ps1 -Sdm`                | species-distribution maps, published once the DB is seeded                                          | ~13.6GB |
+| `.\quickstart.ps1 -Full`               | everything above at once (`-Profiles id,dig,herbascan -Sdm`)                                       | ~34GB total |
+| `.\quickstart.ps1 -SkipImages`         | skips the ~2.1GB demo image set (homepage gallery stays empty)                                      | saves ~2.1GB |
+| `.\quickstart.ps1 -SkipModels`         | skips model weights + images entirely                                                               | saves everything above |
+| `.\quickstart.ps1 -RotateS3Secret`     | replaces the default SeaweedFS secret before first boot                                             | — |
+
+Gotchas that flags don't cover:
+- `-Profiles dig` still needs the GLM-OCR weights placed by hand in
+  `digitisation_pipeline\models\glm-ocr` (get them from a teammate) — nothing in this
+  repo can fetch them automatically. Ollama's own container pulls `qwen2.5:7b-instruct`
+  itself on first start, no action needed.
+- `-Profiles herbascan` needs the sibling `../HerbaScan` repo already cloned yourself;
+  the script only clones `detectron2` into it, not `HerbaScan` itself.
+- `-Sdm` needs the base stack already seeded (species names have to exist in
+  `plant_species` first) — the script always runs seeding (if needed) before SDM.
+- WFO species data and decoupled mode (services split across machines) aren't covered
+  by any flag — see their own sections below.
+
+For the native (non-Docker) equivalent, see [`QUICKSTART-DEV.md`](QUICKSTART-DEV.md) and
+`dev-quickstart.ps1` — note that script deliberately never covers HerbaScan or SDM; use
+this script's `-Profiles herbascan`/`-Sdm`, or the manual steps below, instead.
+
 ## Manual version
 
 Copy-paste, in order, from the repo root (PowerShell). No native PHP/Composer/Postgres/SeaweedFS install needed — only Docker Desktop.
