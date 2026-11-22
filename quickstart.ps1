@@ -18,11 +18,10 @@ variations with their download sizes):
 Safe to re-run: never regenerates a token/APP_KEY that's already set, and never
 re-seeds a database that already has rows (db:seed isn't safe to re-run).
 
--Sdm needs Python 3.12+ (rasterio==1.5.2's own requirement -- nothing earlier
-has a matching wheel). Passed explicitly, a machine without it is a hard error.
-Implied by -Full instead, it's a soft skip -- the rest of -Full (id/dig/
-herbascan) still completes, with a note that -Sdm can be added later once
-Python 3.12 is available.
+If -Sdm's pip install still fails for some other reason (network, disk, etc.):
+passed explicitly, that's a hard error. Implied by -Full instead, it's a soft
+skip -- the rest of -Full (id/dig/herbascan) still completes, with a note that
+-Sdm can be added later on its own.
 
 If you already hit this (fixed 2026-11-23): a run from before this date could
 have corrupted herbarium_digitisation\.env's APP_KEY or AWS_SECRET_ACCESS_KEY
@@ -111,38 +110,6 @@ function Get-LastNonEmptyLine {
     $last = $Output | Where-Object { $_.Trim() } | Select-Object -Last 1
     if ($last) { return $last.Trim() }
     return ''
-}
-
-# rasterio==1.5.2 (sdm_pipeline\requirements.txt, only installed for -Sdm
-# below) ships Windows wheels for Python 3.12+ only (confirmed from its own
-# wheel metadata: "Requires-Python: >=3.12") -- nothing earlier has a matching
-# distribution and it can't be built from source without GDAL headers. Only
-# -Sdm needs this; the base fetch_models.py only imports huggingface_hub, so
-# it runs fine on whatever Python `py`'s default is, 3.10 included.
-# Returns $true if -ForSdm's requirement is satisfied (or wasn't asked for).
-function New-RootVenv {
-    param([switch]$ForSdm)
-    if ($ForSdm) {
-        py -3.12 -c "pass" 2>$null
-        if ($LASTEXITCODE -eq 0) {
-            Write-Host "  Creating .venv with Python 3.12 (rasterio==1.5.2 requires it for -Sdm)..." -ForegroundColor DarkGray
-            py -3.12 -m venv .venv
-            return $true
-        }
-        py -m venv .venv
-        return $false
-    }
-    py -m venv .venv
-    return $true
-}
-
-function Get-VenvMinorVersion {
-    param([string]$VenvPath)
-    $cfg = Join-Path $VenvPath 'pyvenv.cfg'
-    if (-not (Test-Path $cfg)) { return $null }
-    $m = Select-String -Path $cfg -Pattern '^version\s*=\s*(\d+)\.(\d+)' | Select-Object -First 1
-    if ($m) { return [version]"$($m.Matches[0].Groups[1].Value).$($m.Matches[0].Groups[2].Value)" }
-    return $null
 }
 
 # ---------------------------------------------------------------------------
@@ -343,21 +310,8 @@ if ($SkipModels) {
     Write-Host "[3/5] Model weights skipped (-SkipModels)" -ForegroundColor DarkGray
 } else {
     Write-Host "[3/5] Model weights + seeded images" -ForegroundColor Yellow
-    $sdmPythonOk = $true
     if (-not (Test-Path '.venv\Scripts\python.exe')) {
-        $sdmPythonOk = New-RootVenv -ForSdm:$Sdm
-    } elseif ($Sdm) {
-        $venvVersion = Get-VenvMinorVersion '.venv'
-        $sdmPythonOk = -not ($venvVersion -and $venvVersion -lt [version]'3.12')
-    }
-
-    if ($Sdm -and -not $sdmPythonOk) {
-        if ($SdmExplicit) {
-            Write-Host "  Python 3.12+ isn't installed (py -0 lists what's installed), and rasterio==1.5.2 needs it for -Sdm -- install it, delete .venv if one already exists on an older version, and re-run." -ForegroundColor Red
-            exit 1
-        }
-        Write-Host "  Skipping SDM (-Full): Python 3.12+ isn't installed and rasterio==1.5.2 needs it. Install Python 3.12 later and re-run with -Sdm to add it on its own." -ForegroundColor DarkYellow
-        $Sdm = $false
+        py -m venv .venv
     }
 
     & '.venv\Scripts\python.exe' -m pip install huggingface_hub
@@ -368,10 +322,9 @@ if ($SkipModels) {
         if ($LASTEXITCODE -ne 0) {
             if ($SdmExplicit) {
                 Write-Host "[FAIL] pip install -r sdm_pipeline\requirements.txt (exit code $LASTEXITCODE)" -ForegroundColor Red
-                Write-Host "  rasterio==1.5.2 needs Python >=3.12 and a matching wheel -- delete .venv, install Python 3.12, and re-run (py -0 lists what's installed)." -ForegroundColor Red
                 exit 1
             }
-            Write-Host "  Skipping SDM (-Full): pip install -r sdm_pipeline\requirements.txt failed (exit code $LASTEXITCODE). Install Python 3.12 later and re-run with -Sdm to add it on its own." -ForegroundColor DarkYellow
+            Write-Host "  Skipping SDM (-Full): pip install -r sdm_pipeline\requirements.txt failed (exit code $LASTEXITCODE). Fix whatever it reported and re-run with -Sdm to add it on its own." -ForegroundColor DarkYellow
             $Sdm = $false
         }
     }
