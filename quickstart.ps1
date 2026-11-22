@@ -18,6 +18,12 @@ variations with their download sizes):
 Safe to re-run: never regenerates a token/APP_KEY that's already set, and never
 re-seeds a database that already has rows (db:seed isn't safe to re-run).
 
+-Sdm needs Python 3.12+ (rasterio==1.5.2's own requirement -- nothing earlier
+has a matching wheel). Passed explicitly, a machine without it is a hard error.
+Implied by -Full instead, it's a soft skip -- the rest of -Full (id/dig/
+herbascan) still completes, with a note that -Sdm can be added later once
+Python 3.12 is available.
+
 If you already hit this (fixed 2026-11-23): a run from before this date could
 have corrupted herbarium_digitisation\.env's APP_KEY or AWS_SECRET_ACCESS_KEY
 line with extra text like "Waiting for PostgreSQL..." / "PostgreSQL is ready!"
@@ -37,6 +43,11 @@ param(
     [switch]$RotateS3Secret,
     [switch]$Status
 )
+
+# Whether -Sdm was asked for directly (hard-fail if unsatisfiable) vs. only
+# implied by -Full (soft-skip instead -- -Full means "everything this machine
+# can actually do", not "crash if one optional piece can't run here").
+$SdmExplicit = $Sdm.IsPresent
 
 if ($Full) {
     $Profiles = @($Profiles + @('id', 'dig', 'herbascan') | Select-Object -Unique)
@@ -102,21 +113,36 @@ function Get-LastNonEmptyLine {
     return ''
 }
 
-# rasterio (sdm_pipeline\requirements.txt) only ships prebuilt Windows wheels
-# for specific Python versions -- `py -m venv` alone uses whatever the `py`
-# launcher's default happens to be (could be newer/older than that range),
-# which fails with "no matching distribution found for rasterio==X" on a
-# machine whose default isn't one of them. docs/INSTALLATION_MANUAL.md's
-# documented, tested version is 3.11, so prefer that explicitly if installed.
+# rasterio==1.5.2 (sdm_pipeline\requirements.txt, only installed for -Sdm
+# below) ships Windows wheels for Python 3.12+ only (confirmed from its own
+# wheel metadata: "Requires-Python: >=3.12") -- nothing earlier has a matching
+# distribution and it can't be built from source without GDAL headers. Only
+# -Sdm needs this; the base fetch_models.py only imports huggingface_hub, so
+# it runs fine on whatever Python `py`'s default is, 3.10 included.
+# Returns $true if -ForSdm's requirement is satisfied (or wasn't asked for).
 function New-RootVenv {
-    py -3.11 -c "pass" 2>$null
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "  Creating .venv with Python 3.11..." -ForegroundColor DarkGray
-        py -3.11 -m venv .venv
-    } else {
-        Write-Host "  Python 3.11 isn't installed via the py launcher -- falling back to its default. If the next step fails with 'no matching distribution for rasterio', install Python 3.11, delete .venv, and re-run (py -0 lists what's installed)." -ForegroundColor DarkYellow
+    param([switch]$ForSdm)
+    if ($ForSdm) {
+        py -3.12 -c "pass" 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "  Creating .venv with Python 3.12 (rasterio==1.5.2 requires it for -Sdm)..." -ForegroundColor DarkGray
+            py -3.12 -m venv .venv
+            return $true
+        }
         py -m venv .venv
+        return $false
     }
+    py -m venv .venv
+    return $true
+}
+
+function Get-VenvMinorVersion {
+    param([string]$VenvPath)
+    $cfg = Join-Path $VenvPath 'pyvenv.cfg'
+    if (-not (Test-Path $cfg)) { return $null }
+    $m = Select-String -Path $cfg -Pattern '^version\s*=\s*(\d+)\.(\d+)' | Select-Object -First 1
+    if ($m) { return [version]"$($m.Matches[0].Groups[1].Value).$($m.Matches[0].Groups[2].Value)" }
+    return $null
 }
 
 # ---------------------------------------------------------------------------
@@ -310,20 +336,46 @@ if ($RotateS3Secret) {
 
 # 3. Model weights + seeded images (+ --herbascan/--sdm if requested) -- one
 #    venv at the repo root for every Python-only step here, including the SDM
-#    export scripts below.
+#    export scripts below. rasterio/numpy (sdm_pipeline\requirements.txt) are
+#    only installed when -Sdm is actually requested -- fetch_models.py itself
+#    only needs huggingface_hub, so a plain run works on any Python 3.x.
 if ($SkipModels) {
     Write-Host "[3/5] Model weights skipped (-SkipModels)" -ForegroundColor DarkGray
 } else {
     Write-Host "[3/5] Model weights + seeded images" -ForegroundColor Yellow
+    $sdmPythonOk = $true
     if (-not (Test-Path '.venv\Scripts\python.exe')) {
-        New-RootVenv
+        $sdmPythonOk = New-RootVenv -ForSdm:$Sdm
+    } elseif ($Sdm) {
+        $venvVersion = Get-VenvMinorVersion '.venv'
+        $sdmPythonOk = -not ($venvVersion -and $venvVersion -lt [version]'3.12')
     }
-    & '.venv\Scripts\python.exe' -m pip install huggingface_hub -r sdm_pipeline\requirements.txt
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "[FAIL] pip install huggingface_hub -r sdm_pipeline\requirements.txt (exit code $LASTEXITCODE)" -ForegroundColor Red
-        Write-Host "  If the error above mentions rasterio having no matching distribution, .venv's Python version has no rasterio wheel for it -- delete .venv, install Python 3.11, and re-run (py -0 lists what's installed)." -ForegroundColor Red
-        exit 1
+
+    if ($Sdm -and -not $sdmPythonOk) {
+        if ($SdmExplicit) {
+            Write-Host "  Python 3.12+ isn't installed (py -0 lists what's installed), and rasterio==1.5.2 needs it for -Sdm -- install it, delete .venv if one already exists on an older version, and re-run." -ForegroundColor Red
+            exit 1
+        }
+        Write-Host "  Skipping SDM (-Full): Python 3.12+ isn't installed and rasterio==1.5.2 needs it. Install Python 3.12 later and re-run with -Sdm to add it on its own." -ForegroundColor DarkYellow
+        $Sdm = $false
     }
+
+    & '.venv\Scripts\python.exe' -m pip install huggingface_hub
+    Stop-OnFailure "pip install huggingface_hub"
+
+    if ($Sdm) {
+        & '.venv\Scripts\python.exe' -m pip install -r sdm_pipeline\requirements.txt
+        if ($LASTEXITCODE -ne 0) {
+            if ($SdmExplicit) {
+                Write-Host "[FAIL] pip install -r sdm_pipeline\requirements.txt (exit code $LASTEXITCODE)" -ForegroundColor Red
+                Write-Host "  rasterio==1.5.2 needs Python >=3.12 and a matching wheel -- delete .venv, install Python 3.12, and re-run (py -0 lists what's installed)." -ForegroundColor Red
+                exit 1
+            }
+            Write-Host "  Skipping SDM (-Full): pip install -r sdm_pipeline\requirements.txt failed (exit code $LASTEXITCODE). Install Python 3.12 later and re-run with -Sdm to add it on its own." -ForegroundColor DarkYellow
+            $Sdm = $false
+        }
+    }
+
     & '.venv\Scripts\python.exe' fetch_models.py --check-only
 
     $fetchArgs = @()
