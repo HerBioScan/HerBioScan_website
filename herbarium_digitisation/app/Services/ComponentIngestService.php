@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\ExtractJob;
+use App\Models\ExtractJobComponent;
 use App\Models\ExtractJobImage;
+use App\Models\PlantMeasurement;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -22,6 +24,9 @@ class ComponentIngestService
         'area_px', 'perimeter_px', 'long_px', 'short_px', 'aspect_ratio', 'rotate_angle',
         'area_cm2', 'perimeter_cm', 'long_cm', 'short_cm',
     ];
+
+    /** How far (as a fraction) a component's area may differ from its measurement's: the polygon is a little simpler than the mask. */
+    private const AREA_TOLERANCE = 0.03;
 
     public function __construct(private readonly HerbascanService $herbascan) {}
 
@@ -90,7 +95,73 @@ class ComponentIngestService
             }
         }
 
+        if ($summary['images'] > 0) {
+            try {
+                $this->linkUnnamedLeaves($job);
+            } catch (\Throwable $e) {
+                Log::error('ComponentIngestService: linking unnamed leaves failed', [
+                    'job_id' => $job->external_job_id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
         return $summary;
+    }
+
+    /**
+     * Herbascan sometimes sends a leaf component without its leaf_name (e.g. two overlapping masks of
+     * one leaf: both are measured, only one component carries its name). That component then has no
+     * class in the measurements table, and deleting it would not remove its measurement. Link each such
+     * component to the unclaimed measurement of the same sheet with (nearly) the same area.
+     *
+     * @return int the number of components linked
+     */
+    public function linkUnnamedLeaves(ExtractJob $job): int
+    {
+        $components = ExtractJobComponent::whereIn('image_id', $job->images()->select('image_id'))
+            ->get(['component_id', 'image_id', 'leaf_name', 'class_name', 'area_cm2']);
+        $claimed = $components->pluck('leaf_name')->filter()->all();
+
+        $free = PlantMeasurement::where('job_id', $job->getKey())->get(['component_name', 'area'])
+            ->reject(fn ($m) => in_array($m->component_name, $claimed, true) || (float) $m->area <= 0)
+            ->values();
+        if ($free->isEmpty()) {
+            return 0;
+        }
+
+        $stems = $job->images()->get(['image_id', 'original_filename'])
+            ->mapWithKeys(fn ($image) => [$image->image_id => pathinfo((string) $image->original_filename, PATHINFO_FILENAME)]);
+
+        $linked = 0;
+        $unnamed = $components->filter(fn ($c) => $c->leaf_name === null && str_starts_with((string) $c->class_name, 'leaf') && (float) $c->area_cm2 > 0);
+        foreach ($unnamed as $component) {
+            $stem = (string) ($stems[$component->image_id] ?? '');
+            $best = null;
+            $bestDiff = self::AREA_TOLERANCE;
+
+            foreach ($free as $i => $measurement) {
+                // a measurement name is "<sheet name>__leaf_<id>"; it must belong to this component's sheet
+                $sheet = explode('__leaf_', $measurement->component_name)[0];
+                if ($stem === '' || (! str_contains($stem, $sheet) && ! str_contains($sheet, $stem))) {
+                    continue;
+                }
+                $diff = abs((float) $measurement->area - (float) $component->area_cm2) / (float) $measurement->area;
+                if ($diff <= $bestDiff) {
+                    $best = $i;
+                    $bestDiff = $diff;
+                }
+            }
+
+            if ($best !== null) {
+                ExtractJobComponent::where('component_id', $component->component_id)
+                    ->update(['leaf_name' => $free[$best]->component_name]);
+                $free->forget($best);
+                $linked++;
+            }
+        }
+
+        return $linked;
     }
 
     /** One components document from Herbascan, decoded. Throws on a failed download or invalid JSON. */
