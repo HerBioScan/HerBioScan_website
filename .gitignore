@@ -68,8 +68,7 @@ node_modules/
 .playwright-cli/
 /.claude
 
-# Local-only documentation, not published to GitHub
-docs/
+
 
 # k6 load-test output
 loadtest/results/
