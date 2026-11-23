@@ -35,9 +35,10 @@ import {
 import type { StatusTone } from '@/styles/shared';
 
 // Must match SpeciesController::PAGE_SIZE - grid view asks the server for one
-// page at a time; list view asks for everything (up to MAX_PER_PAGE) instead.
+// page of cards at a time; list view pages too. 12 rows (~48px each + header)
+// fit inside ListScrollArea's 70vh cap without inner scrolling on a 1080p screen.
 const PAGE_SIZE = 10;
-const LIST_VIEW_PER_PAGE = 1000;
+const LIST_VIEW_PER_PAGE = 12;
 
 type ComponentType = 'whole_leaf' | 'blade' | 'petiole';
 
@@ -1211,26 +1212,16 @@ export default function SpeciesGalleryPage() {
                     <h1>{t('species.title')}</h1>
                     <p>
                         {catalogMode === 'species'
-                            ? viewMode === 'grid'
-                                ? t('species.showingRange', {
-                                      from: species.length ? (speciesMeta.page - 1) * speciesMeta.perPage + 1 : 0,
-                                      to: (speciesMeta.page - 1) * speciesMeta.perPage + species.length,
-                                      total: speciesMeta.total,
-                                  })
-                                : t('species.showingAll', {
-                                      shown: species.length,
-                                      total: speciesMeta.total,
-                                  })
-                            : viewMode === 'grid'
-                              ? t('species.showingRangeSpecimens', {
-                                    from: specimens.length ? (specimensMeta.page - 1) * specimensMeta.perPage + 1 : 0,
-                                    to: (specimensMeta.page - 1) * specimensMeta.perPage + specimens.length,
-                                    total: specimensMeta.total,
-                                })
-                              : t('species.showingAllSpecimens', {
-                                    shown: specimens.length,
-                                    total: specimensMeta.total,
-                                })}
+                            ? t('species.showingRange', {
+                                  from: species.length ? (speciesMeta.page - 1) * speciesMeta.perPage + 1 : 0,
+                                  to: (speciesMeta.page - 1) * speciesMeta.perPage + species.length,
+                                  total: speciesMeta.total,
+                              })
+                            : t('species.showingRangeSpecimens', {
+                                  from: specimens.length ? (specimensMeta.page - 1) * specimensMeta.perPage + 1 : 0,
+                                  to: (specimensMeta.page - 1) * specimensMeta.perPage + specimens.length,
+                                  total: specimensMeta.total,
+                              })}
                     </p>
                 </Header>
 
@@ -1650,6 +1641,7 @@ export default function SpeciesGalleryPage() {
                 ) : species.length === 0 ? (
                     <EmptyStateText>{t('species.noMatch')}</EmptyStateText>
                 ) : (
+                    <>
                     <ListScrollArea>
                         <ListTable>
                             <thead>
@@ -1699,6 +1691,13 @@ export default function SpeciesGalleryPage() {
                             </tbody>
                         </ListTable>
                     </ListScrollArea>
+
+                    <Pagination
+                        page={speciesMeta.page}
+                        totalPages={speciesMeta.totalPages}
+                        onChange={(n) => navigate({ page: n })}
+                    />
+                    </>
                 ))}
 
                 {catalogMode === 'specimens' && (
@@ -1764,6 +1763,7 @@ export default function SpeciesGalleryPage() {
                     ) : specimens.length === 0 ? (
                         <EmptyStateText>{t('species.noSpecimenMatch')}</EmptyStateText>
                     ) : (
+                        <>
                         <ListScrollArea>
                             <ListTable>
                                 <thead>
@@ -1827,6 +1827,13 @@ export default function SpeciesGalleryPage() {
                                 </tbody>
                             </ListTable>
                         </ListScrollArea>
+
+                        <Pagination
+                            page={specimensMeta.page}
+                            totalPages={specimensMeta.totalPages}
+                            onChange={(n) => navigate({ page: n })}
+                        />
+                        </>
                     )
                 )}
 
