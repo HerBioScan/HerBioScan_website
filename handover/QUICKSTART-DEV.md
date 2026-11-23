@@ -11,10 +11,19 @@ you want to understand or redo any one piece of it by hand.
 Copy-paste, in order, from the repo root (PowerShell). **Prerequisites first** — PHP
 8.2.35 with its extensions enabled, Composer, Node 20+, PostgreSQL (running, with an
 empty `herbarium_db` already created), and Python 3.11 — see
-[`docs/INSTALLATION_MANUAL.md`](INSTALLATION_MANUAL.md) §3.1 for the full install
+[`docs/INSTALLATION_MANUAL.md`](../docs/INSTALLATION_MANUAL.md) §3.1 for the full install
 steps for each, including why the PHP version is pinned. None of that is scripted
 anywhere in this repo on purpose: it's a one-time, per-machine system install, not a
 project setup step.
+
+`dev-quickstart.ps1` accepts `-Profiles id,dig`, `-Redis` (brings up the `redis`
+container and points `SESSION_DRIVER`/`CACHE_STORE`/`QUEUE_CONNECTION` at it -- see
+[`README_MASTER.md`](../README_MASTER.md)'s "Redis (optional — cache/session/queue)"
+section; it's the only piece of this native setup that still needs Docker Desktop, since
+Redis has no native install path here, only the `docker-compose.yml` container),
+`-SkipImages`, `-SkipModels`, and `-Status` (read-only). It is setup only -- it never
+launches anything itself; run `start-dev.ps1` yourself once it finishes (`update-ip.ps1`
+first too, for decoupled mode).
 
 ```powershell
 # 0. If Docker containers are already running on this machine, stop them first --
@@ -202,4 +211,4 @@ For HerbaScan, see `README_MASTER.md` section 7.4.
 
 For the one-command version of everything above, its exact flags, and what it
 deliberately doesn't automate, see
-[`docs/INSTALLATION_MANUAL.md`](INSTALLATION_MANUAL.md) §3.2.
+[`docs/INSTALLATION_MANUAL.md`](../docs/INSTALLATION_MANUAL.md) §3.2.
