@@ -2,6 +2,9 @@ import type { Dictionary } from './en';
 
 export const ms: Dictionary = {
     common: {
+        unsavedTitle: 'Perubahan belum disimpan',
+        leaveWithoutSaving: 'Keluar tanpa menyimpan',
+        stayOnPage: 'Kekal di halaman',
         save: 'Simpan',
         saveChanges: 'Simpan Perubahan',
         saving: 'Menyimpan...',
@@ -961,6 +964,7 @@ export const ms: Dictionary = {
         counts: 'Diterima: {{accepted}} | Ditolak: {{rejected}} | Menyemak: {{checking}}',
     },
     annotate: {
+        leaveWarning: 'Anda mempunyai perubahan yang belum disimpan pada halaman ini. Keluar tanpa menyimpan?',
         subtitle: 'Pilih spesies dan spesimen, kemudian sunting metadatanya atau semak segmentasinya',
         picker: {
             recentAdded: 'Baru ditambah',
@@ -1224,6 +1228,8 @@ export const ms: Dictionary = {
         leafPending:
             'Komponen daun akan dipaparkan di sini sebaik sahaja penyimpanan output HerbaScan selesai.',
         table: {
+            leaf: 'Daun',
+            showLeaf: 'Tunjuk daun ini di bawah',
             type: 'Jenis',
             area: 'Luas (cm²)',
             perimeter: 'Perimeter (cm)',
@@ -1616,6 +1622,7 @@ export const ms: Dictionary = {
         templateMissingDescription: 'Fail templat label belum ditambah. Tambah di public/templates/herbarium_label_template.pdf untuk membolehkan penjanaan label.',
     },
     segmentationReview: {
+        leaveWarning: 'Anda mempunyai suntingan garis kasar, kotak atau skala yang belum disimpan. Keluar tanpa menyimpan?',
         title: 'Semakan Segmentasi',
         subtitle: 'Apa yang sistem segmentasikan pada setiap helaian — {{name}}',
         back: 'Kembali ke Keputusan Pendigitalan',

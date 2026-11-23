@@ -824,7 +824,8 @@ const OutputCardTitle = styled.h4`
 `;
 
 const MeasurementsTableWrap = styled.div`
-    overflow-x: auto;
+    overflow: auto;
+    max-height: 22rem;
 `;
 
 const MeasurementsTable = styled.table`
@@ -841,6 +842,9 @@ const MeasurementsTable = styled.table`
     }
 
     th {
+        position: sticky;
+        top: 0;
+        background: ${(props) => props.theme.cardBg};
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
         letter-spacing: 0.04em;
@@ -856,6 +860,33 @@ const MeasurementsTable = styled.table`
     tr:last-child td {
         border-bottom: none;
     }
+`;
+
+// A leaf's crop in its measurements row: the link between the table and the crops below it.
+const MeasurementThumb = styled.button<{ $selected?: boolean }>`
+    display: block;
+    width: 2.6rem;
+    height: 2.6rem;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 0.4rem;
+    cursor: pointer;
+    background: ${(props) => props.theme.background};
+    border: 2px solid
+        ${(props) =>
+            props.$selected ? props.theme.accent : props.theme.mutedText + '30'};
+
+    img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+`;
+
+const MeasurementRow = styled.tr<{ $selected?: boolean }>`
+    background: ${(props) =>
+        props.$selected ? props.theme.accent + '22' : 'transparent'};
 `;
 
 const SegmentationGroups = styled.div`
@@ -2766,6 +2797,19 @@ export default function Digitisation1() {
         });
     }, [filteredSegmentations, filteredMeasurements]);
 
+    // The crop of each measurement row, so the table can show which leaf a row is.
+    const cropByMeasurement = useMemo(() => {
+        const map = new Map<number, LinkedLeafComponent>();
+        groupedSegmentations.forEach((group) =>
+            group.components.forEach((lc) => {
+                if (lc.measurement && !map.has(lc.measurement.measurement_id)) {
+                    map.set(lc.measurement.measurement_id, lc);
+                }
+            }),
+        );
+        return map;
+    }, [groupedSegmentations]);
+
     useEffect(() => {
         // Build a key that identifies when the form actually needs re-initialising:
         // - null  → no image selected
@@ -3583,6 +3627,7 @@ export default function Digitisation1() {
                                         <MeasurementsTable>
                                             <thead>
                                                 <tr>
+                                                    <th>{t('ocrResults.table.leaf')}</th>
                                                     <th>{t('ocrResults.table.type')}</th>
                                                     <th>{t('ocrResults.table.area')}</th>
                                                     <th>{t('ocrResults.table.perimeter')}</th>
@@ -3591,35 +3636,84 @@ export default function Digitisation1() {
                                             </thead>
                                             <tbody>
                                                 {filteredMeasurements.map(
-                                                    (measurement) => (
-                                                        <tr
+                                                    (measurement) => {
+                                                        const crop =
+                                                            cropByMeasurement.get(
+                                                                measurement.measurement_id,
+                                                            ) ?? null;
+                                                        const isCropSelected =
+                                                            crop !== null &&
+                                                            selectedLeafComponent
+                                                                ?.artifact
+                                                                .artifact_id ===
+                                                                crop.artifact
+                                                                    .artifact_id;
+                                                        return (
+                                                        <MeasurementRow
                                                             key={
                                                                 measurement.measurement_id
                                                             }
+                                                            $selected={
+                                                                isCropSelected
+                                                            }
                                                         >
+                                                            <td>
+                                                                {crop?.artifact
+                                                                    .preview_url ? (
+                                                                    <MeasurementThumb
+                                                                        type="button"
+                                                                        $selected={
+                                                                            isCropSelected
+                                                                        }
+                                                                        aria-pressed={
+                                                                            isCropSelected
+                                                                        }
+                                                                        title={t(
+                                                                            'ocrResults.table.showLeaf',
+                                                                        )}
+                                                                        onClick={() => {
+                                                                            setSelectedLeafComponent(
+                                                                                isCropSelected
+                                                                                    ? null
+                                                                                    : crop,
+                                                                            );
+                                                                            document
+                                                                                .querySelector(
+                                                                                    `[data-artifact-id="${crop.artifact.artifact_id}"]`,
+                                                                                )
+                                                                                ?.scrollIntoView(
+                                                                                    {
+                                                                                        block: 'nearest',
+                                                                                        behavior:
+                                                                                            'smooth',
+                                                                                    },
+                                                                                );
+                                                                        }}
+                                                                    >
+                                                                        <img
+                                                                            src={
+                                                                                crop
+                                                                                    .artifact
+                                                                                    .preview_url
+                                                                            }
+                                                                            alt=""
+                                                                            loading="lazy"
+                                                                        />
+                                                                    </MeasurementThumb>
+                                                                ) : (
+                                                                    '-'
+                                                                )}
+                                                            </td>
                                                             <td>
                                                                 {translateMeasurementType(
                                                                     measurement.component_type ??
                                                                         measurement.component_name,
                                                                 )}
                                                                 {measurement.review_status ===
-                                                                    'pending' && (
+                                                                    'edited' && (
                                                                     <ReviewTag>
                                                                         {t(
-                                                                            'segmentationReview.statusUnreviewed',
-                                                                        )}
-                                                                    </ReviewTag>
-                                                                )}
-                                                                {(measurement.review_status ===
-                                                                    'confirmed' ||
-                                                                    measurement.review_status ===
-                                                                        'edited') && (
-                                                                    <ReviewTag>
-                                                                        {t(
-                                                                            measurement.review_status ===
-                                                                                'confirmed'
-                                                                                ? 'segmentationReview.componentStatus.confirmed'
-                                                                                : 'segmentationReview.componentStatus.edited',
+                                                                            'segmentationReview.componentStatus.edited',
                                                                         )}
                                                                     </ReviewTag>
                                                                 )}
@@ -3639,8 +3733,9 @@ export default function Digitisation1() {
                                                                     measurement.aspect_ratio,
                                                                 )}
                                                             </td>
-                                                        </tr>
-                                                    ),
+                                                        </MeasurementRow>
+                                                        );
+                                                    },
                                                 )}
                                             </tbody>
                                         </MeasurementsTable>
@@ -3710,6 +3805,9 @@ export default function Digitisation1() {
                                                                         }
                                                                     >
                                                                         <SegmentationThumbButton
+                                                                            data-artifact-id={
+                                                                                lc.artifact.artifact_id
+                                                                            }
                                                                             $selected={
                                                                                 isSelected
                                                                             }

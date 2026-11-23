@@ -853,6 +853,7 @@ export default function SpeciesDistribution() {
                     <MapSection ref={mapSectionRef}>
                         <MapContainer
                             zoomControl
+                            preferCanvas
                             style={{ height: '100%', width: '100%' }}
                             minZoom={2}
                             maxBounds={WORLD_BOUNDS}

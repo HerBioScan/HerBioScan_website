@@ -1,5 +1,8 @@
 export const en = {
     common: {
+        unsavedTitle: 'Unsaved changes',
+        leaveWithoutSaving: 'Leave without saving',
+        stayOnPage: 'Stay on page',
         save: 'Save',
         saveChanges: 'Save Changes',
         saving: 'Saving...',
@@ -948,6 +951,7 @@ export const en = {
         counts: 'Accepted: {{accepted}} | Rejected: {{rejected}} | Checking: {{checking}}',
     },
     annotate: {
+        leaveWarning: 'You have unsaved changes on this page. Leave without saving?',
         subtitle: 'Pick a species and specimen, then edit its metadata or review its segmentation',
         picker: {
             recentAdded: 'Recently added',
@@ -1208,6 +1212,8 @@ export const en = {
         leafPending:
             'Leaf components will appear here once HerbaScan output persistence completes.',
         table: {
+            leaf: 'Leaf',
+            showLeaf: 'Show this leaf below',
             type: 'Type',
             area: 'Area (cm²)',
             perimeter: 'Perimeter (cm)',
@@ -1598,6 +1604,7 @@ export const en = {
         templateMissingDescription: "The label template file hasn't been added yet. Add it at public/templates/herbarium_label_template.pdf to enable label generation.",
     },
     segmentationReview: {
+        leaveWarning: 'You have an outline, box or scale edit open that is not saved. Leave without saving?',
         title: 'Segmentation Review',
         subtitle: 'What the system segmented on each sheet — {{name}}',
         back: 'Back to Digitisation Results',

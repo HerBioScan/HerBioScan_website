@@ -681,6 +681,7 @@ export function AppSidebar() {
     const [isHovered, setIsHovered] = useState(false);
     const isVisuallyCollapsed = !isHovered;
     const sidebarRef = useRef<HTMLElement>(null);
+    const bellRowRef = useRef<HTMLDivElement>(null);
 
     const [openGroupId, setOpenGroupId] = useState<string | null>(null);
     const closeGroupTimeout = useRef<ReturnType<typeof setTimeout> | null>(
@@ -840,19 +841,6 @@ export function AppSidebar() {
     ).length;
     const rankedServices = rankServices(serviceStatuses, statusChecked);
 
-    // Close (and collapse the sidebar) only on a click outside the sidebar
-    // itself -- a click on another sidebar item (or the popover/trigger,
-    // both DOM descendants of the sidebar) is left alone.
-    useEffect(() => {
-        if (!isStatusOpen) return;
-        const onPointerDown = (e: MouseEvent) => {
-            if (sidebarRef.current?.contains(e.target as Node)) return;
-            setIsStatusOpen(false);
-            setIsHovered(false);
-        };
-        document.addEventListener('mousedown', onPointerDown);
-        return () => document.removeEventListener('mousedown', onPointerDown);
-    }, [isStatusOpen]);
 
     // Notifications
     // State lives in a module-level store (see lib/notificationStore.ts) because
@@ -863,6 +851,22 @@ export function AppSidebar() {
         getNotificationSnapshot,
     );
     const [isPanelOpen, setIsPanelOpen] = useState(false);
+
+    // A click anywhere outside the bell buttons, the service popover and the notification panel closes
+    // whichever is open; a click outside the sidebar also collapses it.
+    useEffect(() => {
+        if (!isStatusOpen && !isPanelOpen) return;
+        const onPointerDown = (e: MouseEvent) => {
+            const target = e.target as Node;
+            if (bellRowRef.current?.contains(target)) return;
+            if ((target as Element).closest?.('[role="dialog"]')) return;
+            setIsStatusOpen(false);
+            setIsPanelOpen(false);
+            if (!sidebarRef.current?.contains(target)) setIsHovered(false);
+        };
+        document.addEventListener('mousedown', onPointerDown);
+        return () => document.removeEventListener('mousedown', onPointerDown);
+    }, [isStatusOpen, isPanelOpen]);
 
     useEffect(() => {
         const userId = user?.user_id;
@@ -1050,13 +1054,16 @@ export function AppSidebar() {
         {isDark ? 'Light Mode' : 'Dark Mode'}
       </ThemeToggleBtn> */}
 
-                <BellRow>
+                <BellRow ref={bellRowRef}>
                     {user && (
                         <BellButton
                             type="button"
                             title={t('nav.notifications')}
                             aria-label={t('nav.notifications')}
-                            onClick={() => setIsPanelOpen((prev) => !prev)}
+                            onClick={() => {
+                                setIsStatusOpen(false);
+                                setIsPanelOpen((prev) => !prev);
+                            }}
                         >
                             <Bell size={18} />
                             {unreadCount > 0 && (
@@ -1075,7 +1082,10 @@ export function AppSidebar() {
                                 : t('dashboard.serviceStatus.pending')
                         }
                         aria-expanded={isStatusOpen}
-                        onClick={() => setIsStatusOpen((v) => !v)}
+                        onClick={() => {
+                            setIsPanelOpen(false);
+                            setIsStatusOpen((v) => !v);
+                        }}
                         style={user ? undefined : { gridColumn: '1 / -1' }}
                     >
                         <ServicePie

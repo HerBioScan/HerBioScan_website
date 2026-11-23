@@ -1083,6 +1083,7 @@ export default function PlantDetails() {
                         <MapContainer
                             bounds={SEA_BOUNDS}
                             zoomControl={false}
+                            preferCanvas
                             style={{ height: '100%', width: '100%' }}
                             minZoom={3}
                             maxBounds={WORLD_BOUNDS}
