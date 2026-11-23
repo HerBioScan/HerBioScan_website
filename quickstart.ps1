@@ -9,7 +9,8 @@ variations with their download sizes):
   .\quickstart.ps1 -Profiles id,dig      # also bring up ai-identification / digitisation-pipeline
   .\quickstart.ps1 -Profiles herbascan   # also HerbaScan (~18GB weights, clones ../HerbaScan/detectron2)
   .\quickstart.ps1 -Sdm                  # also species-distribution maps (~13.6GB, needs a seeded DB)
-  .\quickstart.ps1 -Full                 # everything above at once: id + dig + herbascan + SDM
+  .\quickstart.ps1 -Redis                # also brings up redis + points cache/session/queue at it
+  .\quickstart.ps1 -Full                 # everything above at once: id + dig + herbascan + SDM + redis
   .\quickstart.ps1 -SkipImages           # skip the ~2.1GB demo image set (homepage gallery stays empty)
   .\quickstart.ps1 -SkipModels           # skip model weights + images entirely
   .\quickstart.ps1 -RotateS3Secret       # replace the default SeaweedFS secret before first boot
@@ -36,6 +37,7 @@ script -- it will regenerate just that missing value cleanly.
 param(
     [string[]]$Profiles = @(),
     [switch]$Sdm,
+    [switch]$Redis,
     [switch]$Full,
     [switch]$SkipImages,
     [switch]$SkipModels,
@@ -51,6 +53,19 @@ $SdmExplicit = $Sdm.IsPresent
 if ($Full) {
     $Profiles = @($Profiles + @('id', 'dig', 'herbascan') | Select-Object -Unique)
     $Sdm = $true
+    $Redis = $true
+}
+
+# redis is a standalone compose profile (no .env of its own, no dependencies
+# either way) -- folding it into $Profiles reuses the existing --profile
+# passthrough below instead of needing its own up/down handling. Normalized
+# both ways so `-Profiles redis` alone also flips the three driver env vars
+# below, not just the container.
+if ($Redis) {
+    $Profiles = @($Profiles + 'redis' | Select-Object -Unique)
+}
+if ($Profiles -contains 'redis') {
+    $Redis = $true
 }
 
 if ($Sdm -and $SkipModels) {
@@ -156,6 +171,17 @@ if ($Status) {
         } else {
             Write-Host "[fail] root .env's VITE_REVERB_APP_KEY doesn't match -- realtime (Reverb) will stay off" -ForegroundColor Red
         }
+
+        $driverKeys = @('SESSION_DRIVER', 'CACHE_STORE', 'QUEUE_CONNECTION')
+        $redisDrivers = @($driverKeys | Where-Object { (Get-EnvValue -Path $LaravelEnv -Key $_) -eq 'redis' })
+        if ($redisDrivers.Count -gt 0) {
+            Write-Host "[ok]   Using redis for: $($redisDrivers -join ', ')" -ForegroundColor Green
+            if ($Profiles -notcontains 'redis') {
+                Write-Host "[warn] ...but -Redis/-Profiles redis wasn't passed this run -- the redis container may not be up" -ForegroundColor DarkYellow
+            }
+        } else {
+            Write-Host "[ok]   $($driverKeys -join ', ') are all on database (redis not in use) -- pass -Redis to switch" -ForegroundColor DarkGray
+        }
     }
 
     if (Test-Path '.venv\Scripts\python.exe') {
@@ -197,6 +223,10 @@ if ($Status) {
             }
         } else {
             Write-Host "[warn] pgsql container isn't running -- stack hasn't been brought up yet" -ForegroundColor DarkYellow
+        }
+        if ($Profiles -contains 'redis') {
+            if ($pgslRunning -contains 'redis') { Write-Host "[ok]   redis container is running" -ForegroundColor Green }
+            else { Write-Host "[warn] redis container isn't running -- re-run with -Redis to start it" -ForegroundColor DarkYellow }
         }
         Write-Host ""
         Write-Host "Container status:" -ForegroundColor Cyan
@@ -299,6 +329,22 @@ if ($RotateS3Secret) {
         docker compose up -d --force-recreate seaweedfs app queue-default queue-identification reverb scheduler
     }
     Write-Host "  Set: AWS_SECRET_ACCESS_KEY (rotated)" -ForegroundColor Green
+}
+
+# 2c. Optional -- point cache/session/queue at the redis container ('redis'
+#     is already in $Profiles by now, so step 4 below brings the container up
+#     itself). Flipping SESSION_DRIVER logs out everyone currently signed in
+#     (old sessions live in Postgres, redis starts empty) -- only flip once.
+if ($Redis) {
+    Write-Host "  Pointing cache/session/queue at redis..." -ForegroundColor DarkGray
+    foreach ($key in @('SESSION_DRIVER', 'CACHE_STORE', 'QUEUE_CONNECTION')) {
+        if ((Get-EnvValue -Path $LaravelEnv -Key $key) -eq 'redis') {
+            Write-Host "  Skip (already redis): $key" -ForegroundColor DarkGray
+        } else {
+            Set-EnvValue -Path $LaravelEnv -Key $key -Value 'redis'
+            Write-Host "  Set: $key=redis" -ForegroundColor Green
+        }
+    }
 }
 
 # 3. Model weights + seeded images (+ --herbascan/--sdm if requested) -- one

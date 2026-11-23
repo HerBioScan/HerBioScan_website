@@ -21,7 +21,8 @@ Variations (combine freely, e.g. `-Profiles id -SkipImages`):
 | `.\quickstart.ps1 -Profiles dig`       | OCR (`digitisation-pipeline` + `ollama`) — GPU required                                           | none (GLM-OCR weights are manual, see below) |
 | `.\quickstart.ps1 -Profiles herbascan` | HerbaScan (leaf/plant measurements) — GPU required; clones `../HerbaScan/detectron2` if missing     | ~18GB |
 | `.\quickstart.ps1 -Sdm`                | species-distribution maps, published once the DB is seeded                                          | ~13.6GB |
-| `.\quickstart.ps1 -Full`               | everything above at once (`-Profiles id,dig,herbascan -Sdm`)                                       | ~34GB total |
+| `.\quickstart.ps1 -Redis`              | brings up `redis` and points `SESSION_DRIVER`/`CACHE_STORE`/`QUEUE_CONNECTION` at it                | — |
+| `.\quickstart.ps1 -Full`               | everything above at once (`-Profiles id,dig,herbascan -Sdm -Redis`)                                 | ~34GB total |
 | `.\quickstart.ps1 -SkipImages`         | skips the ~2.1GB demo image set (homepage gallery stays empty)                                      | saves ~2.1GB |
 | `.\quickstart.ps1 -SkipModels`         | skips model weights + images entirely                                                               | saves everything above |
 | `.\quickstart.ps1 -RotateS3Secret`     | replaces the default SeaweedFS secret before first boot                                             | — |
@@ -35,6 +36,12 @@ Gotchas that flags don't cover:
   the script only clones `detectron2` into it, not `HerbaScan` itself.
 - `-Sdm` needs the base stack already seeded (species names have to exist in
   `plant_species` first) — the script always runs seeding (if needed) before SDM.
+- `-Redis` is fully optional and off by default — `CACHE_STORE`/`SESSION_DRIVER`/
+  `QUEUE_CONNECTION` all default to `database` in `.env.example`, so skipping it changes
+  nothing. Flipping `SESSION_DRIVER` logs out everyone currently signed in (old sessions
+  live in Postgres, redis starts empty) — re-running `-Redis` is safe, it only flips a
+  driver that's still on `database`. See [`README_MASTER.md`](../README_MASTER.md)'s
+  "Redis (optional — cache/session/queue)" section for why it exists and how to benchmark it.
 - WFO species data and decoupled mode (services split across machines) aren't covered
   by any flag — see their own sections below.
 

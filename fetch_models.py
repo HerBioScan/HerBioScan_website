@@ -140,6 +140,10 @@ HERBASCAN_MANIFEST = [
         "local_path": "../HerbaScan/weights/pcd/LeafPriority.onnx",
     },
     {
+        "repo_path": "measurement_pipeline/pcd/best_new.onnx",
+        "local_path": "../HerbaScan/weights/pcd/best_new.onnx",
+    },
+    {
         "repo_path": "measurement_pipeline/landmarks/best.onnx",
         "local_path": "../HerbaScan/weights/landmarks/best.onnx",
     },

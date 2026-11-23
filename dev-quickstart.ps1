@@ -12,9 +12,16 @@ touch IPs. After it finishes:
 Usage:
   .\dev-quickstart.ps1                      # base stack: herbarium_digitisation + iqc + cc
   .\dev-quickstart.ps1 -Profiles id,dig      # also set up ai-identification / OCR pipeline venvs
+  .\dev-quickstart.ps1 -Redis                # also brings up the redis container + points cache/session/queue at it
   .\dev-quickstart.ps1 -SkipImages           # skip the ~2.1GB demo image set (homepage gallery stays empty)
   .\dev-quickstart.ps1 -SkipModels           # skip model weights + images entirely
   .\dev-quickstart.ps1 -Status               # read-only -- report what's missing/broken, change nothing
+
+-Redis needs Docker Desktop even in this native setup -- Redis has no native
+install path here, only the docker-compose.yml `redis` container (profile
+`redis`), shared by native and Docker Laravel alike via its published
+127.0.0.1:6379 port. It's left running after this script finishes (unlike the
+temporary SeaweedFS instance below) since start-dev.ps1 never starts one.
 
 Prerequisites this script checks for but does NOT install: PHP 8.2.35 (with
 extensions enabled), Composer, Node 20+, PostgreSQL (running, with an empty
@@ -28,6 +35,7 @@ that already has rows.
 #>
 param(
     [string[]]$Profiles = @(),
+    [switch]$Redis,
     [switch]$SkipImages,
     [switch]$SkipModels,
     [switch]$Status
@@ -110,6 +118,23 @@ if ($Status) {
             if (Get-EnvValue -Path $LaravelEnv -Key $k) { Write-Host "[ok]   $LaravelEnv has $k" -ForegroundColor Green }
             else { Write-Host "[fail] $LaravelEnv is missing $k" -ForegroundColor Red }
         }
+
+        $driverKeys = @('SESSION_DRIVER', 'CACHE_STORE', 'QUEUE_CONNECTION')
+        $redisDrivers = @($driverKeys | Where-Object { (Get-EnvValue -Path $LaravelEnv -Key $_) -eq 'redis' })
+        if ($redisDrivers.Count -gt 0) {
+            Write-Host "[ok]   Using redis for: $($redisDrivers -join ', ')" -ForegroundColor Green
+        } else {
+            Write-Host "[ok]   $($driverKeys -join ', ') are all on database (redis not in use) -- pass -Redis to switch" -ForegroundColor DarkGray
+        }
+    }
+
+    if (Test-Tool 'docker') {
+        docker info | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            $redisRunning = docker compose ps --status running --format '{{.Service}}'
+            if ($redisRunning -contains 'redis') { Write-Host "[ok]   redis container is running" -ForegroundColor Green }
+            else { Write-Host "[warn] redis container isn't running -- re-run with -Redis to start it" -ForegroundColor DarkYellow }
+        }
     }
 
     if (Test-Path "$SeaweedPath\weed.exe") { Write-Host "[ok]   $SeaweedPath\weed.exe exists" -ForegroundColor Green }
@@ -176,14 +201,15 @@ if (-not ((Test-Tool 'python') -or (Test-Tool 'py'))) {
 
 # 0. If Docker containers are already running, stop them first -- native
 #    SeaweedFS (8333), php artisan serve (8000) and the Docker versions of
-#    both publish the same ports and can't share them.
+#    both publish the same ports and can't share them. redis is spared --
+#    it has no native equivalent, native Laravel uses this same container.
 if (Test-Tool 'docker') {
     docker info | Out-Null
     if ($LASTEXITCODE -eq 0) {
-        $dockerRunning = docker compose ps --status running --format '{{.Service}}'
+        $dockerRunning = @(docker compose ps --status running --format '{{.Service}}' | Where-Object { $_ -ne 'redis' })
         if ($dockerRunning) {
             Write-Host "[0/10] Stopping running Docker containers (port conflicts)..." -ForegroundColor Yellow
-            docker compose down
+            docker compose stop @dockerRunning
         }
     }
 }
@@ -191,6 +217,30 @@ if (Test-Tool 'docker') {
 # 1. Env files -- never overwrites one that already exists.
 Write-Host "[1/10] Env files" -ForegroundColor Yellow
 & ".\setup-env.ps1" -Profiles $Profiles
+
+# 1b. Optional -- bring up the redis container (no native install path for
+#     it) and point cache/session/queue at it. Left running when this script
+#     finishes, unlike the temporary SeaweedFS instance below -- start-dev.ps1
+#     never starts a redis of its own. Flipping SESSION_DRIVER logs out
+#     everyone currently signed in (old sessions live in Postgres, redis
+#     starts empty) -- only flip once.
+if ($Redis) {
+    Write-Host "[1b] redis" -ForegroundColor Yellow
+    if (-not (Test-Tool 'docker')) {
+        Write-Host "  docker isn't on PATH -- redis has no native install path here, only the docker-compose.yml container. Install Docker Desktop, or drop -Redis." -ForegroundColor Red
+        exit 1
+    }
+    docker compose --profile redis up -d redis
+    Stop-OnFailure "docker compose --profile redis up -d redis"
+    foreach ($key in @('SESSION_DRIVER', 'CACHE_STORE', 'QUEUE_CONNECTION')) {
+        if ((Get-EnvValue -Path $LaravelEnv -Key $key) -eq 'redis') {
+            Write-Host "  Skip (already redis): $key" -ForegroundColor DarkGray
+        } else {
+            Set-EnvValue -Path $LaravelEnv -Key $key -Value 'redis'
+            Write-Host "  Set: $key=redis" -ForegroundColor Green
+        }
+    }
+}
 
 # 2. Composer + npm installs.
 Write-Host "[2/10] Composer + npm installs" -ForegroundColor Yellow
