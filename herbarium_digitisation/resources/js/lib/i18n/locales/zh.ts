@@ -1190,6 +1190,8 @@ export const zh: Dictionary = {
         noLeafMatched: '没有与所选图像匹配的叶片部件。',
         leafPending: 'HerbaScan 输出保存完成后，叶片部件将显示在此处。',
         table: {
+            leaf: '叶片',
+            showLeaf: '在下方显示此叶片',
             type: '类型',
             area: '面积（cm²）',
             perimeter: '周长（cm）',

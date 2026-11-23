@@ -1212,6 +1212,8 @@ export const en = {
         leafPending:
             'Leaf components will appear here once HerbaScan output persistence completes.',
         table: {
+            leaf: 'Leaf',
+            showLeaf: 'Show this leaf below',
             type: 'Type',
             area: 'Area (cm²)',
             perimeter: 'Perimeter (cm)',

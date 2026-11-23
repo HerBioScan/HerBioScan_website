@@ -1228,6 +1228,8 @@ export const ms: Dictionary = {
         leafPending:
             'Komponen daun akan dipaparkan di sini sebaik sahaja penyimpanan output HerbaScan selesai.',
         table: {
+            leaf: 'Daun',
+            showLeaf: 'Tunjuk daun ini di bawah',
             type: 'Jenis',
             area: 'Luas (cm²)',
             perimeter: 'Perimeter (cm)',
