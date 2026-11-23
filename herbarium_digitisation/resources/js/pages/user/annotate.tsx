@@ -10,6 +10,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { BackLink } from '@/components/back-link';
 import { useBackTarget } from '@/hooks/use-back-target';
+import { useUnsavedWarning } from '@/hooks/use-unsaved-warning';
 import { withFrom } from '@/lib/backNavigation';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
@@ -456,6 +457,30 @@ export default function AdminAnnotate() {
     const originalImageInputRef = useRef<HTMLInputElement>(null);
     const concatImageInputRef = useRef<HTMLInputElement>(null);
 
+    // What the editor held when it was loaded or last saved; anything different is unsaved work.
+    const snapshot = () =>
+        JSON.stringify([
+            sourceFilename,
+            title,
+            rawText,
+            fields,
+            originalImageFile && [originalImageFile.name, originalImageFile.size],
+            removeExistingOriginalImage,
+            concatImageFile && [concatImageFile.name, concatImageFile.size],
+            removeExistingConcatImage,
+        ]);
+    const savedSnapshot = useRef<string | null>(null);
+    useEffect(() => {
+        savedSnapshot.current = snapshot();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedId]);
+    const leaveDialog = useUnsavedWarning(
+        () =>
+            savedSnapshot.current !== null &&
+            snapshot() !== savedSnapshot.current,
+        t('annotate.leaveWarning'),
+    );
+
     useEffect(() => {
         setZoomScale(1);
         setPosition({ x: 0, y: 0 });
@@ -612,6 +637,7 @@ export default function AdminAnnotate() {
             if (!response.ok) {
                 throw new Error(payload.message || t('annotate.msg.saveFailed'));
             }
+            savedSnapshot.current = snapshot();
 
             if (sourceImageId !== null && options?.markSaved) {
                 // Sheet created from an unsaved image: back to the job's sheets, where it now shows as saved.
@@ -670,6 +696,7 @@ export default function AdminAnnotate() {
 
     return (
         <PageContainer>
+            {leaveDialog}
             <AppSidebar />
             <MainContent $gap="2rem" $overflowY="auto">
                 {page.props.openAnnotation && (

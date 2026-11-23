@@ -13,6 +13,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
 import { BackLink } from '@/components/back-link';
+import { useUnsavedWarning } from '@/hooks/use-unsaved-warning';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
@@ -1115,6 +1116,21 @@ export default function SegmentationReview() {
     const [boxes, setBoxes] = useState<BoxDraft[]>([]);
     const [selectedBox, setSelectedBox] = useState<string | null>(null);
     const [addingBox, setAddingBox] = useState(false);
+
+    // An outline, box or scale edit that was changed since it was opened and not saved yet.
+    const editSnapshot = () =>
+        JSON.stringify([draft, boxes, scalePoints, rulerCm]);
+    const openedWith = useRef<string | null>(null);
+    useEffect(() => {
+        openedWith.current = mode === 'view' ? null : editSnapshot();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [mode]);
+    const leaveDialog = useUnsavedWarning(
+        () =>
+            openedWith.current !== null &&
+            editSnapshot() !== openedWith.current,
+        t('segmentationReview.leaveWarning'),
+    );
     const [newBoxClass, setNewBoxClass] = useState(0);
     const [rubber, setRubber] = useState<[Point, Point] | null>(null);
 
@@ -2423,6 +2439,7 @@ export default function SegmentationReview() {
 
     return (
         <PageContainer>
+            {leaveDialog}
             <AppSidebar />
             <MainContent>
                 <BackLink

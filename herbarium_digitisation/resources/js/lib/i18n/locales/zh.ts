@@ -2,6 +2,9 @@ import type { Dictionary } from './en';
 
 export const zh: Dictionary = {
     common: {
+        unsavedTitle: '未保存的更改',
+        leaveWithoutSaving: '不保存并离开',
+        stayOnPage: '留在此页',
         save: '保存',
         saveChanges: '保存更改',
         saving: '保存中...',
@@ -929,6 +932,7 @@ export const zh: Dictionary = {
         counts: '已接受：{{accepted}} | 已拒绝：{{rejected}} | 检查中：{{checking}}',
     },
     annotate: {
+        leaveWarning: '此页面有未保存的更改。不保存就离开吗？',
         subtitle: '选择物种和标本，然后编辑其元数据或复核其分割结果',
         picker: {
             recentAdded: '最近添加',
@@ -1574,6 +1578,7 @@ export const zh: Dictionary = {
         templateMissingDescription: '标签模板文件尚未添加。请添加至 public/templates/herbarium_label_template.pdf 以启用标签生成。',
     },
     segmentationReview: {
+        leaveWarning: '您有未保存的轮廓、方框或比例编辑。不保存就离开吗？',
         title: '分割审核',
         subtitle: '系统在每张台纸上的分割结果 — {{name}}',
         back: '返回数字化结果',
