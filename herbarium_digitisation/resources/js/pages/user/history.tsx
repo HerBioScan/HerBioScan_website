@@ -34,7 +34,28 @@ type FilterKey = 'all' | 'successful' | 'processing' | 'failed';
 
 const FILTERS: FilterKey[] = ['all', 'successful', 'processing', 'failed'];
 
+type DashboardResponse = {
+    data: any[];
+    meta?: { current_page?: number; last_page?: number; per_page?: number; total?: number };
+    counts?: Record<FilterKey, number>;
+};
+
+const POLL_INTERVAL_MS = 15000;
+
 const PAGE_SIZE = 9;
+
+const jobsUrlFor = (filter: FilterKey, page: number) =>
+    `/api/identification-dashboard?per_page=${PAGE_SIZE}&page=${page}&filter=${filter}`;
+
+const pageKey = (filter: FilterKey, page: number) => `${filter}:${page}`;
+
+// Stable fallback so `jobs` keeps its identity while a page is uncached.
+const NO_JOBS: any[] = [];
+
+const FETCH_INIT: RequestInit = {
+    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+    credentials: 'same-origin',
+};
 
 const HistoryGrid = styled.div`
     display: grid;
@@ -426,17 +447,24 @@ function JobCard({
 
 export default function HistoryPage() {
     const { t } = useTranslation();
-    const [jobs, setJobs] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
-    const [pageRaw, setPageRaw] = useState(1);
-    const [meta, setMeta] = useState<{ last_page: number } | null>(null);
-    const [counts, setCounts] = useState<Record<FilterKey, number>>({
-        all: 0,
-        successful: 0,
-        processing: 0,
-        failed: 0,
-    });
+    // Filtering and paging happen on the server. Fetched pages are cached per
+    // filter+page, and the other filters' current pages plus the next page are
+    // prefetched, so switching pills or pages is instant and refreshes in the
+    // background.
+    const [jobsByKey, setJobsByKey] = useState<Record<string, any[]>>({});
+    const [pages, setPages] = useState<Partial<Record<FilterKey, number>>>({});
+    const [serverCounts, setServerCounts] = useState<Record<FilterKey, number> | null>(null);
+    const totalPagesFor = (filter: FilterKey) =>
+        Math.max(1, Math.ceil((serverCounts?.[filter] ?? 0) / PAGE_SIZE));
+    const totalPages = totalPagesFor(activeFilter);
+    // Clamped at render (jobs can disappear), never written back.
+    const page = Math.min(pages[activeFilter] ?? 1, totalPages);
+    const cacheKey = pageKey(activeFilter, page);
+    const jobs = jobsByKey[cacheKey] ?? NO_JOBS;
+    const jobsUrl = jobsUrlFor(activeFilter, page);
+    const prefetchingRef = useRef<Set<string>>(new Set());
     const [retryingJobId, setRetryingJobId] = useState<number | null>(null);
 
     const jobsRef = useRef<any[]>([]);
@@ -446,19 +474,17 @@ export default function HistoryPage() {
 
     const fetchDashboard = useCallback(async () => {
         try {
-            const response = await fetch(
-                `/api/identification-dashboard?per_page=${PAGE_SIZE}&page=${pageRaw}&filter=${activeFilter}`,
-            );
-            const data = await response.json();
-            setJobs(data.data || []);
-            setMeta(data.meta ?? null);
-            if (data.counts) setCounts(data.counts);
+            const response = await fetch(jobsUrl, FETCH_INIT);
+            const payload: DashboardResponse = await response.json();
+            const data = Array.isArray(payload.data) ? payload.data : [];
+            setJobsByKey((prev) => ({ ...prev, [cacheKey]: data }));
+            if (payload.counts) setServerCounts(payload.counts);
         } catch (error) {
             console.error('Failed to fetch dashboard:', error);
         } finally {
             setLoading(false);
         }
-    }, [pageRaw, activeFilter]);
+    }, [jobsUrl, cacheKey]);
 
     useEffect(() => {
         fetchDashboard();
@@ -471,10 +497,36 @@ export default function HistoryPage() {
                 (j) => getJobCategory(j.status) === 'processing',
             );
             if (hasActiveJobs) fetchDashboard();
-        }, 15000);
+        }, POLL_INTERVAL_MS);
 
         return () => clearInterval(interval);
     }, [fetchDashboard]);
+
+    // Warm what the user is likely to click next: each other filter's current
+    // page, and this filter's next page. (The visible page is the poll's job.)
+    useEffect(() => {
+        if (!serverCounts) return;
+        const wanted: [FilterKey, number][] = FILTERS.filter(
+            (key) => key !== activeFilter && serverCounts[key] > 0,
+        ).map((key) => [key, Math.min(pages[key] ?? 1, totalPagesFor(key))]);
+        if (page < totalPages) wanted.push([activeFilter, page + 1]);
+
+        wanted.forEach(([key, pageNo]) => {
+            const k = pageKey(key, pageNo);
+            if (jobsByKey[k] || prefetchingRef.current.has(k)) return;
+            prefetchingRef.current.add(k);
+            fetch(jobsUrlFor(key, pageNo), FETCH_INIT)
+                .then((r) => r.json())
+                .then((payload: DashboardResponse) => {
+                    const data = payload.data;
+                    if (Array.isArray(data))
+                        setJobsByKey((prev) => (prev[k] ? prev : { ...prev, [k]: data }));
+                })
+                .catch(() => {})
+                .finally(() => prefetchingRef.current.delete(k));
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- totalPagesFor/pages derive from the listed deps
+    }, [serverCounts, activeFilter, page, totalPages, jobsByKey]);
 
     const handleRetry = useCallback(
         async (jobId: number) => {
@@ -513,12 +565,13 @@ export default function HistoryPage() {
     const formatConfidence = (confidence: number) =>
         Number(confidence).toFixed(2);
 
-    const totalPages = Math.max(
-        1,
-        meta?.last_page ?? Math.ceil(counts[activeFilter] / PAGE_SIZE),
-    );
-    // Clamp at render time; never written back so a shrinking list can't strand the user.
-    const page = Math.min(pageRaw, totalPages);
+    // Totals come from the server so pills stay correct beyond the loaded page.
+    const counts: Record<FilterKey, number> = serverCounts ?? {
+        all: jobs.length,
+        successful: 0,
+        processing: 0,
+        failed: 0,
+    };
 
     const hasJobs = counts.all > 0;
 
@@ -548,10 +601,7 @@ export default function HistoryPage() {
                                     <FilterPill
                                         key={key}
                                         $active={activeFilter === key}
-                                        onClick={() => {
-                                            setActiveFilter(key);
-                                            setPageRaw(1);
-                                        }}
+                                        onClick={() => setActiveFilter(key)}
                                     >
                                         {t(`history.filters.${key}`)}
                                         <PillCount
@@ -576,19 +626,26 @@ export default function HistoryPage() {
                                 />
                             ))}
                         </HistoryGrid>
-                        {jobs.length === 0 && !loading && (
+
+                        <Pagination
+                            page={page}
+                            totalPages={totalPages}
+                            onChange={(p) =>
+                                setPages((prev) => ({ ...prev, [activeFilter]: p }))
+                            }
+                        />
+
+                        {jobsByKey[cacheKey] === undefined ? (
+                            <Banner $tone="info">{t('history.loading')}</Banner>
+                        ) : null}
+
+                        {jobsByKey[cacheKey] !== undefined && jobs.length === 0 ? (
                             <Banner $tone="info">
                                 {t('history.noJobsOfType', {
                                     type: t(`history.filters.${activeFilter}`),
                                 })}
                             </Banner>
-                        )}
-
-                        <Pagination
-                            page={page}
-                            totalPages={totalPages}
-                            onChange={setPageRaw}
-                        />
+                        ) : null}
                     </>
                 )}
                 <AppFooter />
