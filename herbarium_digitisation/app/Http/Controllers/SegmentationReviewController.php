@@ -10,6 +10,8 @@ use App\Services\UploadStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Intervention\Image\Drivers\Gd\Driver;
+use Intervention\Image\ImageManager;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -255,15 +257,48 @@ class SegmentationReviewController extends Controller
         $headers = ['Cache-Control' => 'private, max-age=600'];
         $absolutePath = $this->uploadStorage->absolutePath($image->analysedPath());
 
-        if (file_exists($absolutePath)) {
-            return response()->file($absolutePath, $headers);
+        if (! file_exists($absolutePath)) {
+            $absolutePath = Storage::disk('public')->path($image->stored_path);
+            if (! file_exists($absolutePath)) {
+                return $this->notFound('Image file is missing on disk.');
+            }
         }
 
-        if (Storage::disk('public')->exists($image->stored_path)) {
-            return response()->file(Storage::disk('public')->path($image->stored_path), $headers);
+        // ?w=N: a copy at most N px wide. A full-size sheet scan is ~100 megapixels, which the browser
+        // struggles to redraw on every zoom or jump. Outlines use the full frame's coordinates and the
+        // SVG scales the copy to that frame, so nothing else changes.
+        $width = $request->integer('w');
+        if ($width >= 256 && $width <= 4096) {
+            $absolutePath = $this->previewPath($absolutePath, $width) ?? $absolutePath;
         }
 
-        return $this->notFound('Image file is missing on disk.');
+        return response()->file($absolutePath, $headers);
+    }
+
+    /** A cached JPEG of the file at most $width px wide; null on failure, so the original is served. */
+    private function previewPath(string $source, int $width): ?string
+    {
+        $cached = storage_path('framework/cache/review-previews/'.md5($source.filemtime($source)).'_'.$width.'.jpg');
+        if (file_exists($cached)) {
+            return $cached;
+        }
+
+        try {
+            if (! is_dir(dirname($cached))) {
+                mkdir(dirname($cached), 0775, true);
+            }
+            $copy = (new ImageManager(new Driver()))->read($source);
+            if ($copy->width() > $width) {
+                $copy->scaleDown(width: $width);
+            }
+            $copy->toJpeg(85)->save($cached);
+
+            return $cached;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     /** The job if it exists and the user may read it (any signed-in user); null (-> 404) otherwise. */
