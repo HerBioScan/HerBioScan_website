@@ -113,14 +113,15 @@ class ComponentIngestService
      * Herbascan sometimes sends a leaf component without its leaf_name (e.g. two overlapping masks of
      * one leaf: both are measured, only one component carries its name). That component then has no
      * class in the measurements table, and deleting it would not remove its measurement. Link each such
-     * component to the unclaimed measurement of the same sheet with (nearly) the same area.
+     * component to the unclaimed measurement of the same sheet: first the one whose name ends in the
+     * component's own box ("<sheet>__leaf_x1-y1-x2-y2"), failing that the one with (nearly) the same area.
      *
      * @return int the number of components linked
      */
     public function linkUnnamedLeaves(ExtractJob $job): int
     {
         $components = ExtractJobComponent::whereIn('image_id', $job->images()->select('image_id'))
-            ->get(['component_id', 'image_id', 'leaf_name', 'class_name', 'area_cm2']);
+            ->get(['component_id', 'image_id', 'leaf_name', 'class_name', 'area_cm2', 'bbox_xyxy']);
         $claimed = $components->pluck('leaf_name')->filter()->all();
 
         $free = PlantMeasurement::where('job_id', $job->getKey())->get(['component_name', 'area'])
@@ -139,12 +140,19 @@ class ComponentIngestService
             $stem = (string) ($stems[$component->image_id] ?? '');
             $best = null;
             $bestDiff = self::AREA_TOLERANCE;
+            $box = is_array($component->bbox_xyxy) && count($component->bbox_xyxy) === 4
+                ? implode('-', array_map('intval', $component->bbox_xyxy))
+                : null;
 
             foreach ($free as $i => $measurement) {
-                // a measurement name is "<sheet name>__leaf_<id>"; it must belong to this component's sheet
+                // a measurement name is "<sheet name>__leaf_<box>"; it must belong to this component's sheet
                 $sheet = explode('__leaf_', $measurement->component_name)[0];
                 if ($stem === '' || (! str_contains($stem, $sheet) && ! str_contains($sheet, $stem))) {
                     continue;
+                }
+                if ($box !== null && str_ends_with($measurement->component_name, '__leaf_'.$box)) {
+                    $best = $i;
+                    break;
                 }
                 $diff = abs((float) $measurement->area - (float) $component->area_cm2) / (float) $measurement->area;
                 if ($diff <= $bestDiff) {
