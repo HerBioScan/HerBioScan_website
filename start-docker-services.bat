@@ -38,13 +38,13 @@ if /i "%action%"=="start" (
   echo.
   echo Starting containers...
   rem herbascan-cli is a one-shot batch job (run it with: docker compose --profile herbascan run --rm herbascan-cli), so keep it out of up.
-  docker compose --profile id --profile dig --profile herbascan up -d --scale herbascan-cli=0
+  docker compose --profile id --profile dig --profile herbascan --profile redis up -d --scale herbascan-cli=0
   if errorlevel 1 (
     echo docker compose failed.
     exit /b 1
   )
   echo.
-  docker compose --profile id --profile dig --profile herbascan ps --format "table {{.Service}}\t{{.Status}}"
+  docker compose --profile id --profile dig --profile herbascan --profile redis ps --format "table {{.Service}}\t{{.Status}}"
   echo.
   if "%has_ts%"=="0" tailscale serve status
   exit /b 0
