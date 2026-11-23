@@ -20,10 +20,15 @@ project setup step.
 container and points `SESSION_DRIVER`/`CACHE_STORE`/`QUEUE_CONNECTION` at it -- see
 [`README_MASTER.md`](../README_MASTER.md)'s "Redis (optional — cache/session/queue)"
 section; it's the only piece of this native setup that still needs Docker Desktop, since
-Redis has no native install path here, only the `docker-compose.yml` container),
-`-SkipImages`, `-SkipModels`, and `-Status` (read-only). It is setup only -- it never
-launches anything itself; run `start-dev.ps1` yourself once it finishes (`update-ip.ps1`
-first too, for decoupled mode).
+Redis has no native install path here, only the `docker-compose.yml` container), `-Full`
+(shorthand for `-Profiles id,dig -Redis` -- everything this script can set up; unlike
+`quickstart.ps1`'s `-Full` it never covers HerbaScan or SDM, see below), `-SkipImages`,
+`-SkipModels`, `-SetupOnly`, and `-Status` (read-only). By default it does
+everything end to end: setup, then `update-ip.ps1` (this team's fixed Phyllis/Michael/
+Damian LAN-IP split -- see that script's own header), then `start-dev.ps1` (opens a window
+per service). Pass `-SetupOnly` to stop after setup instead, the way it used to behave
+unconditionally -- useful for reviewing `.env` values first, or for running
+`update-ip.ps1`/`start-dev.ps1` yourself with non-default flags.
 
 ```powershell
 # 0. If Docker containers are already running on this machine, stop them first --
@@ -163,6 +168,11 @@ digitisation_pipeline\ocr-env\Scripts\python.exe -m pip install -r digitisation_
 #    digitisation_pipeline\models\glm-ocr, and Ollama running with
 #    `ollama pull qwen2.5:7b-instruct` -- nothing above fetches those for you.
 
+# 10b. update-ip.ps1 -- patches every service's .env (+ vite.config.ts) to this
+#      team's fixed Phyllis/Michael/Damian LAN-IP split. dev-quickstart.ps1 runs
+#      this automatically by default (skip it with -SetupOnly there instead).
+powershell -ExecutionPolicy Bypass -File .\update-ip.ps1
+
 # 11. Launch everything:
 powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 # add -SkipOcr -SkipOllama if you didn't set up the dig profile above
@@ -181,12 +191,14 @@ For HerbaScan, see `README_MASTER.md` section 7.4.
 
 ## If something doesn't come up
 
-- **`composer install` fails with "ext-openssl is missing" (or similar)**: a PHP
-  extension from §3.1 isn't actually enabled yet — this is the single most common
-  native-setup failure. Run `php -m` and compare against the required list; re-check
-  you edited the `php.ini` file PHP is actually loading (`php --ini` shows the exact
-  path — a machine with both an old XAMPP PHP and a newly-installed one can have two
-  `php.ini` files, and only one is on PATH).
+- **`composer install` fails with "ext-openssl is missing" (or similar)**:
+  `dev-quickstart.ps1` enables the required extensions and bootstraps `php.ini` itself
+  (from `php.ini-production`/`-development`) if you don't already have one loaded —
+  check `dev-quickstart.ps1 -Status` first, it reports exactly which extensions/limits
+  are still missing. If it still won't stick: a machine with both an old XAMPP PHP and
+  a newly-installed one can have two `php.ini` files, and the script only edits the one
+  `php --ini`'s "Loaded Configuration File" line actually points at — make sure that's
+  the PHP on PATH (`php -v`), not a stale second install.
 - **"Nothing listening on port 8333" even after step 6**: check the SeaweedFS window
   for an error — most often port 8333/8081/9333/8888 is already in use (a Docker
   SeaweedFS container left running, or a previous native `weed.exe` still alive in the

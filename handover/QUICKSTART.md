@@ -34,6 +34,12 @@ Gotchas that flags don't cover:
   itself on first start, no action needed.
 - `-Profiles herbascan` needs the sibling `../HerbaScan` repo already cloned yourself;
   the script only clones `detectron2` into it, not `HerbaScan` itself.
+- `-Profiles herbascan`/`-Full`'s `herbascan-api` build installs Python 3.12 from
+  `ppa:deadsnakes/ppa` (Ubuntu 22.04 only ships 3.10) — that's a third-party Launchpad
+  PPA outside this repo's control, and it does go down (`503 Service Unavailable` on
+  every apt mirror, build fails after several minutes of retries with
+  `E: Unable to locate package python3.12`). Nothing here can fix that; it just means
+  the PPA is unreachable right now — retry the build later.
 - `-Sdm` needs the base stack already seeded (species names have to exist in
   `plant_species` first) — the script always runs seeding (if needed) before SDM.
 - `-Redis` is fully optional and off by default — `CACHE_STORE`/`SESSION_DRIVER`/
@@ -409,5 +415,6 @@ All confirmed live on 2026-10-28:
 - **`FileNotFoundError ... seeder_image_mapping.csv` in step 3** (confirmed 2026-11-03): `herbarium_digitisation\app\Console\util\` doesn't exist on a fresh clone (git doesn't track it), and `shutil.copy` doesn't create parent folders. Run `New-Item -ItemType Directory -Force herbarium_digitisation\app\Console\util`, then repeat the download command.
 - **`docker` isn't recognised in PowerShell** (confirmed 2026-10-29): a per-user Docker Desktop install puts `docker.exe` in `%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin` without adding it to PATH. Add that folder to your user PATH and open a new terminal.
 - **The first `docker compose run ... app` takes 10-20+ minutes**: the `app` image doesn't exist yet, so it builds first (apt packages, `composer install`, `npm ci`, `npm run build` — the frontend stage alone took 13 minutes on this machine). That's a one-off; layers are cached afterwards.
+- **`herbascan-api` build fails with `E: Unable to locate package python3.12`, after the build sits for several minutes retrying `apt-get update`** (confirmed 2026-11-23): `../HerbaScan/docker/Dockerfile` installs Python 3.12 from `ppa:deadsnakes/ppa` because Ubuntu 22.04's own repos only ship 3.10 — that PPA is a third-party Launchpad mirror outside this repo's control, and it was confirmed down (`503 Service Unavailable` on every mirror, reproduced directly against the PPA three times). Nothing here can fix an unreachable upstream apt source; check https://launchpad.net/~deadsnakes/+archive/ubuntu/ppa for status and retry `-Profiles herbascan`/`-Full` (or the manual `docker compose --profile herbascan up -d --build herbascan-api`) once it's back.
 
 For everything else — why the base stack needs no native installs, how Postgres credentials are decoupled, what each named volume holds, env-file requirements per profile, model-weight details, and local vs. decoupled networking — see [`DEPLOYMENT_HANDBOOK.md`](DEPLOYMENT_HANDBOOK.md)'s "Detailed Setup Guide".

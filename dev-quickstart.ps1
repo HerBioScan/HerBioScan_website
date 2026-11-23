@@ -1,21 +1,35 @@
 <#
-Native dev one-command SETUP -- the automated version of
-handover/QUICKSTART-DEV.md's manual steps 1-10 (see that doc for the full
-explanation of *why* each step works the way it does, and native-specific
-troubleshooting).
+Native dev one-command setup + launch -- the automated version of
+handover/QUICKSTART-DEV.md's manual steps 1-10, update-ip.ps1, and
+start-dev.ps1 all in one (see that doc for the full explanation of *why* each
+setup step works the way it does, and native-specific troubleshooting).
 
-This is setup only -- it deliberately does NOT launch anything and does NOT
-touch IPs. After it finishes:
-  - Decoupled mode (services split across machines): run update-ip.ps1 first.
-  - Then: powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
+By default this does everything: setup, then update-ip.ps1 (patches every
+.env to this team's fixed Phyllis/Michael/Damian LAN-IP split -- see that
+script's header), then start-dev.ps1 (opens a window per service). Pass
+-SetupOnly to stop after setup instead, the way this script used to behave
+unconditionally -- useful if you want to review/edit .env values, or run
+update-ip.ps1/start-dev.ps1 yourself with non-default flags (e.g.
+start-dev.ps1 -SkipHerbascan -SeaweedIp).
 
 Usage:
-  .\dev-quickstart.ps1                      # base stack: herbarium_digitisation + iqc + cc
-  .\dev-quickstart.ps1 -Profiles id,dig      # also set up ai-identification / OCR pipeline venvs
+  .\dev-quickstart.ps1                      # setup, then update-ip + start-dev automatically
+  .\dev-quickstart.ps1 -Profiles id,dig      # also set up ai-identification / OCR pipeline venvs (+ launch them)
   .\dev-quickstart.ps1 -Redis                # also brings up the redis container + points cache/session/queue at it
+  .\dev-quickstart.ps1 -Full                 # everything this script can set up: -Profiles id,dig -Redis
   .\dev-quickstart.ps1 -SkipImages           # skip the ~2.1GB demo image set (homepage gallery stays empty)
   .\dev-quickstart.ps1 -SkipModels           # skip model weights + images entirely
+  .\dev-quickstart.ps1 -SetupOnly            # stop after setup -- don't touch IPs, don't launch anything
   .\dev-quickstart.ps1 -Status               # read-only -- report what's missing/broken, change nothing
+
+-Full is scoped to what this script can actually do -- unlike quickstart.ps1's
+-Full, it does NOT cover HerbaScan or SDM (this script never does, see below);
+it only folds in -Profiles id,dig and -Redis.
+
+update-ip.ps1 always applies this team's fixed 3-machine IP table regardless
+of -Profiles -- it's this team's normal day-to-day arrangement, not a
+decoupled-mode opt-in. If you genuinely want a single-machine "everything on
+localhost" run instead, use -SetupOnly and skip update-ip.ps1 yourself.
 
 -Redis needs Docker Desktop even in this native setup -- Redis has no native
 install path here, only the docker-compose.yml `redis` container (profile
@@ -23,11 +37,14 @@ install path here, only the docker-compose.yml `redis` container (profile
 127.0.0.1:6379 port. It's left running after this script finishes (unlike the
 temporary SeaweedFS instance below) since start-dev.ps1 never starts one.
 
-Prerequisites this script checks for but does NOT install: PHP 8.2.35 (with
-extensions enabled), Composer, Node 20+, PostgreSQL (running, with an empty
-herbarium_db already created), Python 3.11. See docs/INSTALLATION_MANUAL.md
-§3.1. HerbaScan and the SDM pipeline are never set up by this script either --
-see handover/QUICKSTART.md's SDM/WFO sections, run as-is from this checkout.
+Prerequisites this script checks for but does NOT install: PHP 8.2.35, Composer,
+Node 20+, PostgreSQL (running, with an empty herbarium_db already created),
+Python 3.11. If any are missing it prints exactly which version, where to get
+it, and what to do right after installing it (see $Prerequisites below) --
+full detail in docs/INSTALLATION_MANUAL.md §3.1. PHP's own extensions/upload
+limits ARE handled automatically (step 0a below), unlike the others.
+HerbaScan and the SDM pipeline are never set up by this script either -- see
+handover/QUICKSTART.md's SDM/WFO sections, run as-is from this checkout.
 
 Safe to re-run: never regenerates APP_KEY/tokens that are already set, never
 overwrites an existing s3.json, and never re-runs db:seed against a database
@@ -36,10 +53,17 @@ that already has rows.
 param(
     [string[]]$Profiles = @(),
     [switch]$Redis,
+    [switch]$Full,
     [switch]$SkipImages,
     [switch]$SkipModels,
+    [switch]$SetupOnly,
     [switch]$Status
 )
+
+if ($Full) {
+    $Profiles = @($Profiles + @('id', 'dig') | Select-Object -Unique)
+    $Redis = $true
+}
 
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
@@ -85,6 +109,171 @@ function Stop-OnFailure {
     }
 }
 
+# docs/INSTALLATION_MANUAL.md section 3.1's manual php.ini steps -- a stock
+# php.ini-production/-development ships every extension commented out, and
+# its upload/memory/timeout defaults are too small for high-res specimen
+# photos. composer install and the app itself won't run without the
+# extensions; php artisan serve (what start-dev.ps1 runs) needs the limits.
+$RequiredPhpExtensions = @('curl', 'fileinfo', 'gd', 'mbstring', 'exif', 'openssl', 'pdo_pgsql', 'pgsql', 'zip')
+$RequiredPhpIniValues = @{
+    'upload_max_filesize' = '500M'
+    'post_max_size'       = '500M'
+    'memory_limit'        = '1024M'
+    'max_execution_time'  = '300'
+}
+
+function ConvertTo-PhpIniBytes {
+    param([string]$Raw)
+    if ($Raw -match '^-1$') { return [int64]::MaxValue }
+    if ($Raw -match '^(\d+)\s*([KMG]?)$') {
+        $n = [int64]$Matches[1]
+        switch ($Matches[2]) {
+            'K' { return $n * 1KB }
+            'M' { return $n * 1MB }
+            'G' { return $n * 1GB }
+            default { return $n }
+        }
+    }
+    return 0
+}
+
+function Get-PhpIniPath {
+    $loaded = (php --ini 2>&1 | Select-String '^Loaded Configuration File:\s*(.*)$' | Select-Object -First 1)
+    if ($loaded) {
+        $val = $loaded.Matches[0].Groups[1].Value.Trim()
+        if ($val -and $val -ne '(none)') { return $val }
+    }
+
+    # No php.ini loaded at all -- find php.exe's own folder and bootstrap one
+    # from whichever template ships there, same as the manual step.
+    $phpExe = (Get-Command php -ErrorAction SilentlyContinue).Source
+    if (-not $phpExe) { return $null }
+    $phpDir = Split-Path $phpExe -Parent
+    $template = Get-ChildItem $phpDir -Filter 'php.ini-production' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $template) { $template = Get-ChildItem $phpDir -Filter 'php.ini-development' -ErrorAction SilentlyContinue | Select-Object -First 1 }
+    if (-not $template) { return $null }
+
+    $iniPath = Join-Path $phpDir 'php.ini'
+    Copy-Item $template.FullName $iniPath
+    Write-Host "  Created: $iniPath (copied from $($template.Name))" -ForegroundColor Green
+    return $iniPath
+}
+
+# Idempotent -- only uncomments/adds extensions and raises values that are
+# too low, never lowers one an admin already set higher by hand.
+function Set-PhpIniRequirements {
+    $iniPath = Get-PhpIniPath
+    if (-not $iniPath) {
+        Write-Host "  Couldn't find or create a php.ini next to php.exe -- configure it by hand, see docs/INSTALLATION_MANUAL.md section 3.1." -ForegroundColor Red
+        return
+    }
+
+    $lines = @(Get-Content $iniPath)
+    $changed = $false
+
+    foreach ($ext in $RequiredPhpExtensions) {
+        $activePattern = "^\s*extension\s*=\s*$([regex]::Escape($ext))(\.dll)?\s*$"
+        if ($lines | Where-Object { $_ -match $activePattern }) { continue }
+
+        $commentedPattern = "^\s*;\s*extension\s*=\s*$([regex]::Escape($ext))(\.dll)?\s*$"
+        $idx = -1
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match $commentedPattern) { $idx = $i; break }
+        }
+        if ($idx -ge 0) {
+            $lines[$idx] = $lines[$idx] -replace '^\s*;\s*', ''
+            Write-Host "  Enabled: extension=$ext" -ForegroundColor Green
+        } else {
+            $lines += "extension=$ext"
+            Write-Host "  Added: extension=$ext (no commented line found)" -ForegroundColor Green
+        }
+        $changed = $true
+    }
+
+    foreach ($key in $RequiredPhpIniValues.Keys) {
+        $desired = $RequiredPhpIniValues[$key]
+        $pattern = "^\s*;?\s*$key\s*=\s*(\S+)"
+        $idx = -1
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match $pattern) { $idx = $i; break }
+        }
+        if ($idx -ge 0) {
+            $currentRaw = [regex]::Match($lines[$idx], $pattern).Groups[1].Value
+            $satisfied = ($key -eq 'max_execution_time' -and $currentRaw -eq '0') -or
+                         ($currentRaw -eq '-1') -or
+                         ((ConvertTo-PhpIniBytes $currentRaw) -ge (ConvertTo-PhpIniBytes $desired))
+            if ($satisfied) { continue }
+            $lines[$idx] = "$key = $desired"
+            Write-Host "  Raised: $key = $desired (was $currentRaw)" -ForegroundColor Green
+        } else {
+            $lines += "$key = $desired"
+            Write-Host "  Added: $key = $desired" -ForegroundColor Green
+        }
+        $changed = $true
+    }
+
+    if ($changed) {
+        Set-Content -Path $iniPath -Value $lines
+        Write-Host "  Updated: $iniPath" -ForegroundColor Green
+    } else {
+        Write-Host "  Skip (already configured): $iniPath" -ForegroundColor DarkGray
+    }
+}
+
+# Full prerequisite detail (docs/INSTALLATION_MANUAL.md section 3.1 in full) --
+# shown inline whenever one is missing, so the fix is on-screen instead of a
+# bare pointer to go read another doc. Keyed by the PATH command checked for
+# ('npm' reports under 'node', same install/no separate download).
+$Prerequisites = [ordered]@{
+    'php' = @{
+        Name        = 'PHP'
+        Required    = '8.2.35 exactly -- not just "8.2+" (fixes two unauthenticated RCEs; 8.2 itself reaches end-of-life 2026-12-31)'
+        Url         = 'https://windows.php.net/downloads/releases/  (x64, Non Thread Safe zip, version 8.2.35)'
+        PostInstall = 'Extract it, add the folder to your user PATH, open a new terminal, confirm with "php -v". Extensions + upload/memory/timeout limits are handled for you by this script (step 0a below) -- no php.ini editing needed by hand.'
+    }
+    'composer' = @{
+        Name        = 'Composer'
+        Required    = 'any current version'
+        Url         = 'https://getcomposer.org/download/'
+        PostInstall = 'Its Windows installer locates your PHP automatically. Confirm with "composer -V".'
+    }
+    'node' = @{
+        Name        = 'Node.js + npm'
+        Required    = '20 LTS or newer'
+        Url         = 'https://nodejs.org/  (or: winget install -e --id OpenJS.NodeJS.LTS)'
+        PostInstall = 'npm installs alongside it automatically. Confirm with "node -v" and "npm -v".'
+    }
+    'python' = @{
+        Name        = 'Python'
+        Required    = '3.11 recommended (this repo''s requirements.txt files also work on 3.10-3.13)'
+        Url         = 'https://www.python.org/downloads/release/python-3119/'
+        PostInstall = 'Tick "Add python.exe to PATH" during install -- easy to miss, and nothing later in setup works without it. Confirm with "python --version".'
+    }
+    'postgresql' = @{
+        Name        = 'PostgreSQL'
+        Required    = 'running, with an empty herbarium_db database already created'
+        Url         = 'https://www.postgresql.org/download/windows/'
+        PostInstall = 'During setup: set a password for the postgres superuser (write it down), keep the default port 5432, install pgAdmin 4 when offered. Then in pgAdmin 4: right-click Databases -> Create > Database, name it herbarium_db. It installs as a Windows service and starts automatically -- nothing to launch by hand. If your postgres password isn''t the default "postgres", edit DB_PASSWORD in herbarium_digitisation\.env after this script''s env step creates it.'
+    }
+}
+
+function Show-PrerequisiteDetail {
+    param([string]$Key, [string]$Color = 'DarkGray')
+    $p = $Prerequisites[$Key]
+    Write-Host "    Need:    $($p.Required)" -ForegroundColor $Color
+    Write-Host "    Get it:  $($p.Url)" -ForegroundColor $Color
+    Write-Host "    Then:    $($p.PostInstall)" -ForegroundColor $Color
+}
+
+function Get-ToolVersionLine {
+    param([string]$Command, [string[]]$VersionArgs)
+    try {
+        $out = & $Command @VersionArgs 2>&1 | Select-Object -First 1
+        return ($out | Out-String).Trim()
+    } catch {
+        return ''
+    }
+}
 
 # ---------------------------------------------------------------------------
 # -Status: read-only report, no changes, nothing started.
@@ -94,12 +283,49 @@ if ($Status) {
     Write-Host "=== dev-quickstart.ps1 -Status ===" -ForegroundColor Cyan
     Write-Host ""
 
+    $versionArgs = @{ 'php' = @('-v'); 'composer' = @('-V'); 'node' = @('-v'); 'npm' = @('-v') }
     foreach ($t in @('php', 'composer', 'node', 'npm')) {
-        if (Test-Tool $t) { Write-Host "[ok]   $t is on PATH" -ForegroundColor Green }
-        else { Write-Host "[fail] $t not found on PATH -- see docs/INSTALLATION_MANUAL.md section 3.1" -ForegroundColor Red }
+        if (Test-Tool $t) {
+            $ver = Get-ToolVersionLine -Command $t -VersionArgs $versionArgs[$t]
+            Write-Host "[ok]   $t is on PATH ($ver)" -ForegroundColor Green
+        } else {
+            Write-Host "[fail] $t not found on PATH" -ForegroundColor Red
+            Show-PrerequisiteDetail -Key (if ($t -eq 'npm') { 'node' } else { $t }) -Color 'Red'
+        }
     }
-    if ((Test-Tool 'python') -or (Test-Tool 'py')) { Write-Host "[ok]   python/py is on PATH" -ForegroundColor Green }
-    else { Write-Host "[fail] python/py not found on PATH" -ForegroundColor Red }
+    if ((Test-Tool 'python') -or (Test-Tool 'py')) {
+        $pyCmd = if (Test-Tool 'python') { 'python' } else { 'py' }
+        $ver = Get-ToolVersionLine -Command $pyCmd -VersionArgs @('--version')
+        Write-Host "[ok]   python/py is on PATH ($ver)" -ForegroundColor Green
+    } else {
+        Write-Host "[fail] python/py not found on PATH" -ForegroundColor Red
+        Show-PrerequisiteDetail -Key 'python' -Color 'Red'
+    }
+
+    $pgListening = Test-NetConnection -ComputerName 127.0.0.1 -Port 5432 -InformationLevel Quiet -WarningAction SilentlyContinue
+    if ($pgListening) {
+        Write-Host "[ok]   Something is listening on 127.0.0.1:5432 (PostgreSQL, presumably)" -ForegroundColor Green
+    } else {
+        Write-Host "[warn] Nothing listening on 127.0.0.1:5432 -- PostgreSQL may not be installed/running" -ForegroundColor DarkYellow
+        Show-PrerequisiteDetail -Key 'postgresql' -Color 'DarkYellow'
+    }
+
+    if (Test-Tool 'php') {
+        $loadedModules = @(php -m 2>&1)
+        $missingExt = @($RequiredPhpExtensions | Where-Object { $loadedModules -notcontains $_ })
+        if ($missingExt.Count -eq 0) { Write-Host "[ok]   php.ini has all required extensions" -ForegroundColor Green }
+        else { Write-Host "[fail] php.ini is missing: $($missingExt -join ', ') -- re-run dev-quickstart.ps1 to enable them" -ForegroundColor Red }
+
+        foreach ($key in $RequiredPhpIniValues.Keys) {
+            $desired = $RequiredPhpIniValues[$key]
+            $currentRaw = (php -r "echo ini_get('$key');" 2>&1 | Out-String).Trim()
+            $satisfied = ($key -eq 'max_execution_time' -and $currentRaw -eq '0') -or
+                         ($currentRaw -eq '-1') -or
+                         ((ConvertTo-PhpIniBytes $currentRaw) -ge (ConvertTo-PhpIniBytes $desired))
+            if ($satisfied) { Write-Host "[ok]   php.ini $key = $currentRaw" -ForegroundColor Green }
+            else { Write-Host "[fail] php.ini $key = $currentRaw (want >= $desired) -- re-run dev-quickstart.ps1 to raise it" -ForegroundColor Red }
+        }
+    }
 
     $envFiles = @('herbarium_digitisation\.env', 'image_quality_check\.env', 'colour_correction\.env')
     if ($Profiles -contains 'id') { $envFiles += 'ai_service_identification\.env' }
@@ -188,16 +414,50 @@ Write-Host ""
 Write-Host "=== Herbarium Digitisation - Native Dev Setup ===" -ForegroundColor Cyan
 Write-Host ""
 
+# Gather every missing prerequisite in one pass (not just the first one hit)
+# and print where to get it, which version, and what to do right after
+# installing -- so there's one screen to act on instead of re-running this
+# script once per missing tool.
+$missingPrereqs = @()
 foreach ($t in @('php', 'composer', 'node', 'npm')) {
-    if (-not (Test-Tool $t)) {
-        Write-Host "$t isn't on PATH. Install it first -- see docs/INSTALLATION_MANUAL.md section 3.1." -ForegroundColor Red
-        exit 1
-    }
+    if (-not (Test-Tool $t)) { $missingPrereqs += $t }
 }
-if (-not ((Test-Tool 'python') -or (Test-Tool 'py'))) {
-    Write-Host "python/py isn't on PATH. Install Python 3.11 first -- see docs/INSTALLATION_MANUAL.md section 3.1." -ForegroundColor Red
+if (-not ((Test-Tool 'python') -or (Test-Tool 'py'))) { $missingPrereqs += 'python' }
+
+if ($missingPrereqs.Count -gt 0) {
+    Write-Host "Missing prerequisite(s) -- install these first, then re-run this script:" -ForegroundColor Red
+    Write-Host ""
+    $shownKeys = @()
+    foreach ($t in $missingPrereqs) {
+        $key = if ($t -eq 'npm') { 'node' } else { $t }
+        if ($shownKeys -contains $key) { continue }
+        $shownKeys += $key
+        Write-Host "  $($Prerequisites[$key].Name)" -ForegroundColor Red
+        Show-PrerequisiteDetail -Key $key -Color 'DarkGray'
+        Write-Host ""
+    }
+    Write-Host "Full detail: docs/INSTALLATION_MANUAL.md section 3.1." -ForegroundColor DarkGray
     exit 1
 }
+
+# PostgreSQL isn't on PATH as a named tool -- a port probe is the closest
+# no-credentials-needed signal that it's actually running. Warn, don't
+# block: this doesn't confirm herbarium_db exists, and migrate/seed below
+# will fail with a clear error anyway if it's really not there.
+$pgListening = Test-NetConnection -ComputerName 127.0.0.1 -Port 5432 -InformationLevel Quiet -WarningAction SilentlyContinue
+if (-not $pgListening) {
+    Write-Host "Nothing listening on 127.0.0.1:5432 -- PostgreSQL may not be installed/running yet:" -ForegroundColor DarkYellow
+    Show-PrerequisiteDetail -Key 'postgresql' -Color 'DarkGray'
+    Write-Host "  Continuing anyway -- a later step will fail clearly if it's really not there." -ForegroundColor DarkGray
+    Write-Host ""
+}
+
+# 0a. php.ini -- enable the extensions composer/the app need and raise the
+#     upload/memory/timeout limits, same as docs/INSTALLATION_MANUAL.md
+#     section 3.1 step 3-4. No terminal restart needed afterwards -- every
+#     new php process re-reads php.ini, it's only PATH changes that need one.
+Write-Host "[0a] php.ini (extensions + upload/memory/timeout limits)" -ForegroundColor Yellow
+Set-PhpIniRequirements
 
 # 0. If Docker containers are already running, stop them first -- native
 #    SeaweedFS (8333), php artisan serve (8000) and the Docker versions of
@@ -478,16 +738,46 @@ if ($Profiles -contains 'dig') {
     Write-Host "  Note: --Profiles dig also needs an NVIDIA GPU, GLM-OCR weights placed by hand in digitisation_pipeline\models\glm-ocr, and Ollama running with 'ollama pull qwen2.5:7b-instruct' -- none of that is fetched here." -ForegroundColor DarkGray
 }
 
+if ($SetupOnly) {
+    Write-Host ""
+    Write-Host "Setup done (-SetupOnly). Nothing is running yet." -ForegroundColor Green
+    Write-Host ""
+    Write-Host "Run update-ip.ps1 yourself first if you want this team's LAN-IP split applied:" -ForegroundColor Yellow
+    Write-Host "  powershell -ExecutionPolicy Bypass -File .\update-ip.ps1 -DryRun   # preview" -ForegroundColor DarkGray
+    Write-Host "  powershell -ExecutionPolicy Bypass -File .\update-ip.ps1" -ForegroundColor DarkGray
+    Write-Host ""
+    Write-Host "Then launch everything:" -ForegroundColor Yellow
+    Write-Host "  powershell -ExecutionPolicy Bypass -File .\start-dev.ps1" -ForegroundColor DarkGray
+    Write-Host "  (add -SkipOcr -SkipOllama if you didn't set up the dig profile above)" -ForegroundColor DarkGray
+    Write-Host ""
+    Write-Host "Check anytime with: .\dev-quickstart.ps1 -Status" -ForegroundColor DarkGray
+    Write-Host ""
+    exit 0
+}
+
+# 11. update-ip.ps1 -- patches every service's .env (+ vite.config.ts) to this
+#     team's fixed Phyllis/Michael/Damian LAN-IP split (see that script's own
+#     header for the full key->owner table). Always run, not just for an
+#     explicit "decoupled mode" -- that split IS this team's normal day-to-day
+#     setup. Pass -SetupOnly above to skip this and keep .env.example's
+#     localhost defaults instead.
 Write-Host ""
-Write-Host "Setup done. Nothing is running yet." -ForegroundColor Green
+Write-Host "[launch 1/2] update-ip.ps1 (this team's LAN-IP split)" -ForegroundColor Yellow
+& ".\update-ip.ps1"
+Stop-OnFailure "update-ip.ps1"
+
+# 12. start-dev.ps1 -- opens one window per service. -SkipOcr/-SkipOllama
+#     unless -Profiles included 'dig' above, since neither the OCR venv nor
+#     the qwen2.5 model were set up in that case. HerbaScan is left
+#     unskipped either way -- start-dev.ps1 already prints a harmless red
+#     note and moves on if ../HerbaScan (or -HerbascanPath) isn't there,
+#     since this script never sets it up itself.
+Write-Host "[launch 2/2] start-dev.ps1" -ForegroundColor Yellow
+$startDevArgs = @()
+if ($Profiles -notcontains 'dig') { $startDevArgs += @('-SkipOcr', '-SkipOllama') }
+& ".\start-dev.ps1" @startDevArgs
+
 Write-Host ""
-Write-Host "If this is a decoupled-mode setup (services split across machines), run update-ip.ps1 first:" -ForegroundColor Yellow
-Write-Host "  powershell -ExecutionPolicy Bypass -File .\update-ip.ps1 -DryRun   # preview" -ForegroundColor DarkGray
-Write-Host "  powershell -ExecutionPolicy Bypass -File .\update-ip.ps1" -ForegroundColor DarkGray
-Write-Host ""
-Write-Host "Then launch everything:" -ForegroundColor Yellow
-Write-Host "  powershell -ExecutionPolicy Bypass -File .\start-dev.ps1" -ForegroundColor DarkGray
-Write-Host "  (add -SkipOcr -SkipOllama if you didn't set up the dig profile above)" -ForegroundColor DarkGray
-Write-Host ""
-Write-Host "Check anytime with: .\dev-quickstart.ps1 -Status" -ForegroundColor DarkGray
+Write-Host "All services launching in separate windows -- check each for errors." -ForegroundColor Green
+Write-Host "Pass -SetupOnly next time to stop after setup instead of auto-launching." -ForegroundColor DarkGray
 Write-Host ""

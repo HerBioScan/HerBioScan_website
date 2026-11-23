@@ -33,6 +33,17 @@ refuses to start with `failed to read ...\.env: line N: unexpected character
 the corrupted APP_KEY/AWS_SECRET_ACCESS_KEY line entirely (including any extra
 wrapped lines under it that aren't their own KEY=VALUE pair), then re-run this
 script -- it will regenerate just that missing value cleanly.
+
+If herbascan-api's build fails with `E: Unable to locate package python3.12`
+after several minutes of apt retries: that build installs Python 3.12 from
+`ppa:deadsnakes/ppa` (Ubuntu 22.04's own repos only ship 3.10), and that PPA is
+a third-party Launchpad mirror outside this repo's control. It does have
+outages (confirmed via `503 Service Unavailable` on every mirror, reproduced
+directly against the PPA, 2026-11-23) -- there's no local workaround for an
+unreachable upstream apt source. Check
+https://launchpad.net/~deadsnakes/+archive/ubuntu/ppa for status, then just
+re-run with `-Profiles herbascan` (or `-Full`) once it's back; nothing else
+from this run needs redoing.
 #>
 param(
     [string[]]$Profiles = @(),
@@ -432,6 +443,12 @@ Stop-OnFailure "docker compose up -d --build"
 if ($Profiles -contains 'herbascan') {
     Write-Host "  Building herbascan-api (long first build -- compiles detectron2's CUDA ops)..." -ForegroundColor DarkGray
     docker compose --profile herbascan up -d --build herbascan-api
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  If that failed with 'E: Unable to locate package python3.12' -- the" -ForegroundColor Yellow
+        Write-Host "  ppa:deadsnakes/ppa Launchpad mirror the build pulls Python 3.12 from is" -ForegroundColor Yellow
+        Write-Host "  down (503), not a bug here. See quickstart.ps1's header comment. Retry" -ForegroundColor Yellow
+        Write-Host "  this build later once it's back." -ForegroundColor Yellow
+    }
     Stop-OnFailure "docker compose --profile herbascan up -d --build herbascan-api"
 }
 

@@ -41,6 +41,11 @@ $KeyOwners = @{
     # so it must be the IP of whoever runs weed.exe. start-dev.ps1 reads it back
     # to pass -ip to weed.exe.
     "AWS_TEMPORARY_URL"      = "Phyllis"
+    # redis (optional cache/session/queue backend) always runs on whoever hosts
+    # Laravel -- it's never addressed from another machine, so this should
+    # always resolve to Phyllis anyway, but map it explicitly rather than leave
+    # it absent from this table.
+    "REDIS_HOST"             = "Phyllis"
 }
 
 # Combine into one key -> target IP map for this run.
