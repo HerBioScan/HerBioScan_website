@@ -1783,6 +1783,8 @@ export const ms: Dictionary = {
             resegmentAll: 'Segmentasi semula semua {{n}} helaian yang menunggu',
             discard: 'Buang perubahan kotak',
             running: 'Sedang segmentasi semula. Ini biasanya mengambil masa beberapa minit dan halaman dikemas kini sendiri.',
+            progress: 'Menyegmen semula {{name}}',
+            elapsed: '{{time}} berlalu',
             failed: 'Segmentasi semula terakhir tidak berjaya: {{reason}}',
             lockedNote: 'Segmentasi semula atau buang perubahan kotak sebelum menerima helaian ini.',
             intro: 'Betulkan pengesanan yang salah atau tertinggal. HerbaScan kemudian hanya menjalankan semula kotak yang anda ubah.',

@@ -304,6 +304,7 @@ class SegmentationReviewController extends Controller
                 $image->pending_boxes ?? [],
             ),
             'resegment_error' => $lost ? 'The re-segmentation did not report back. Try again.' : $image->resegment_error,
+            'resegment_requested_at' => $status === 'resegmenting' ? $image->resegment_requested_at?->toIso8601String() : null,
             'component_count' => $components,
             'min_segmentation_score' => $minScore,
             'dropped_count' => $dropped,

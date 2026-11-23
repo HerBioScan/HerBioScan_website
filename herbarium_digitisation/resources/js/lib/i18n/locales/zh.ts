@@ -1741,6 +1741,8 @@ export const zh: Dictionary = {
             resegmentAll: '重新分割全部 {{n}} 张等待中的台纸',
             discard: '放弃框的更改',
             running: '正在重新分割。通常需要几分钟，页面会自动更新。',
+            progress: '正在重新分割 {{name}}',
+            elapsed: '已用时 {{time}}',
             failed: '上一次重新分割未成功：{{reason}}',
             lockedNote: '接受此台纸之前，请先重新分割或放弃框的更改。',
             intro: '修正错误或遗漏的检测。HerbaScan 随后只会重新运行你修改过的框。',

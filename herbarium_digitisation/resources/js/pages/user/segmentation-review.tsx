@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import styled from 'styled-components';
+import styled, { keyframes } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
 import { BackLink } from '@/components/back-link';
 import { resolveXsrfCookie } from '@/lib/csrf';
@@ -76,6 +76,7 @@ type SheetSummary = {
     rotation: number;
     pending_boxes: PendingBox[];
     resegment_error: string | null;
+    resegment_requested_at: string | null;
 };
 
 type SheetsPayload = {
@@ -173,6 +174,7 @@ const summaryOf = (d: SheetDetail): SheetSummary => ({
     rotation: d.rotation,
     pending_boxes: d.pending_boxes,
     resegment_error: d.resegment_error,
+    resegment_requested_at: d.resegment_requested_at,
 });
 
 const STATUS_KEYS: Record<ComponentStatus, TranslationKey> = {
@@ -236,7 +238,7 @@ const SHORTCUTS: [string, TranslationKey][] = [
     ['N', 'segmentationReview.shortcuts.n'],
     ['Enter', 'segmentationReview.shortcuts.enter'],
     ['Esc', 'segmentationReview.shortcuts.esc'],
-    ['Delete', 'segmentationReview.shortcuts.del'],
+    ['Delete / Backspace', 'segmentationReview.shortcuts.del'],
     ['Ctrl+Z', 'segmentationReview.shortcuts.undo'],
     ['Ctrl+S', 'segmentationReview.shortcuts.save'],
     ['Tab / Shift+Tab', 'segmentationReview.shortcuts.tab'],
@@ -428,6 +430,81 @@ const TextButton = styled.button<{ $primary?: boolean }>`
     }
 `;
 
+const slide = keyframes`
+    from { transform: translateX(-100%); }
+    to { transform: translateX(350%); }
+`;
+
+// Herbascan reports no percentage while it re-segments, so the bar is indeterminate and the time
+// since the request went out is the only honest progress there is.
+const ProgressWrap = styled.div`
+    flex: 1 1 100%;
+    font-size: 0.8rem;
+    color: ${(p) => p.theme.mutedText};
+`;
+const ProgressTrack = styled.div`
+    height: 0.35rem;
+    margin-top: 0.35rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: ${(p) => `${p.theme.mutedText}30`};
+
+    > span {
+        display: block;
+        width: 30%;
+        height: 100%;
+        border-radius: inherit;
+        background: ${(p) => p.theme.accent};
+        animation: ${slide} 1.4s ease-in-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        > span {
+            width: 100%;
+            animation: none;
+            opacity: 0.5;
+        }
+    }
+`;
+
+function ResegmentProgress({
+    since,
+    title,
+    elapsed,
+}: {
+    since: string | null;
+    title: string;
+    elapsed: (time: string) => string;
+}) {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, []);
+    const started = since ? Date.parse(since) : NaN;
+    const secs = Number.isNaN(started)
+        ? null
+        : Math.max(0, Math.floor((now - started) / 1000));
+    const time =
+        secs === null
+            ? ''
+            : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+    return (
+        <ProgressWrap data-testid="resegment-progress">
+            <div
+                style={{ display: 'flex', justifyContent: 'space-between' }}
+                role="status"
+            >
+                <span>{title}</span>
+                {secs !== null && <span>{elapsed(time)}</span>}
+            </div>
+            <ProgressTrack aria-hidden="true">
+                <span />
+            </ProgressTrack>
+        </ProgressWrap>
+    );
+}
+
 // The one place that says what to do now. Normally a single line of advice; while an outline or box
 // fix is open ($active) it holds that fix's instructions and its Save / Cancel buttons, so nothing
 // has to cover the sheet and the buttons are always in the same spot.
@@ -447,7 +524,6 @@ const Guide = styled.div<{ $active?: boolean }>`
     background: ${(p) => p.theme.cardBg};
     border: 1px solid
         ${(p) => (p.$active ? p.theme.accent : `${p.theme.mutedText}30`)};
-    border-left: 4px solid ${(p) => p.theme.accent};
     box-shadow: ${(p) =>
         p.$active ? `0 0 0 3px ${p.theme.accent}26` : 'none'};
 `;
@@ -1597,7 +1673,6 @@ export default function SegmentationReview() {
             sideRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     }, [selectedComponent]);
 
-    const lowThreshold = sheets?.low_score_threshold ?? 0.93;
     // Pixel size of one screen pixel in stage units, so handles keep their size while zooming.
     const unit =
         view && stagePx && stagePx.w > 0 && stagePx.h > 0
@@ -1632,21 +1707,7 @@ export default function SegmentationReview() {
         current?.review_status === 'needs_resegment' &&
         (current?.pending_boxes.length ?? 0) > 0;
 
-    // The "Low confidence" and "Missed detections" tags are the review's to-do list: each jumps to
-    // the thing it flags. (`components` is sorted worst first; an unknown score is not "low".)
-    const reviewLowConfidence = () => {
-        const worst = components.find(
-            (c) =>
-                c.status !== 'deleted' &&
-                c.segmentation_score !== null &&
-                c.segmentation_score < lowThreshold,
-        );
-        if (!worst) return;
-        setHiddenClasses(new Set());
-        setTab('components');
-        setSelectedComponent(worst.component_id);
-        focusBox(worst.bbox_xyxy);
-    };
+    // The "Missed detections" tag jumps to the detections that never became a mask.
     const reviewMissed = () => {
         setTab('components');
         setDroppedOpen(true);
@@ -2202,6 +2263,7 @@ export default function SegmentationReview() {
                 return;
             const key = event.key.toLowerCase();
             const ctrl = event.ctrlKey || event.metaKey;
+            const isDelete = key === 'delete' || key === 'backspace';
 
             if (key === '?' && !ctrl) {
                 setShowKeys((on) => !on);
@@ -2265,7 +2327,7 @@ export default function SegmentationReview() {
                     selected &&
                     selected.status !== 'deleted'
                 ) {
-                    if (key === 'delete')
+                    if (isDelete)
                         void send(
                             'DELETE',
                             `components/${selected.component_id}`,
@@ -2282,12 +2344,18 @@ export default function SegmentationReview() {
                     if (addingBox) setAddingBox(false);
                     else resetMode();
                 } else if (key === 'n') setAddingBox((on) => !on);
-                else if (
-                    key === 'delete' &&
-                    selectedGeometry &&
-                    draftKeys.has(selectedGeometry.key)
-                )
-                    undoBox();
+                else if (isDelete && selectedGeometry) {
+                    event.preventDefault();
+                    // a staged box is dropped; an untouched detection is deleted like in the outline view
+                    if (draftKeys.has(selectedGeometry.key)) undoBox();
+                    else if (selectedPlain && !busy)
+                        void send(
+                            'DELETE',
+                            `components/${selectedPlain.component_id}`,
+                        ).then((ok) => {
+                            if (ok) setSelectedBox(null);
+                        });
+                }
                 return;
             }
 
@@ -2574,6 +2642,29 @@ export default function SegmentationReview() {
                                         />
                                         <span>{guideText}</span>
                                     </GuideText>
+                                    {current.review_status ===
+                                        'resegmenting' && (
+                                        <ResegmentProgress
+                                            key={current.image_id}
+                                            since={
+                                                current.resegment_requested_at
+                                            }
+                                            title={t(
+                                                'segmentationReview.boxes.progress',
+                                                {
+                                                    name:
+                                                        current.filename ??
+                                                        `#${current.image_id}`,
+                                                },
+                                            )}
+                                            elapsed={(time) =>
+                                                t(
+                                                    'segmentationReview.boxes.elapsed',
+                                                    { time },
+                                                )
+                                            }
+                                        />
+                                    )}
                                     {needsResegment && (
                                         <ChipRow>
                                             <TextButton
@@ -3442,44 +3533,42 @@ export default function SegmentationReview() {
                                                             : 'segmentationReview.statusUnreviewed',
                                                 )}
                                             </Tag>
-                                            {current.attention.map((reason) => {
-                                                const label = `${t(ATTENTION_KEYS[reason])}${reason === 'dropped' ? ` (${current.dropped_count})` : ''}`;
-                                                const tone =
-                                                    reason === 'low_score'
-                                                        ? 'warning'
-                                                        : 'danger';
-                                                // "Nothing segmented" has nowhere to jump to
-                                                return reason ===
-                                                    'no_components' ? (
-                                                    <Tag
-                                                        key={reason}
-                                                        $tone={tone}
-                                                    >
-                                                        {label}
-                                                    </Tag>
-                                                ) : (
-                                                    <AttentionButton
-                                                        key={reason}
-                                                        type="button"
-                                                        $tone={tone}
-                                                        disabled={
-                                                            mode !== 'view'
-                                                        }
-                                                        onClick={
-                                                            reason ===
-                                                            'low_score'
-                                                                ? reviewLowConfidence
-                                                                : reviewMissed
-                                                        }
-                                                    >
-                                                        {label}
-                                                        <ChevronRight
-                                                            size={12}
-                                                            aria-hidden="true"
-                                                        />
-                                                    </AttentionButton>
-                                                );
-                                            })}
+                                            {current.attention
+                                                .filter(
+                                                    (r) => r !== 'low_score',
+                                                )
+                                                .map((reason) => {
+                                                    const label = `${t(ATTENTION_KEYS[reason])}${reason === 'dropped' ? ` (${current.dropped_count})` : ''}`;
+                                                    const tone = 'danger';
+                                                    // "Nothing segmented" has nowhere to jump to
+                                                    return reason ===
+                                                        'no_components' ? (
+                                                        <Tag
+                                                            key={reason}
+                                                            $tone={tone}
+                                                        >
+                                                            {label}
+                                                        </Tag>
+                                                    ) : (
+                                                        <AttentionButton
+                                                            key={reason}
+                                                            type="button"
+                                                            $tone={tone}
+                                                            disabled={
+                                                                mode !== 'view'
+                                                            }
+                                                            onClick={
+                                                                reviewMissed
+                                                            }
+                                                        >
+                                                            {label}
+                                                            <ChevronRight
+                                                                size={12}
+                                                                aria-hidden="true"
+                                                            />
+                                                        </AttentionButton>
+                                                    );
+                                                })}
                                         </ChipRow>
                                         <TabBar role="tablist">
                                             <Tab
@@ -3969,16 +4058,6 @@ export default function SegmentationReview() {
                                                                                     ` · ${t('segmentationReview.tooltipScore', { score: scoreText(c.segmentation_score) })}`}
                                                                             </RowSub>
                                                                         </RowMain>
-                                                                        {c.segmentation_score !==
-                                                                            null &&
-                                                                            c.segmentation_score <
-                                                                                lowThreshold && (
-                                                                                <Tag $tone="warning">
-                                                                                    {t(
-                                                                                        'segmentationReview.attention.lowScore',
-                                                                                    )}
-                                                                                </Tag>
-                                                                            )}
                                                                         {/* every row starts as "not reviewed": only a change is worth a tag */}
                                                                         {c.status !==
                                                                             'pending' && (
