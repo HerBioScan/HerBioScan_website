@@ -190,6 +190,16 @@ if ($Status) {
             if ($Profiles -notcontains 'redis') {
                 Write-Host "[warn] ...but -Redis/-Profiles redis wasn't passed this run -- the redis container may not be up" -ForegroundColor DarkYellow
             }
+            # config/database.php defaults REDIS_CLIENT to 'phpredis' (the
+            # native PECL extension, not installed here) when this key is
+            # missing -- an .env from before it existed in .env.example hits
+            # "Class 'Redis' not found" the instant a driver above is redis.
+            $redisClient = Get-EnvValue -Path $LaravelEnv -Key 'REDIS_CLIENT'
+            if ($redisClient -eq 'predis') {
+                Write-Host "[ok]   REDIS_CLIENT=predis" -ForegroundColor Green
+            } else {
+                Write-Host "[fail] REDIS_CLIENT is '$redisClient', not 'predis' -- will crash with `"Class 'Redis' not found`" the moment a request touches it; re-run with -Redis to fix" -ForegroundColor Red
+            }
         } else {
             Write-Host "[ok]   $($driverKeys -join ', ') are all on database (redis not in use) -- pass -Redis to switch" -ForegroundColor DarkGray
         }
@@ -348,6 +358,25 @@ if ($RotateS3Secret) {
 #     (old sessions live in Postgres, redis starts empty) -- only flip once.
 if ($Redis) {
     Write-Host "  Pointing cache/session/queue at redis..." -ForegroundColor DarkGray
+
+    # REDIS_CLIENT defaults to 'phpredis' (config/database.php) when absent --
+    # the native PECL extension, not installed here (predis, a pure-PHP client
+    # already a hard composer dependency, is what's actually used). An .env
+    # from before this key existed in .env.example is missing it, so the
+    # moment SESSION_DRIVER/etc below flip to redis, Laravel tries to
+    # instantiate the native \Redis class and dies with "Class 'Redis' not
+    # found". Set these BEFORE flipping the drivers, never overwriting a
+    # value that's already there.
+    $redisDefaults = [ordered]@{ 'REDIS_HOST' = '127.0.0.1'; 'REDIS_PORT' = '6379'; 'REDIS_CLIENT' = 'predis' }
+    foreach ($key in $redisDefaults.Keys) {
+        if (Get-EnvValue -Path $LaravelEnv -Key $key) {
+            Write-Host "  Skip (already set): $key" -ForegroundColor DarkGray
+        } else {
+            Set-EnvValue -Path $LaravelEnv -Key $key -Value $redisDefaults[$key]
+            Write-Host "  Set: $key=$($redisDefaults[$key])" -ForegroundColor Green
+        }
+    }
+
     foreach ($key in @('SESSION_DRIVER', 'CACHE_STORE', 'QUEUE_CONNECTION')) {
         if ((Get-EnvValue -Path $LaravelEnv -Key $key) -eq 'redis') {
             Write-Host "  Skip (already redis): $key" -ForegroundColor DarkGray
