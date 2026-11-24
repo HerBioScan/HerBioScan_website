@@ -419,6 +419,8 @@ if ($SkipModels) {
 
     $fetchArgs = @()
     if (-not $SkipImages) { $fetchArgs += '--images' }
+    # Real digitisation-job images; only once the seeder fixture is committed, so a missing HF zip can't fail setup.
+    if (-not $SkipImages -and (Test-Path 'herbarium_digitisation\database\data\real_jobs\jobs.json')) { $fetchArgs += '--digitisation-samples' }
     if ($Profiles -contains 'herbascan') { $fetchArgs += '--herbascan' }   # ~18GB
     if ($Sdm) { $fetchArgs += '--sdm' }                                     # ~13.6GB
     & '.venv\Scripts\python.exe' fetch_models.py @fetchArgs

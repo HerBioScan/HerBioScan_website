@@ -13,6 +13,7 @@ Usage:
     python fetch_models.py                # download everything missing
     python fetch_models.py --check-only   # report what's missing, download nothing
     python fetch_models.py --images       # also the seeded sheet/field images (~2.1 GB, two zips)
+    python fetch_models.py --digitisation-samples  # also the real digitisation-job images for the seeder
     python fetch_models.py --sdm          # also the SDM outputs + env predictor raster (~16.5 GB)
     python fetch_models.py --wfo          # also the WFO plant list (~600 MB, species-name checks)
     python fetch_models.py --herbascan    # also the sibling HerbaScan repo's weights (~18 GB)
@@ -233,6 +234,18 @@ ZIP_MANIFEST = [
         "local_dir": "herbarium_digitisation/storage/app/public",
         "check_dir": "herbarium_digitisation/storage/app/public/field-photos/originals",
     },
+    {
+        # Real digitisation-job images for RealDigitisationJobSeeder (output of
+        # `php artisan digitisation:export-seed`). Entries are relative to
+        # herbarium_digitisation/: uploads/<stored_path> (originals, read from the
+        # local uploads root) and storage/app/public/digitisation/... (thumbnails,
+        # corrected, artifacts -- pushed to S3 by the SEED_DATA flow's
+        # storage:migrate-to-s3, before db:seed).
+        "group": "digitisation-samples",
+        "repo_path": "dataset30-seed.zip",
+        "local_dir": "herbarium_digitisation",
+        "check_dir": "herbarium_digitisation/storage/app/public/digitisation/outputs",
+    },
 ]
 
 # Directories of data (not weights), fetched only with --sdm. Unlike ZIP_MANIFEST,
@@ -354,6 +367,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check-only", action="store_true", help="Report what's missing, download nothing.")
     parser.add_argument("--images", action="store_true", help="Also fetch the seeded sheet/field images (~2.1 GB).")
+    parser.add_argument("--digitisation-samples", action="store_true", help="Also fetch the real digitisation-job images the seeder links to.")
     parser.add_argument("--sdm", action="store_true", help="Also fetch the SDM outputs (~13.6 GB zip).")
     parser.add_argument("--wfo", action="store_true", help="Also fetch the WFO plant list (~600 MB).")
     parser.add_argument("--herbascan", action="store_true", help="Also fetch the sibling HerbaScan repo's weights (~18 GB).")
@@ -372,7 +386,7 @@ def main() -> None:
         jobs += [(e["local_path"], fetch, e) for e in HERBASCAN_MANIFEST]
         jobs += [(e["local_dir"], fetch_dir, e) for e in HERBASCAN_DIR_MANIFEST]
 
-    groups = {g for g, on in (("images", args.images), ("sdm", args.sdm)) if on}
+    groups = {g for g, on in (("images", args.images), ("digitisation-samples", args.digitisation_samples), ("sdm", args.sdm)) if on}
     # --check-only reports every zip/data-dir so a missing one is visible without the flag.
     jobs += [(e["check_dir"], fetch_zip, e) for e in ZIP_MANIFEST
              if args.check_only or e["group"] in groups]

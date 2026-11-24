@@ -153,6 +153,10 @@ python fetch_models.py                # fetch it
 #    seeded) but every sheet has no image path, so the gallery is empty and
 #    DemoLeafMeasurementSeeder reports "Found 0 herbarium sheets". Do it BEFORE step 5.
 python fetch_models.py --images       # ~2.1 GB: herbarium-sheets + field-photos originals
+#    Real digitisation jobs (RealDigitisationJobSeeder, last in db:seed). Only once
+#    database\data\real_jobs\jobs.json exists in the repo; without the files the jobs still
+#    seed but their images 404:
+python fetch_models.py --digitisation-samples
 #    fetch_models.py does NOT fetch seeder_image_mapping.csv, which the seeders
 #    use to link each sheet row to its image. It sits at the root of the same
 #    Hugging Face repo; without it every sheet_original_path is seeded as NULL. The util\ folder isn't
