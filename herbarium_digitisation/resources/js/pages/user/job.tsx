@@ -6,6 +6,7 @@ import { AppSidebar } from '@/components/app-sidebar';
 import { Pagination } from '@/components/pagination';
 import { withFrom } from '@/lib/backNavigation';
 import { resolveXsrfCookie } from '@/lib/csrf';
+import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
 import { jobStage, serviceProgressPercent } from '@/lib/workflow-progress';
@@ -242,6 +243,26 @@ const InlineMeta = styled.div`
     font-size: ${typography.sizes.small};
     font-weight: 700;
     color: ${(props) => props.theme.mutedText};
+`;
+
+// Fills the space between the image and "Created" and centres the card's info in it,
+// so cards with little info don't leave a gap (same as the History page).
+const CardInfo = styled.div`
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1rem;
+`;
+
+// "Created: <date>" pinned to the bottom of the card.
+const CreatedMeta = styled.div`
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    color: ${(props) => props.theme.mutedText};
+    margin-top: auto;
+    padding-top: 8px;
+    text-align: center;
 `;
 
 const ErrorBlock = styled.div`
@@ -743,6 +764,11 @@ function PendingReviewCard({
 }) {
     const { t } = useTranslation();
     const rotation = normalizeRotationDegrees(item.preview_rotation);
+
+    // Show the "no preview" text instead of a broken image icon when the preview fails to load.
+    const [imgFailed, setImgFailed] = useState(false);
+    useEffect(() => setImgFailed(false), [item.preview_url]);
+
     return (
         <HistoryCard>
             <StatusBadge $tone={STAGE_BADGE.pending_start.tone}>{t(STAGE_BADGE.pending_start.key)}</StatusBadge>
@@ -753,18 +779,20 @@ function PendingReviewCard({
             </JobTitleArea>
 
             <CardImageStage $height="400px">
-                {item.preview_url ? (
+                {item.preview_url && !imgFailed ? (
                     <CardImagePreview
                         src={item.preview_url}
                         alt={item.run_name ?? item.job_id}
                         $rotation={rotation}
+                        onError={() => setImgFailed(true)}
                     />
                 ) : (
                     <EmptyImageText>{t('job.noPreviewYet')}</EmptyImageText>
                 )}
             </CardImageStage>
 
-            <ProgressFooter $gap="8px" $pushDown>
+            <ProgressFooter $gap="1rem" $pushDown style={{ flex: 1, minHeight: '12rem' }}>
+                <CardInfo>
                 <InlineMeta>
                     {item.uploaded_images_count === 1
                         ? t('job.imageUploaded')
@@ -774,7 +802,7 @@ function PendingReviewCard({
                 </InlineMeta>
 
                 <ReviewCardButton type="button" onClick={onOpen}>
-                    <PrimaryButton as="span" style={{ display: 'block', textAlign: 'center', marginTop: '0.5rem' }}>
+                    <PrimaryButton as="span" style={{ ...FULL_WIDTH_BTN, display: 'block', marginTop: '0.5rem' }}>
                         {t('job.reviewAndStart')}
                     </PrimaryButton>
                 </ReviewCardButton>
@@ -784,16 +812,31 @@ function PendingReviewCard({
                     $variant="danger"
                     disabled={removing}
                     onClick={() => onRemove(item)}
-                    style={{ width: '100%', textAlign: 'center', padding: '0.5rem 0.6rem' }}
+                    style={FULL_WIDTH_BTN}
                 >
                     {removing ? t('job.removing') : t('job.removeJob')}
                 </SmallBtn>
+                </CardInfo>
+
+                {item.created_at && (
+                    <CreatedMeta>
+                        {t('history.created', { date: formatDisplayDateTime(item.created_at) })}
+                    </CreatedMeta>
+                )}
             </ProgressFooter>
         </HistoryCard>
     );
 }
 
 // ─── Standard Job Card ────────────────────────────────────────────────────────
+
+// Shared size for the card's footer buttons ("Open in Editing" and "Retry").
+const FULL_WIDTH_BTN = {
+    width: '100%',
+    textAlign: 'center',
+    padding: '0.65rem 1rem',
+    fontSize: '0.8rem',
+} as const;
 
 function JobCard({
     item,
@@ -826,6 +869,10 @@ function JobCard({
     // The Editing page is useful once OCR has results (metadata can be saved from then on).
     const ocrDone = ['completed', 'skipped'].includes(item.ocr_status);
 
+    // Show the "no preview" text instead of a broken image icon when the preview fails to load.
+    const [imgFailed, setImgFailed] = useState(false);
+    useEffect(() => setImgFailed(false), [item.preview_url]);
+
     return (
         <HistoryCard key={item.job_id}>
             <StatusBadge $tone={badge.tone}>{t(badge.key)}</StatusBadge>
@@ -836,18 +883,20 @@ function JobCard({
             </JobTitleArea>
 
             <CardImageStage $height="400px">
-                {item.preview_url ? (
+                {item.preview_url && !imgFailed ? (
                     <CardImagePreview
                         src={item.preview_url}
                         alt={item.run_name || item.job_id}
                         $rotation={normalizeRotationDegrees(item.preview_rotation)}
+                        onError={() => setImgFailed(true)}
                     />
                 ) : (
                     <EmptyImageText>{t('job.noPreview')}</EmptyImageText>
                 )}
             </CardImageStage>
 
-            <ProgressFooter $gap="8px">
+            <ProgressFooter $gap="1rem" style={{ flex: 1, minHeight: '12rem' }}>
+                <CardInfo>
                 <InlineMeta>
                     {t('job.acceptedRejected', {
                         accepted: item.accepted_images_count,
@@ -895,6 +944,7 @@ function JobCard({
                     onClick={() =>
                         router.visit(withFrom(`/manual-annotation?job_id=${encodeURIComponent(item.job_id)}`))
                     }
+                    style={FULL_WIDTH_BTN}
                 >
                     {t('job.openEditing')}
                 </SmallBtn>
@@ -921,17 +971,18 @@ function JobCard({
                         $variant="neutral"
                         disabled={retrying}
                         onClick={() => onRetry(item.job_id)}
-                        style={{
-                            width: '100%',
-                            textAlign: 'center',
-                            marginTop: '0.4rem',
-                            padding: '0.65rem 1rem',
-                            fontSize: '0.8rem',
-                        }}
+                        style={{ ...FULL_WIDTH_BTN, marginTop: '0.4rem' }}
                     >
                         {retrying ? t('job.retrying') : t('job.retryJob')}
                     </SmallBtn>
                 ) : null}
+                </CardInfo>
+
+                {item.created_at && (
+                    <CreatedMeta>
+                        {t('history.created', { date: formatDisplayDateTime(item.created_at) })}
+                    </CreatedMeta>
+                )}
             </ProgressFooter>
         </HistoryCard>
     );

@@ -83,6 +83,11 @@ const HumanBadge = styled.div`
     border: 1px solid #bae6fd;
 `;
 
+// Extra top padding so the status badge sits above "Run name" (same as the Job page).
+const JobTitleArea = styled(CardTitleArea)`
+    padding-top: 3.25rem;
+`;
+
 const CardImagePreview = styled.img`
     width: 100%;
     height: 100%;
@@ -95,6 +100,16 @@ const EmptyImageText = styled.span`
     font-weight: 800;
     letter-spacing: 0.08em;
     color: ${(props) => props.theme.mutedText};
+`;
+
+// Fills the space between the image and "Created" and centres the card's info in it,
+// so cards with little info (failed / completed) don't leave a gap at the bottom.
+const CardInfo = styled.div`
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1rem;
 `;
 
 const PredictionRow = styled.div`
@@ -263,13 +278,17 @@ function JobCard({
 }) {
     const { t } = useTranslation();
     const tone = getBadgeTone(job.status);
+
+    // Show the "no image" placeholder instead of a broken image icon when the image fails to load.
+    const [imgFailed, setImgFailed] = useState(false);
+    useEffect(() => setImgFailed(false), [job.image_url]);
     const statusLabel =
         job.status === 'completed'
             ? t('history.status.completed')
             : job.status === 'corrected'
               ? t('history.status.corrected')
               : job.status === 'processing' || job.status === 'pending'
-                ? t('history.status.processing')
+                ? t('history.filters.processing')
                 : t('history.status.failed');
 
     const topPrediction = job.predictions?.[0] || null;
@@ -292,30 +311,32 @@ function JobCard({
         >
             <StatusBadge $tone={tone}>{statusLabel}</StatusBadge>
 
-            <CardTitleArea>
+            <JobTitleArea>
                 <div className="species-label">{t('job.runName')}</div>
                 <h3>
                     {t('digitisation.msg.runFallback', {
                         date: formatDisplayDateTime(job.created_at),
                     })}
                 </h3>
-            </CardTitleArea>
+            </JobTitleArea>
 
             <CardImageStage $height="400px">
                 {job.status === 'corrected' && (
                     <HumanBadge>{t('history.humanCorrected')}</HumanBadge>
                 )}
-                {job.image_path ? (
+                {job.image_path && !imgFailed ? (
                     <CardImagePreview
                         src={`${job.image_url}`}
                         alt={t('history.specimenAlt')}
+                        onError={() => setImgFailed(true)}
                     />
                 ) : (
-                    <EmptyImageText>{t('history.noImage')}</EmptyImageText>
+                    <EmptyImageText>{t('job.noPreview')}</EmptyImageText>
                 )}
             </CardImageStage>
 
             <ProgressFooter $pushDown style={{ flex: 1, minHeight: '12rem' }}>
+                <CardInfo>
                 {job.status === 'corrected' && job.corrected_species && (
                     <>
                         <PredictionRow>
@@ -423,6 +444,7 @@ function JobCard({
                             : t('history.retryJob')}
                     </SmallBtn>
                 ) : null}
+                </CardInfo>
 
                 <InlineMeta>
                     {t('history.created', {
