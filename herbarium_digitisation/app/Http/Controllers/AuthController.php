@@ -116,9 +116,19 @@ class AuthController extends Controller
     // Show reset password page
     public function resetPasswordPage(Request $request, string $token)
     {
+        // A set/reset link must always show the form. If a session is still open (e.g. the pending
+        // session from the access request), sign it out first instead of skipping into the app.
+        if (Auth::check()) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
+
         return Inertia::render('auth/reset-password', [
             'token' => $token,
             'email' => $request->query('email', ''),
+            // New-account emails (approval / admin-created) link with ?mode=create
+            'mode'  => $request->query('mode') === 'create' ? 'create' : 'reset',
         ]);
     }
 

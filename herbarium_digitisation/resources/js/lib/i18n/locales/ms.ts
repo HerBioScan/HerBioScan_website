@@ -1433,6 +1433,7 @@ export const ms: Dictionary = {
         forgotSubtitle: 'Masukkan e-mel anda dan kami akan menghantar pautan untuk menetapkan semula kata laluan anda',
         sendResetLink: 'Hantar Pautan Tetapan Semula',
         resetTitle: 'Tetapkan semula kata laluan anda',
+        createPasswordTitle: 'Cipta kata laluan anda',
         resetHead: 'Tetapkan semula kata laluan',
         resetSubtitle: 'Pilih kata laluan baharu untuk akaun anda',
         newPassword: 'Kata Laluan Baharu',

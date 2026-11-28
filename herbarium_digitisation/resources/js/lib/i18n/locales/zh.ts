@@ -1392,6 +1392,7 @@ export const zh: Dictionary = {
         forgotSubtitle: '输入您的邮箱，我们将发送重置密码的链接',
         sendResetLink: '发送重置链接',
         resetTitle: '重置您的密码',
+        createPasswordTitle: '创建您的密码',
         resetHead: '重置密码',
         resetSubtitle: '为您的账户设置新密码',
         newPassword: '新密码',

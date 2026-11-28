@@ -1416,6 +1416,7 @@ export const en = {
         forgotSubtitle: 'Enter your email and we\'ll send you a link to reset your password',
         sendResetLink: 'Send Reset Link',
         resetTitle: 'Reset your password',
+        createPasswordTitle: 'Create your password',
         resetHead: 'Reset password',
         resetSubtitle: 'Choose a new password for your account',
         newPassword: 'New Password',

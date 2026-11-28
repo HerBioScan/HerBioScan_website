@@ -44,9 +44,10 @@ const Requirement = styled.li<{ $met: boolean }>`
 type Props = {
     token: string;
     email: string;
+    mode?: 'create' | 'reset';
 };
 
-export default function ResetPassword({ token, email }: Props) {
+export default function ResetPassword({ token, email, mode = 'reset' }: Props) {
     const { t } = useTranslation();
     const { data, setData, post, processing, errors, reset } = useForm({
         token,
@@ -70,7 +71,7 @@ export default function ResetPassword({ token, email }: Props) {
 
     return (
         <HerbascanAuthLayout
-            title={t('auth.resetTitle')}
+            title={mode === 'create' ? t('auth.createPasswordTitle') : t('auth.resetTitle')}
             subtitle={t('auth.resetSubtitle')}
         >
             <Head title={t('auth.resetHead')} />
