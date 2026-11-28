@@ -1427,6 +1427,7 @@ export const zh: Dictionary = {
         activeSessions: '活跃会话',
         pendingRequests: '待审核申请',
         confirmDecline: '拒绝来自 {{email}} 的账户申请？',
+        deleteTitle: '删除账户？',
         confirmDelete: '永久删除账户 {{email}}？其标注和通行密钥也会被删除，且无法撤销。',
         searchPlaceholder: '按姓名或电子邮件搜索...',
         clearSearch: '清除搜索',
