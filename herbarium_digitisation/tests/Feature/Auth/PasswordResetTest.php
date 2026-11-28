@@ -36,6 +36,17 @@ test('reset password screen can be rendered', function () {
     });
 });
 
+test('set password link signs out an open session and shows the form', function () {
+    // e.g. the pending session from an access request, still open when the approval email arrives
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('password.reset', ['token' => 'some-token', 'email' => $user->email, 'mode' => 'create']))
+        ->assertOk();
+
+    $this->assertGuest();
+});
+
 test('password can be reset with valid token', function () {
     Notification::fake();
 

@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { Clock } from 'lucide-react';
 import styled from 'styled-components';
 import TextLink from '@/components/text-link';
@@ -7,38 +7,44 @@ import HerbascanSplitLayout, {
 } from '@/layouts/auth/herbascan-split-layout';
 import { useTranslation } from '@/lib/i18n';
 import { logout } from '@/routes';
-import {
-    FormSubtitle,
-    FormTitle,
-    PrimaryButton as CheckButton,
-    typography,
-} from '@/styles/shared';
+import { FormSubtitle, FormTitle, typography } from '@/styles/shared';
 
-// Email the request was made for, shown above the "Check again" button.
-const EmailPanel = styled.div`
+// "Request sent" card with the email the request was made for (same look as the register page's sent card).
+const SentPanel = styled.div`
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.75rem;
+    text-align: center;
+    gap: 1rem;
     margin-bottom: 1.3rem;
-    padding: 1.75rem 2rem;
+    padding: 2.5rem 2rem;
     border-radius: 16px;
     background: ${(props) => props.theme.cardBg};
-    color: ${(props) => props.theme.text};
-    font-size: ${typography.sizes.medium};
-    font-weight: 600;
-    word-break: break-all;
 
     svg {
-        width: 2.5rem;
-        height: 2.5rem;
+        width: 3.5rem;
+        height: 3.5rem;
         color: ${(props) => props.theme.secondaryGreen};
+    }
+
+    h3 {
+        margin: 0;
+        font-size: ${typography.sizes.large};
+        color: ${(props) => props.theme.text};
+    }
+
+    p {
+        margin: 0;
+        font-size: ${typography.sizes.medium};
+        font-weight: 600;
+        color: ${(props) => props.theme.text};
+        word-break: break-all;
     }
 `;
 
 // Holding page for an account that is registered but not yet approved by an admin.
-// EnsureUserIsActive keeps pending accounts on this page; "Check again" just reloads the app,
-// which lands on the dashboard once the account has been approved.
+// EnsureUserIsActive keeps pending accounts on this page; "Back to Login" logs out
+// and returns to the login page.
 export default function Pending({ email }: { email: string }) {
     const { t } = useTranslation();
 
@@ -50,17 +56,14 @@ export default function Pending({ email }: { email: string }) {
 
             <FormSubtitle>{t('auth.pendingBody')}</FormSubtitle>
 
-            <EmailPanel>
+            <SentPanel>
                 <Clock />
-                {email}
-            </EmailPanel>
-
-            <CheckButton type="button" onClick={() => router.visit('/')}>
-                {t('auth.pendingCheck')}
-            </CheckButton>
+                <h3>{t('auth.requestSentTitle')}</h3>
+                <p>{email}</p>
+            </SentPanel>
 
             <SplitBottomText>
-                <TextLink href={logout()}>{t('common.logout')}</TextLink>
+                <TextLink href={logout()}>{t('auth.backToLogin')}</TextLink>
             </SplitBottomText>
         </HerbascanSplitLayout>
     );

@@ -189,7 +189,8 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,
 // Route::get('/login', [AuthController::class, 'loginPage'])->name('login');
 Route::get('/forgot-password', [AuthController::class, 'forgotPasswordPage'])->middleware('guest')->name('password.request');
 Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('guest')->name('password.email');
-Route::get('/reset-password/{token}', [AuthController::class, 'resetPasswordPage'])->middleware('guest')->name('password.reset');
+// Not guest-only: a logged-in session (e.g. the pending one from an access request) is signed out by the controller so the form always shows.
+Route::get('/reset-password/{token}', [AuthController::class, 'resetPasswordPage'])->name('password.reset');
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('guest')->name('password.update');
 // Like Fortify's default: only show the challenge while a password-verified login is pending.
 Route::get('/two-factor-challenge', fn (Request $request) => $request->session()->has('login.id')
