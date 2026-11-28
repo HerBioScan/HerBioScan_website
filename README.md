@@ -63,7 +63,7 @@ php artisan queue:work identification_database --queue=identification
 ### 1. Clone the Herbascan repo (fork of LeafMachine2):
 
 ```
-git clone https://github.com/DamianCWQ/HerbaScan.git
+git clone https://github.com/HerBioScan/HerBioScan-Segmentation.git
 ```
 
 ### 2. In the Herbascan repo, Create and activate virtual environment

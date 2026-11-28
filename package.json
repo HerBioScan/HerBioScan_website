@@ -11,16 +11,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/PhyllisYong/COS40005_Computing_Technology_Project_A.git"
+    "url": "git+https://github.com/HerBioScan/HerBioScan_website.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/PhyllisYong/COS40005_Computing_Technology_Project_A/issues"
+    "url": "https://github.com/HerBioScan/HerBioScan_website/issues"
   },
-  "homepage": "https://github.com/PhyllisYong/COS40005_Computing_Technology_Project_A#readme",
+  "homepage": "https://github.com/HerBioScan/HerBioScan_website#readme",
   "devDependencies": {
     "@playwright/test": "^1.64.0",
     "@types/node": "^26.6.5"

@@ -456,8 +456,8 @@ compile SAM2/Detectron2 native ops.
 **1. Clone**
 
 ```bash
-git clone https://github.com/DamianCWQ/HerbaScan.git
-cd HerbaScan
+git clone https://github.com/HerBioScan/HerBioScan-Segmentation.git
+cd HerBioScan-Segmentation
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 ```
