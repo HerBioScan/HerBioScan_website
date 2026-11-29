@@ -11,8 +11,7 @@ class HerbariumSheetIngestionService
     public function __construct(
         private readonly PlantSpeciesResolutionService $speciesResolver,
         private readonly GeonamePlaceLookupService $geonameLookup,
-    ) {
-    }
+    ) {}
 
     /**
      * Publish (create or update) the herbarium_sheets row for a single
@@ -51,6 +50,8 @@ class HerbariumSheetIngestionService
             'collector_name' => $this->nullableValue($editableDetails['collector'] ?? null),
             'locality' => $this->nullableValue($this->combineLocality($editableDetails)),
             'country' => $this->nullableValue($editableDetails['country'] ?? null),
+            // also kept in locality above (as written on the label); this column is what can be filtered on
+            'region' => $this->nullableValue($editableDetails['region'] ?? null),
             'sheet_thumbnail_path' => $image->thumbnail_path,
             'sheet_image_path' => $image->corrected_path ?? $image->thumbnail_path,
             'sheet_original_path' => $image->corrected_path ?? $image->thumbnail_path,
@@ -96,6 +97,7 @@ class HerbariumSheetIngestionService
         }
 
         $genus = trim((string) ($editableDetails['genus'] ?? ''));
+
         return $genus;
     }
 
@@ -122,6 +124,7 @@ class HerbariumSheetIngestionService
     private function nullableValue(?string $value): ?string
     {
         $trimmed = trim((string) $value);
+
         return $trimmed === '' ? null : $trimmed;
     }
 }

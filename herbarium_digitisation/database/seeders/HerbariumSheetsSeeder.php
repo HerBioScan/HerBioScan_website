@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\HerbariumSheets;
+use App\Support\SheetLocation;
 use Carbon\Carbon;
 use Database\Seeders\Concerns\MapsBucketImages;
 use Database\Seeders\Concerns\SelectsQualityRecords;
@@ -10,8 +11,8 @@ use Illuminate\Database\Seeder;
 
 class HerbariumSheetsSeeder extends Seeder
 {
-    use SelectsQualityRecords;
     use MapsBucketImages;
+    use SelectsQualityRecords;
 
     private const TARGET = 500;
 
@@ -32,8 +33,11 @@ class HerbariumSheetsSeeder extends Seeder
             target: self::TARGET,
         );
 
+        // centroids are found over the whole file, not just the 500 seeded sheets
+        $centroids = SheetLocation::centroidKeys($sheets);
+
         $now = now();
-        $rows = array_map(function (array $item) use ($now) {
+        $rows = array_map(function (array $item) use ($now, $centroids) {
             return [
                 'family_name' => $item['family_name'],
                 'scientific_name' => $item['scientific_name'],
@@ -47,6 +51,8 @@ class HerbariumSheetsSeeder extends Seeder
                 'sheet_original_path' => $this->bucketOriginalPath('sheet', $item['sheet_image_path']),
                 'latitude' => $item['latitude'],
                 'longitude' => $item['longitude'],
+                'coordinates_approximate' => SheetLocation::isApproximate($item['latitude'], $item['longitude'], $centroids),
+                'region' => SheetLocation::region($item['country'], $item['latitude'], $item['longitude'], $item['locality']),
                 'plant_id' => $item['plant_id'],
                 'institution_id' => $item['institution_id'],
                 'collection_date' => Carbon::parse($item['collection_date']),

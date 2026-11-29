@@ -12,6 +12,7 @@ use App\Models\PlantSpecies;
 use App\Models\User;
 use App\Services\PlantSpeciesResolutionService;
 use App\Services\UploadStorageService;
+use App\Support\SheetLocation;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -84,9 +85,17 @@ class RealDigitisationJobSeeder extends Seeder
             if ($sheet) {
                 $species = $sheet['plant_species'] ?? null;
                 unset($sheet['plant_species']);
-                HerbariumSheets::create($sheet + [
+                HerbariumSheets::create([
+                    ...$sheet,
                     'source_image_id' => $image->image_id,
                     'plant_id' => $species ? $this->plantId($species) : null,
+                    // the export has no region (it is null in the file): read it off the locality, as for the GBIF sheets
+                    'region' => $sheet['region'] ?? SheetLocation::region(
+                        $sheet['country'] ?? null,
+                        isset($sheet['latitude']) ? (float) $sheet['latitude'] : null,
+                        isset($sheet['longitude']) ? (float) $sheet['longitude'] : null,
+                        $sheet['locality'] ?? null,
+                    ),
                 ]);
             }
         }

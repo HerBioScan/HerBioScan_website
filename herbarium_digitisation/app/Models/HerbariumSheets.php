@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\HerbariumSheetsFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,18 +10,20 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class HerbariumSheets extends Model
 {
-    /** @use HasFactory<\Database\Factories\HerbariumSheetsFactory> */
+    /** @use HasFactory<HerbariumSheetsFactory> */
     use HasFactory;
 
-    protected $table="herbarium_sheets";
+    protected $table = 'herbarium_sheets';
 
     protected $primaryKey = 'sheet_id';
-    protected $fillable =['family_name','scientific_name','identified_as','collector_name','locality','country','habitat','plant_description','sheet_image_path','sheet_thumbnail_path','sheet_original_path','sheet_uncorrected_path','latitude','longitude','plant_id','institution_id','institution_name','collection_date','collection_date_precision','modified_date','source_image_id','genus','region','elevation','coordinates','vernacular_name','last_annotated_at','last_annotated_by'];
+
+    protected $fillable = ['family_name', 'scientific_name', 'identified_as', 'collector_name', 'locality', 'country', 'habitat', 'plant_description', 'sheet_image_path', 'sheet_thumbnail_path', 'sheet_original_path', 'sheet_uncorrected_path', 'latitude', 'longitude', 'plant_id', 'institution_id', 'institution_name', 'collection_date', 'collection_date_precision', 'modified_date', 'source_image_id', 'gbif_id', 'coordinates_approximate', 'genus', 'region', 'elevation', 'coordinates', 'vernacular_name', 'last_annotated_at', 'last_annotated_by'];
 
     protected $casts = [
         'collection_date' => 'datetime',
         'modified_date' => 'datetime',
         'last_annotated_at' => 'datetime',
+        'coordinates_approximate' => 'boolean',
     ];
 
     public function sourceImage(): BelongsTo
