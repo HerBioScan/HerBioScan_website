@@ -5,7 +5,7 @@ pandas==3.0.3
 Pillow==13.0.0
 --extra-index-url https://download.pytorch.org/whl/cu130
 torch==2.13.0+cu130
-torchvision==0.28.0+cu130
+torchvision==0.29.2+cpu
 open_clip_torch==3.3.0
 uvicorn==0.34.3
 grad-cam==1.5.7
