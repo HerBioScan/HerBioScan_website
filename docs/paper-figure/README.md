@@ -29,3 +29,7 @@ Columns: `barcode, gbif_id, species, country, region, locality, year, collector,
 - No arboretum, garden, cultivated, planted or campus material (Kepong, FRI, Semengoh, U. Malaya ...), judged from the row and from the GBIF locality, habitat and remarks.
 - One sheet per gathering (same collector and number, or same collector, date and place); sheets that may still share a tree are flagged in `notes`.
 - GBIF's state must agree with the region; localities that cannot be read are skipped.
+
+## Approximate coordinates
+
+`coordinates_approximate` (column in the lists, `herbarium_sheets`, and the map's "Hide approximate") means the coordinate pair is shared by 8 or more sheets of the mock data AND lies within 0.5 degrees of a country or state/province centroid from CoordinateCleaner's `countryref` (`herbarium_digitisation/database/data/centroids/`, rebuilt by `build_centroids.py`; the rule is `SheetLocation::centroidKeys`, mirrored in `build_sheet_lists.py`). Neither test alone is enough: a much collected locality is shared too (Lambir Hills is shared by 17 sheets and is not flagged), and a sheet near a centroid may be a real site. The mock sheets' fallback coordinates come from a gazetteer other than `countryref` and lie 10 to 64 km from its centroids, which is why a strict 0.01 degree test flagged only 26 of 6,362 sheets; this rule flags 2,994 (44 coordinate pairs). Of the figure lists, 15 of Panel B's 20 sheets and 23 of Panel C's 32 are flagged, so the map hides their pins.
