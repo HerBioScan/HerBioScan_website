@@ -4,7 +4,7 @@ opencv_python_headless==4.13.0.90
 pandas==3.0.3
 Pillow==13.0.0
 --extra-index-url https://download.pytorch.org/whl/cu130
-torch==2.13.0+cu130
+torch==2.15.0+cpu
 torchvision==0.28.0+cu130
 open_clip_torch==3.3.0
 uvicorn==0.34.3
