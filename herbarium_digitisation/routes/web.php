@@ -82,6 +82,7 @@ Route::middleware(['auth', 'botanist'])->group(function () {
     Route::inertia('/species-distribution', 'user/speciesdistribution')->name('species-distribution');
     Route::get('/species', [SpeciesController::class, 'index'])->name('species.index');
     Route::get('/species/{plantId}', [SpeciesController::class, 'show'])->name('species.show');
+    Route::get('/api/species/{plantId}/specimens', [SpeciesController::class, 'specimens'])->name('species.specimens');
     Route::inertia('/job', 'user/job')->name('job');
 
     // Segmentation review (what HerbaScan segmented, per sheet). Distinct from /digitisation/review,

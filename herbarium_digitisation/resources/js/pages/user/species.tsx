@@ -12,6 +12,8 @@ import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
 import { toTitleCase } from '@/lib/toTitleCase';
+import { SpeciesSpecimenPreview } from '@/components/species-specimen-preview';
+import { SpecimenPreview, useFallbackImage } from '@/components/specimen-preview';
 import { imageNotFoundPlaceholder } from '@/lib/utils';
 import {
     PageContainer,
@@ -298,12 +300,6 @@ const MutedPlaceholder = styled.span`
     font-size: 0.75rem;
     font-weight: 400;
     font-style: italic;
-`;
-
-const CardImagePreview = styled.img`
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
 `;
 
 const OrganTrack = styled.div`
@@ -780,6 +776,21 @@ const ThumbTooltipImg = styled.img`
     border-radius: 0.5rem;
 `;
 
+// Hover preview in the list rows: same fallback chain as the card image.
+function ThumbTooltip({ sources, name }: { sources: Array<string | null | undefined>; name: string }) {
+    const { t } = useTranslation();
+    const image = useFallbackImage(sources, imageNotFoundPlaceholder(160, 120, t('species.noImage')));
+    return (
+        <ThumbTooltipImg
+            src={image.src}
+            alt={t(image.unavailable ? 'species.previewUnavailableAlt' : 'species.previewAlt', { name })}
+            decoding="async"
+            onLoad={image.onLoad}
+            onError={image.onError}
+        />
+    );
+}
+
 function formatMeasurementValue(value: number, unit: string) {
     return `${value}${unit ? ` ${unit}` : ''}`;
 }
@@ -1024,11 +1035,12 @@ export default function SpeciesGalleryPage() {
         }
 
         return specimens
-            .filter((s) => s.scientific_name.toLowerCase().includes(q))
+            // an unidentified sheet can have no scientific name
+            .filter((s) => (s.scientific_name ?? '').toLowerCase().includes(q))
             .slice(0, 8)
             .map((s) => ({
                 key: s.sheet_id,
-                label: formatScientificName(s.scientific_name),
+                label: formatScientificName(s.scientific_name ?? ''),
                 meta: [s.collector_name, s.locality, s.country].filter(Boolean).join(' · '),
                 onSelect: () => router.get(withFrom(`/plant-details?sheet_id=${s.sheet_id}`)),
             }));
@@ -1601,23 +1613,21 @@ export default function SpeciesGalleryPage() {
                                         key={s.plant_id}
                                         href={withFrom(`/species/${s.plant_id}`)}
                                         style={{ textDecoration: 'none', display: 'block', height: '100%' }}
+                                        data-species-card
                                     >
                                         <HistoryCard style={{ cursor: 'pointer', height: '100%' }}>
                                             <CardImageStage $height="220px">
-                                                <CardImagePreview
-                                                    src={
-                                                        s.thumbnail_url ??
-                                                        s.sample_sheet_image_path ??
-                                                        s.sample_field_photo_path ??
-                                                        imageNotFoundPlaceholder(300, 220, t('species.noImage'))
-                                                    }
-                                                    alt={s.scientific_name}
-                                                    loading="lazy"
-                                                    onError={(e) => {
-                                                        (e.target as HTMLImageElement).src =
-                                                            imageNotFoundPlaceholder(300, 220, t('species.noImage'));
-                                                    }}
+                                                <SpecimenPreview
+                                                    sources={[
+                                                        s.thumbnail_url,
+                                                        s.sample_sheet_image_path,
+                                                        s.sample_field_photo_path,
+                                                    ]}
+                                                    name={s.scientific_name}
                                                 />
+                                                {s.sheets_count > 0 && (
+                                                    <SpeciesSpecimenPreview plantId={s.plant_id} name={s.scientific_name} />
+                                                )}
                                             </CardImageStage>
                                             <SpeciesCardTitleArea>
                                                 <div className="species-label">{t('species.speciesLabel')}</div>
@@ -1664,13 +1674,9 @@ export default function SpeciesGalleryPage() {
                                                         <span>{formatScientificName(s.scientific_name)}</span>
                                                     </TooltipTrigger>
                                                     <TooltipContent side="right">
-                                                        <ThumbTooltipImg
-                                                            src={s.thumbnail_url ?? imageNotFoundPlaceholder(160, 120, t('species.noImage'))}
-                                                            alt={s.scientific_name}
-                                                            onError={(e) => {
-                                                                (e.target as HTMLImageElement).src =
-                                                                    imageNotFoundPlaceholder(160, 120, t('species.noImage'));
-                                                            }}
+                                                        <ThumbTooltip
+                                                            sources={[s.thumbnail_url, s.sample_sheet_image_path, s.sample_field_photo_path]}
+                                                            name={s.scientific_name}
                                                         />
                                                     </TooltipContent>
                                                 </Tooltip>
@@ -1723,14 +1729,9 @@ export default function SpeciesGalleryPage() {
                                                 }}
                                             >
                                                 <CardImageStage $height="220px">
-                                                    <CardImagePreview
-                                                        src={s.thumbnail_url ?? imageNotFoundPlaceholder(300, 220, t('species.noImage'))}
-                                                        alt={s.scientific_name}
-                                                        loading="lazy"
-                                                        onError={(e) => {
-                                                            (e.target as HTMLImageElement).src =
-                                                                imageNotFoundPlaceholder(300, 220, t('species.noImage'));
-                                                        }}
+                                                    <SpecimenPreview
+                                                        sources={[s.thumbnail_url]}
+                                                        name={s.scientific_name}
                                                     />
                                                     {(() => {
                                                         const badge = reviewStatusBadge(s);
@@ -1792,13 +1793,9 @@ export default function SpeciesGalleryPage() {
                                                         <span>{formatScientificName(s.scientific_name)}</span>
                                                     </TooltipTrigger>
                                                     <TooltipContent side="right">
-                                                        <ThumbTooltipImg
-                                                            src={s.thumbnail_url ?? imageNotFoundPlaceholder(160, 120, t('species.noImage'))}
-                                                            alt={s.scientific_name}
-                                                            onError={(e) => {
-                                                                (e.target as HTMLImageElement).src =
-                                                                    imageNotFoundPlaceholder(160, 120, t('species.noImage'));
-                                                            }}
+                                                        <ThumbTooltip
+                                                            sources={[s.thumbnail_url]}
+                                                            name={s.scientific_name}
                                                         />
                                                     </TooltipContent>
                                                 </Tooltip>
