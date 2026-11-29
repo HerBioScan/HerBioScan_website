@@ -12,6 +12,7 @@ import { formatScientificName } from '@/lib/formatScientificName';
 import { UploadIconBadge } from '@/components/upload-icon-badge';
 import { BackLink } from '@/components/back-link';
 import { useBackTarget } from '@/hooks/use-back-target';
+import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
 import {
@@ -30,7 +31,7 @@ import {
     Lock,
     AlertCircle,
     Info,
-    RotateCcw,
+    Scan,
     Plus,
     Minus,
 } from 'lucide-react';
@@ -1031,9 +1032,8 @@ export default function Identification() {
     const [imageloading, setImageLoading] = useState(false);
 
     // Zoom state
-    const [zoomScale, setZoomScale] = useState(1);
-    const [zoomPosition, setZoomPosition] = useState({ x: 0, y: 0 });
-    const [isDragging, setIsDragging] = useState(false);
+    const panZoom = useImagePanZoom();
+    const { reset: resetZoom } = panZoom;
 
     // Prediction
     const [predictions, setPredictions] = useState<Prediction[]>([]);
@@ -1284,9 +1284,8 @@ export default function Identification() {
 
     // Reset zoom when image changes
     useEffect(() => {
-        setZoomScale(1);
-        setZoomPosition({ x: 0, y: 0 });
-    }, [imageUrl]);
+        resetZoom();
+    }, [imageUrl, resetZoom]);
 
     // Species options for the human-in-the-loop dropdown are only needed once
     // the user opens it, so load them lazily (once).
@@ -1730,22 +1729,6 @@ export default function Identification() {
         }
     }
 
-    const handleZoomIn = () => setZoomScale((prev) => Math.min(prev + 0.25, 3));
-    const handleZoomOut = () =>
-        setZoomScale((prev) => Math.max(prev - 0.25, 1));
-
-    const handleMouseDown = (e: React.MouseEvent) => {
-        if (zoomScale > 1) setIsDragging(true);
-    };
-    const handleMouseMove = (e: React.MouseEvent) => {
-        if (isDragging && zoomScale > 1) {
-            setZoomPosition((prev) => ({
-                x: prev.x + e.movementX,
-                y: prev.y + e.movementY,
-            }));
-        }
-    };
-    const handleMouseUp = () => setIsDragging(false);
     const deferredQuery = useDeferredValue(speciesQuery);
     const lowerSpeciesOptions = useMemo(
         () =>
@@ -1932,35 +1915,31 @@ export default function Identification() {
                                             <ZoomButton
                                                 onClick={(e) => {
                                                     e.stopPropagation();
-                                                    handleZoomIn();
+                                                    panZoom.zoomIn();
                                                 }}
                                                 title={t(
                                                     'identification.zoomIn',
                                                 )}
-                                                disabled={zoomScale >= 3}
+                                                disabled={!panZoom.canZoomIn}
                                             >
                                                 <Plus size={14} />
                                             </ZoomButton>
                                             <ZoomButton
                                                 onClick={(e) => {
                                                     e.stopPropagation();
-                                                    handleZoomOut();
+                                                    panZoom.zoomOut();
                                                 }}
                                                 title={t(
                                                     'identification.zoomOut',
                                                 )}
-                                                disabled={zoomScale <= 1}
+                                                disabled={!panZoom.canZoomOut}
                                             >
                                                 <Minus size={14} />
                                             </ZoomButton>
                                             <ResetZoomButton
                                                 onClick={(e) => {
                                                     e.stopPropagation();
-                                                    setZoomScale(1);
-                                                    setZoomPosition({
-                                                        x: 0,
-                                                        y: 0,
-                                                    });
+                                                    panZoom.reset();
                                                 }}
                                                 title={t(
                                                     'identification.resetZoom',
@@ -1968,13 +1947,9 @@ export default function Identification() {
                                                 aria-label={t(
                                                     'identification.resetZoom',
                                                 )}
-                                                disabled={
-                                                    zoomScale === 1 &&
-                                                    zoomPosition.x === 0 &&
-                                                    zoomPosition.y === 0
-                                                }
+                                                disabled={panZoom.isDefault}
                                             >
-                                                <RotateCcw size={14} />
+                                                <Scan size={14} />
                                             </ResetZoomButton>
                                         </ZoomControls>
 
@@ -1993,15 +1968,12 @@ export default function Identification() {
                                                     display: imageloading
                                                         ? 'none'
                                                         : 'block',
-                                                    transform: `translate(${zoomPosition.x}px, ${zoomPosition.y}px) scale(${zoomScale})`,
+                                                    transform: `translate(${panZoom.position.x}px, ${panZoom.position.y}px) scale(${panZoom.scale})`,
+                                                    ...panZoom.style,
                                                 }}
-                                                $scale={zoomScale}
-                                                $isDragging={isDragging}
-                                                onMouseDown={handleMouseDown}
-                                                onMouseMove={handleMouseMove}
-                                                onMouseUp={handleMouseUp}
-                                                onMouseLeave={handleMouseUp}
-                                                draggable={false}
+                                                $scale={panZoom.scale}
+                                                $isDragging={panZoom.isDragging}
+                                                {...panZoom.bind}
                                             />
                                         </ImageWrapper>
 

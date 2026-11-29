@@ -11,8 +11,8 @@ param(
 )
 
 # ---- CONFIG: update these whenever a dev's LAN IP changes ----
-$PhyllisIp = "192.168.1.8"
-$MichaelIp = "172.17.105.154"
+$PhyllisIp = "172.17.121.83"
+$MichaelIp = "172.17.121.83"
 $DamianIp  = "172.17.99.111"
 
 $DevIps = @{
@@ -41,16 +41,19 @@ $KeyOwners = @{
     # so it must be the IP of whoever runs weed.exe. start-dev.ps1 reads it back
     # to pass -ip to weed.exe.
     "AWS_TEMPORARY_URL"      = "Phyllis"
-    # redis (optional cache/session/queue backend) always runs on whoever hosts
-    # Laravel -- it's never addressed from another machine, so this should
-    # always resolve to Phyllis anyway, but map it explicitly rather than leave
-    # it absent from this table.
-    "REDIS_HOST"             = "Phyllis"
 }
 
 # Combine into one key -> target IP map for this run.
 $KeyToIp = @{}
 foreach ($key in $KeyOwners.Keys) { $KeyToIp[$key] = $DevIps[$KeyOwners[$key]] }
+
+# redis (optional cache/session/queue backend) is published loopback-only in
+# docker-compose.yml (127.0.0.1:6379:6379) on every machine, including
+# whoever's "Phyllis" this run -- nothing ever listens on her LAN IP, only
+# 127.0.0.1. Pinned to that literal, not looked up in $DevIps, so this never
+# gets patched to a LAN IP that would make Predis fail with "connection
+# refused" even on Phyllis's own machine.
+$KeyToIp["REDIS_HOST"] = "127.0.0.1"
 
 # Every service's own .env -- each is a separate file read by a separate
 # process, so the IP has to be patched into each one individually. Missing

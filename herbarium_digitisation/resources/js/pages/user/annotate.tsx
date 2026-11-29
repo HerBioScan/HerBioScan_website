@@ -1,7 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import {
     ImagePlus,
-    RotateCcw,
+    Scan,
     Plus,
     Minus,
     X,
@@ -10,6 +10,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { BackLink } from '@/components/back-link';
 import { useBackTarget } from '@/hooks/use-back-target';
+import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
 import { useUnsavedWarning } from '@/hooks/use-unsaved-warning';
 import { withFrom } from '@/lib/backNavigation';
 import { AppFooter } from '@/components/app-footer';
@@ -444,9 +445,8 @@ export default function AdminAnnotate() {
     const [activeImageVersion, setActiveImageVersion] =
         useState<ImageVersion>('original');
 
-    const [zoomScale, setZoomScale] = useState(1);
-    const [position, setPosition] = useState({ x: 0, y: 0 });
-    const [isDragging, setIsDragging] = useState(false);
+    const panZoom = useImagePanZoom();
+    const { reset: resetZoom } = panZoom;
 
     const [isSaving, setIsSaving] = useState(false);
     const [statusMsg, setStatusMsg] = useState<{
@@ -482,9 +482,8 @@ export default function AdminAnnotate() {
     );
 
     useEffect(() => {
-        setZoomScale(1);
-        setPosition({ x: 0, y: 0 });
-    }, [activeImageVersion, selectedId]);
+        resetZoom();
+    }, [activeImageVersion, selectedId, resetZoom]);
 
     const handleOriginalImageChange = (
         event: React.ChangeEvent<HTMLInputElement>,
@@ -672,23 +671,6 @@ export default function AdminAnnotate() {
         }
     };
 
-    const handleZoomIn = () => setZoomScale((prev) => Math.min(prev + 0.25, 3));
-    const handleZoomOut = () =>
-        setZoomScale((prev) => Math.max(prev - 0.25, 1));
-
-    const handleMouseDown = () => {
-        if (zoomScale > 1) setIsDragging(true);
-    };
-    const handleMouseMove = (e: React.MouseEvent) => {
-        if (isDragging && zoomScale > 1) {
-            setPosition((prev) => ({
-                x: prev.x + e.movementX,
-                y: prev.y + e.movementY,
-            }));
-        }
-    };
-    const handleMouseUp = () => setIsDragging(false);
-
     const activePreview =
         activeImageVersion === 'original'
             ? originalImagePreview
@@ -726,43 +708,31 @@ export default function AdminAnnotate() {
                     <LeftColumn>
                         <EditorSectionTitle>{t('annotate.editor.specimenImage')}</EditorSectionTitle>
 
-                        <ImageStage
-                            onMouseDown={handleMouseDown}
-                            onMouseMove={handleMouseMove}
-                            onMouseUp={handleMouseUp}
-                            onMouseLeave={handleMouseUp}
-                        >
+                        <ImageStage>
                             {activePreview ? (
                                 <>
                                     <ZoomControls>
                                         <ZoomButton
-                                            onClick={handleZoomIn}
+                                            onClick={panZoom.zoomIn}
                                             title={t('annotate.zoomIn')}
-                                            disabled={zoomScale >= 3}
+                                            disabled={!panZoom.canZoomIn}
                                         >
                                             <Plus size={14} />
                                         </ZoomButton>
                                         <ZoomButton
-                                            onClick={handleZoomOut}
+                                            onClick={panZoom.zoomOut}
                                             title={t('annotate.zoomOut')}
-                                            disabled={zoomScale <= 1}
+                                            disabled={!panZoom.canZoomOut}
                                         >
                                             <Minus size={14} />
                                         </ZoomButton>
                                         <ResetZoomButton
-                                            onClick={() => {
-                                                setZoomScale(1);
-                                                setPosition({ x: 0, y: 0 });
-                                            }}
+                                            onClick={panZoom.reset}
                                             title={t('annotate.resetZoom')}
                                             aria-label={t('annotate.resetZoom')}
-                                            disabled={
-                                                zoomScale === 1 &&
-                                                position.x === 0 &&
-                                                position.y === 0
-                                            }
+                                            disabled={panZoom.isDefault}
                                         >
-                                            <RotateCcw size={14} />
+                                            <Scan size={14} />
                                         </ResetZoomButton>
                                     </ZoomControls>
 
@@ -774,11 +744,12 @@ export default function AdminAnnotate() {
                                                     ? t('annotate.editor.versionOriginal')
                                                     : t('annotate.editor.versionConcat'),
                                         })}
-                                        $scale={zoomScale}
-                                        $x={position.x}
-                                        $y={position.y}
-                                        $isDragging={isDragging}
-                                        draggable={false}
+                                        $scale={panZoom.scale}
+                                        $x={panZoom.position.x}
+                                        $y={panZoom.position.y}
+                                        $isDragging={panZoom.isDragging}
+                                        {...panZoom.bind}
+                                        style={panZoom.style}
                                     />
                                 </>
                             ) : (
