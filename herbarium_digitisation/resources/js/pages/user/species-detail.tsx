@@ -7,6 +7,8 @@ import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { Pagination } from '@/components/pagination';
 import { BackLink } from '@/components/back-link';
+import { LeafComparison } from '@/components/leaf-comparison';
+import type { LeafComparisonData } from '@/components/leaf-comparison';
 import { useBackTarget } from '@/hooks/use-back-target';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -133,6 +135,7 @@ interface SpeciesDetailPageProps {
     synonyms: WfoLookupResult | null;
     measurementAverages: Partial<Record<ComponentType, MeasurementAverage>>;
     verifiedOnly?: boolean;
+    leafComparison?: LeafComparisonData | null;
 }
 
 const GeneralInfoLayout = styled.div`
@@ -367,7 +370,7 @@ function formatMeasurement(value: number | null | undefined, unit: string, t: Tr
 export default function SpeciesDetailPage() {
     const backTarget = useBackTarget();
     const { t } = useTranslation();
-    const { species, referenceImages = [], herbariumSheets, identificationRequests, synonyms, measurementAverages, verifiedOnly = false } =
+    const { species, referenceImages = [], herbariumSheets, identificationRequests, synonyms, measurementAverages, verifiedOnly = false, leafComparison } =
         usePage().props as unknown as SpeciesDetailPageProps;
     const wholeLeaf = measurementAverages.leaf_whole;
 
@@ -570,6 +573,12 @@ export default function SpeciesDetailPage() {
                         </InfoGrid>
                     )}
                 </SectionBlock>
+
+                {leafComparison && (
+                    <SectionBlock>
+                        <LeafComparison data={leafComparison} verifiedOnly={verifiedOnly} onToggleVerified={toggleVerified} />
+                    </SectionBlock>
+                )}
 
                 <SectionBlock>
                     <SectionHeading>

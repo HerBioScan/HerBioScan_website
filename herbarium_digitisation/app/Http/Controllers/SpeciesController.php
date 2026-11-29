@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Concerns\SignsS3Urls;
+use App\Models\ExtractJobComponent;
 use App\Models\HerbariumSheets;
 use App\Models\IdentificationRequest;
 use App\Models\OcrAnnotation;
@@ -11,6 +12,7 @@ use App\Models\SpeciesAttribute;
 use App\Services\PlantMeasurementAggregationService;
 use App\Services\WfoSpeciesLookupService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -320,6 +322,7 @@ class SpeciesController extends Controller
                 'synonyms' => null,
                 'measurementAverages' => [],
                 'verifiedOnly' => $verified,
+                'leafComparison' => null,
             ]);
         }
 
@@ -397,7 +400,99 @@ class SpeciesController extends Controller
             'synonyms' => $this->wfoLookup->check($plant->scientific_name),
             'measurementAverages' => $this->measurements->averagesByPlantIds([$plant->plant_id], $verified)[$plant->plant_id] ?? [],
             'verifiedOnly' => $verified,
+            'leafComparison' => $this->leafComparison($request, $plant->plant_id, $verified),
         ]);
+    }
+
+    /**
+     * The "Leaf comparison" view: the species' pipeline-segmented leaves grouped by region or country
+     * (?compare_by=region|country; region when any sheet has one), at most two groups side by side
+     * (?compare[]=Peninsular Malaysia&compare[]=Sarawak; the two with most whole leaves when none is
+     * given). ?country=Malaysia keeps only the leaves of sheets from that country, which is what lets two
+     * regions of one country be compared. Whole leaves only unless ?partial=1, which adds partial leaves
+     * as cutouts (still never averaged). Each leaf is the leaf of its own image, so it carries that
+     * sheet's region, locality and id; each group carries its statistics and the leaf records, with the
+     * polygon and the image to cut each from.
+     *
+     * @return array<string, mixed>
+     */
+    private function leafComparison(Request $request, int $plantId, bool $verified): array
+    {
+        $partial = $request->boolean('partial');
+        $allLeaves = $this->measurements->leavesForPlant($plantId, $verified, $partial);
+        $label = fn ($leaf, string $field) => trim((string) $leaf->{$field}) ?: null;
+        // every value of a field with its whole-leaf and sheet counts, biggest first
+        $choices = fn ($leaves, string $field) => $leaves->where('component_type', 'leaf_whole')
+            ->groupBy(fn ($leaf) => $label($leaf, $field) ?? '')
+            ->forget('')
+            ->map(fn ($group, $value) => ['value' => (string) $value, 'leaves' => $group->count(), 'sheets' => $group->pluck('sheet_id')->unique()->count()])
+            ->sortByDesc('leaves')
+            ->values()
+            ->all();
+
+        // the secondary filter: one country's sheets only
+        $country = trim((string) $request->input('country')) ?: null;
+        $leaves = $country === null ? $allLeaves : $allLeaves->filter(fn ($leaf) => $label($leaf, 'country') === $country)->values();
+
+        $options = [
+            'country' => $choices($allLeaves, 'country'), // all of them, so the country can be switched
+            'region' => $choices($leaves, 'region'),       // the regions inside the chosen country
+        ];
+        $by = match ($request->input('compare_by')) {
+            'country' => 'country',
+            'region' => 'region',
+            default => $choices($allLeaves, 'region') !== [] ? 'region' : 'country',
+        };
+        $choosable = $by === 'country' ? $options['country'] : $options['region'];
+
+        $selected = collect($request->input('compare', []))
+            ->filter(fn ($value) => is_string($value) && trim($value) !== '')
+            ->map(fn ($value) => trim($value))
+            ->unique()
+            ->take(2)
+            ->values();
+        if ($selected->isEmpty()) {
+            $selected = collect($choosable)->pluck('value')->take(2);
+        }
+
+        $groups = $selected->map(function (string $value) use ($leaves, $by, $label) {
+            $inGroup = $leaves->filter(fn ($leaf) => $label($leaf, $by) === $value)->values();
+            $polygons = ExtractJobComponent::whereIn('component_id', $inGroup->pluck('component_id'))
+                ->get(['component_id', 'polygon'])
+                ->mapWithKeys(fn ($component) => [$component->component_id => $component->polygon]);
+
+            return [
+                'value' => $value,
+                'stats' => $this->measurements->groupStatistics($inGroup),
+                'leaves' => $inGroup->map(fn ($leaf) => [
+                    'component_id' => (int) $leaf->component_id,
+                    'sheet_id' => (int) $leaf->sheet_id,
+                    'component_type' => $leaf->component_type,
+                    'country' => $label($leaf, 'country'),
+                    'region' => $label($leaf, 'region'),
+                    'locality' => $leaf->locality,
+                    'collection_year' => $leaf->collection_date ? Carbon::parse($leaf->collection_date)->year : null,
+                    'area_cm2' => $leaf->area === null ? null : (float) $leaf->area,
+                    'perimeter_cm' => $leaf->perimeter === null ? null : (float) $leaf->perimeter,
+                    'aspect_ratio' => $leaf->aspect_ratio === null ? null : (float) $leaf->aspect_ratio,
+                    'review_status' => $leaf->review_status,
+                    'polygon' => $polygons[$leaf->component_id] ?? null,
+                    'image_url' => route('segmentation.review.image', ['externalJobId' => $leaf->external_job_id, 'imageId' => $leaf->image_id], false),
+                    'frame_width' => $leaf->analysis_width === null ? null : (int) $leaf->analysis_width,
+                    'frame_height' => $leaf->analysis_height === null ? null : (int) $leaf->analysis_height,
+                    'px_per_cm' => $leaf->px_per_cm === null ? null : (float) $leaf->px_per_cm,
+                ])->sortByDesc('area_cm2')->values()->all(),
+            ];
+        })->all();
+
+        return [
+            'by' => $by,
+            'country' => $country,
+            'partial' => $partial,
+            'options' => $options,
+            'selected' => $selected->all(),
+            'groups' => $groups,
+        ];
     }
 
     /**

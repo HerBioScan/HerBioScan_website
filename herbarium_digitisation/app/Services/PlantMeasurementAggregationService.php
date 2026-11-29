@@ -100,6 +100,56 @@ class PlantMeasurementAggregationService
     }
 
     /**
+     * Every pipeline-segmented leaf of one species, one entry per component, with the sheet it sits on.
+     * Values are the component's own geometry (area_cm2, perimeter_cm, aspect_ratio, derived from its
+     * polygon and the sheet scale), the same numbers the cutout of that polygon is drawn from.
+     * They are not the plant_measurements values the averages above use: Herbascan's measurement
+     * CSV is computed from its own mask, so the two differ slightly per leaf.
+     * Deleted components never appear; $verifiedOnly keeps confirmed and edited ones.
+     *
+     * @return Collection<int, object> component_type, area, perimeter, aspect_ratio (the stats fields) plus
+     *                                 sheet_id, country, region, locality, collection_date, component_id,
+     *                                 leaf_name, review_status, external_job_id, image_id, analysis_width,
+     *                                 analysis_height, px_per_cm
+     */
+    public function leavesForPlant(int $plantId, bool $verifiedOnly = false, bool $withPartial = false): Collection
+    {
+        $types = $withPartial ? ['leaf_whole', 'leaf_partial'] : ['leaf_whole'];
+
+        return DB::table('extract_job_components as c')
+            ->join('extract_job_images as img', 'img.image_id', '=', 'c.image_id')
+            ->join('extract_jobs as j', 'j.job_id', '=', 'img.job_id')
+            ->join('herbarium_sheets as hs', 'hs.source_image_id', '=', 'img.image_id')
+            ->where('hs.plant_id', $plantId)
+            ->whereIn('c.class_name', $types)
+            ->where('c.status', '!=', 'deleted')
+            ->when($verifiedOnly, fn ($query) => $query->whereIn('c.status', self::VERIFIED_STATUSES))
+            ->selectRaw('c.class_name as component_type, c.area_cm2 as area, c.perimeter_cm as perimeter, c.aspect_ratio, '
+                .'hs.sheet_id, hs.country, hs.region, hs.locality, hs.collection_date, c.component_id, c.leaf_name, c.status as review_status, '
+                .'j.external_job_id, img.image_id, img.analysis_width, img.analysis_height, img.px_per_cm')
+            ->orderBy('hs.sheet_id')
+            ->orderBy('c.component_id')
+            ->get();
+    }
+
+    /**
+     * n, mean, SD, min and max of a group of leaves from leavesForPlant(), whole leaves only; partial
+     * leaves are only counted. Same statistics, rounding and SD rule as the species averages.
+     *
+     * @return array<string, int|float|null>
+     */
+    public function groupStatistics(Collection $leaves): array
+    {
+        $whole = $leaves->where('component_type', 'leaf_whole');
+
+        return [
+            'leaves' => $whole->count(),
+            'sheets' => $whole->pluck('sheet_id')->unique()->count(),
+            'partial_leaves' => $leaves->where('component_type', 'leaf_partial')->count(),
+        ] + ($this->statsByComponentType($whole)['leaf_whole'] ?? []);
+    }
+
+    /**
      * Min/max of the per-plant averages for each size type, across every species in the system (not
      * just a filtered page). Used to size the gallery's measurement-range sliders without pulling
      * every species' averages into PHP on every request.
@@ -143,9 +193,11 @@ class PlantMeasurementAggregationService
     }
 
     /**
-     * Measurement rows joined to their species/sheet via the pipeline's one representative image
-     * per job (lowest image_id) - the assumption already baked into PlantMeasurementSeeder and
-     * DigitisationController::outputs() - and to their component for the review status.
+     * Measurement rows joined to their species/sheet and to their component (for the review status).
+     * A measurement belongs to the sheet of the image its component was cut from, so a job that holds
+     * several sheets is split correctly; a row with no component falls back to the job's one
+     * representative image (lowest image_id), the assumption PlantMeasurementSeeder and
+     * DigitisationController::outputs() already make.
      * Rows with no type at all (no own type, no component) cannot be classified and are left out.
      */
     private function baseQuery(bool $verifiedOnly)
@@ -154,7 +206,7 @@ class PlantMeasurementAggregationService
         $components = DB::table('extract_job_components as ejc')
             ->join('extract_job_images as ejci', 'ejci.image_id', '=', 'ejc.image_id')
             ->whereNotNull('ejc.leaf_name')
-            ->selectRaw('DISTINCT ON (ejci.job_id, ejc.leaf_name) ejci.job_id, ejc.leaf_name, ejc.class_name, ejc.status')
+            ->selectRaw('DISTINCT ON (ejci.job_id, ejc.leaf_name) ejci.job_id, ejc.leaf_name, ejc.component_id, ejc.image_id, ejc.class_name, ejc.status')
             ->orderBy('ejci.job_id')
             ->orderBy('ejc.leaf_name')
             ->orderByDesc('ejc.component_id');
@@ -167,11 +219,11 @@ class PlantMeasurementAggregationService
                 '=',
                 'pm.job_id',
             )
-            ->join('extract_job_images as eji', 'eji.image_id', '=', 'primary_img.image_id')
-            ->join('herbarium_sheets as hs', 'hs.source_image_id', '=', 'eji.image_id')
             ->leftJoinSub($components, 'comp', fn ($join) => $join
                 ->on('comp.job_id', '=', 'pm.job_id')
                 ->on('comp.leaf_name', '=', 'pm.component_name'))
+            ->join('herbarium_sheets as hs', fn ($join) => $join
+                ->whereRaw('hs.source_image_id = COALESCE(comp.image_id, primary_img.image_id)'))
             ->tap(fn ($query) => PlantMeasurement::withoutDeletedComponents($query, 'pm'))
             ->whereRaw('COALESCE(pm.component_type, comp.class_name) IS NOT NULL')
             ->when($verifiedOnly, fn ($query) => $query->whereIn('comp.status', self::VERIFIED_STATUSES));
