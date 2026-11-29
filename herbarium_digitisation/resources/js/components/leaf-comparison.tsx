@@ -81,7 +81,7 @@ const CELL_PX = 168;
 const OUTLINE_TOLERANCE = 0.1;
 // Room kept around each outline, in cm, and the most CSS px one cm may take (all-tiny-leaves case).
 const MARGIN_CM = 0.4;
-const MAX_PX_PER_CM = 60;
+export const MAX_PX_PER_CM = 60;
 // Longest bar the scale bar may draw, in CSS px, and the lengths it picks from (cm).
 const SCALE_BAR_MAX_PX = 150;
 const SCALE_BAR_CM = [20, 10, 5, 2, 1, 0.5];
@@ -314,7 +314,7 @@ function polygonPoints(polygon: number[][]): string {
 }
 
 /** The outline's bounding box padded by a fixed margin in cm, in frame pixels; null when the leaf cannot be drawn to scale. */
-function cutoutBox(leaf: ComparisonLeaf) {
+export function cutoutBox(leaf: ComparisonLeaf) {
     if (!leaf.polygon?.length || !leaf.px_per_cm || !leaf.frame_width || !leaf.frame_height) return null;
     const xs = leaf.polygon.map((p) => p[0]);
     const ys = leaf.polygon.map((p) => p[1]);
@@ -326,9 +326,9 @@ function cutoutBox(leaf: ComparisonLeaf) {
     return { x, y, w, h, wCm: w / leaf.px_per_cm, hCm: h / leaf.px_per_cm };
 }
 
-const fmt = (value: number | null | undefined, digits: number) => (value == null ? '—' : value.toFixed(digits));
+export const fmt = (value: number | null | undefined, digits: number) => (value == null ? '—' : value.toFixed(digits));
 
-function LeafCutout({ leaf, scale, label }: { leaf: ComparisonLeaf; scale: number; label: string }) {
+export function LeafCutout({ leaf, scale, label }: { leaf: ComparisonLeaf; scale: number; label: string }) {
     const clipId = `leaf-clip-${React.useId().replace(/[^a-zA-Z0-9]/g, '')}`;
     const box = cutoutBox(leaf);
     if (!box || !leaf.polygon) return null;
@@ -362,7 +362,7 @@ function LeafCutout({ leaf, scale, label }: { leaf: ComparisonLeaf; scale: numbe
     );
 }
 
-function ScaleBar({ scale }: { scale: number }) {
+export function ScaleBar({ scale }: { scale: number }) {
     const { t } = useTranslation();
     const cm = SCALE_BAR_CM.find((length) => length * scale <= SCALE_BAR_MAX_PX) ?? SCALE_BAR_CM[SCALE_BAR_CM.length - 1];
     return (

@@ -524,9 +524,14 @@ export default function SpeciesDetailPage() {
                 <SectionBlock>
                     <SectionHeading>
                         <span>{t('speciesDetail.speciesAverages')}</span>
-                        <FilterPill $active={verifiedOnly} onClick={toggleVerified}>
-                            {t('speciesDetail.verifiedOnly')}
-                        </FilterPill>
+                        <span>
+                            <FilterPill as={Link} href={`/species/compare?a=${species.plant_id}${verifiedOnly ? '&verified=1' : ''}`} $active={false}>
+                                {t('speciesDetail.compareWith')}
+                            </FilterPill>{' '}
+                            <FilterPill $active={verifiedOnly} onClick={toggleVerified}>
+                                {t('speciesDetail.verifiedOnly')}
+                            </FilterPill>
+                        </span>
                     </SectionHeading>
 
                     {Object.keys(measurementAverages).length === 0 ? (

@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\ExtractJobComponent;
 use App\Models\PlantMeasurement;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -141,6 +143,44 @@ class PlantMeasurementAggregationService
             ->orderBy('hs.sheet_id')
             ->orderBy('c.component_id')
             ->get();
+    }
+
+    /**
+     * The records the leaf cutouts are drawn from (leaf-comparison.tsx), one per leaf of leavesForPlant(),
+     * largest measured area first: the leaf's own measurement, its sheet's country / region / locality
+     * and its polygon, scale and image frame. Shared by the species page and the species compare page.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function leafRecords(Collection $leaves): array
+    {
+        $label = fn ($leaf, string $field) => trim((string) $leaf->{$field}) ?: null;
+        $polygons = ExtractJobComponent::whereIn('component_id', $leaves->pluck('component_id'))
+            ->get(['component_id', 'polygon'])
+            ->mapWithKeys(fn ($component) => [$component->component_id => $component->polygon]);
+
+        return $leaves->map(fn ($leaf) => [
+            'component_id' => (int) $leaf->component_id,
+            'sheet_id' => (int) $leaf->sheet_id,
+            'component_type' => $leaf->component_type,
+            'country' => $label($leaf, 'country'),
+            'region' => $label($leaf, 'region'),
+            'locality' => $leaf->locality,
+            'collection_year' => $leaf->collection_date ? Carbon::parse($leaf->collection_date)->year : null,
+            // Herbascan's mask-based measurement; null when the leaf has none (it is shown, not counted)
+            'measured' => $leaf->measurement_id !== null,
+            // measured area over the area of the drawn outline: far from 1 where the outline is only part of the mask
+            'outline_ratio' => $leaf->area !== null && (float) $leaf->outline_area > 0 ? round((float) $leaf->area / (float) $leaf->outline_area, 2) : null,
+            'area_cm2' => $leaf->area === null ? null : (float) $leaf->area,
+            'perimeter_cm' => $leaf->perimeter === null ? null : (float) $leaf->perimeter,
+            'aspect_ratio' => $leaf->aspect_ratio === null ? null : (float) $leaf->aspect_ratio,
+            'review_status' => $leaf->review_status,
+            'polygon' => $polygons[$leaf->component_id] ?? null,
+            'image_url' => route('segmentation.review.image', ['externalJobId' => $leaf->external_job_id, 'imageId' => $leaf->image_id], false),
+            'frame_width' => $leaf->analysis_width === null ? null : (int) $leaf->analysis_width,
+            'frame_height' => $leaf->analysis_height === null ? null : (int) $leaf->analysis_height,
+            'px_per_cm' => $leaf->px_per_cm === null ? null : (float) $leaf->px_per_cm,
+        ])->sortByDesc(fn ($leaf) => $leaf['area_cm2'] ?? -1)->values()->all();
     }
 
     /**
