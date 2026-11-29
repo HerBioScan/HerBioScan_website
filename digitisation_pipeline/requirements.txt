@@ -1,4 +1,4 @@
-﻿--extra-index-url https://download.pytorch.org/whl/cu128
+--extra-index-url https://download.pytorch.org/whl/cu128
 accelerate==1.13.0
 annotated-doc==0.0.4
 annotated-types==0.7.0
@@ -98,7 +98,7 @@ threadpoolctl==3.6.0
 tokenizers==0.22.2
 torch==2.8.0+cu128
 torchaudio==2.8.0+cu128
-torchvision==0.23.0+cu128
+torchvision==0.29.2
 tqdm==4.67.3
 transformers==5.10.0
 typer==0.24.1
