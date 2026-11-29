@@ -12,6 +12,7 @@ import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { LoadingIndicator, LoadingSkeleton } from '@/components/loading-indicator';
 import { CollectionDatePicker } from '@/components/CollectionDatePicker';
+import { CountryPicker } from '@/components/CountryPicker';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { BackLink } from '@/components/back-link';
@@ -3377,6 +3378,17 @@ export default function Digitisation1() {
                                                           // type, so typing a full date here would tempt
                                                           // a guessed day/month into looking observed).
                                                           <CollectionDatePicker
+                                                              idPrefix={`ocr-field-${fieldKey}`}
+                                                              value={fieldValue}
+                                                              onChange={(value) =>
+                                                                  handleFieldValueChange(fieldKey, value)
+                                                              }
+                                                          />
+                                                      ) : fieldKey === 'country' ? (
+                                                          // Searchable, constrained to Asia - see
+                                                          // CountryPicker.tsx for why a plain text
+                                                          // input isn't used here anymore.
+                                                          <CountryPicker
                                                               idPrefix={`ocr-field-${fieldKey}`}
                                                               value={fieldValue}
                                                               onChange={(value) =>

@@ -177,8 +177,8 @@ class DigitisationController extends Controller
 
             $herbascanStatus = strtolower((string) ($job->status ?? 'pending'));
             $ocrStatus = strtolower((string) ($job->ocr_status ?? 'pending'));
-            $herbascanTerminal = in_array($herbascanStatus, ['completed', 'failed'], true);
-            $ocrTerminal = in_array($ocrStatus, ['completed', 'failed'], true);
+            $herbascanTerminal = in_array($herbascanStatus, ['completed', 'failed', 'skipped'], true);
+            $ocrTerminal = in_array($ocrStatus, ['completed', 'failed', 'skipped'], true);
 
             // A job is "pending review" when IQC is done but the batch has not
             // yet been submitted to OCR/Herbascan (no ocr_status set yet).
