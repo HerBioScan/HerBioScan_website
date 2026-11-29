@@ -15,7 +15,7 @@ use Inertia\Inertia;
  * Measured block: Herbascan's mask-based plant_measurements of the species' whole leaves (the same
  * source and statistics as the leaf comparison on /species/{id}), optionally restricted to sheets of
  * ?region[]=... Cutouts: a few whole leaves near the species' median area, one per sheet. Descriptions
- * block (config features.species_descriptions, off by default): the species' recorded characters from
+ * block (config features.species_descriptions, on by default): the species' recorded characters from
  * species_attributes; these are literature data, never measured.
  */
 class SpeciesCompareController extends Controller

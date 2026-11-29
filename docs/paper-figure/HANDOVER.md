@@ -42,7 +42,7 @@ To commit only your own paths without disturbing the user's index, build commits
    - Consequence for the figure lists: 15 of Panel B's 20 sheets and 23 of Panel C's 32 are flagged, so the map hides most of their pins.
 2. **Commit split:** `feat(sheets)` for the rule, a separate `docs` commit.
 3. **Panel C geography: Bornean specimens only.** *D. confertus* has no Peninsular sheet, so Panel C compares Bornean *D. oblongifolius* with *D. confertus*: `/species/compare?a=45&b=12&region[]=Sarawak&region[]=Sabah&region[]=Kalimantan`.
-4. **`SPECIES_DESCRIPTIONS_ENABLED` stays `false`** (the "From species descriptions" block of `/species/compare`) until the source of `database/data/ground_truth.json` is confirmed.
+4. **`SPECIES_DESCRIPTIONS_ENABLED` is now on** (default `true` in `config/features.php`; the "From species descriptions" block of `/species/compare`). Source confirmed 2026-11-29 by the user, passed on from Natalie: the traits in `database/data/ground_truth.json` come from the Sarawak gazetteer. The exact reference (title, authors, year) is still to be added; cite it in the figure caption.
 
 ## What is built (by feature)
 
@@ -84,7 +84,7 @@ To commit only your own paths without disturbing the user's index, build commits
 - **Cutouts can be wrong.** A tape-split leaf's cutout is only a fragment (badge "Outline ≠ mask"). One *D. borneensis* cutout (sheet #524) is a pale rectangle, not a leaf, yet "confirmed". Check cutouts by eye.
 - **Thin real data.** The real jobs hold 63 whole leaves in 30 jobs; the *D. borneensis* Malaysia vs Indonesia comparison rests on one specimen per country. Real sheets often have no country or region from OCR; the comparison needs region or country values, which `figure:link-sheets` supplies.
 - **Two sets of numbers (resolved).** Species tiles and the leaf comparison now both use `plant_measurements`. Earlier numbers quoted from component geometry (for example *D. borneensis* area 19.9 ± 9.1) are superseded.
-- **Provenance.** Sheets come from GBIF downloads `0021433-260806074905277` (DOI 10.15468/dl.crk276, preserved specimens, 6,639 records) and `0020069-260806074905277` (DOI 10.15468/dl.xrz593); the link to `mock_data/herbarium_sheets.json` is inferred (field photos = 414 records). The trait file `database/data/ground_truth.json` has **no recorded source** (single commit `f24dde1`, NatalieRobert, 2026-10-13); do not cite a monograph for it unless the author confirms. Centroids: CoordinateCleaner `countryref` (see `database/data/centroids/README.md`).
+- **Provenance.** Sheets come from GBIF downloads `0021433-260806074905277` (DOI 10.15468/dl.crk276, preserved specimens, 6,639 records) and `0020069-260806074905277` (DOI 10.15468/dl.xrz593); the link to `mock_data/herbarium_sheets.json` is inferred (field photos = 414 records). The trait file `database/data/ground_truth.json` has no source recorded in the repo (single commit `f24dde1`, NatalieRobert, 2026-10-13); per Natalie it comes from the Sarawak gazetteer. Add the exact reference before citing it. Centroids: CoordinateCleaner `countryref` (see `database/data/centroids/README.md`).
 
 ## Database and environment
 

@@ -59,6 +59,7 @@ beforeEach(function () {
 });
 
 it('compares two species by their mask-based whole-leaf statistics, with n leaves and n sheets', function () {
+    config(['features.species_descriptions' => false]);
     $props = cpGet("?a={$this->a->plant_id}&b={$this->b->plant_id}")->assertOk()->inertiaProps();
 
     expect($props['problem'])->toBeNull()

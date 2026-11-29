@@ -259,11 +259,11 @@ Image URL pattern: `https://s3.amazonaws.com/huhspecimenimages/JPG/<barcode>.jpg
 The World Flora Online Plant List (June 2026) was used for name cross-checking (commit `493609c`).
 
 **Trait data (`database/data/ground_truth.json`)**
-The source could not be determined.
+Source: the Sarawak gazetteer, per NatalieRobert (relayed by the user on 2026-11-29). The exact reference is still to be added. The repo itself records no source:
 - It entered in a single commit, `f24dde1` (NatalieRobert, 2026-10-13, "feat : apply attribute filter on gallery page — seed the species level attribute"). Later commits are only a revert and a re-merge.
 - No commit message, README, importer docblock, doc or script names a source or a generating process.
 - The file has no metadata: just 55 attributes and multi-hot vectors for 38 species.
 - Two species names are misspelled ("eurynchus", "grandifloras"), and some species have empty categories. A blank therefore means "not recorded", not "absent".
 - The name and encoding suggest an ML labelling set, but nothing in `ai_service_identification` uses it.
 
-Do not cite a monograph for it unless the author confirms one. Ask NatalieRobert, or re-derive the traits from a source you can cite.
+Cite the Sarawak gazetteer once the exact reference is known.
