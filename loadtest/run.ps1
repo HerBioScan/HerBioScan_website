@@ -2,9 +2,11 @@
 # Usage: .\loadtest\run.ps1 -Scenario smoke
 #        .\loadtest\run.ps1 -Scenario read_const -Rate 30 -Duration 5m -Label redis
 param(
-    [Parameter(Mandatory)][ValidateSet('smoke', 'read_ramp', 'read_const', 'identify', 'digitise', 'soak')]
+    [Parameter(Mandatory)][ValidateSet('smoke', 'read_ramp', 'read_const', 'identify', 'digitise', 'soak', 'users')]
     [string]$Scenario,
     [int]$Rate = 20,
+    [int]$Users = 100,                              # users: peak concurrent users (5 steps)
+    [int]$IdentifyPct = 1,                          # users: % of actions that submit an identification
     [int]$Vus = 0,                                  # identify peak VUs (default 5)
     [string]$Duration = '',
     [string]$Fixture = '',                          # file in loadtest/fixtures; default per scenario
@@ -32,6 +34,12 @@ $sampler = Start-Job -ArgumentList $statsCsv -ScriptBlock {
 }
 
 $envArgs = @('-e', "SCENARIO=$Scenario", '-e', "RATE=$Rate", '-e', "BASE_URL=$BaseUrl", '-e', "RUN_TAG=k6-$ts")
+if ($Scenario -eq 'users') {
+    $envArgs += @('-e', "USERS=$Users", '-e', "IDENT_PCT=$IdentifyPct")
+    docker compose cp "$PSScriptRoot/seed-users.php" app:/tmp/seed-users.php
+    docker compose exec -T app php /tmp/seed-users.php $Users
+    if ($LASTEXITCODE) { throw 'seed-users failed' }
+}
 if ($Duration) { $envArgs += @('-e', "DURATION=$Duration") }
 if ($Vus) { $envArgs += @('-e', "VUS=$Vus") }
 if ($Fixture) { $envArgs += @('-e', "FIXTURE=$Fixture") }
@@ -50,4 +58,5 @@ Write-Host "k6 exit code: $code  (0 = thresholds passed)"
 Write-Host "summary: loadtest/results/summary-$name.json"
 Write-Host "stats:   loadtest/results/stats-$name.csv"
 Write-Host "Cleanup test data afterwards: see loadtest/README.md"
+if ($Scenario -eq 'users') { Write-Host "Remove test accounts: docker compose exec -T app php /tmp/seed-users.php clean" }
 exit $code

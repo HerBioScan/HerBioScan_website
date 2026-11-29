@@ -1,8 +1,9 @@
 // k6 load test for the HerbaScan Docker stack. See loadtest/README.md.
-// Run via loadtest/run.ps1 -Scenario smoke|read_ramp|read_const|identify|digitise|soak
+// Run via loadtest/run.ps1 -Scenario smoke|read_ramp|read_const|identify|digitise|soak|users
 import http from 'k6/http';
 import { check, sleep, group } from 'k6';
 import { Counter, Trend, Rate } from 'k6/metrics';
+import exec from 'k6/execution';
 
 const BASE = __ENV.BASE_URL || 'http://app:8000';
 const EMAIL = __ENV.USER_EMAIL || 'test@example.com';
@@ -10,6 +11,8 @@ const PASSWORD = __ENV.USER_PASSWORD || '1234';
 const SCENARIO = __ENV.SCENARIO || 'smoke';
 const RATE = Number(__ENV.RATE || 20); // req/s for read_const and soak read share
 const VUS = Number(__ENV.VUS || 5); // peak VUs for the identify scenario
+const USERS = Number(__ENV.USERS || 100); // peak concurrent users for the `users` scenario
+const IDENT_PCT = Number(__ENV.IDENT_PCT || 1); // % of user actions that submit an identification
 const POLL_TIMEOUT_S = Number(__ENV.POLL_TIMEOUT_S || 120);
 const DIGITISE_TIMEOUT_S = Number(__ENV.DIGITISE_TIMEOUT_S || 600);
 const RUN_TAG = __ENV.RUN_TAG || `k6-${Date.now()}`;
@@ -26,6 +29,7 @@ const identifyE2e = new Trend('identify_e2e_ms', true);
 const identifyDone = new Rate('identify_completed');
 const digitiseStage = new Trend('digitise_stage_ms', true);
 const digitiseIqcCc = new Rate('digitise_iqc_cc_reached');
+const loginOk = new Rate('user_login_ok');
 
 // 429 is a measured result (per-user throttle), not an error.
 http.setResponseCallback(http.expectedStatuses({ min: 200, max: 399 }, 429));
@@ -33,6 +37,16 @@ http.setResponseCallback(http.expectedStatuses({ min: 200, max: 399 }, 429));
 // ---------- scenarios ----------
 const readStages = [5, 10, 20, 40, 60, 80, 100, 150, 200].map((t) => ({ target: t, duration: '1m' }));
 const ramp = (exec, stages) => ({ executor: 'ramping-vus', exec, startVUs: 0, stages, gracefulRampDown: '30s' });
+
+// users: 5 steps of 1 min ramp + 2 min hold; every request is tagged with the step's user count (lvl) so the
+// summary shows latency per concurrency level.
+const STEPS = 5, RAMP_MS = Number(__ENV.RAMP_S || 60) * 1000, HOLD_MS = Number(__ENV.HOLD_S || 120) * 1000;
+const levelTargets = Array.from({ length: STEPS }, (_, i) => Math.round((USERS * (i + 1)) / STEPS));
+const userStages = levelTargets.flatMap((t) => [
+  { target: t, duration: `${RAMP_MS / 1000}s` }, { target: t, duration: `${HOLD_MS / 1000}s` },
+]);
+const currentLevel = () =>
+  String(levelTargets[Math.min(STEPS - 1, Math.floor((Date.now() - exec.scenario.startTime) / (RAMP_MS + HOLD_MS)))]);
 
 const SCENARIOS = {
   smoke: {
@@ -59,6 +73,9 @@ const SCENARIOS = {
     digitise: ramp('digitise', [
       { target: 1, duration: '1m' }, { target: 3, duration: '3m' }, { target: 3, duration: '2m' },
     ]),
+  },
+  users: {
+    users: { executor: 'ramping-vus', exec: 'users', startVUs: 0, stages: userStages, gracefulRampDown: '30s' },
   },
   soak: {
     read: {
@@ -91,6 +108,11 @@ const THRESHOLDS = {
     'http_req_duration{ep:digitise_post}': ['p(95)<5000'],
     digitise_iqc_cc_reached: ['rate>0.95'],
   },
+  users: {
+    http_req_failed: [{ threshold: 'rate<0.01', abortOnFail: true, delayAbortEval: '1m' }],
+    'http_req_duration{ep:species}': ['p(95)<1000'],
+    user_login_ok: ['rate>0.99'],
+  },
   soak: {
     http_req_failed: ['rate<0.01'],
     'http_req_duration{ep:species}': ['p(95)<1000'],
@@ -103,6 +125,10 @@ const THRESHOLDS = {
 const PER_EP = {};
 for (const ep of ['up', 'species', 'species_detail', 'home_data', 'stats_data', 'herbarium_sheets', 'labels']) {
   PER_EP[`http_req_duration{ep:${ep}}`] = ['max>=0'];
+}
+
+if (SCENARIO === 'users') {
+  for (const t of levelTargets) PER_EP[`http_req_duration{lvl:${t}}`] = ['max>=0'];
 }
 
 export const options = {
@@ -278,4 +304,44 @@ export function smoke(data) {
     }
   });
   group('identify', () => { check(null, { 'identify completed': () => runIdentify() }); });
+}
+
+// ---------- users: N distinct logged-in people, each with own account + session + think time ----------
+// Accounts k6user1..N@loadtest.local come from loadtest/seed-users.php (run.ps1 -Scenario users does it).
+// Login is throttled 5/min per IP, so each VU logs in from its own X-Forwarded-For (works because
+// TRUSTED_PROXIES=*). This also makes the login (bcrypt) cost part of the ramp, as it would be for real users.
+let loggedIn = false;
+function userLogin() {
+  http.get(`${BASE}/login`, { tags: { ep: 'login_page' } });
+  const res = http.post(`${BASE}/login`, JSON.stringify({ email: `k6user${__VU}@loadtest.local`, password: '1234' }), {
+    headers: {
+      'Content-Type': 'application/json', Accept: 'application/json',
+      'X-XSRF-TOKEN': xsrf(http.cookieJar()),
+      'X-Forwarded-For': `10.1.${Math.floor(__VU / 250)}.${(__VU % 250) + 1}`,
+    },
+    redirects: 0, tags: { ep: 'login' },
+  });
+  note429(res);
+  loggedIn = res.status === 302 || res.status === 200;
+  loginOk.add(loggedIn);
+}
+
+const USER_MIX = READ_MIX.filter((r) => r[1] !== 'up'); // real people don't poll /up
+const USER_TOTAL = USER_MIX.reduce((a, r) => a + r[0], 0);
+
+export function users(data) {
+  if (!loggedIn) { userLogin(); if (!loggedIn) { sleep(5); return; } }
+  if (Math.random() * 100 < IDENT_PCT) {
+    runIdentify();
+  } else {
+    let n = Math.random() * USER_TOTAL;
+    const [, ep, build] = USER_MIX.find((r) => (n -= r[0]) < 0) || USER_MIX[0];
+    const path = build(data);
+    const res = http.get(`${BASE}${path}`, { tags: { ep, lvl: currentLevel() } });
+    note429(res);
+    const redirected = res.url.replace(BASE, '') !== path;
+    if (redirected) { redirectedReads.add(1); loggedIn = false; } // session bounced: log in again
+    check(res, { [`${ep} 200, no redirect`]: (r) => (r.status === 200 && !redirected) || r.status === 429 });
+  }
+  sleep(3 + Math.random() * 5); // think time, avg 5.5 s
 }

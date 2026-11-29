@@ -13,6 +13,7 @@ Run date: 2026-11-19. Tool: k6 1.0.0 in Docker, scripts in `loadtest/`. Target: 
 | 5 | The identify worker saturates at about 0.4 jobs/s | 5 VUs -> 0.35/s, 15 VUs -> 0.41/s | Medium |
 | 6 | Large uploads make `queue-identification` restart repeatedly | 17 restarts in 7 min (16.5 MB scan) vs 4 in 26 min (140 KB image) | Medium |
 | 7 | No healthchecks on the Laravel containers; crash loops are silent | the 60+ restart loop was found only by inspecting the container | Low |
+| 8 | 300 concurrent users on Redis: 0% failed requests, p95 337 ms at 300 users; identify e2e p95 41 s | `users` run, 2026-11-29 | Info |
 
 Not found: errors under load (0% failed requests in every read run), memory growth in `app`, or any 429 from the per-user throttle (never reached).
 
@@ -26,6 +27,7 @@ Not found: errors under load (0% failed requests in every read run), memory grow
 | `digitise` | 1 -> 3 VUs, 16.5 MB real scan, stops after IQC + colour correction | 10/10 finished iterations OK; 2 more jobs lost |
 | `soak` (valid run) | 30 min: 32 req/s reads + 1 identify VU + 1 digitise VU | reads 0% errors; `species` p95 1.79 s (threshold 1 s failed); identify 307/307; digitise 16/18 (threshold 95% failed) |
 | `read_ramp` + steps on Redis | same as above with sessions and cache on Redis | ceiling about 120 req/s; p95 122 / 125 / 131 ms at 30 / 45 / 60 req/s |
+| `users` (2026-11-29, Redis) | 300 distinct logged-in users in 5 steps, 15 min, 3-8 s think time, 1% of actions identify | 0% failed of 29,574 requests; p95 126 / 132 / 208 / 255 / 337 ms at 60 / 120 / 180 / 240 / 300 users; limit not reached |
 
 Ceilings are derived from served-versus-offered request counts of one ramp each, not measured per step. Each configuration was run once. The database steps and the Redis steps were run at different times on the same host.
 
@@ -82,11 +84,30 @@ Recommendations:
 
 None of the Laravel containers has a healthcheck, and a crash loop with 60+ restarts raised no alert. Add healthchecks and alert on `RestartCount` growth.
 
+### 8. Concurrent users: 300 reached with no failures (2026-11-29)
+
+Scenario `users -Users 300`, Redis sessions and cache, rebuilt images, freshly reseeded database. Each virtual user has its own account and session, logs in once, then does one random page or data request every 3-8 s (about 0.2 req/s each); 1% of actions submit an identification.
+
+| Concurrent users | p95 (all requests) | Worst request |
+|---|---|---|
+| 60 | 126 ms | 345 ms |
+| 120 | 132 ms | 431 ms |
+| 180 | 208 ms | 317 ms |
+| 240 | 255 ms | 668 ms |
+| 300 | 337 ms | 835 ms |
+
+- 29,574 requests (31.8 req/s average), 0% failed, 0 redirects to login, 300 of 300 logins OK. `species` p95 205 ms against the 1 s threshold.
+- Peaks: `app` 314% CPU (4 workers), `pgsql` 184%, `redis` 34%; `app` memory flat at 138 MiB.
+- Identification: 251 of 251 completed, but end-to-end avg 19.4 s, p95 41.4 s, max 49.1 s. The single worker (about 0.4 jobs/s) is what limits users who submit, not page reads.
+- The ceiling was not reached; p95 was still rising slowly. At about 5.5 s per action, 300 users is about 55 req/s offered, below the 120 req/s Redis ceiling in finding 3 and 4. Run `-Users 600` to find it.
+- `queue-identification` showed 11 restarts and `queue-default` 8 when checked after the run. I read the counters only after the run, so I cannot say how many happened during it; `queue-default` also ran earlier without Redis available. Cause not investigated (see finding 6).
+- Single run. Browser static assets, websockets and digitisation uploads are not modelled. Logins used a different `X-Forwarded-For` per user to pass the 5/min per-IP login throttle, which depends on `TRUSTED_PROXIES=*`.
+
 ## Not covered
 
 - OCR and HerbaScan. They run only after a user submits an accepted batch, which publishes sheets into the catalogue, so I stopped digitisation after IQC and colour correction.
 - Reverb (WebSockets), mobile scan, annotations, registration, admin pages, and the login throttle (5/min).
-- Multiple users. Everything used one account, so per-user throttles (120/min) were never reached.
+- Multiple users in the 11-19 runs: everything used one account, so per-user throttles (120/min) were never reached. The `users` scenario (finding 8) added distinct accounts, but at a human pace, so those throttles were still not reached.
 - The unexplained stalls: during both soaks every endpoint had worst-case latency of 13-20 s. I did not trace the cause.
 - A Redis soak. I expect it to behave like the database soak for the colour-correction and identify issues.
 - Production hardware. Numbers are for this host under Docker Desktop and will differ elsewhere.
@@ -100,6 +121,7 @@ None of the Laravel containers has a healthcheck, and a crash loop with 60+ rest
 .\loadtest\run.ps1 -Scenario identify -Vus 15
 .\loadtest\run.ps1 -Scenario digitise      # needs loadtest/fixtures/scan_large.jpg (git-ignored)
 .\loadtest\run.ps1 -Scenario soak -Rate 40 -Duration 30m
+.\loadtest\run.ps1 -Scenario users -Users 300 -Label redis   # ~15 min; remove test accounts afterwards (README)
 ```
 
 `loadtest/README.md` has cleanup SQL and the full results table. Two pitfalls found while building the harness are fixed in `herbascan.js`: k6 resets the cookie jar every iteration by default (`noCookiesReset: true` keeps the session), and the identify scenario must use the small image, not the scan.
