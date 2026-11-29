@@ -69,9 +69,12 @@ export interface LeafComparisonData {
     // the secondary filter: only the leaves of sheets from this country
     country: string | null;
     partial: boolean;
+    // false (default): each group's grid is up to 4 representative whole leaves; true: every leaf
+    show_all: boolean;
     options: Record<'country' | 'region', ComparisonOption[]>;
     selected: string[];
-    groups: { value: string; stats: ComparisonStats; leaves: ComparisonLeaf[] }[];
+    // leaves: the grid; total: every leaf of the group (the statistics are over these, not over the grid)
+    groups: { value: string; stats: ComparisonStats; leaves: ComparisonLeaf[]; total: number }[];
 }
 
 // Longest side of the largest cutout, in CSS px; every other leaf follows from the shared scale.
@@ -413,6 +416,11 @@ export function LeafComparison({ data, verifiedOnly, onToggleVerified }: { data:
             if (data.partial) params.delete('partial');
             else params.set('partial', '1');
         });
+    const toggleShowAll = () =>
+        navigate((params) => {
+            if (data.show_all) params.delete('all');
+            else params.set('all', '1');
+        });
 
     // One scale for every cutout on the page, so the two columns can be compared by eye.
     const all = data.groups.flatMap((group) => group.leaves);
@@ -482,9 +490,15 @@ export function LeafComparison({ data, verifiedOnly, onToggleVerified }: { data:
                                 ))}
                             </Select>
                         ))}
-                        <FilterPill $active={data.partial} onClick={togglePartial}>
-                            {t('speciesDetail.leafComparison.includePartial')}
+                        <FilterPill $active={data.show_all} onClick={toggleShowAll}>
+                            {t('speciesDetail.leafComparison.showAll')}
                         </FilterPill>
+                        {/* partial leaves are only ever listed in the all-leaves grid */}
+                        {data.show_all && (
+                            <FilterPill $active={data.partial} onClick={togglePartial}>
+                                {t('speciesDetail.leafComparison.includePartial')}
+                            </FilterPill>
+                        )}
                     </Controls>
 
                     {data.groups.length === 0 ? (
@@ -500,7 +514,7 @@ export function LeafComparison({ data, verifiedOnly, onToggleVerified }: { data:
                                             {group.leaves.length > 0 && <ScaleBar scale={scale} />}
                                         </ColumnHeader>
 
-                                        {group.leaves.length === 0 ? (
+                                        {group.total === 0 ? (
                                             <EmptyStateText>{t('speciesDetail.leafComparison.noGroupLeaves', { value: group.value })}</EmptyStateText>
                                         ) : (
                                             <>
@@ -551,6 +565,10 @@ export function LeafComparison({ data, verifiedOnly, onToggleVerified }: { data:
                                                     </Note>
                                                 )}
 
+                                                <Note>
+                                                    {t(data.show_all ? 'speciesDetail.leafComparison.allLeavesLabel' : 'speciesDetail.leafComparison.representativeLabel')}
+                                                </Note>
+                                                {!data.show_all && group.leaves.length === 0 && <Note>{t('speciesDetail.leafComparison.noRepresentative')}</Note>}
                                                 <LeafGrid>
                                                     {group.leaves.map((leaf) => (
                                                         <Card key={leaf.component_id}>

@@ -49,8 +49,15 @@ function cmpSheet(PlantSpecies $plant, ?string $country, array $leaves, ?string 
     return $sheet;
 }
 
-function comparison(string $query, PlantSpecies $plant): array
+/**
+ * The leaf comparison props of /species/{id}{$query}. The grid defaults to a few representative leaves; most
+ * tests here are about every leaf of a group, so they ask for ?all=1 unless $all is false.
+ */
+function comparison(string $query, PlantSpecies $plant, bool $all = true): array
 {
+    if ($all) {
+        $query .= ($query === '' ? '?' : '&').'all=1';
+    }
     $page = test()->actingAs(User::factory()->create())->get("/species/{$plant->plant_id}{$query}");
     $page->assertOk();
 
@@ -308,4 +315,113 @@ it('matches a measurement to its leaf by name within the job, never to a leaf of
 
     expect($leaves->firstWhere('sheet_id', $a->sheet_id)['area_cm2'])->toEqual(10)
         ->and($leaves->firstWhere('sheet_id', $b->sheet_id)['measured'])->toBeFalse();
+});
+
+// --- the default grid: up to 4 representative whole leaves (the species compare page's rule); ?all=1 lists every leaf
+
+/** A leaf whose outline matches its measurement, so it may be drawn as a representative one. */
+function cmpRep(float $area, array $more = []): array
+{
+    return ['area' => $area, 'outline' => $area] + $more;
+}
+
+it('shows up to four representative whole leaves per group by default: nearest the median area, one per specimen', function () {
+    $plant = PlantSpecies::create(['scientific_name' => 'Dipterocarpus oblongifolius']);
+    // two leaves on the first sheet, one on each of five more: the median of the seven is 50
+    $a = cmpSheet($plant, 'Malaysia', [cmpRep(10), cmpRep(49)], 'Sarawak');
+    $b = cmpSheet($plant, 'Malaysia', [cmpRep(50)], 'Sarawak');
+    $c = cmpSheet($plant, 'Malaysia', [cmpRep(52)], 'Sarawak');
+    cmpSheet($plant, 'Malaysia', [cmpRep(80)], 'Sarawak');
+    $e = cmpSheet($plant, 'Malaysia', [cmpRep(30)], 'Sarawak');
+    cmpSheet($plant, 'Malaysia', [cmpRep(100)], 'Sarawak');
+
+    $props = comparison('?compare_by=region&compare[]=Sarawak', $plant, false);
+    $group = $props['groups'][0];
+
+    expect($props['show_all'])->toBeFalse()
+        ->and($group['total'])->toBe(7)
+        ->and(array_column($group['leaves'], 'area_cm2'))->toEqual([52, 50, 49, 30]) // the nearest to 50, largest first
+        ->and(array_column($group['leaves'], 'sheet_id'))->toBe([$c->sheet_id, $b->sheet_id, $a->sheet_id, $e->sheet_id]) // one per sheet: 49, not also 10
+        ->and(count(array_unique(array_column($group['leaves'], 'sheet_id'))))->toBe(4);
+});
+
+it('lists every leaf, largest first, with ?all=1, and the group statistics are the same either way', function () {
+    $plant = PlantSpecies::create(['scientific_name' => 'Dipterocarpus oblongifolius']);
+    cmpSheet($plant, 'Malaysia', [cmpRep(10), cmpRep(49)], 'Sarawak');
+    foreach ([50, 52, 80, 30, 100] as $area) {
+        cmpSheet($plant, 'Malaysia', [cmpRep($area)], 'Sarawak');
+    }
+
+    $default = comparison('?compare_by=region&compare[]=Sarawak', $plant, false);
+    $all = comparison('?compare_by=region&compare[]=Sarawak', $plant);
+
+    expect($default['show_all'])->toBeFalse()
+        ->and($all['show_all'])->toBeTrue()
+        ->and($default['groups'][0]['leaves'])->toHaveCount(4)
+        ->and(array_column($all['groups'][0]['leaves'], 'area_cm2'))->toEqual([100, 80, 52, 50, 49, 30, 10])
+        ->and($all['groups'][0]['total'])->toBe(7)
+        // the statistics are over all seven leaves in both
+        ->and($default['groups'][0]['stats'])->toEqual($all['groups'][0]['stats'])
+        ->and($default['groups'][0]['stats'])->toMatchArray(['leaves' => 7, 'sheets' => 6])
+        ->and($default['groups'][0]['stats']['avg_area'])->toEqualWithDelta(53.0, 0.01);
+});
+
+it('picks the representative leaves of each group on its own median', function () {
+    $plant = PlantSpecies::create(['scientific_name' => 'Dipterocarpus oblongifolius']);
+    foreach ([10, 20, 30] as $area) {
+        cmpSheet($plant, 'Malaysia', [cmpRep($area)], 'Pahang');
+    }
+    foreach ([100, 200, 300] as $area) {
+        cmpSheet($plant, 'Malaysia', [cmpRep($area)], 'Sarawak');
+    }
+
+    [$pahang, $sarawak] = comparison('?compare_by=region&compare[]=Pahang&compare[]=Sarawak', $plant, false)['groups'];
+
+    expect(array_column($pahang['leaves'], 'area_cm2'))->toEqual([30, 20, 10])
+        ->and(array_column($sarawak['leaves'], 'area_cm2'))->toEqual([300, 200, 100])
+        ->and($pahang['stats']['avg_area'])->toEqual(20)
+        ->and($sarawak['stats']['avg_area'])->toEqual(200);
+});
+
+it('leaves out of the default grid a leaf whose outline is only part of its measurement, but keeps it in the statistics and in ?all=1', function () {
+    $plant = PlantSpecies::create(['scientific_name' => 'Dipterocarpus oblongifolius']);
+    // the tape-split leaf is the one at the median (50), but its outline covers a fifth of the measurement
+    cmpSheet($plant, 'Malaysia', [['area' => 50, 'outline' => 10, 'ratio' => 3.0]], 'Sarawak');
+    cmpSheet($plant, 'Malaysia', [cmpRep(20)], 'Sarawak');
+    cmpSheet($plant, 'Malaysia', [cmpRep(80)], 'Sarawak');
+
+    $default = comparison('?compare_by=region&compare[]=Sarawak', $plant, false)['groups'][0];
+    $all = comparison('?compare_by=region&compare[]=Sarawak', $plant)['groups'][0];
+
+    expect(array_column($default['leaves'], 'area_cm2'))->toEqual([80, 20])
+        ->and($default['stats']['leaves'])->toBe(3)
+        ->and($default['stats']['avg_area'])->toEqual(50)
+        ->and(array_column($all['leaves'], 'area_cm2'))->toEqual([80, 50, 20]);
+});
+
+it('has an empty default grid, with the group still counted, when no leaf qualifies', function () {
+    $plant = PlantSpecies::create(['scientific_name' => 'Dipterocarpus oblongifolius']);
+    cmpSheet($plant, 'Malaysia', [['area' => 10]], 'Sarawak');                          // outline drawn at half the measurement
+    cmpSheet($plant, 'Malaysia', [['area' => 30, 'no_measurement' => true]], 'Sarawak'); // no measurement
+
+    $group = comparison('?compare_by=region&compare[]=Sarawak', $plant, false)['groups'][0];
+
+    expect($group['leaves'])->toBe([])
+        ->and($group['total'])->toBe(2) // the page says "no representative leaf", not "no leaves"
+        ->and($group['stats'])->toMatchArray(['leaves' => 1, 'unmeasured' => 1]);
+
+    expect(comparison('?compare_by=region&compare[]=Sarawak', $plant)['groups'][0]['leaves'])->toHaveCount(2);
+});
+
+it('never puts a partial leaf in the default grid, even with ?partial=1, but still counts it', function () {
+    $plant = PlantSpecies::create(['scientific_name' => 'Dipterocarpus oblongifolius']);
+    cmpSheet($plant, 'Malaysia', [cmpRep(40), cmpRep(50, ['class' => 'leaf_partial'])], 'Sarawak');
+
+    $default = comparison('?compare_by=region&compare[]=Sarawak&partial=1', $plant, false)['groups'][0];
+    $all = comparison('?compare_by=region&compare[]=Sarawak&partial=1', $plant)['groups'][0];
+
+    expect(array_column($default['leaves'], 'component_type'))->toBe(['leaf_whole'])
+        ->and($default['stats'])->toMatchArray(['leaves' => 1, 'partial_leaves' => 1])
+        ->and($default['total'])->toBe(2)
+        ->and(array_column($all['leaves'], 'component_type'))->toBe(['leaf_partial', 'leaf_whole']);
 });

@@ -183,6 +183,38 @@ class PlantMeasurementAggregationService
         ])->sortByDesc(fn ($leaf) => $leaf['area_cm2'] ?? -1)->values()->all();
     }
 
+    /** Leaves that stand for a group (Panel B default grid, Panel C cutouts). */
+    public const REPRESENTATIVE_LEAVES = 4;
+
+    /** A leaf whose outline area is further than this from the measured area is only a fragment of the leaf. */
+    public const OUTLINE_TOLERANCE = 0.1;
+
+    /**
+     * Whole leaves that stand for a group of leaves from leavesForPlant(): measured, drawable, outline
+     * matching the mask, the ones nearest the group's median measured area (mask-based), at most one per
+     * sheet (specimen), up to $limit, largest first. The median is over every measured whole leaf of the
+     * group, not only the drawable ones. Used by the species compare page and the leaf comparison's
+     * default grid; the group statistics never use it.
+     *
+     * @return Collection<int, object>
+     */
+    public function representativeLeaves(Collection $leaves, int $limit = self::REPRESENTATIVE_LEAVES): Collection
+    {
+        $measured = $leaves->where('component_type', 'leaf_whole')->whereNotNull('measurement_id')->whereNotNull('area');
+        if ($measured->isEmpty()) {
+            return collect();
+        }
+        $median = (float) $measured->pluck('area')->map(fn ($area) => (float) $area)->median();
+
+        return $measured
+            ->filter(fn ($leaf) => (float) $leaf->outline_area > 0 && abs((float) $leaf->area / (float) $leaf->outline_area - 1) <= self::OUTLINE_TOLERANCE)
+            ->sortBy(fn ($leaf) => abs((float) $leaf->area - $median))
+            ->unique('sheet_id')
+            ->take($limit)
+            ->sortByDesc(fn ($leaf) => (float) $leaf->area)
+            ->values();
+    }
+
     /**
      * n, mean, SD, min and max of a group of leaves from leavesForPlant(), whole leaves only; partial
      * leaves are only counted. Same statistics, rounding and SD rule as the species averages. A leaf with

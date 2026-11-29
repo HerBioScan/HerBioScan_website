@@ -407,8 +407,10 @@ class SpeciesController extends Controller
      * (?compare_by=region|country; region when any sheet has one), at most two groups side by side
      * (?compare[]=Peninsular Malaysia&compare[]=Sarawak; the two with most whole leaves when none is
      * given). ?country=Malaysia keeps only the leaves of sheets from that country, which is what lets two
-     * regions of one country be compared. Whole leaves only unless ?partial=1, which adds partial leaves
-     * as cutouts (still never averaged). The numbers are Herbascan's mask-based measurements
+     * regions of one country be compared. The grid of each group shows up to 4 representative whole leaves
+     * (nearest the group's median mask-based area, one per sheet, the rule of the species compare page)
+     * unless ?all=1, which lists every leaf, largest first; ?partial=1 then adds partial leaves (still
+     * never averaged). The group statistics are over every leaf either way. The numbers are Herbascan's mask-based measurements
      * (plant_measurements), the polygon only draws the leaf; a leaf with no measurement is listed but left
      * out of the statistics. Each leaf is the leaf of its own image, so it carries that
      * sheet's region, locality and id; each group carries its statistics and the leaf records, with the
@@ -419,6 +421,7 @@ class SpeciesController extends Controller
     private function leafComparison(Request $request, int $plantId, bool $verified): array
     {
         $partial = $request->boolean('partial');
+        $showAll = $request->boolean('all');
         $allLeaves = $this->measurements->leavesForPlant($plantId, $verified, $partial);
         $label = fn ($leaf, string $field) => trim((string) $leaf->{$field}) ?: null;
         // every value of a field with its whole-leaf and sheet counts, biggest first
@@ -455,13 +458,16 @@ class SpeciesController extends Controller
             $selected = collect($choosable)->pluck('value')->take(2);
         }
 
-        $groups = $selected->map(function (string $value) use ($leaves, $by, $label) {
+        $groups = $selected->map(function (string $value) use ($leaves, $by, $label, $showAll) {
             $inGroup = $leaves->filter(fn ($leaf) => $label($leaf, $by) === $value)->values();
 
             return [
                 'value' => $value,
+                // always over every leaf of the group, whatever the grid shows
                 'stats' => $this->measurements->groupStatistics($inGroup),
-                'leaves' => $this->measurements->leafRecords($inGroup),
+                // the grid: up to 4 representative whole leaves, or every leaf with ?all=1
+                'leaves' => $this->measurements->leafRecords($showAll ? $inGroup : $this->measurements->representativeLeaves($inGroup)),
+                'total' => $inGroup->count(),
             ];
         })->all();
 
@@ -469,6 +475,7 @@ class SpeciesController extends Controller
             'by' => $by,
             'country' => $country,
             'partial' => $partial,
+            'show_all' => $showAll,
             'options' => $options,
             'selected' => $selected->all(),
             'groups' => $groups,

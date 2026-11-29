@@ -20,12 +20,6 @@ use Inertia\Inertia;
  */
 class SpeciesCompareController extends Controller
 {
-    /** Cutouts shown per species. */
-    private const CUTOUTS = 4;
-
-    /** A cutout whose outline area is further than this from the measured area is only a fragment of the leaf. */
-    private const OUTLINE_TOLERANCE = 0.1;
-
     public function __construct(private PlantMeasurementAggregationService $measurements) {}
 
     public function show(Request $request)
@@ -61,7 +55,7 @@ class SpeciesCompareController extends Controller
                 'plant_id' => $plant->plant_id,
                 'scientific_name' => $plant->scientific_name,
                 'stats' => $this->measurements->groupStatistics($leaves),
-                'leaves' => $this->measurements->leafRecords($this->representative($leaves)),
+                'leaves' => $this->measurements->leafRecords($this->measurements->representativeLeaves($leaves)),
             ];
         })->all();
 
@@ -107,27 +101,6 @@ class SpeciesCompareController extends Controller
         uasort($counts, fn ($x, $y) => array_sum($y) <=> array_sum($x));
 
         return collect($counts)->map(fn ($leaves, $value) => ['value' => (string) $value, 'leaves' => $leaves])->values()->all();
-    }
-
-    /**
-     * Whole leaves that stand for the species: measured, drawable, outline matching the mask, the ones
-     * nearest the median area, one per sheet. Shown largest first.
-     */
-    private function representative(Collection $leaves): Collection
-    {
-        $measured = $leaves->where('component_type', 'leaf_whole')->whereNotNull('measurement_id')->whereNotNull('area');
-        if ($measured->isEmpty()) {
-            return collect();
-        }
-        $median = (float) $measured->pluck('area')->map(fn ($area) => (float) $area)->median();
-
-        return $measured
-            ->filter(fn ($leaf) => (float) $leaf->outline_area > 0 && abs((float) $leaf->area / (float) $leaf->outline_area - 1) <= self::OUTLINE_TOLERANCE)
-            ->sortBy(fn ($leaf) => abs((float) $leaf->area - $median))
-            ->unique('sheet_id')
-            ->take(self::CUTOUTS)
-            ->sortByDesc(fn ($leaf) => (float) $leaf->area)
-            ->values();
     }
 
     /**
