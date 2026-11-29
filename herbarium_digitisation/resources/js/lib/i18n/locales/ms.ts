@@ -15,6 +15,7 @@ export const ms: Dictionary = {
         removePhoto: 'Buang Foto',
         guest: 'Tetamu',
         notLoggedIn: 'TIDAK LOG MASUK',
+        loading: 'Memuatkan…',
         backTo: 'Kembali ke {{page}}',
         speciesDetails: 'Butiran Spesies',
         specimenDetails: 'Butiran Spesimen',
@@ -496,6 +497,7 @@ export const ms: Dictionary = {
     distribution: {
         species: 'Spesies',
         noModels: 'Belum ada model taburan yang diterbitkan.',
+        loadError: 'Gagal memuatkan data taburan.',
         climateScenario: 'Senario Iklim',
         currentClimate: 'Iklim semasa',
         futureProjection: 'Unjuran masa depan',
@@ -710,6 +712,8 @@ export const ms: Dictionary = {
         title: 'Sejarah Pengecaman',
         subtitle: 'Semua spesimen yang dimuat naik dan status pemprosesan',
         loading: 'Memuatkan kerja...',
+        loadFailed: 'Gagal memuatkan kerja.',
+        tryAgain: 'Cuba lagi',
         empty: 'Tiada kerja pengecaman ditemui. Muat naik imej untuk bermula.',
         filters: {
             all: 'Semua',

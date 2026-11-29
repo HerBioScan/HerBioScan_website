@@ -4,6 +4,7 @@ import { router } from '@inertiajs/react';
 import { currentLocation } from '@/lib/backNavigation';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LoadingIndicator, LoadingSkeleton } from '@/components/loading-indicator';
 import { Pagination } from '@/components/pagination';
 import axios from 'axios';
 import {
@@ -175,21 +176,8 @@ const ChartTitle = styled.h3`
     }
 `;
 
-const Skeleton = styled.div`
-    height: 220px;
-    border-radius: 8px;
-    background: ${(p) => p.theme.background};
-    animation: pulse 1.4s ease-in-out infinite;
-    @keyframes pulse {
-        0%,
-        100% {
-            opacity: 1;
-        }
-        50% {
-            opacity: 0.4;
-        }
-    }
-`;
+// Chart placeholder while data loads: the shared skeleton at chart height.
+const Skeleton = styled(LoadingSkeleton).attrs({ $height: '220px', $radius: '8px' })``;
 
 const TableWrapper = styled.div`
     overflow-x: auto;
@@ -1687,7 +1675,7 @@ export default function StatsPage() {
                                                 padding: '2rem',
                                             }}
                                         >
-                                            {t('stats.table.loading')}
+                                            <LoadingIndicator variant="inline" label={t('stats.table.loading')} />
                                         </Td>
                                     </tr>
                                 ) : tableData.length === 0 ? (

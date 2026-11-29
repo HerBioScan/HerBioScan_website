@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMap } from 'react-leaflet';
 import SuitabilityMapLayer, {
+    LayerStatus,
     SuitabilityDistribution,
     colorForChange,
     loadGeoRaster,
@@ -21,19 +22,29 @@ export function ChangeMapLayer({
     scenarioUrl,
     opacity = 0.85,
     landMasked,
+    onStatus,
 }: {
     currentUrl: string | null;
     scenarioUrl: string | null;
     opacity?: number;
     landMasked?: boolean;
+    onStatus?: (status: LayerStatus) => void;
 }) {
     const map = useMap();
     const layerRef = useRef<any>(null);
     const requestIdRef = useRef(0);
+    const statusRef = useRef(onStatus);
+    useEffect(() => {
+        statusRef.current = onStatus;
+    });
 
     useEffect(() => {
-        if (!currentUrl || !scenarioUrl) return;
         const requestId = ++requestIdRef.current;
+        if (!currentUrl || !scenarioUrl) {
+            statusRef.current?.('ready');
+            return;
+        }
+        statusRef.current?.('loading');
 
         if (layerRef.current) {
             map.removeLayer(layerRef.current);
@@ -63,9 +74,14 @@ export function ChangeMapLayer({
                 },
             });
             if (landMasked) attachLandMask(layer, map);
+            layer.once('load', () => {
+                if (requestId === requestIdRef.current) statusRef.current?.('ready');
+            });
             layer.addTo(map);
             layerRef.current = layer;
-        })();
+        })().catch(() => {
+            if (requestId === requestIdRef.current) statusRef.current?.('error');
+        });
     }, [currentUrl, scenarioUrl, opacity, map, landMasked]);
 
     useEffect(() => {
@@ -94,13 +110,31 @@ export function SwipeCompareLayer({
     scenarioName,
     position,
     landMasked,
+    onStatus,
 }: {
     distribution: SuitabilityDistribution;
     scenarioName: string;
     position: number;
     landMasked?: boolean;
+    onStatus?: (status: LayerStatus) => void;
 }) {
     const map = useMap();
+    // Both sides must be drawn before the compare view is ready.
+    const sides = useRef<Record<string, LayerStatus>>({ left: 'loading', right: 'loading' });
+    const onStatusRef = useRef(onStatus);
+    useEffect(() => {
+        onStatusRef.current = onStatus;
+    });
+    const reportSide = useCallback(
+        (side: 'left' | 'right') => (status: LayerStatus) => {
+            sides.current[side] = status;
+            const all = Object.values(sides.current);
+            onStatusRef.current?.(all.includes('error') ? 'error' : all.includes('loading') ? 'loading' : 'ready');
+        },
+        [],
+    );
+    const left = useCallback((s: LayerStatus) => reportSide('left')(s), [reportSide]);
+    const right = useCallback((s: LayerStatus) => reportSide('right')(s), [reportSide]);
     const [ready, setReady] = useState(false);
     const positionRef = useRef(position);
     positionRef.current = position;
@@ -151,12 +185,14 @@ export function SwipeCompareLayer({
                 distribution={distribution}
                 pane={LEFT_PANE}
                 landMasked={landMasked}
+                onStatus={left}
             />
             <SuitabilityMapLayer
                 distribution={distribution}
                 scenarioName={scenarioName}
                 pane={RIGHT_PANE}
                 landMasked={landMasked}
+                onStatus={right}
             />
         </>
     );

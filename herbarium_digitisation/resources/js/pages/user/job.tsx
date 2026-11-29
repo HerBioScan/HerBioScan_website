@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LoadingIndicator } from '@/components/loading-indicator';
 import { Pagination } from '@/components/pagination';
 import { withFrom } from '@/lib/backNavigation';
 import { resolveXsrfCookie } from '@/lib/csrf';
@@ -1180,8 +1181,8 @@ export default function HistoryPage() {
 
                 {error ? <Banner $tone="error">{error}</Banner> : null}
 
-                {loading && counts.all === 0 ? (
-                    <Banner $tone="info">{t('job.loading')}</Banner>
+                {loading && counts.all === 0 && !error ? (
+                    <LoadingIndicator label={t('job.loading')} />
                 ) : null}
 
                 {!loading && counts.all === 0 ? (
@@ -1239,8 +1240,8 @@ export default function HistoryPage() {
                             }
                         />
 
-                        {jobsByKey[cacheKey] === undefined ? (
-                            <Banner $tone="info">{t('job.loading')}</Banner>
+                        {jobsByKey[cacheKey] === undefined && !error ? (
+                            <LoadingIndicator label={t('job.loading')} />
                         ) : null}
 
                         {activeFilter !== 'all' && jobsByKey[cacheKey] !== undefined && visibleJobs.length === 0 ? (

@@ -21,6 +21,7 @@ import worldCountries from 'world-atlas/countries-50m.json';
 import placeLabelData from '@/data/place-labels.json';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LoadingOverlay } from '@/components/loading-indicator';
 import { RotateCcw, Search, X, Flame, MapPin, Mountain } from 'lucide-react';
 import axios from 'axios';
 import {
@@ -1127,6 +1128,7 @@ export default function PlantDetails() {
                                 />
                             )}
                         </MapContainer>
+                        {loading && <LoadingOverlay page />}
                         <MapToolbar $align="left">
                             <ToolbarBtn onClick={handleReset}>
                                 <RotateCcw size={14} /> {t('map.resetView')}

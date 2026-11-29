@@ -1,16 +1,9 @@
-import { Loader2Icon } from "lucide-react"
+import { LoadingSpinner } from '@/components/loading-indicator';
 
-import { cn } from "@/lib/utils"
-
-function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
-  return (
-    <Loader2Icon
-      role="status"
-      aria-label="Loading"
-      className={cn("size-4 animate-spin", className)}
-      {...props}
-    />
-  )
+// Thin wrapper kept so existing imports keep working: the spinner itself is the
+// site-wide one from loading-indicator.tsx.
+function Spinner({ className }: { className?: string }) {
+  return <LoadingSpinner className={className} />
 }
 
 export { Spinner }

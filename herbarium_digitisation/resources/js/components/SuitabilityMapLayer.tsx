@@ -20,6 +20,9 @@ export interface FutureScenario {
     url: string | null;
 }
 
+/** What a raster layer reports so the page can tell when the map is really ready. */
+export type LayerStatus = 'loading' | 'ready' | 'error';
+
 export interface SuitabilityDistribution {
     bounds: SuitabilityBounds;
     urls: { tif: { continuous: string | null } };
@@ -50,6 +53,10 @@ interface SuitabilityMapLayerProps {
     // (speciesdistribution.tsx); leave unset over a real tile basemap
     // (plantdetail.tsx), which has its own accurate coastline already.
     landMasked?: boolean;
+    // Called with 'loading' when a raster starts loading, 'ready' once its first
+    // view has been drawn (or there is nothing to draw), 'error' if it failed.
+    // Stale loads (superseded by a newer url/opacity) never report.
+    onStatus?: (status: LayerStatus) => void;
 }
 
 // Compact approximation of R's hcl.colors("Viridis") palette, so the raw
@@ -159,6 +166,7 @@ export default function SuitabilityMapLayer({
     scenarioName,
     pane,
     landMasked,
+    onStatus,
 }: SuitabilityMapLayerProps) {
     const map = useMap();
     const layerRef = useRef<any>(null);
@@ -168,9 +176,18 @@ export default function SuitabilityMapLayer({
               ?.url ?? null)
         : distribution.urls.tif.continuous;
 
+    const statusRef = useRef(onStatus);
     useEffect(() => {
-        if (!url) return;
+        statusRef.current = onStatus;
+    });
+
+    useEffect(() => {
         const requestId = ++requestIdRef.current;
+        if (!url) {
+            statusRef.current?.('ready'); // nothing to draw is a finished state
+            return;
+        }
+        statusRef.current?.('loading');
 
         // Remove the previous layer synchronously, immediately -- don't wait for
         // the new one to finish loading (~seconds, since it decodes a full
@@ -202,9 +219,15 @@ export default function SuitabilityMapLayer({
                     colorForContinuous(values[0]),
             });
             if (landMasked) attachLandMask(georasterLayer, map);
+            // 'load' fires once the tiles in view have been drawn: only then is the map ready.
+            georasterLayer.once('load', () => {
+                if (requestId === requestIdRef.current) statusRef.current?.('ready');
+            });
             georasterLayer.addTo(map);
             layerRef.current = georasterLayer;
-        })();
+        })().catch(() => {
+            if (requestId === requestIdRef.current) statusRef.current?.('error');
+        });
     }, [url, opacity, pane, map, landMasked]);
 
     // Final cleanup only on actual unmount.

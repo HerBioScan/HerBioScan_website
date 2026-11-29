@@ -13,6 +13,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import styled, { keyframes } from 'styled-components';
 import { AppSidebar } from '@/components/app-sidebar';
 import { BackLink } from '@/components/back-link';
+import { LoadingIndicator } from '@/components/loading-indicator';
 import { useUnsavedWarning } from '@/hooks/use-unsaved-warning';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
@@ -33,7 +34,6 @@ import {
 import type { Box, Corner, Point } from '@/lib/segmentationGeometry';
 import {
     GlassCard,
-    LoadingText,
     MainContent,
     MutedText,
     PageContainer,
@@ -2473,7 +2473,10 @@ export default function SegmentationReview() {
                     </MutedText>
                 )}
                 {!loadError && sheets === null && (
-                    <LoadingText>{t('segmentationReview.loading')}</LoadingText>
+                    <LoadingIndicator
+                        variant="page"
+                        label={t('segmentationReview.loading')}
+                    />
                 )}
                 {sheets !== null && sheets.sheets.length === 0 && (
                     <MutedText>{t('segmentationReview.noData')}</MutedText>
@@ -2569,9 +2572,12 @@ export default function SegmentationReview() {
                                     <Stage ref={stageRef}>
                                         {alignment === 'loading' && (
                                             <StageOverlayMessage>
-                                                {t(
-                                                    'segmentationReview.imageLoading',
-                                                )}
+                                                <LoadingIndicator
+                                                    variant="inline"
+                                                    label={t(
+                                                        'segmentationReview.imageLoading',
+                                                    )}
+                                                />
                                             </StageOverlayMessage>
                                         )}
                                         {alignment === 'error' && (

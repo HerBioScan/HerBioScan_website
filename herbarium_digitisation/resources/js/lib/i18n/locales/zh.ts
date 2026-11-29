@@ -15,6 +15,7 @@ export const zh: Dictionary = {
         removePhoto: '移除照片',
         guest: '访客',
         notLoggedIn: '未登录',
+        loading: '加载中…',
         backTo: '返回{{page}}',
         speciesDetails: '物种详情',
         specimenDetails: '标本详情',
@@ -496,6 +497,7 @@ export const zh: Dictionary = {
     distribution: {
         species: '物种',
         noModels: '暂无已发布的分布模型。',
+        loadError: '加载分布数据失败。',
         climateScenario: '气候情景',
         currentClimate: '当前气候',
         futureProjection: '未来预测',
@@ -697,6 +699,8 @@ export const zh: Dictionary = {
         title: '鉴定历史',
         subtitle: '所有已上传的标本及处理状态',
         loading: '正在加载任务...',
+        loadFailed: '加载任务失败。',
+        tryAgain: '重试',
         empty: '未找到鉴定任务。上传图像以开始。',
         filters: {
             all: '全部',

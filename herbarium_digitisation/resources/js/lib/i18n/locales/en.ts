@@ -13,6 +13,7 @@ export const en = {
         removePhoto: 'Remove Photo',
         guest: 'Guest',
         notLoggedIn: 'NOT LOGGED IN',
+        loading: 'Loading…',
         backTo: 'Back to {{page}}',
         speciesDetails: 'Species Details',
         specimenDetails: 'Specimen Details',
@@ -494,6 +495,7 @@ export const en = {
     distribution: {
         species: 'Species',
         noModels: 'No published distribution models yet.',
+        loadError: 'Failed to load distribution data.',
         climateScenario: 'Climate Scenario',
         currentClimate: 'Current climate',
         futureProjection: 'Future projection',
@@ -708,6 +710,8 @@ export const en = {
         title: 'Identification History',
         subtitle: 'All uploaded specimens and processing status',
         loading: 'Loading jobs...',
+        loadFailed: 'Failed to load jobs.',
+        tryAgain: 'Try again',
         empty: 'No identification jobs found. Upload an image to start.',
         filters: {
             all: 'All',

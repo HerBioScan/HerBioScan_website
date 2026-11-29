@@ -2,6 +2,7 @@ import React from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LoadingIndicator } from '@/components/loading-indicator';
 import { Pagination } from '@/components/pagination';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -470,6 +471,7 @@ function JobCard({
 export default function HistoryPage() {
     const { t } = useTranslation();
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
     const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
     // Filtering and paging happen on the server. Fetched pages are cached per
     // filter+page, and the other filters' current pages plus the next page are
@@ -497,12 +499,15 @@ export default function HistoryPage() {
     const fetchDashboard = useCallback(async () => {
         try {
             const response = await fetch(jobsUrl, FETCH_INIT);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const payload: DashboardResponse = await response.json();
             const data = Array.isArray(payload.data) ? payload.data : [];
             setJobsByKey((prev) => ({ ...prev, [cacheKey]: data }));
             if (payload.counts) setServerCounts(payload.counts);
+            setLoadError(false);
         } catch (error) {
             console.error('Failed to fetch dashboard:', error);
+            setLoadError(true);
         } finally {
             setLoading(false);
         }
@@ -607,10 +612,26 @@ export default function HistoryPage() {
                 </Header>
 
                 {loading && jobs.length === 0 ? (
-                    <Banner $tone="info">{t('history.loading')}</Banner>
+                    <LoadingIndicator label={t('history.loading')} />
                 ) : null}
 
-                {!loading && !hasJobs ? (
+                {loadError ? (
+                    <Banner $tone="error" role="alert">
+                        {t('history.loadFailed')}{' '}
+                        <button
+                            type="button"
+                            style={{ font: 'inherit', textDecoration: 'underline', background: 'none', border: 0, color: 'inherit', cursor: 'pointer' }}
+                            onClick={() => {
+                                setLoading(true);
+                                void fetchDashboard();
+                            }}
+                        >
+                            {t('history.tryAgain')}
+                        </button>
+                    </Banner>
+                ) : null}
+
+                {!loading && !loadError && !hasJobs ? (
                     <Banner $tone="info">{t('history.empty')}</Banner>
                 ) : null}
 
@@ -657,8 +678,8 @@ export default function HistoryPage() {
                             }
                         />
 
-                        {jobsByKey[cacheKey] === undefined ? (
-                            <Banner $tone="info">{t('history.loading')}</Banner>
+                        {jobsByKey[cacheKey] === undefined && !loadError ? (
+                            <LoadingIndicator label={t('history.loading')} />
                         ) : null}
 
                         {jobsByKey[cacheKey] !== undefined && jobs.length === 0 ? (

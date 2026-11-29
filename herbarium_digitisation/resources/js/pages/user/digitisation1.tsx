@@ -7,9 +7,10 @@ import React, {
     useRef,
     useState,
 } from 'react';
-import styled, { keyframes } from 'styled-components';
+import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LoadingIndicator, LoadingSkeleton } from '@/components/loading-indicator';
 import { CollectionDatePicker } from '@/components/CollectionDatePicker';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WorkflowStepper } from '@/components/workflow-stepper';
@@ -224,24 +225,8 @@ const OCR_META_DETAIL_KEYS = new Set([
     'edited_details',
 ]);
 
-const shimmer = keyframes`
-  0% { background-position: -400px 0; }
-  100% { background-position: 400px 0; }
-`;
-
-const SkeletonBar = styled.div<{ $width?: string }>`
-    height: 1rem;
-    width: ${({ $width }) => $width ?? '100%'};
-    border-radius: 0.4rem;
-    background: linear-gradient(
-        90deg,
-        ${(props) => props.theme.mutedText}18 25%,
-        ${(props) => props.theme.mutedText}30 50%,
-        ${(props) => props.theme.mutedText}18 75%
-    );
-    background-size: 800px 100%;
-    animation: ${shimmer} 1.4s ease-in-out infinite;
-`;
+// Shimmer placeholder bar: the shared skeleton, a text-line tall.
+const SkeletonBar = LoadingSkeleton;
 
 const StatusPanel = styled.section`
     background: ${(props) => props.theme.cardBg};
@@ -3290,9 +3275,9 @@ export default function Digitisation1() {
                                         {selectedCard.original_filename}
                                     </PlaceholderText>
                                 ) : loading ? (
-                                    <PlaceholderText>
-                                        {t('ocrResults.loadingResults')}
-                                    </PlaceholderText>
+                                    <LoadingIndicator
+                                        label={t('ocrResults.loadingResults')}
+                                    />
                                 ) : (
                                     <PlaceholderText>
                                         {t('ocrResults.noImageSelected')}
