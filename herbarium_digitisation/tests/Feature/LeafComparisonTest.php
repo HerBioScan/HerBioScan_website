@@ -10,8 +10,10 @@ use App\Services\PlantMeasurementAggregationService;
 
 /**
  * A sheet of $plant (its own job and image, scale 10 px/cm, frame 1000 x 1400) in $country / $region,
- * with one component per entry of $leaves: ['area' => cm², 'class' => leaf_whole|leaf_partial,
- * 'status' => pending|confirmed|edited|deleted, 'ratio' => ..].
+ * with one component per entry of $leaves: ['area' => cm² (the measurement, perimeter twice that),
+ * 'class' => leaf_whole|leaf_partial, 'status' => pending|confirmed|edited|deleted, 'ratio' => ..,
+ * 'outline' => the polygon's own area when it differs from the measurement, 'no_measurement' => true
+ * for a leaf Herbascan wrote no measurement for].
  */
 function cmpSheet(PlantSpecies $plant, ?string $country, array $leaves, ?string $region = null, ?ExtractJob $job = null): HerbariumSheets
 {
@@ -28,12 +30,20 @@ function cmpSheet(PlantSpecies $plant, ?string $country, array $leaves, ?string 
     ]);
 
     foreach ($leaves as $i => $leaf) {
+        $name = "cmp{$n}__leaf_{$i}";
+        // the outline's own geometry deliberately differs from the measurement unless the test says otherwise
         $image->components()->create([
-            'class_id' => 0, 'class_name' => $leaf['class'] ?? 'leaf_whole', 'leaf_name' => "cmp{$n}__leaf_{$i}",
+            'class_id' => 0, 'class_name' => $leaf['class'] ?? 'leaf_whole', 'leaf_name' => $name,
             'polygon' => [[100, 100], [200, 100], [200, 300], [100, 300]],
-            'area_cm2' => $leaf['area'], 'perimeter_cm' => $leaf['area'] * 2, 'aspect_ratio' => $leaf['ratio'] ?? 2.0,
+            'area_cm2' => $leaf['outline'] ?? $leaf['area'] * 0.5, 'perimeter_cm' => 1, 'aspect_ratio' => 9.9,
             'status' => $leaf['status'] ?? 'confirmed', 'source' => 'model',
         ]);
+        if (empty($leaf['no_measurement'])) {
+            PlantMeasurement::create([
+                'job_id' => $job->job_id, 'component_name' => $name, 'component_type' => $leaf['class'] ?? 'leaf_whole',
+                'area' => $leaf['area'], 'perimeter' => $leaf['area'] * 2, 'aspect_ratio' => (string) ($leaf['ratio'] ?? 2.0),
+            ]);
+        }
     }
 
     return $sheet;
@@ -164,15 +174,6 @@ it('assigns the leaves of a multi-image job to the sheet of their own image', fu
     $job = ExtractJob::create(['external_job_id' => 'job-cmp-multi', 'job_name' => 'multi', 'status' => 'completed']);
     $a = cmpSheet($this->plant, 'Laos', [['area' => 11]], null, $job);
     $b = cmpSheet($this->plant, 'Vietnam', [['area' => 22]], null, $job);
-    // the measurement rows of the job, one per leaf, keyed to their component like Herbascan's
-    foreach ([$a, $b] as $sheet) {
-        $component = $sheet->sourceImage->components()->first();
-        PlantMeasurement::create([
-            'job_id' => $job->job_id, 'component_name' => $component->leaf_name, 'component_type' => 'leaf_whole',
-            'area' => $component->area_cm2, 'perimeter' => 1, 'aspect_ratio' => '2.0',
-        ]);
-    }
-
     $leaves = array_merge(...array_column(comparison('?compare[]=Laos&compare[]=Vietnam', $this->plant)['groups'], 'leaves'));
     expect(array_column($leaves, 'sheet_id'))->toBe([$a->sheet_id, $b->sheet_id]);
 
@@ -248,4 +249,63 @@ it('shows each leaf with its own sheet\'s region, locality and id, and counts le
         ->and(array_column($sarawak['leaves'], 'sheet_id'))->toBe([$c->sheet_id, $b->sheet_id]) // largest leaf first
         ->and(array_column($sarawak['leaves'], 'locality'))->toBe([$c->locality, $b->locality])
         ->and(array_unique(array_column($sarawak['leaves'], 'region')))->toBe(['Sarawak']);
+});
+
+// --- the numbers are Herbascan's mask-based measurements, not the outline's geometry
+
+it('shows and counts the plant_measurements values of each leaf; the polygon only draws it', function () {
+    $plant = PlantSpecies::create(['scientific_name' => 'Dipterocarpus oblongifolius']);
+    // the outline of the second leaf covers only a fifth of its measured area (a leaf split by a tape strip)
+    cmpSheet($plant, 'Malaysia', [['area' => 10], ['area' => 20, 'outline' => 4, 'ratio' => 3.0]], 'Sarawak');
+    cmpSheet($plant, 'Malaysia', [['area' => 30]], 'Sarawak');
+
+    $group = comparison('?compare_by=region&compare[]=Sarawak', $plant)['groups'][0];
+
+    expect(array_column($group['leaves'], 'area_cm2'))->toEqual([30, 20, 10])
+        ->and(array_column($group['leaves'], 'perimeter_cm'))->toEqual([60, 40, 20])
+        ->and($group['leaves'][1]['aspect_ratio'])->toEqual(3.0)
+        ->and($group['stats'])->toMatchArray(['leaves' => 3, 'sheets' => 2, 'unmeasured' => 0])
+        ->and($group['stats']['avg_area'])->toEqual(20)
+        ->and($group['stats']['sd_area'])->toEqual(10)
+        ->and($group['stats']['avg_perimeter'])->toEqual(40)
+        // measured area over outline area: 20 / 4, the mark that the drawn outline is only a part
+        ->and($group['leaves'][1]['outline_ratio'])->toEqual(5)
+        ->and($group['leaves'][2]['outline_ratio'])->toEqual(2); // the others: outline drawn at half the measurement
+});
+
+it('lists a leaf without a measurement but leaves it out of the statistics, and says so', function () {
+    $plant = PlantSpecies::create(['scientific_name' => 'Dipterocarpus oblongifolius']);
+    cmpSheet($plant, 'Malaysia', [['area' => 10], ['area' => 999, 'no_measurement' => true], ['area' => 30]], 'Sarawak');
+    cmpSheet($plant, 'Malaysia', [['area' => 1, 'no_measurement' => true]], 'Pahang'); // a group with nothing measured
+
+    $c = comparison('?compare_by=region&compare[]=Sarawak&compare[]=Pahang', $plant);
+    [$sarawak, $pahang] = $c['groups'];
+
+    expect($sarawak['leaves'])->toHaveCount(3)
+        ->and($sarawak['stats'])->toMatchArray(['leaves' => 2, 'sheets' => 1, 'unmeasured' => 1])
+        ->and($sarawak['stats']['avg_area'])->toEqual(20) // 999 and 1 are not in it
+        ->and($sarawak['stats']['max_area'])->toEqual(30);
+
+    $unmeasured = collect($sarawak['leaves'])->firstWhere('measured', false);
+    expect($unmeasured)->toMatchArray(['measured' => false, 'area_cm2' => null, 'perimeter_cm' => null, 'aspect_ratio' => null, 'outline_ratio' => null])
+        ->and($unmeasured['polygon'])->not->toBeNull() // still drawn
+        ->and(array_column($sarawak['leaves'], 'area_cm2'))->toEqual([30, 10, null]); // unmeasured last
+
+    expect($pahang['leaves'])->toHaveCount(1)
+        ->and($pahang['stats'])->toMatchArray(['leaves' => 0, 'sheets' => 0, 'unmeasured' => 1])
+        ->and($pahang['stats'])->not->toHaveKey('avg_area');
+});
+
+it('matches a measurement to its leaf by name within the job, never to a leaf of another job', function () {
+    $plant = PlantSpecies::create(['scientific_name' => 'Dipterocarpus oblongifolius']);
+    $a = cmpSheet($plant, 'Malaysia', [['area' => 10]], 'Sarawak');
+    $b = cmpSheet($plant, 'Malaysia', [['area' => 50, 'no_measurement' => true]], 'Sarawak');
+    // a measurement row in job B under the name of job A's leaf must not reach A's leaf, nor B's unmeasured one
+    $nameA = $a->sourceImage->components()->value('leaf_name');
+    PlantMeasurement::create(['job_id' => $b->sourceImage->job_id, 'component_name' => $nameA, 'component_type' => 'leaf_whole', 'area' => 777, 'perimeter' => 1, 'aspect_ratio' => '1.0']);
+
+    $leaves = collect(comparison('?compare_by=region&compare[]=Sarawak', $plant)['groups'][0]['leaves']);
+
+    expect($leaves->firstWhere('sheet_id', $a->sheet_id)['area_cm2'])->toEqual(10)
+        ->and($leaves->firstWhere('sheet_id', $b->sheet_id)['measured'])->toBeFalse();
 });

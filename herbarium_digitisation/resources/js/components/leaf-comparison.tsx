@@ -21,9 +21,13 @@ export interface ComparisonLeaf {
     region: string | null;
     locality: string | null;
     collection_year: number | null;
+    // Herbascan's mask-based measurement (plant_measurements); null when the leaf has none
+    measured: boolean;
     area_cm2: number | null;
     perimeter_cm: number | null;
     aspect_ratio: number | null;
+    // measured area / area of the drawn outline; far from 1 where the outline is only part of the mask
+    outline_ratio: number | null;
     review_status: string | null;
     polygon: number[][] | null;
     image_url: string;
@@ -33,8 +37,11 @@ export interface ComparisonLeaf {
 }
 
 export interface ComparisonStats {
+    // measured whole leaves, and the sheets they sit on: what the statistics are over
     leaves: number;
     sheets: number;
+    // whole leaves shown but left out of the statistics for having no measurement
+    unmeasured: number;
     partial_leaves: number;
     // absent when the group has no whole leaf; null when no value was numeric
     avg_area?: number | null;
@@ -69,6 +76,9 @@ export interface LeafComparisonData {
 
 // Longest side of the largest cutout, in CSS px; every other leaf follows from the shared scale.
 const CELL_PX = 168;
+// A leaf whose measured area is more than this far from its outline's gets a warning: the outline is
+// then only part of what Herbascan measured (a leaf split by a tape strip, say).
+const OUTLINE_TOLERANCE = 0.1;
 // Room kept around each outline, in cm, and the most CSS px one cm may take (all-tiny-leaves case).
 const MARGIN_CM = 0.4;
 const MAX_PX_PER_CM = 60;
@@ -219,13 +229,20 @@ const Stage = styled.div`
     text-align: center;
 `;
 
-const Badge = styled.span`
+const Badges = styled.div`
     position: absolute;
     top: 0.35rem;
     left: 0.35rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+`;
+
+const Badge = styled.span<{ $warn?: boolean }>`
     padding: 0.1rem 0.45rem;
     border-radius: 1rem;
-    background: ${(p) => p.theme.accent};
+    background: ${(p) => (p.$warn ? '#b45309' : p.theme.accent)};
     color: #fff;
     font-size: 0.65rem;
     font-weight: ${typography.weights.extrabold};
@@ -362,6 +379,7 @@ function ScaleBar({ scale }: { scale: number }) {
 
 export function LeafComparison({ data, verifiedOnly, onToggleVerified }: { data: LeafComparisonData; verifiedOnly: boolean; onToggleVerified: () => void }) {
     const { t } = useTranslation();
+    const sourceTooltip = t('speciesDetail.leafComparison.sourceTooltip');
     const choices = data.options[data.by];
     const hasRegions = data.options.region.length > 0 || data.by === 'region';
 
@@ -486,7 +504,7 @@ export function LeafComparison({ data, verifiedOnly, onToggleVerified }: { data:
                                             <EmptyStateText>{t('speciesDetail.leafComparison.noGroupLeaves', { value: group.value })}</EmptyStateText>
                                         ) : (
                                             <>
-                                                <SummaryRow>
+                                                <SummaryRow title={sourceTooltip}>
                                                     <Stat>
                                                         <label>{t('speciesDetail.leafComparison.leaves')}</label>
                                                         <strong>{s.leaves}</strong>
@@ -525,14 +543,30 @@ export function LeafComparison({ data, verifiedOnly, onToggleVerified }: { data:
                                                     </Stat>
                                                 </SummaryRow>
                                                 <Note>{t(s.sheets === 1 ? 'speciesDetail.leafComparison.noteOne' : 'speciesDetail.leafComparison.note', { n: s.sheets })}</Note>
+                                                {s.unmeasured > 0 && (
+                                                    <Note>
+                                                        {t(s.unmeasured === 1 ? 'speciesDetail.leafComparison.unmeasuredNoteOne' : 'speciesDetail.leafComparison.unmeasuredNote', {
+                                                            n: s.unmeasured,
+                                                        })}
+                                                    </Note>
+                                                )}
 
                                                 <LeafGrid>
                                                     {group.leaves.map((leaf) => (
                                                         <Card key={leaf.component_id}>
                                                             <Stage>
-                                                                {leaf.component_type === 'leaf_partial' && (
-                                                                    <Badge>{t('speciesDetail.leafComparison.partial')}</Badge>
-                                                                )}
+                                                                <Badges>
+                                                                    {leaf.component_type === 'leaf_partial' && <Badge>{t('speciesDetail.leafComparison.partial')}</Badge>}
+                                                                    {!leaf.measured && <Badge $warn>{t('speciesDetail.leafComparison.notMeasured')}</Badge>}
+                                                                    {leaf.outline_ratio !== null && Math.abs(leaf.outline_ratio - 1) > OUTLINE_TOLERANCE && (
+                                                                        <Badge
+                                                                            $warn
+                                                                            title={t('speciesDetail.leafComparison.outlineTooltip', { pct: Math.round(100 / leaf.outline_ratio) })}
+                                                                        >
+                                                                            {t('speciesDetail.leafComparison.outlineDiffers')}
+                                                                        </Badge>
+                                                                    )}
+                                                                </Badges>
                                                                 {cutoutBox(leaf) ? (
                                                                     <LeafCutout
                                                                         leaf={leaf}
@@ -543,7 +577,7 @@ export function LeafComparison({ data, verifiedOnly, onToggleVerified }: { data:
                                                                     <span>{t('speciesDetail.leafComparison.noScale')}</span>
                                                                 )}
                                                             </Stage>
-                                                            <Numbers>
+                                                            <Numbers title={sourceTooltip}>
                                                                 <div>
                                                                     <span>{t('speciesDetail.leafComparison.cardArea')}</span>
                                                                     <strong>

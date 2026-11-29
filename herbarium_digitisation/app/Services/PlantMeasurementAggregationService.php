@@ -101,30 +101,41 @@ class PlantMeasurementAggregationService
 
     /**
      * Every pipeline-segmented leaf of one species, one entry per component, with the sheet it sits on.
-     * Values are the component's own geometry (area_cm2, perimeter_cm, aspect_ratio, derived from its
-     * polygon and the sheet scale), the same numbers the cutout of that polygon is drawn from.
-     * They are not the plant_measurements values the averages above use: Herbascan's measurement
-     * CSV is computed from its own mask, so the two differ slightly per leaf.
+     * The numbers (area, perimeter, aspect_ratio) are the leaf's plant_measurements row, Herbascan's
+     * mask-based measurement, joined by component_name = leaf_name within the job: the same values the
+     * species averages use. The component's polygon is only for drawing the leaf; its own area is
+     * returned as outline_area only to show where the outline and the mask disagree. A leaf with no
+     * measurement row has measurement_id and the three numbers null.
      * Deleted components never appear; $verifiedOnly keeps confirmed and edited ones.
      *
-     * @return Collection<int, object> component_type, area, perimeter, aspect_ratio (the stats fields) plus
-     *                                 sheet_id, country, region, locality, collection_date, component_id,
-     *                                 leaf_name, review_status, external_job_id, image_id, analysis_width,
-     *                                 analysis_height, px_per_cm
+     * @return Collection<int, object> component_type, measurement_id, area, perimeter, aspect_ratio (the stats
+     *                                 fields) plus outline_area, sheet_id, country, region, locality,
+     *                                 collection_date, component_id, leaf_name, review_status,
+     *                                 external_job_id, image_id, analysis_width, analysis_height, px_per_cm
      */
     public function leavesForPlant(int $plantId, bool $verifiedOnly = false, bool $withPartial = false): Collection
     {
         $types = $withPartial ? ['leaf_whole', 'leaf_partial'] : ['leaf_whole'];
 
+        // the newest row if a leaf was ever measured twice (rows are updated in place, so normally one)
+        $measurements = DB::table('plant_measurements')
+            ->selectRaw('DISTINCT ON (job_id, component_name) job_id, component_name, measurement_id, area, perimeter, aspect_ratio')
+            ->orderBy('job_id')
+            ->orderBy('component_name')
+            ->orderByDesc('measurement_id');
+
         return DB::table('extract_job_components as c')
             ->join('extract_job_images as img', 'img.image_id', '=', 'c.image_id')
             ->join('extract_jobs as j', 'j.job_id', '=', 'img.job_id')
             ->join('herbarium_sheets as hs', 'hs.source_image_id', '=', 'img.image_id')
+            ->leftJoinSub($measurements, 'pm', fn ($join) => $join
+                ->on('pm.job_id', '=', 'j.job_id')
+                ->on('pm.component_name', '=', 'c.leaf_name'))
             ->where('hs.plant_id', $plantId)
             ->whereIn('c.class_name', $types)
             ->where('c.status', '!=', 'deleted')
             ->when($verifiedOnly, fn ($query) => $query->whereIn('c.status', self::VERIFIED_STATUSES))
-            ->selectRaw('c.class_name as component_type, c.area_cm2 as area, c.perimeter_cm as perimeter, c.aspect_ratio, '
+            ->selectRaw('c.class_name as component_type, pm.measurement_id, pm.area, pm.perimeter, '.self::ASPECT_SQL.' as aspect_ratio, c.area_cm2 as outline_area, '
                 .'hs.sheet_id, hs.country, hs.region, hs.locality, hs.collection_date, c.component_id, c.leaf_name, c.status as review_status, '
                 .'j.external_job_id, img.image_id, img.analysis_width, img.analysis_height, img.px_per_cm')
             ->orderBy('hs.sheet_id')
@@ -134,19 +145,23 @@ class PlantMeasurementAggregationService
 
     /**
      * n, mean, SD, min and max of a group of leaves from leavesForPlant(), whole leaves only; partial
-     * leaves are only counted. Same statistics, rounding and SD rule as the species averages.
+     * leaves are only counted. Same statistics, rounding and SD rule as the species averages. A leaf with
+     * no measurement is not in them: leaves and sheets count the measured whole leaves, unmeasured the
+     * whole leaves left out.
      *
      * @return array<string, int|float|null>
      */
     public function groupStatistics(Collection $leaves): array
     {
         $whole = $leaves->where('component_type', 'leaf_whole');
+        $measured = $whole->whereNotNull('measurement_id');
 
         return [
-            'leaves' => $whole->count(),
-            'sheets' => $whole->pluck('sheet_id')->unique()->count(),
+            'leaves' => $measured->count(),
+            'sheets' => $measured->pluck('sheet_id')->unique()->count(),
+            'unmeasured' => $whole->count() - $measured->count(),
             'partial_leaves' => $leaves->where('component_type', 'leaf_partial')->count(),
-        ] + ($this->statsByComponentType($whole)['leaf_whole'] ?? []);
+        ] + ($this->statsByComponentType($measured)['leaf_whole'] ?? []);
     }
 
     /**

@@ -410,7 +410,9 @@ class SpeciesController extends Controller
      * (?compare[]=Peninsular Malaysia&compare[]=Sarawak; the two with most whole leaves when none is
      * given). ?country=Malaysia keeps only the leaves of sheets from that country, which is what lets two
      * regions of one country be compared. Whole leaves only unless ?partial=1, which adds partial leaves
-     * as cutouts (still never averaged). Each leaf is the leaf of its own image, so it carries that
+     * as cutouts (still never averaged). The numbers are Herbascan's mask-based measurements
+     * (plant_measurements), the polygon only draws the leaf; a leaf with no measurement is listed but left
+     * out of the statistics. Each leaf is the leaf of its own image, so it carries that
      * sheet's region, locality and id; each group carries its statistics and the leaf records, with the
      * polygon and the image to cut each from.
      *
@@ -472,6 +474,10 @@ class SpeciesController extends Controller
                     'region' => $label($leaf, 'region'),
                     'locality' => $leaf->locality,
                     'collection_year' => $leaf->collection_date ? Carbon::parse($leaf->collection_date)->year : null,
+                    // Herbascan's mask-based measurement; null when the leaf has none (it is shown, not counted)
+                    'measured' => $leaf->measurement_id !== null,
+                    // measured area over the area of the drawn outline: far from 1 where the outline is only part of the mask
+                    'outline_ratio' => $leaf->area !== null && (float) $leaf->outline_area > 0 ? round((float) $leaf->area / (float) $leaf->outline_area, 2) : null,
                     'area_cm2' => $leaf->area === null ? null : (float) $leaf->area,
                     'perimeter_cm' => $leaf->perimeter === null ? null : (float) $leaf->perimeter,
                     'aspect_ratio' => $leaf->aspect_ratio === null ? null : (float) $leaf->aspect_ratio,
@@ -481,7 +487,7 @@ class SpeciesController extends Controller
                     'frame_width' => $leaf->analysis_width === null ? null : (int) $leaf->analysis_width,
                     'frame_height' => $leaf->analysis_height === null ? null : (int) $leaf->analysis_height,
                     'px_per_cm' => $leaf->px_per_cm === null ? null : (float) $leaf->px_per_cm,
-                ])->sortByDesc('area_cm2')->values()->all(),
+                ])->sortByDesc(fn ($leaf) => $leaf['area_cm2'] ?? -1)->values()->all(),
             ];
         })->all();
 
