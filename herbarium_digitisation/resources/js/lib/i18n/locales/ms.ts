@@ -218,7 +218,7 @@ export const ms: Dictionary = {
         },
         acknowledgement: {
             heading: 'Penghargaan & Penafian',
-            body: 'Projek ini dibangunkan bersempena COS40005 Computing Technology Project A di Swinburne University of Technology Sarawak Campus, di bawah bimbingan Ts. Dr. Lee Sue Han. Semua data spesimen, imej dan ramalan yang dijana oleh AI disediakan untuk rujukan sahaja dan memerlukan pengesahan pakar sebelum digunakan dalam penerbitan saintifik atau penilaian pemuliharaan.',
+            body: 'Projek ini dibangunkan bersempena COS40006 Computing Technology Project B di Swinburne University of Technology Sarawak Campus, di bawah bimbingan Ts. Dr. Lee Sue Han. Semua data spesimen, imej dan ramalan yang dijana oleh AI disediakan untuk rujukan sahaja dan memerlukan pengesahan pakar sebelum digunakan dalam penerbitan saintifik atau penilaian pemuliharaan.',
         },
         studentsInvolved: {
             heading: 'Pelajar Terlibat',

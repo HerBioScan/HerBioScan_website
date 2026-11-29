@@ -216,7 +216,7 @@ export const en = {
         },
         acknowledgement: {
             heading: 'Acknowledgement & Disclaimer',
-            body: 'This project was developed in conjunction with COS40005 Computing Technology Project A at Swinburne University of Technology Sarawak Campus, under the guidance of Ts. Dr. Lee Sue Han. All specimen data, images, and AI-generated predictions are provided for reference only and require expert verification before use in scientific publications or conservation assessments.',
+            body: 'This project was developed in conjunction with COS40006 Computing Technology Project B at Swinburne University of Technology Sarawak Campus, under the guidance of Ts. Dr. Lee Sue Han. All specimen data, images, and AI-generated predictions are provided for reference only and require expert verification before use in scientific publications or conservation assessments.',
         },
         studentsInvolved: {
             heading: 'Students Involved',

@@ -218,7 +218,7 @@ export const zh: Dictionary = {
         },
         acknowledgement: {
             heading: '致谢与免责声明',
-            body: '本项目是砂拉越诗巫斯威本科技大学 COS40005 计算机技术项目 A 的一部分，在 Ts. Dr. Lee Sue Han 的指导下开发完成。所有标本数据、图像及人工智能生成的预测结果仅供参考，在用于科学出版物或保育评估之前，须经专家验证。',
+            body: '本项目是砂拉越斯威本科技大学 COS40006 Computing Technology Project B 的一部分，在 Ts. Dr. Lee Sue Han 的指导下开发完成。所有标本数据、图像及人工智能生成的预测结果仅供参考，在用于科学出版物或保育评估之前，须经专家验证。',
         },
         studentsInvolved: {
             heading: '参与学生',
