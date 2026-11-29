@@ -1,15 +1,22 @@
 @echo off
+setlocal EnableDelayedExpansion
 rem Starts or stops the whole Docker stack (all profiles) and its Tailscale HTTPS ports.
-rem   start-docker-services.bat          asks what to do
-rem   start-docker-services.bat start    start everything
-rem   start-docker-services.bat stop     remove containers and unpublish the HTTPS ports
-rem   start-docker-services.bat down     same as stop, then disconnect Tailscale (tailscale up to undo)
+rem   start-docker-services.bat                asks what to do (and, on start, whether to include redis)
+rem   start-docker-services.bat start          start everything except redis
+rem   start-docker-services.bat start redis    start everything, including redis
+rem   start-docker-services.bat stop           remove containers and unpublish the HTTPS ports
+rem   start-docker-services.bat down           same as stop, then disconnect Tailscale (tailscale up to undo)
 rem Stop uses compose down: containers and network go, images and volumes stay. Setup: README_MASTER.md,
 rem "Sharing the Docker site over Tailscale (HTTPS)".
+rem Redis is opt-in (nothing here needs it unless SESSION_DRIVER/CACHE_STORE/QUEUE_CONNECTION=redis
+rem in herbarium_digitisation\.env) and never fatal: if it fails to come up, the rest of the stack
+rem still starts.
 cd /d "%~dp0"
 
 set "action=%~1"
+set "interactive="
 if not defined action (
+  set "interactive=1"
   echo 1 = Start everything, with HTTPS
   echo 2 = Stop everything: remove containers and Tailscale HTTPS ports
   echo 3 = Stop everything and disconnect Tailscale
@@ -27,6 +34,18 @@ where tailscale >nul 2>&1
 set "has_ts=%errorlevel%"
 
 if /i "%action%"=="start" (
+  rem Redis is opt-in: pass "redis" as the 2nd arg for scripted use
+  rem (start-docker-services.bat start redis), or answer the prompt when run
+  rem interactively. Default is off either way.
+  set "redis_profile="
+  if /i "%~2"=="redis" (
+    set "redis_profile=--profile redis"
+  ) else if defined interactive (
+    set "start_redis="
+    set /p start_redis="Start Redis too? (y/N): "
+    if /i "!start_redis!"=="y" set "redis_profile=--profile redis"
+  )
+
   if "%has_ts%"=="0" (
     echo Publishing Tailscale HTTPS ports: 443 app, 8443 S3, 10000 Reverb...
     tailscale serve --bg --https=443 http://127.0.0.1:8000
@@ -38,13 +57,24 @@ if /i "%action%"=="start" (
   echo.
   echo Starting containers...
   rem herbascan-cli is a one-shot batch job (run it with: docker compose --profile herbascan run --rm herbascan-cli), so keep it out of up.
-  docker compose --profile id --profile dig --profile herbascan --profile redis up -d --scale herbascan-cli=0
+  docker compose --profile id --profile dig --profile herbascan !redis_profile! up -d --scale herbascan-cli=0
   if errorlevel 1 (
-    echo docker compose failed.
-    exit /b 1
+    if defined redis_profile (
+      echo Something failed to start with redis included - retrying without redis...
+      set "redis_profile="
+      docker compose --profile id --profile dig --profile herbascan up -d --scale herbascan-cli=0
+      if errorlevel 1 (
+        echo docker compose failed.
+        exit /b 1
+      )
+      echo Started everything except redis.
+    ) else (
+      echo docker compose failed.
+      exit /b 1
+    )
   )
   echo.
-  docker compose --profile id --profile dig --profile herbascan --profile redis ps --format "table {{.Service}}\t{{.Status}}"
+  docker compose --profile id --profile dig --profile herbascan !redis_profile! ps --format "table {{.Service}}\t{{.Status}}"
   echo.
   if "%has_ts%"=="0" tailscale serve status
   exit /b 0
