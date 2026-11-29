@@ -194,11 +194,13 @@ class PlantMeasurementAggregationService
 
     /**
      * Measurement rows joined to their species/sheet and to their component (for the review status).
-     * A measurement belongs to the sheet of the image its component was cut from, so a job that holds
-     * several sheets is split correctly; a row with no component falls back to the job's one
-     * representative image (lowest image_id), the assumption PlantMeasurementSeeder and
-     * DigitisationController::outputs() already make.
-     * Rows with no type at all (no own type, no component) cannot be classified and are left out.
+     * A measurement belongs to the sheet of the image it was measured on, found in this order:
+     *   1. the image of its matching component (job + leaf_name), the authoritative link;
+     *   2. the image whose filename is the prefix of the measurement's name ("<stem>__leaf_..."), the
+     *      way measurements.csv ties a row to a file;
+     *   3. the job's only image, when it has just one.
+     * A row of a multi-image job that none of these places is left out rather than credited to the
+     * first image. Rows with no type at all (no own type, no component) cannot be classified either.
      */
     private function baseQuery(bool $verifiedOnly)
     {
@@ -211,19 +213,28 @@ class PlantMeasurementAggregationService
             ->orderBy('ejc.leaf_name')
             ->orderByDesc('ejc.component_id');
 
+        $stem = "regexp_replace(original_filename, '\.[^.]+$', '')";
+        $stems = DB::table('extract_job_images')
+            ->selectRaw("DISTINCT ON (job_id, {$stem}) job_id, {$stem} as stem, image_id")
+            ->orderBy('job_id')
+            ->orderByRaw($stem)
+            ->orderBy('image_id');
+
+        $onlyImages = DB::table('extract_job_images')
+            ->selectRaw('job_id, MIN(image_id) as image_id')
+            ->groupBy('job_id')
+            ->havingRaw('COUNT(*) = 1');
+
         return DB::table('plant_measurements as pm')
-            ->joinSub(
-                DB::table('extract_job_images')->selectRaw('job_id, MIN(image_id) as image_id')->groupBy('job_id'),
-                'primary_img',
-                'primary_img.job_id',
-                '=',
-                'pm.job_id',
-            )
             ->leftJoinSub($components, 'comp', fn ($join) => $join
                 ->on('comp.job_id', '=', 'pm.job_id')
                 ->on('comp.leaf_name', '=', 'pm.component_name'))
+            ->leftJoinSub($stems, 'named', fn ($join) => $join
+                ->on('named.job_id', '=', 'pm.job_id')
+                ->whereRaw("named.stem = split_part(pm.component_name, '__', 1)"))
+            ->leftJoinSub($onlyImages, 'solo', 'solo.job_id', '=', 'pm.job_id')
             ->join('herbarium_sheets as hs', fn ($join) => $join
-                ->whereRaw('hs.source_image_id = COALESCE(comp.image_id, primary_img.image_id)'))
+                ->whereRaw('hs.source_image_id = COALESCE(comp.image_id, named.image_id, solo.image_id)'))
             ->tap(fn ($query) => PlantMeasurement::withoutDeletedComponents($query, 'pm'))
             ->whereRaw('COALESCE(pm.component_type, comp.class_name) IS NOT NULL')
             ->when($verifiedOnly, fn ($query) => $query->whereIn('comp.status', self::VERIFIED_STATUSES));
