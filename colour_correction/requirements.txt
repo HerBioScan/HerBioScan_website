@@ -9,7 +9,7 @@ numpy==2.1.3
 # otherwise. See the apt-get libGL/libSM/etc install in the Dockerfile.
 opencv-python==4.12.0.88
 Pillow==13.0.0
-python-multipart==0.0.32
+python-multipart==0.0.34
 python-dotenv==1.2.2
 
 # colour_correct.py's own dependencies (card detection + colour-correction fit).
