@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import styled from "styled-components";
 import { Link, usePage, router } from '@inertiajs/react';
 import { AppFooter } from '@/components/app-footer';
@@ -214,6 +214,53 @@ const SecondaryButton = styled.button`
   &:hover { background: rgba(0, 0, 0, 0.03); }
 `;
 
+// Red confirm button for destructive actions (delete account pop-up).
+const DangerButton = styled.button`
+  background: #dc2626;
+  border: 1px solid #dc2626;
+  padding: 0.6rem 1.2rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  font-size: ${typography.sizes.small};
+  cursor: pointer;
+  color: #ffffff;
+  &:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; }
+  &:disabled { opacity: 0.6; cursor: not-allowed; }
+`;
+
+// Body of the delete-account pop-up: warning icon, title and message, centred.
+const ConfirmBody = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+
+  .icon-circle {
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
+    background: #fee2e2;
+    color: #dc2626;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: ${typography.sizes.medium};
+    color: ${props => props.theme.text};
+  }
+
+  p {
+    margin: 0;
+    line-height: 1.5;
+    word-break: break-word;
+  }
+`;
+
 export default function AdminDashboard() {
   const { t } = useTranslation();
   const { totalUsers, activeSessions, pendingCount, users } = usePage().props as any;
@@ -239,14 +286,32 @@ export default function AdminDashboard() {
   };
 
   const { auth } = usePage().props as any;
-  const deleteUser = (id: number, email: string) => {
-    if (!confirm(t('admin.confirmDelete', { email }))) return;
+  // Delete goes through an in-app confirm pop-up (deleteTarget) instead of the browser's confirm().
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; email: string } | null>(null);
+  const deleting = deleteTarget !== null && reviewingId === deleteTarget.id;
+
+  const confirmDelete = () => {
+    if (!deleteTarget) return;
+    const { id } = deleteTarget;
     setReviewingId(id);
     router.delete(`/admin/users/${id}`, {
       preserveScroll: true,
-      onFinish: () => setReviewingId(null),
+      onFinish: () => {
+        setReviewingId(null);
+        setDeleteTarget(null);
+      },
     });
   };
+
+  // Esc closes the pop-up (unless a delete is already running).
+  useEffect(() => {
+    if (!deleteTarget) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !deleting) setDeleteTarget(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [deleteTarget, deleting]);
 
   const [selectedUser, setSelectedUser] = useState<{ id: number; name: string; email: string } | null>(null);
   const [message, setMessage] = useState('');
@@ -402,7 +467,7 @@ export default function AdminDashboard() {
                             <ActionBtn
                               title={t('admin.actions.delete')}
                               disabled={reviewingId === user.id}
-                              onClick={() => deleteUser(user.id, user.email)}
+                              onClick={() => setDeleteTarget({ id: user.id, email: user.email })}
                               style={{ color: '#dc2626' }}
                             >
                               <Trash2 size={16} />
@@ -452,6 +517,33 @@ export default function AdminDashboard() {
                 </PrimaryButton>
               </ModalFooter>
             </form>
+          </ModalContent>
+        </ModalOverlay>
+      )}
+
+      {deleteTarget && (
+        <ModalOverlay onClick={() => !deleting && setDeleteTarget(null)}>
+          <ModalContent
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ConfirmBody>
+              <div className="icon-circle">
+                <Trash2 size={24} />
+              </div>
+              <h3 id="delete-account-title">{t('admin.deleteTitle')}</h3>
+              <MutedText as="p">{t('admin.confirmDelete', { email: deleteTarget.email })}</MutedText>
+            </ConfirmBody>
+            <ModalFooter>
+              <SecondaryButton type="button" disabled={deleting} onClick={() => setDeleteTarget(null)}>
+                {t('common.cancel')}
+              </SecondaryButton>
+              <DangerButton type="button" disabled={deleting} onClick={confirmDelete} autoFocus>
+                {deleting ? '…' : t('admin.actions.delete')}
+              </DangerButton>
+            </ModalFooter>
           </ModalContent>
         </ModalOverlay>
       )}

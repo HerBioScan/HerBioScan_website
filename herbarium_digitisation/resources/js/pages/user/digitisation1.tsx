@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { Columns2, Minus, Plus, RotateCcw } from 'lucide-react';
+import { Columns2, Minus, Plus, RotateCcw, Scan } from 'lucide-react';
 import React, {
     useCallback,
     useEffect,
@@ -7,9 +7,10 @@ import React, {
     useRef,
     useState,
 } from 'react';
-import styled, { keyframes } from 'styled-components';
+import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LoadingIndicator, LoadingSkeleton } from '@/components/loading-indicator';
 import { CollectionDatePicker } from '@/components/CollectionDatePicker';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WorkflowStepper } from '@/components/workflow-stepper';
@@ -18,6 +19,7 @@ import { parseDecimalCoordinates } from '@/lib/coordinates';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatElapsedDuration } from '@/lib/formatElapsedDuration';
+import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
 import { useProgressiveImage } from '@/hooks/use-progressive-image';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
@@ -223,24 +225,8 @@ const OCR_META_DETAIL_KEYS = new Set([
     'edited_details',
 ]);
 
-const shimmer = keyframes`
-  0% { background-position: -400px 0; }
-  100% { background-position: 400px 0; }
-`;
-
-const SkeletonBar = styled.div<{ $width?: string }>`
-    height: 1rem;
-    width: ${({ $width }) => $width ?? '100%'};
-    border-radius: 0.4rem;
-    background: linear-gradient(
-        90deg,
-        ${(props) => props.theme.mutedText}18 25%,
-        ${(props) => props.theme.mutedText}30 50%,
-        ${(props) => props.theme.mutedText}18 75%
-    );
-    background-size: 800px 100%;
-    animation: ${shimmer} 1.4s ease-in-out infinite;
-`;
+// Shimmer placeholder bar: the shared skeleton, a text-line tall.
+const SkeletonBar = LoadingSkeleton;
 
 const StatusPanel = styled.section`
     background: ${(props) => props.theme.cardBg};
@@ -824,7 +810,8 @@ const OutputCardTitle = styled.h4`
 `;
 
 const MeasurementsTableWrap = styled.div`
-    overflow-x: auto;
+    overflow: auto;
+    max-height: 22rem;
 `;
 
 const MeasurementsTable = styled.table`
@@ -841,6 +828,9 @@ const MeasurementsTable = styled.table`
     }
 
     th {
+        position: sticky;
+        top: 0;
+        background: ${(props) => props.theme.cardBg};
         color: ${(props) => props.theme.mutedText};
         text-transform: uppercase;
         letter-spacing: 0.04em;
@@ -856,6 +846,33 @@ const MeasurementsTable = styled.table`
     tr:last-child td {
         border-bottom: none;
     }
+`;
+
+// A leaf's crop in its measurements row: the link between the table and the crops below it.
+const MeasurementThumb = styled.button<{ $selected?: boolean }>`
+    display: block;
+    width: 2.6rem;
+    height: 2.6rem;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 0.4rem;
+    cursor: pointer;
+    background: ${(props) => props.theme.background};
+    border: 2px solid
+        ${(props) =>
+            props.$selected ? props.theme.accent : props.theme.mutedText + '30'};
+
+    img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+`;
+
+const MeasurementRow = styled.tr<{ $selected?: boolean }>`
+    background: ${(props) =>
+        props.$selected ? props.theme.accent + '22' : 'transparent'};
 `;
 
 const SegmentationGroups = styled.div`
@@ -2766,6 +2783,19 @@ export default function Digitisation1() {
         });
     }, [filteredSegmentations, filteredMeasurements]);
 
+    // The crop of each measurement row, so the table can show which leaf a row is.
+    const cropByMeasurement = useMemo(() => {
+        const map = new Map<number, LinkedLeafComponent>();
+        groupedSegmentations.forEach((group) =>
+            group.components.forEach((lc) => {
+                if (lc.measurement && !map.has(lc.measurement.measurement_id)) {
+                    map.set(lc.measurement.measurement_id, lc);
+                }
+            }),
+        );
+        return map;
+    }, [groupedSegmentations]);
+
     useEffect(() => {
         // Build a key that identifies when the form actually needs re-initialising:
         // - null  → no image selected
@@ -2986,9 +3016,8 @@ export default function Digitisation1() {
         }
     };
 
-    const [zoomScale, setZoomScale] = useState(1);
-    const [position, setPosition] = useState({ x: 0, y: 0 });
-    const [isDragging, setIsDragging] = useState(false);
+    const panZoom = useImagePanZoom();
+    const { reset: resetZoom } = panZoom;
     const [imageView, setImageView] = useState<'original' | 'corrected'>(
         'corrected',
     );
@@ -3026,30 +3055,10 @@ export default function Digitisation1() {
 
     // Reset zoom, position, and view mode when switching between images
     useEffect(() => {
-        setZoomScale(1);
-        setPosition({ x: 0, y: 0 });
+        resetZoom();
         setImageView('corrected');
         setIsCompareOpen(false);
-    }, [selectedImageId]);
-
-    const handleZoomIn = () => setZoomScale((prev) => Math.min(prev + 0.25, 3));
-    const handleZoomOut = () =>
-        setZoomScale((prev) => Math.max(prev - 0.25, 1));
-
-    const handleMouseDown = (e: React.MouseEvent) => {
-        if (zoomScale > 1) setIsDragging(true);
-    };
-
-    const handleMouseMove = (e: React.MouseEvent) => {
-        if (isDragging && zoomScale > 1) {
-            setPosition((prev) => ({
-                x: prev.x + e.movementX,
-                y: prev.y + e.movementY,
-            }));
-        }
-    };
-
-    const handleMouseUp = () => setIsDragging(false);
+    }, [selectedImageId, resetZoom]);
 
     const orderedFormEntries = useMemo(() => {
         return OCR_FIELD_DISPLAY_ORDER.map(
@@ -3190,33 +3199,26 @@ export default function Digitisation1() {
                                     <>
                                         <ZoomControls>
                                             <ZoomButton
-                                                onClick={handleZoomIn}
+                                                onClick={panZoom.zoomIn}
                                                 title={t('digitisation.zoomIn')}
-                                                disabled={zoomScale >= 3}
+                                                disabled={!panZoom.canZoomIn}
                                             >
                                                 <Plus size={14} />
                                             </ZoomButton>
                                             <ZoomButton
-                                                onClick={handleZoomOut}
+                                                onClick={panZoom.zoomOut}
                                                 title={t('digitisation.zoomOut')}
-                                                disabled={zoomScale <= 1}
+                                                disabled={!panZoom.canZoomOut}
                                             >
                                                 <Minus size={14} />
                                             </ZoomButton>
                                             <ResetZoomButton
-                                                onClick={() => {
-                                                    setZoomScale(1);
-                                                    setPosition({ x: 0, y: 0 });
-                                                }}
+                                                onClick={panZoom.reset}
                                                 title={t('digitisation.resetZoom')}
                                                 aria-label={t('digitisation.resetZoom')}
-                                                disabled={
-                                                    zoomScale === 1 &&
-                                                    position.x === 0 &&
-                                                    position.y === 0
-                                                }
+                                                disabled={panZoom.isDefault}
                                             >
-                                                <RotateCcw size={14} />
+                                                <Scan size={14} />
                                             </ResetZoomButton>
                                         </ZoomControls>
                                         {hasCorrectedImage ? (
@@ -3260,15 +3262,12 @@ export default function Digitisation1() {
                                             $rotation={
                                                 selectedRotationCorrection
                                             }
-                                            $scale={zoomScale}
-                                            $x={position.x}
-                                            $y={position.y}
-                                            $isDragging={isDragging}
-                                            onMouseDown={handleMouseDown}
-                                            onMouseMove={handleMouseMove}
-                                            onMouseUp={handleMouseUp}
-                                            onMouseLeave={handleMouseUp}
-                                            draggable={false}
+                                            $scale={panZoom.scale}
+                                            $x={panZoom.position.x}
+                                            $y={panZoom.position.y}
+                                            $isDragging={panZoom.isDragging}
+                                            {...panZoom.bind}
+                                            style={panZoom.style}
                                         />
                                     </>
                                 ) : selectedCard ? (
@@ -3276,9 +3275,9 @@ export default function Digitisation1() {
                                         {selectedCard.original_filename}
                                     </PlaceholderText>
                                 ) : loading ? (
-                                    <PlaceholderText>
-                                        {t('ocrResults.loadingResults')}
-                                    </PlaceholderText>
+                                    <LoadingIndicator
+                                        label={t('ocrResults.loadingResults')}
+                                    />
                                 ) : (
                                     <PlaceholderText>
                                         {t('ocrResults.noImageSelected')}
@@ -3583,6 +3582,7 @@ export default function Digitisation1() {
                                         <MeasurementsTable>
                                             <thead>
                                                 <tr>
+                                                    <th>{t('ocrResults.table.leaf')}</th>
                                                     <th>{t('ocrResults.table.type')}</th>
                                                     <th>{t('ocrResults.table.area')}</th>
                                                     <th>{t('ocrResults.table.perimeter')}</th>
@@ -3591,35 +3591,84 @@ export default function Digitisation1() {
                                             </thead>
                                             <tbody>
                                                 {filteredMeasurements.map(
-                                                    (measurement) => (
-                                                        <tr
+                                                    (measurement) => {
+                                                        const crop =
+                                                            cropByMeasurement.get(
+                                                                measurement.measurement_id,
+                                                            ) ?? null;
+                                                        const isCropSelected =
+                                                            crop !== null &&
+                                                            selectedLeafComponent
+                                                                ?.artifact
+                                                                .artifact_id ===
+                                                                crop.artifact
+                                                                    .artifact_id;
+                                                        return (
+                                                        <MeasurementRow
                                                             key={
                                                                 measurement.measurement_id
                                                             }
+                                                            $selected={
+                                                                isCropSelected
+                                                            }
                                                         >
+                                                            <td>
+                                                                {crop?.artifact
+                                                                    .preview_url ? (
+                                                                    <MeasurementThumb
+                                                                        type="button"
+                                                                        $selected={
+                                                                            isCropSelected
+                                                                        }
+                                                                        aria-pressed={
+                                                                            isCropSelected
+                                                                        }
+                                                                        title={t(
+                                                                            'ocrResults.table.showLeaf',
+                                                                        )}
+                                                                        onClick={() => {
+                                                                            setSelectedLeafComponent(
+                                                                                isCropSelected
+                                                                                    ? null
+                                                                                    : crop,
+                                                                            );
+                                                                            document
+                                                                                .querySelector(
+                                                                                    `[data-artifact-id="${crop.artifact.artifact_id}"]`,
+                                                                                )
+                                                                                ?.scrollIntoView(
+                                                                                    {
+                                                                                        block: 'nearest',
+                                                                                        behavior:
+                                                                                            'smooth',
+                                                                                    },
+                                                                                );
+                                                                        }}
+                                                                    >
+                                                                        <img
+                                                                            src={
+                                                                                crop
+                                                                                    .artifact
+                                                                                    .preview_url
+                                                                            }
+                                                                            alt=""
+                                                                            loading="lazy"
+                                                                        />
+                                                                    </MeasurementThumb>
+                                                                ) : (
+                                                                    '-'
+                                                                )}
+                                                            </td>
                                                             <td>
                                                                 {translateMeasurementType(
                                                                     measurement.component_type ??
                                                                         measurement.component_name,
                                                                 )}
                                                                 {measurement.review_status ===
-                                                                    'pending' && (
+                                                                    'edited' && (
                                                                     <ReviewTag>
                                                                         {t(
-                                                                            'segmentationReview.statusUnreviewed',
-                                                                        )}
-                                                                    </ReviewTag>
-                                                                )}
-                                                                {(measurement.review_status ===
-                                                                    'confirmed' ||
-                                                                    measurement.review_status ===
-                                                                        'edited') && (
-                                                                    <ReviewTag>
-                                                                        {t(
-                                                                            measurement.review_status ===
-                                                                                'confirmed'
-                                                                                ? 'segmentationReview.componentStatus.confirmed'
-                                                                                : 'segmentationReview.componentStatus.edited',
+                                                                            'segmentationReview.componentStatus.edited',
                                                                         )}
                                                                     </ReviewTag>
                                                                 )}
@@ -3639,8 +3688,9 @@ export default function Digitisation1() {
                                                                     measurement.aspect_ratio,
                                                                 )}
                                                             </td>
-                                                        </tr>
-                                                    ),
+                                                        </MeasurementRow>
+                                                        );
+                                                    },
                                                 )}
                                             </tbody>
                                         </MeasurementsTable>
@@ -3710,6 +3760,9 @@ export default function Digitisation1() {
                                                                         }
                                                                     >
                                                                         <SegmentationThumbButton
+                                                                            data-artifact-id={
+                                                                                lc.artifact.artifact_id
+                                                                            }
                                                                             $selected={
                                                                                 isSelected
                                                                             }

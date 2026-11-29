@@ -16,9 +16,12 @@ use App\Services\ResultProcessingService;
 use App\Services\UploadStorageService;
 use Aws\S3\S3Client;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -63,6 +66,30 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->registerPublicSigningS3Driver();
+        $this->configureResetPasswordMail();
+    }
+
+    /**
+     * Forgot-password email: Laravel's default content, with a HerbaScan greeting
+     * instead of "Hello!" (matches the account-approved / invitation emails).
+     */
+    protected function configureResetPasswordMail(): void
+    {
+        ResetPassword::toMailUsing(function (object $notifiable, string $token) {
+            $url = url(route('password.reset', [
+                'token' => $token,
+                'email' => $notifiable->getEmailForPasswordReset(),
+            ], false));
+            $expire = config('auth.passwords.'.config('auth.defaults.passwords').'.expire');
+
+            return (new MailMessage)
+                ->subject(Lang::get('Reset Password Notification'))
+                ->greeting('Welcome to HerbaScan!')
+                ->line(Lang::get('You are receiving this email because we received a password reset request for your account.'))
+                ->action(Lang::get('Reset Password'), $url)
+                ->line(Lang::get('This password reset link will expire in :count minutes.', ['count' => $expire]))
+                ->line(Lang::get('If you did not request a password reset, no further action is required.'));
+        });
     }
 
     /**

@@ -29,6 +29,7 @@ class DatabaseSeeder extends Seeder
             PlantMeasurementSeeder::class,
             DemoLeafMeasurementSeeder::class,
             IdentificationRequestSeeder::class,
+            RealDigitisationJobSeeder::class,
         ]);
     }
 }

@@ -45,7 +45,7 @@ mmh3==5.2.1
 mpmath==1.3.0
 networkx==3.6.1
 numpy==2.4.3
-oauthlib>=4.0.1
+oauthlib==4.0.1
 onnxruntime==1.24.3
 opencv-python==4.13.0.92
 opentelemetry-api==1.45.1

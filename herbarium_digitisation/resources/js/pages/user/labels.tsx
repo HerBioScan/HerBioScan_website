@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import styled, { css } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LoadingIndicator } from '@/components/loading-indicator';
 import { SheetFieldsForm } from '@/components/SheetFieldsForm';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
@@ -716,9 +717,10 @@ export default function LabelsPage() {
                         <CardTitle $tone="accent">{t('labels.previewTitle')}</CardTitle>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                             {isPreviewLoading && (
-                                <span style={{ fontSize: typography.sizes.small, opacity: 0.6 }}>
-                                    {t('labels.previewUpdating')}
-                                </span>
+                                <LoadingIndicator
+                                    variant="inline"
+                                    label={t('labels.previewUpdating')}
+                                />
                             )}
                             <PrimaryButton
                                 type="button"
@@ -737,12 +739,12 @@ export default function LabelsPage() {
                             <PreviewFrame src={previewUrl} title={t('labels.previewTitle')} />
                         ) : (
                             <PreviewPlaceholder>
-                                <EmptyStateText>{t('labels.previewUpdating')}</EmptyStateText>
+                                <LoadingIndicator label={t('labels.previewUpdating')} />
                             </PreviewPlaceholder>
                         )
                     ) : templateStatus === 'checking' ? (
                         <PreviewPlaceholder>
-                            <EmptyStateText>{t('labels.previewUpdating')}</EmptyStateText>
+                            <LoadingIndicator label={t('labels.previewUpdating')} />
                         </PreviewPlaceholder>
                     ) : (
                         <PreviewPlaceholder>
@@ -825,7 +827,7 @@ export default function LabelsPage() {
                         <CardTitle $tone="accent">{t('labels.historyTitle')}</CardTitle>
 
                         {isHistoryLoading ? (
-                            <EmptyStateText>{t('labels.previewUpdating')}</EmptyStateText>
+                            <LoadingIndicator label={t('labels.previewUpdating')} />
                         ) : history.length === 0 ? (
                             <EmptyStateText>{t('labels.historyEmpty')}</EmptyStateText>
                         ) : (

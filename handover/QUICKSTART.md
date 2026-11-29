@@ -1,5 +1,60 @@
 # Docker Quick Start — First-Time Setup
 
+## Automated version
+
+`quickstart.ps1` (repo root) runs everything in the **Manual version** below for you.
+Prerequisite: Docker Desktop installed and running, nothing else.
+
+```powershell
+.\quickstart.ps1              # base stack: herbarium_digitisation + iqc + cc
+.\quickstart.ps1 -Status      # read-only -- report what's missing/broken, change nothing
+```
+
+Safe to re-run: never regenerates a token/`APP_KEY` that's already set, never re-seeds a
+database that already has rows, and never overwrites a `.env` that already exists.
+
+Variations (combine freely, e.g. `-Profiles id -SkipImages`):
+
+| Command                                | Adds                                                                                              | Extra download |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------- |
+| `.\quickstart.ps1 -Profiles id`        | species identification (`ai-identification`)                                                       | included in the base fetch |
+| `.\quickstart.ps1 -Profiles dig`       | OCR (`digitisation-pipeline` + `ollama`) — GPU required                                           | none (GLM-OCR weights are manual, see below) |
+| `.\quickstart.ps1 -Profiles herbascan` | HerbaScan (leaf/plant measurements) — GPU required; clones `../HerbaScan/detectron2` if missing     | ~18GB |
+| `.\quickstart.ps1 -Sdm`                | species-distribution maps, published once the DB is seeded                                          | ~13.6GB |
+| `.\quickstart.ps1 -Redis`              | brings up `redis` and points `SESSION_DRIVER`/`CACHE_STORE`/`QUEUE_CONNECTION` at it                | — |
+| `.\quickstart.ps1 -Full`               | everything above at once (`-Profiles id,dig,herbascan -Sdm -Redis`)                                 | ~34GB total |
+| `.\quickstart.ps1 -SkipImages`         | skips the ~2.1GB demo image set (homepage gallery stays empty)                                      | saves ~2.1GB |
+| `.\quickstart.ps1 -SkipModels`         | skips model weights + images entirely                                                               | saves everything above |
+| `.\quickstart.ps1 -RotateS3Secret`     | replaces the default SeaweedFS secret before first boot                                             | — |
+
+Gotchas that flags don't cover:
+- `-Profiles dig` still needs the GLM-OCR weights placed by hand in
+  `digitisation_pipeline\models\glm-ocr` (get them from a teammate) — nothing in this
+  repo can fetch them automatically. Ollama's own container pulls `qwen2.5:7b-instruct`
+  itself on first start, no action needed.
+- `-Profiles herbascan` needs the sibling `../HerbaScan` repo already cloned yourself;
+  the script only clones `detectron2` into it, not `HerbaScan` itself.
+- `-Profiles herbascan`/`-Full`'s `herbascan-api` build installs Python 3.12 from
+  `ppa:deadsnakes/ppa` (Ubuntu 22.04 only ships 3.10) — that's a third-party Launchpad
+  PPA outside this repo's control, and it does go down (`503 Service Unavailable` on
+  every apt mirror, build fails after several minutes of retries with
+  `E: Unable to locate package python3.12`). Nothing here can fix that; it just means
+  the PPA is unreachable right now — retry the build later.
+- `-Sdm` needs the base stack already seeded (species names have to exist in
+  `plant_species` first) — the script always runs seeding (if needed) before SDM.
+- `-Redis` is fully optional and off by default — `CACHE_STORE`/`SESSION_DRIVER`/
+  `QUEUE_CONNECTION` all default to `database` in `.env.example`, so skipping it changes
+  nothing. Flipping `SESSION_DRIVER` logs out everyone currently signed in (old sessions
+  live in Postgres, redis starts empty) — re-running `-Redis` is safe, it only flips a
+  driver that's still on `database`. See [`README_MASTER.md`](../README_MASTER.md)'s
+  "Redis (optional — cache/session/queue)" section for why it exists and how to benchmark it.
+- WFO species data and decoupled mode (services split across machines) aren't covered
+  by any flag — see their own sections below.
+
+For the native (non-Docker) equivalent, see [`QUICKSTART-DEV.md`](QUICKSTART-DEV.md) and
+`dev-quickstart.ps1` — note that script deliberately never covers HerbaScan or SDM; use
+this script's `-Profiles herbascan`/`-Sdm`, or the manual steps below, instead.
+
 ## Manual version
 
 Copy-paste, in order, from the repo root (PowerShell). No native PHP/Composer/Postgres/SeaweedFS install needed — only Docker Desktop.
@@ -98,6 +153,10 @@ python fetch_models.py                # fetch it
 #    seeded) but every sheet has no image path, so the gallery is empty and
 #    DemoLeafMeasurementSeeder reports "Found 0 herbarium sheets". Do it BEFORE step 5.
 python fetch_models.py --images       # ~2.1 GB: herbarium-sheets + field-photos originals
+#    Real digitisation jobs (RealDigitisationJobSeeder, last in db:seed). Only once
+#    database\data\real_jobs\jobs.json exists in the repo; without the files the jobs still
+#    seed but their images 404:
+python fetch_models.py --digitisation-samples
 #    fetch_models.py does NOT fetch seeder_image_mapping.csv, which the seeders
 #    use to link each sheet row to its image. It sits at the root of the same
 #    Hugging Face repo; without it every sheet_original_path is seeded as NULL. The util\ folder isn't
@@ -360,5 +419,6 @@ All confirmed live on 2026-10-28:
 - **`FileNotFoundError ... seeder_image_mapping.csv` in step 3** (confirmed 2026-11-03): `herbarium_digitisation\app\Console\util\` doesn't exist on a fresh clone (git doesn't track it), and `shutil.copy` doesn't create parent folders. Run `New-Item -ItemType Directory -Force herbarium_digitisation\app\Console\util`, then repeat the download command.
 - **`docker` isn't recognised in PowerShell** (confirmed 2026-10-29): a per-user Docker Desktop install puts `docker.exe` in `%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin` without adding it to PATH. Add that folder to your user PATH and open a new terminal.
 - **The first `docker compose run ... app` takes 10-20+ minutes**: the `app` image doesn't exist yet, so it builds first (apt packages, `composer install`, `npm ci`, `npm run build` — the frontend stage alone took 13 minutes on this machine). That's a one-off; layers are cached afterwards.
+- **`herbascan-api` build fails with `E: Unable to locate package python3.12`, after the build sits for several minutes retrying `apt-get update`** (confirmed 2026-11-23): `../HerbaScan/docker/Dockerfile` installs Python 3.12 from `ppa:deadsnakes/ppa` because Ubuntu 22.04's own repos only ship 3.10 — that PPA is a third-party Launchpad mirror outside this repo's control, and it was confirmed down (`503 Service Unavailable` on every mirror, reproduced directly against the PPA three times). Nothing here can fix an unreachable upstream apt source; check https://launchpad.net/~deadsnakes/+archive/ubuntu/ppa for status and retry `-Profiles herbascan`/`-Full` (or the manual `docker compose --profile herbascan up -d --build herbascan-api`) once it's back.
 
 For everything else — why the base stack needs no native installs, how Postgres credentials are decoupled, what each named volume holds, env-file requirements per profile, model-weight details, and local vs. decoupled networking — see [`DEPLOYMENT_HANDBOOK.md`](DEPLOYMENT_HANDBOOK.md)'s "Detailed Setup Guide".

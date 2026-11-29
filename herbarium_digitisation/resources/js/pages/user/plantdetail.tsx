@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import styled, { keyframes, useTheme } from 'styled-components';
+import { useState, useEffect } from 'react';
+import styled, { useTheme } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LoadingOverlay, LoadingSkeleton } from '@/components/loading-indicator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { BackLink } from '@/components/back-link';
 import { useBackTarget } from '@/hooks/use-back-target';
+import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
 import { useProgressiveImage } from '@/hooks/use-progressive-image';
 import { withFrom } from '@/lib/backNavigation';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -22,6 +24,7 @@ import {
     Trees,
     FileText,
     RotateCcw,
+    Scan,
     Plus,
     Minus,
     Pencil,
@@ -32,6 +35,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import SuitabilityMapLayer, {
+    LayerStatus,
     OccurrencePointsLayer,
     SuitabilityLegend,
 } from '@/components/SuitabilityMapLayer';
@@ -58,11 +62,6 @@ const SpecimenLayout = styled.div`
     }
 `;
 
-const shimmer = keyframes`
-  0% { background-position: -468px 0; }
-  100% { background-position: 468px 0; }
-`;
-
 const HerbariumImageContainer = styled.div`
     background: ${(props) => props.theme.cardBg};
     flex: 0 0 450px;
@@ -79,15 +78,11 @@ const HerbariumImageContainer = styled.div`
     overflow: hidden;
 `;
 
-const ImageSkeleton = styled.div`
-    width: 100%;
-    height: 100%;
+// Fills the image frame until the image has loaded (shared shimmer).
+const ImageSkeleton = styled(LoadingSkeleton).attrs({ $height: '100%', $radius: '0' })`
     position: absolute;
     top: 0;
     left: 0;
-    background: linear-gradient(to right, #f6f7f8 8%, #edeef1 18%, #f6f7f8 33%);
-    background-size: 800px 104px;
-    animation: ${shimmer} 1.5s linear infinite forwards;
     z-index: 1;
 `;
 
@@ -378,10 +373,11 @@ export default function PlantDetails() {
     const theme = useTheme();
     const { t } = useTranslation();
     const [imageLoading, setImageLoading] = useState(true);
-    const [zoomScale, setZoomScale] = useState(1);
-    const [position, setPosition] = useState({ x: 0, y: 0 });
-    const [isDragging, setIsDragging] = useState(false);
+    const panZoom = useImagePanZoom();
+    const { reset: resetZoom } = panZoom;
     const [distResetSignal, setDistResetSignal] = useState(0);
+    // The habitat raster is decoded in the browser after the page arrives; the map is only ready once it is drawn.
+    const [habitatStatus, setHabitatStatus] = useState<LayerStatus>('loading');
     const [imageView, setImageView] = useState<'display' | 'original'>('display');
 
     // sheet_uncorrected_path has no thumbnail of its own, so the thumbnail-first
@@ -400,9 +396,8 @@ export default function PlantDetails() {
     }, [plant?.sheet_image_path, imageView]);
 
     useEffect(() => {
-        setZoomScale(1);
-        setPosition({ x: 0, y: 0 });
-    }, [plant?.sheet_image_path]);
+        resetZoom();
+    }, [plant?.sheet_image_path, resetZoom]);
 
     useEffect(() => {
         setImageView('display');
@@ -432,22 +427,6 @@ export default function PlantDetails() {
             </PageContainer>
         );
     }
-
-    const handleZoomIn = () => setZoomScale((prev) => Math.min(prev + 0.25, 3));
-    const handleZoomOut = () =>
-        setZoomScale((prev) => Math.max(prev - 0.25, 1));
-    const handleMouseDown = (_e: React.MouseEvent) => {
-        if (zoomScale > 1) setIsDragging(true);
-    };
-    const handleMouseMove = (e: React.MouseEvent) => {
-        if (isDragging && zoomScale > 1) {
-            setPosition((prev) => ({
-                x: prev.x + e.movementX,
-                y: prev.y + e.movementY,
-            }));
-        }
-    };
-    const handleMouseUp = () => setIsDragging(false);
 
     if (!plant) {
         return (
@@ -714,48 +693,38 @@ export default function PlantDetails() {
                                 )}
                                 <ZoomControls>
                                     <ZoomButton
-                                        onClick={handleZoomIn}
+                                        onClick={panZoom.zoomIn}
                                         title={t('digitisation.zoomIn')}
-                                        disabled={zoomScale >= 3}
+                                        disabled={!panZoom.canZoomIn}
                                     >
                                         <Plus size={14} />
                                     </ZoomButton>
                                     <ZoomButton
-                                        onClick={handleZoomOut}
+                                        onClick={panZoom.zoomOut}
                                         title={t('digitisation.zoomOut')}
-                                        disabled={zoomScale <= 1}
+                                        disabled={!panZoom.canZoomOut}
                                     >
                                         <Minus size={14} />
                                     </ZoomButton>
                                     <ResetZoomButton
-                                        onClick={() => {
-                                            setZoomScale(1);
-                                            setPosition({ x: 0, y: 0 });
-                                        }}
+                                        onClick={panZoom.reset}
                                         title={t('digitisation.resetZoom')}
                                         aria-label={t('digitisation.resetZoom')}
-                                        disabled={
-                                            zoomScale === 1 &&
-                                            position.x === 0 &&
-                                            position.y === 0
-                                        }
+                                        disabled={panZoom.isDefault}
                                     >
-                                        <RotateCcw size={14} />
+                                        <Scan size={14} />
                                     </ResetZoomButton>
                                 </ZoomControls>
                                 <SpecimenImage
                                     $isVisible={!imageLoading}
-                                    $scale={zoomScale}
-                                    $x={position.x}
-                                    $y={position.y}
-                                    $isDragging={isDragging}
+                                    $scale={panZoom.scale}
+                                    $x={panZoom.position.x}
+                                    $y={panZoom.position.y}
+                                    $isDragging={panZoom.isDragging}
                                     src={imageSrc}
                                     alt={plant.scientific_name}
-                                    onMouseDown={handleMouseDown}
-                                    onMouseMove={handleMouseMove}
-                                    onMouseUp={handleMouseUp}
-                                    onMouseLeave={handleMouseUp}
-                                    draggable={false}
+                                    {...panZoom.bind}
+                                    style={panZoom.style}
                                     onLoad={() => setImageLoading(false)}
                                     onError={(e) => {
                                         setImageLoading(false);
@@ -1076,11 +1045,15 @@ export default function PlantDetails() {
                                     bounds={distributionModel.bounds}
                                     resetSignal={distResetSignal}
                                 />
-                                <SuitabilityMapLayer distribution={distributionModel} />
+                                <SuitabilityMapLayer distribution={distributionModel} onStatus={setHabitatStatus} />
                                 {distributionModel.occurrencePoints && (
                                     <OccurrencePointsLayer points={distributionModel.occurrencePoints} />
                                 )}
                             </MapContainer>
+                            {habitatStatus === 'loading' && <LoadingOverlay />}
+                            {habitatStatus === 'error' && (
+                                <LoadingOverlay label={t('distribution.loadError')} failed />
+                            )}
                             <DistMapToolbar>
                                 <DistToolbarBtn onClick={() => setDistResetSignal((v) => v + 1)}>
                                     <RotateCcw size={14} /> {t('map.resetView')}

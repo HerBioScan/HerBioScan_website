@@ -56,7 +56,7 @@ class SpeciesController extends Controller
             'specimens' => $specimensResult['data'],
             'specimensMeta' => $specimensResult['meta'],
             'attributes' => $attributes,
-            'speciesAttributeMap' => $tab === 'species' ? (object) $this->speciesAttributeMap() : (object) [],
+            'speciesAttributeMap' => (object) $this->speciesAttributeMap(),
             'measurementBounds' => $this->measurements->globalBoundsByComponentType(),
         ]);
     }
@@ -130,24 +130,9 @@ class SpeciesController extends Controller
             $measurementAverages = $this->measurements->averagesByPlantIds($pageItems->pluck('plant_id')->all());
         }
 
-        // Same fallback as show(): prefer the generated thumbnail, but fall
-        // back to the sheet's original/full image when no thumbnail was
-        // generated, instead of leaving the card blank.
-        $thumbnailsByPlantId = HerbariumSheets::query()
-            ->whereIn('plant_id', $pageItems->pluck('plant_id'))
-            ->select('plant_id', 'sheet_thumbnail_path', 'sheet_original_path', 'sheet_image_path')
-            ->get()
-            ->map(function ($sheet) {
-                $sheet->resolved_thumbnail = $sheet->sheet_thumbnail_path
-                    ? $this->signedUrl($sheet->sheet_thumbnail_path)
-                    : ($sheet->sheet_original_path
-                        ? $this->signedUrl($sheet->sheet_original_path)
-                        : $sheet->sheet_image_path);
-
-                return $sheet;
-            })
-            ->groupBy('plant_id')
-            ->map(fn ($sheets) => $sheets->first(fn ($s) => $s->resolved_thumbnail)?->resolved_thumbnail);
+        // One representative image per species, chosen deterministically so a card
+        // shows the same specimen on every reload (see representativePreviews()).
+        $thumbnailsByPlantId = $this->representativePreviews($pageItems->pluck('plant_id')->all());
 
         $sheetCountsByPlantId = HerbariumSheets::query()
             ->whereIn('plant_id', $pageItems->pluck('plant_id'))
@@ -168,10 +153,85 @@ class SpeciesController extends Controller
         return ['data' => $data, 'meta' => $this->meta($page, $perPage, $total)];
     }
 
+    /**
+     * The specimen sheets of one species, for the preview panel on a species card.
+     * Loaded on demand (one request when a card is opened), newest first with the
+     * same deterministic order as the card image, capped so the panel stays light.
+     * `total` is the full count, so the panel can offer "view all".
+     */
+    public function specimens($plantId)
+    {
+        $limit = 30;
+
+        $query = HerbariumSheets::query()->where('plant_id', (int) $plantId);
+        $total = (clone $query)->count();
+
+        $sheets = $query
+            ->select('sheet_id', 'plant_id', 'scientific_name', 'collector_name', 'locality', 'country', 'collection_date', 'sheet_thumbnail_path', 'sheet_original_path', 'sheet_image_path')
+            ->orderByRaw('collection_date DESC NULLS LAST')
+            ->orderByDesc('sheet_id')
+            ->limit($limit)
+            ->get()
+            ->map(fn ($sheet) => [
+                'sheet_id' => $sheet->sheet_id,
+                'plant_id' => $sheet->plant_id,
+                'scientific_name' => $sheet->scientific_name,
+                'collector_name' => $sheet->collector_name,
+                'locality' => $sheet->locality,
+                'country' => $sheet->country,
+                'collection_date' => $sheet->collection_date,
+                'thumbnail_url' => $sheet->sheet_thumbnail_path
+                    ? $this->signedUrl($sheet->sheet_thumbnail_path)
+                    : ($sheet->sheet_original_path
+                        ? $this->signedUrl($sheet->sheet_original_path)
+                        : $sheet->sheet_image_path),
+            ])
+            ->values();
+
+        return response()->json(['data' => $sheets, 'total' => $total]);
+    }
+
+    /**
+     * The preview image for each species' catalogue card, in one query for the
+     * whole page (no per-card lookups).
+     *
+     * Rule: take the species' newest sheet (collection date descending, undated
+     * last, then highest sheet id) that has a generated thumbnail. If none has
+     * one, fall back to the newest sheet's original image, then its stored image
+     * URL. Only the chosen image is signed. Species with no sheet image get null;
+     * the card then falls back to the species' sample images and finally a
+     * placeholder.
+     *
+     * @param  array<int, int>  $plantIds
+     * @return \Illuminate\Support\Collection<int, string|null>  plant_id => URL
+     */
+    private function representativePreviews(array $plantIds)
+    {
+        return HerbariumSheets::query()
+            ->whereIn('plant_id', $plantIds)
+            ->select('plant_id', 'sheet_thumbnail_path', 'sheet_original_path', 'sheet_image_path')
+            ->orderByRaw('collection_date DESC NULLS LAST')
+            ->orderByDesc('sheet_id')
+            ->get()
+            ->groupBy('plant_id')
+            ->map(function ($sheets) {
+                if ($sheet = $sheets->first(fn ($s) => $s->sheet_thumbnail_path)) {
+                    return $this->signedUrl($sheet->sheet_thumbnail_path);
+                }
+                if ($sheet = $sheets->first(fn ($s) => $s->sheet_original_path)) {
+                    return $this->signedUrl($sheet->sheet_original_path);
+                }
+
+                return $sheets->first(fn ($s) => $s->sheet_image_path)?->sheet_image_path;
+            });
+    }
+
     private function paginatedSpecimens(Request $request, int $perPage): array
     {
         $search = trim((string) $request->query('q', ''));
         $mineOnly = $request->boolean('mine');
+        $attributeIds = $this->toIntArray($request->query('attrs', []));
+        $ranges = $this->parseRanges($request->query('ranges', []));
         $page = max(1, (int) $request->query('page', 1));
         $highlightSheetId = $request->query('highlight');
         $currentUserId = $request->user()?->user_id;
@@ -193,6 +253,35 @@ class SpeciesController extends Controller
                 $w->whereRaw('LOWER(scientific_name) LIKE ?', [$pattern])
                     ->orWhereRaw('LOWER(collector_name) LIKE ?', [$pattern]);
             });
+        }
+
+        // Attribute filter: sheets whose species satisfies the same faceted
+        // rule as the species tab (OR within a category, AND across).
+        foreach ($this->groupAttributeIdsByCategory($attributeIds) as $groupIds) {
+            $query->whereIn('plant_id', fn ($q) => $q->select('plant_id')
+                ->from('plant_species_attribute')
+                ->whereIn('attribute_id', $groupIds));
+        }
+
+        // Measurement-range filter: compared against each sheet's OWN averages
+        // (not its species'), so it has to be resolved in PHP before paginating.
+        if (!empty($ranges)) {
+            $sheetAverages = $this->measurements->averagesBySheetIds(
+                (clone $query)->pluck('sheet_id')->all(),
+            );
+
+            $passingIds = collect($sheetAverages)->filter(function ($averages) use ($ranges) {
+                foreach ($ranges as [$organ, $field, $min, $max]) {
+                    $value = $averages[$organ][$field] ?? null;
+                    if ($value === null || $value < $min || $value > $max) {
+                        return false;
+                    }
+                }
+
+                return true;
+            })->keys()->all();
+
+            $query->whereIn('sheet_id', $passingIds);
         }
 
         $query->orderByDesc('created_at')->orderByDesc('sheet_id');

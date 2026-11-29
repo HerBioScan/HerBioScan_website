@@ -95,6 +95,30 @@ if exist "%OCR_VENV%" (
     echo   ^(see README "OCR Pipeline" to set it up^)
 )
 
+where docker >nul 2>&1
+if %errorlevel%==0 (
+    echo.
+    echo [opt] Redis (Docker, port 6379)
+    set START_REDIS=
+    set /p START_REDIS="  Start it? (y/N): "
+    if /i "!START_REDIS!"=="y" (
+        docker info >nul 2>&1
+        if errorlevel 1 (
+            echo   Docker Desktop isn't running - skipping redis, continuing anyway
+        ) else (
+            docker compose --profile redis up -d redis
+            if errorlevel 1 (
+                echo   redis failed to start - skipping it, continuing anyway
+            ) else (
+                echo   Started: [Redis]
+            )
+        )
+    )
+) else (
+    echo.
+    echo [opt] Redis skipped - docker not found on PATH
+)
+
 echo.
 echo Website launched. Check the opened windows for errors.
 echo Visit http://localhost:8000 once all windows report ready.

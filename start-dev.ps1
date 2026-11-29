@@ -5,6 +5,11 @@
 #   -SkipOcr           Skip GLM-OCR pipeline (port 8002) - requires GPU
 #   -SkipHerbascan     Skip Herbascan (port 9000)
 #   -SkipSeaweed       Skip SeaweedFS object storage (ports 8333/8888/9333)
+#   -Redis             Start the Docker redis container too (opt-in - skipped by default). Only
+#                       useful if SESSION_DRIVER/CACHE_STORE/QUEUE_CONNECTION=redis in .env
+#                       (set that up with dev-quickstart.ps1 -Redis). If Docker isn't running or
+#                       the container fails to start, this is skipped with a warning and
+#                       everything else still launches.
 #   -UsePostgresDocker Start PostgreSQL via docker/postgres (skip if using a local install - it auto-starts as a Windows service)
 #   -HerbascanPath     Path to HerbaScan/LeafMachine2 repo (default: D:\Github\Herbascan)
 #   -SeaweedPath       Folder containing weed.exe, s3.json, and a data/ dir (default: C:\seaweedfs)
@@ -15,6 +20,7 @@ param(
     [switch]$SkipOcr,
     [switch]$SkipHerbascan,
     [switch]$SkipSeaweed,
+    [switch]$Redis,
     [switch]$UsePostgresDocker,
     [string]$HerbascanPath = "D:/Github/Herbascan",
     [string]$SeaweedPath = "C:/seaweedfs",
@@ -52,6 +58,33 @@ if ($UsePostgresDocker) {
 } else {
     Write-Host "[db]   PostgreSQL: assumed running (local install auto-starts as a Windows service)" -ForegroundColor DarkGray
     Write-Host "         pass -UsePostgresDocker if you use the Docker option instead" -ForegroundColor DarkGray
+}
+
+# 0b. Redis (opt-in, Docker) - no native install path, same standalone `redis`
+#     compose profile dev-quickstart.ps1 -Redis uses. Only starts the
+#     container here; env (SESSION_DRIVER/CACHE_STORE/QUEUE_CONNECTION/
+#     REDIS_CLIENT) is still dev-quickstart.ps1 -Redis's job. Docker missing,
+#     not running, or the container failing to start is never fatal here -
+#     warn and keep launching everything else.
+if ($Redis) {
+    Write-Host "[redis] Redis (Docker, port 6379)" -ForegroundColor Yellow
+    $dockerOk = $false
+    if (Get-Command docker -ErrorAction SilentlyContinue) {
+        docker info 2>&1 | Out-Null
+        $dockerOk = ($LASTEXITCODE -eq 0)
+    }
+    if (-not $dockerOk) {
+        Write-Host "  Docker isn't available - skipping redis, continuing with everything else" -ForegroundColor DarkYellow
+    } else {
+        docker compose --profile redis up -d redis
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "  Started: [redis]" -ForegroundColor Green
+        } else {
+            Write-Host "  redis failed to start (exit code $LASTEXITCODE) - skipping it, continuing with everything else" -ForegroundColor DarkYellow
+        }
+    }
+} else {
+    Write-Host "[redis] Redis skipped (pass -Redis to start it too)" -ForegroundColor DarkGray
 }
 
 # 1. Laravel backend

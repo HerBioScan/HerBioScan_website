@@ -27,6 +27,24 @@ class PlantMeasurementAggregationService
     }
 
     /**
+     * Per-sheet averages, grouped by component_type, for each given sheet_id.
+     *
+     * @param array<int> $sheetIds
+     * @return array<int, array<string, array{count:int,avg_perimeter:float,avg_area:float,avg_aspect_ratio:float}>>
+     */
+    public function averagesBySheetIds(array $sheetIds): array
+    {
+        if (empty($sheetIds)) {
+            return [];
+        }
+
+        return $this->rows(fn ($query) => $query->whereIn('hs.sheet_id', $sheetIds))
+            ->groupBy('sheet_id')
+            ->map(fn ($rows) => $this->averageByComponentType($rows))
+            ->all();
+    }
+
+    /**
      * Per-sample measurements, grouped by component_type, for each given sheet_id.
      *
      * @param array<int> $sheetIds

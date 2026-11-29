@@ -11,8 +11,8 @@ param(
 )
 
 # ---- CONFIG: update these whenever a dev's LAN IP changes ----
-$PhyllisIp = "192.168.0.107"
-$MichaelIp = "192.168.0.107"
+$PhyllisIp = "172.17.121.83"
+$MichaelIp = "172.17.121.83"
 $DamianIp  = "172.17.99.111"
 
 $DevIps = @{
@@ -46,6 +46,14 @@ $KeyOwners = @{
 # Combine into one key -> target IP map for this run.
 $KeyToIp = @{}
 foreach ($key in $KeyOwners.Keys) { $KeyToIp[$key] = $DevIps[$KeyOwners[$key]] }
+
+# redis (optional cache/session/queue backend) is published loopback-only in
+# docker-compose.yml (127.0.0.1:6379:6379) on every machine, including
+# whoever's "Phyllis" this run -- nothing ever listens on her LAN IP, only
+# 127.0.0.1. Pinned to that literal, not looked up in $DevIps, so this never
+# gets patched to a LAN IP that would make Predis fail with "connection
+# refused" even on Phyllis's own machine.
+$KeyToIp["REDIS_HOST"] = "127.0.0.1"
 
 # Every service's own .env -- each is a separate file read by a separate
 # process, so the IP has to be patched into each one individually. Missing

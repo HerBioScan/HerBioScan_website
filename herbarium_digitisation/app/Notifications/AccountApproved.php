@@ -21,6 +21,7 @@ class AccountApproved extends Notification
         $url = url(route('password.reset', [
             'token' => $this->token,
             'email' => $notifiable->getEmailForPasswordReset(),
+            'mode'  => 'create',
         ], false));
 
         return (new MailMessage)

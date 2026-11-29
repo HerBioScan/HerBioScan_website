@@ -12,6 +12,8 @@ import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
 import { toTitleCase } from '@/lib/toTitleCase';
+import { SpeciesSpecimenPreview } from '@/components/species-specimen-preview';
+import { SpecimenPreview, useFallbackImage } from '@/components/specimen-preview';
 import { imageNotFoundPlaceholder } from '@/lib/utils';
 import {
     PageContainer,
@@ -35,9 +37,10 @@ import {
 import type { StatusTone } from '@/styles/shared';
 
 // Must match SpeciesController::PAGE_SIZE - grid view asks the server for one
-// page at a time; list view asks for everything (up to MAX_PER_PAGE) instead.
+// page of cards at a time; list view pages too. 12 rows (~48px each + header)
+// fit inside ListScrollArea's 70vh cap without inner scrolling on a 1080p screen.
 const PAGE_SIZE = 10;
-const LIST_VIEW_PER_PAGE = 1000;
+const LIST_VIEW_PER_PAGE = 12;
 
 type ComponentType = 'whole_leaf' | 'blade' | 'petiole';
 
@@ -297,12 +300,6 @@ const MutedPlaceholder = styled.span`
     font-size: 0.75rem;
     font-weight: 400;
     font-style: italic;
-`;
-
-const CardImagePreview = styled.img`
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
 `;
 
 const OrganTrack = styled.div`
@@ -779,6 +776,21 @@ const ThumbTooltipImg = styled.img`
     border-radius: 0.5rem;
 `;
 
+// Hover preview in the list rows: same fallback chain as the card image.
+function ThumbTooltip({ sources, name }: { sources: Array<string | null | undefined>; name: string }) {
+    const { t } = useTranslation();
+    const image = useFallbackImage(sources, imageNotFoundPlaceholder(160, 120, t('species.noImage')));
+    return (
+        <ThumbTooltipImg
+            src={image.src}
+            alt={t(image.unavailable ? 'species.previewUnavailableAlt' : 'species.previewAlt', { name })}
+            decoding="async"
+            onLoad={image.onLoad}
+            onError={image.onError}
+        />
+    );
+}
+
 function formatMeasurementValue(value: number, unit: string) {
     return `${value}${unit ? ` ${unit}` : ''}`;
 }
@@ -972,13 +984,10 @@ export default function SpeciesGalleryPage() {
         };
         if (q) params.q = q;
 
-        if (tab === 'species') {
-            if (attrs.length) params.attrs = attrs.join(',');
-            const rangesParam = activeRangesParam(ranges, boundsByOrgan);
-            if (Object.keys(rangesParam).length) params.ranges = JSON.stringify(rangesParam);
-        } else if (mine) {
-            params.mine = 1;
-        }
+        if (attrs.length) params.attrs = attrs.join(',');
+        const rangesParam = activeRangesParam(ranges, boundsByOrgan);
+        if (Object.keys(rangesParam).length) params.ranges = JSON.stringify(rangesParam);
+        if (tab === 'specimens' && mine) params.mine = 1;
 
         router.get('/species', params, { preserveState: true, preserveScroll: true, replace: true });
     };
@@ -1026,11 +1035,12 @@ export default function SpeciesGalleryPage() {
         }
 
         return specimens
-            .filter((s) => s.scientific_name.toLowerCase().includes(q))
+            // an unidentified sheet can have no scientific name
+            .filter((s) => (s.scientific_name ?? '').toLowerCase().includes(q))
             .slice(0, 8)
             .map((s) => ({
                 key: s.sheet_id,
-                label: formatScientificName(s.scientific_name),
+                label: formatScientificName(s.scientific_name ?? ''),
                 meta: [s.collector_name, s.locality, s.country].filter(Boolean).join(' · '),
                 onSelect: () => router.get(withFrom(`/plant-details?sheet_id=${s.sheet_id}`)),
             }));
@@ -1115,7 +1125,7 @@ export default function SpeciesGalleryPage() {
     const activeFilterCount =
         selectedAttributes.size + COMPONENT_TYPES.reduce((n, { value }) => n + activeFieldsByOrgan[value].length, 0);
 
-    const drawerVisible = drawerOpen && catalogMode === 'species';
+    const drawerVisible = drawerOpen;
 
     // The drawer edits draft copies; they only reach the live filters on Apply.
     const openDrawer = () => {
@@ -1214,26 +1224,16 @@ export default function SpeciesGalleryPage() {
                     <h1>{t('species.title')}</h1>
                     <p>
                         {catalogMode === 'species'
-                            ? viewMode === 'grid'
-                                ? t('species.showingRange', {
-                                      from: species.length ? (speciesMeta.page - 1) * speciesMeta.perPage + 1 : 0,
-                                      to: (speciesMeta.page - 1) * speciesMeta.perPage + species.length,
-                                      total: speciesMeta.total,
-                                  })
-                                : t('species.showingAll', {
-                                      shown: species.length,
-                                      total: speciesMeta.total,
-                                  })
-                            : viewMode === 'grid'
-                              ? t('species.showingRangeSpecimens', {
-                                    from: specimens.length ? (specimensMeta.page - 1) * specimensMeta.perPage + 1 : 0,
-                                    to: (specimensMeta.page - 1) * specimensMeta.perPage + specimens.length,
-                                    total: specimensMeta.total,
-                                })
-                              : t('species.showingAllSpecimens', {
-                                    shown: specimens.length,
-                                    total: specimensMeta.total,
-                                })}
+                            ? t('species.showingRange', {
+                                  from: species.length ? (speciesMeta.page - 1) * speciesMeta.perPage + 1 : 0,
+                                  to: (speciesMeta.page - 1) * speciesMeta.perPage + species.length,
+                                  total: speciesMeta.total,
+                              })
+                            : t('species.showingRangeSpecimens', {
+                                  from: specimens.length ? (specimensMeta.page - 1) * specimensMeta.perPage + 1 : 0,
+                                  to: (specimensMeta.page - 1) * specimensMeta.perPage + specimens.length,
+                                  total: specimensMeta.total,
+                              })}
                     </p>
                 </Header>
 
@@ -1342,13 +1342,11 @@ export default function SpeciesGalleryPage() {
                                 {t('species.myUploads')}
                             </FilterPill>
                         )}
-                        {catalogMode === 'species' && (
-                            <FilterPill $active={activeFilterCount > 0} onClick={openDrawer} aria-haspopup="dialog">
-                                <SlidersHorizontal size={14} />
-                                {t('species.filter')}
-                                {activeFilterCount > 0 && <PillCount $active>{activeFilterCount}</PillCount>}
-                            </FilterPill>
-                        )}
+                        <FilterPill $active={activeFilterCount > 0} onClick={openDrawer} aria-haspopup="dialog">
+                            <SlidersHorizontal size={14} />
+                            {t('species.filter')}
+                            {activeFilterCount > 0 && <PillCount $active>{activeFilterCount}</PillCount>}
+                        </FilterPill>
                         <FilterPill
                             $active={viewMode === 'grid'}
                             onClick={() => {
@@ -1372,7 +1370,7 @@ export default function SpeciesGalleryPage() {
                     </FilterBar>
                 </Toolbar>
 
-                {catalogMode === 'species' && activeFilterCount > 0 && (
+                {activeFilterCount > 0 && (
                     <FilterBar style={{ marginTop: '-0.75rem', marginBottom: '1.5rem', alignItems: 'center' }}>
                         <AttributeCategoryLabel>{t('species.selectedFilters')}</AttributeCategoryLabel>
                         {activeMeasurementChips.map((c) => (
@@ -1590,7 +1588,8 @@ export default function SpeciesGalleryPage() {
                                 <RotateCcw size={14} />
                                 {t('species.resetAll')}
                             </ResetButton>
-                            {draftAttributes.size > 0 && (
+                            {/* matchCount counts species, so it's only meaningful on the species tab. */}
+                            {catalogMode === 'species' && draftAttributes.size > 0 && (
                                 <AttributeCategoryLabel aria-live="polite" style={{ margin: 0 }}>
                                     {t('species.matchCount', { n: matchCount })}
                                 </AttributeCategoryLabel>
@@ -1614,23 +1613,21 @@ export default function SpeciesGalleryPage() {
                                         key={s.plant_id}
                                         href={withFrom(`/species/${s.plant_id}`)}
                                         style={{ textDecoration: 'none', display: 'block', height: '100%' }}
+                                        data-species-card
                                     >
                                         <HistoryCard style={{ cursor: 'pointer', height: '100%' }}>
                                             <CardImageStage $height="220px">
-                                                <CardImagePreview
-                                                    src={
-                                                        s.thumbnail_url ??
-                                                        s.sample_sheet_image_path ??
-                                                        s.sample_field_photo_path ??
-                                                        imageNotFoundPlaceholder(300, 220, t('species.noImage'))
-                                                    }
-                                                    alt={s.scientific_name}
-                                                    loading="lazy"
-                                                    onError={(e) => {
-                                                        (e.target as HTMLImageElement).src =
-                                                            imageNotFoundPlaceholder(300, 220, t('species.noImage'));
-                                                    }}
+                                                <SpecimenPreview
+                                                    sources={[
+                                                        s.thumbnail_url,
+                                                        s.sample_sheet_image_path,
+                                                        s.sample_field_photo_path,
+                                                    ]}
+                                                    name={s.scientific_name}
                                                 />
+                                                {s.sheets_count > 0 && (
+                                                    <SpeciesSpecimenPreview plantId={s.plant_id} name={s.scientific_name} />
+                                                )}
                                             </CardImageStage>
                                             <SpeciesCardTitleArea>
                                                 <div className="species-label">{t('species.speciesLabel')}</div>
@@ -1654,6 +1651,7 @@ export default function SpeciesGalleryPage() {
                 ) : species.length === 0 ? (
                     <EmptyStateText>{t('species.noMatch')}</EmptyStateText>
                 ) : (
+                    <>
                     <ListScrollArea>
                         <ListTable>
                             <thead>
@@ -1676,13 +1674,9 @@ export default function SpeciesGalleryPage() {
                                                         <span>{formatScientificName(s.scientific_name)}</span>
                                                     </TooltipTrigger>
                                                     <TooltipContent side="right">
-                                                        <ThumbTooltipImg
-                                                            src={s.thumbnail_url ?? imageNotFoundPlaceholder(160, 120, t('species.noImage'))}
-                                                            alt={s.scientific_name}
-                                                            onError={(e) => {
-                                                                (e.target as HTMLImageElement).src =
-                                                                    imageNotFoundPlaceholder(160, 120, t('species.noImage'));
-                                                            }}
+                                                        <ThumbTooltip
+                                                            sources={[s.thumbnail_url, s.sample_sheet_image_path, s.sample_field_photo_path]}
+                                                            name={s.scientific_name}
                                                         />
                                                     </TooltipContent>
                                                 </Tooltip>
@@ -1703,6 +1697,13 @@ export default function SpeciesGalleryPage() {
                             </tbody>
                         </ListTable>
                     </ListScrollArea>
+
+                    <Pagination
+                        page={speciesMeta.page}
+                        totalPages={speciesMeta.totalPages}
+                        onChange={(n) => navigate({ page: n })}
+                    />
+                    </>
                 ))}
 
                 {catalogMode === 'specimens' && (
@@ -1728,14 +1729,9 @@ export default function SpeciesGalleryPage() {
                                                 }}
                                             >
                                                 <CardImageStage $height="220px">
-                                                    <CardImagePreview
-                                                        src={s.thumbnail_url ?? imageNotFoundPlaceholder(300, 220, t('species.noImage'))}
-                                                        alt={s.scientific_name}
-                                                        loading="lazy"
-                                                        onError={(e) => {
-                                                            (e.target as HTMLImageElement).src =
-                                                                imageNotFoundPlaceholder(300, 220, t('species.noImage'));
-                                                        }}
+                                                    <SpecimenPreview
+                                                        sources={[s.thumbnail_url]}
+                                                        name={s.scientific_name}
                                                     />
                                                     {(() => {
                                                         const badge = reviewStatusBadge(s);
@@ -1768,6 +1764,7 @@ export default function SpeciesGalleryPage() {
                     ) : specimens.length === 0 ? (
                         <EmptyStateText>{t('species.noSpecimenMatch')}</EmptyStateText>
                     ) : (
+                        <>
                         <ListScrollArea>
                             <ListTable>
                                 <thead>
@@ -1796,13 +1793,9 @@ export default function SpeciesGalleryPage() {
                                                         <span>{formatScientificName(s.scientific_name)}</span>
                                                     </TooltipTrigger>
                                                     <TooltipContent side="right">
-                                                        <ThumbTooltipImg
-                                                            src={s.thumbnail_url ?? imageNotFoundPlaceholder(160, 120, t('species.noImage'))}
-                                                            alt={s.scientific_name}
-                                                            onError={(e) => {
-                                                                (e.target as HTMLImageElement).src =
-                                                                    imageNotFoundPlaceholder(160, 120, t('species.noImage'));
-                                                            }}
+                                                        <ThumbTooltip
+                                                            sources={[s.thumbnail_url]}
+                                                            name={s.scientific_name}
                                                         />
                                                     </TooltipContent>
                                                 </Tooltip>
@@ -1831,6 +1824,13 @@ export default function SpeciesGalleryPage() {
                                 </tbody>
                             </ListTable>
                         </ListScrollArea>
+
+                        <Pagination
+                            page={specimensMeta.page}
+                            totalPages={specimensMeta.totalPages}
+                            onChange={(n) => navigate({ page: n })}
+                        />
+                        </>
                     )
                 )}
 
