@@ -17,7 +17,7 @@ python-dotenv==1.2.2
 # these were the versions pip resolved during verification (CPU wheels). For a
 # CUDA build, follow the index-url install command at
 # https://pytorch.org/get-started/locally/ instead of installing from this file.
-torch==2.13.0+cpu
+torch==2.15.0+cpu
 torchvision==0.28.0+cpu
 colour-science==0.4.7
 pandas==3.0.1
