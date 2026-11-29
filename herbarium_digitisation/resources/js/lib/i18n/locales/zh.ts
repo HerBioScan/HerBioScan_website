@@ -473,6 +473,10 @@ export const zh: Dictionary = {
     },
     map: {
         resetView: '重置视图',
+        hideApproximate: '隐藏近似位置',
+        approximateHidden: '已隐藏 {{n}} 个近似位置',
+        regionLabel: '地区',
+        allRegions: '全部地区',
         terrain: '地形',
         vector: '矢量',
         pins: '标记',

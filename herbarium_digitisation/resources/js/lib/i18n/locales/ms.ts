@@ -473,6 +473,10 @@ export const ms: Dictionary = {
     },
     map: {
         resetView: 'SET SEMULA PAPARAN',
+        hideApproximate: 'SEMBUNYI LOKASI KIRAAN',
+        approximateHidden: '{{n}} lokasi kiraan disembunyikan',
+        regionLabel: 'Wilayah',
+        allRegions: 'Semua wilayah',
         terrain: 'RUPA BUMI',
         vector: 'VEKTOR',
         pins: 'PIN',

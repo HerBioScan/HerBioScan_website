@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Concerns\SignsS3Urls;
 use App\Models\HerbariumSheets;
-use Illuminate\Http\Request;
 use Carbon\Carbon;
 
 class MapController extends Controller
@@ -25,13 +24,15 @@ class MapController extends Controller
             'country',
             'latitude',
             'longitude',
+            'region',
+            'coordinates_approximate',
             'collection_date',
-            'sheet_thumbnail_path'
+            'sheet_thumbnail_path',
         ])
-        ->whereNotNull('latitude')
-        ->whereNotNull('longitude')
-        ->limit(2000)
-        ->get();
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->limit(2000)
+            ->get();
 
         $formattedData = $sheets->map(function ($sheet) {
             return [
@@ -46,9 +47,12 @@ class MapController extends Controller
                 'collector' => $sheet->collector_name ?? 'Unknown Collector',
                 'location' => $sheet->locality,
                 'country' => $sheet->country ?? 'Unknown Country',
+                'region' => $sheet->region,
+                // a country / state centroid rather than a collecting site: the map can hide these
+                'approximate' => (bool) $sheet->coordinates_approximate,
                 'coords' => [
-                    (float)$sheet->latitude,
-                    (float)$sheet->longitude
+                    (float) $sheet->latitude,
+                    (float) $sheet->longitude,
                 ],
                 'year' => $sheet->collection_date ? Carbon::parse($sheet->collection_date)->year : null,
                 'full_date' => $sheet->collection_date ? Carbon::parse($sheet->collection_date)->format('d M Y') : 'N/A',

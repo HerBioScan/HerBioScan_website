@@ -21,7 +21,7 @@ import worldCountries from 'world-atlas/countries-50m.json';
 import placeLabelData from '@/data/place-labels.json';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { RotateCcw, Search, X, Flame, MapPin, Mountain } from 'lucide-react';
+import { Crosshair, RotateCcw, Search, X, Flame, MapPin, Mountain } from 'lucide-react';
 import axios from 'axios';
 import {
     PageContainer,
@@ -150,6 +150,26 @@ const SearchBox = styled.div`
     }
 `;
 
+
+const RegionSelect = styled.select`
+    width: 100%;
+    padding: 0.7rem 0.75rem;
+    border-radius: 12px;
+    border: 1px solid ${(props) => props.theme.background};
+    background: ${(props) => props.theme.background};
+    color: ${(props) => props.theme.text};
+    font-size: ${typography.sizes.small};
+    &:focus {
+        outline: none;
+        border-color: ${(props) => props.theme.accent};
+    }
+`;
+
+const PanelHint = styled.p`
+    margin: 0;
+    font-size: ${typography.sizes.small};
+    color: ${(props) => props.theme.mutedText};
+`;
 
 const SliderWrapper = styled.div`
     padding: 1rem 0;
@@ -987,6 +1007,14 @@ export default function PlantDetails() {
     const [selectedGroup, setSelectedGroup] = useState<any[] | null>(null);
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [isResetting, setIsResetting] = useState(false);
+    // Many sheets carry only the centroid of their country or state as coordinates (flagged
+    // `approximate`): off the map by default, one switch away.
+    const [hideApproximate, setHideApproximate] = useState(
+        initialQuery.get('m_approx') !== '0',
+    );
+    const [regionFilter, setRegionFilter] = useState(
+        initialQuery.get('m_reg') ?? '',
+    );
     const dropdownRef = useRef<HTMLDivElement>(null);
 
     // Keep the filters and selection in the URL (after the data has loaded, so a
@@ -1002,6 +1030,8 @@ export default function PlantDetails() {
             m_base: basemapStyle === 'terrain' ? 'terrain' : null,
             m_ymin: range.min !== yearBounds.min ? String(range.min) : null,
             m_ymax: range.max !== yearBounds.max ? String(range.max) : null,
+            m_approx: hideApproximate ? null : '0',
+            m_reg: regionFilter || null,
         });
     }, [
         loading,
@@ -1013,6 +1043,8 @@ export default function PlantDetails() {
         basemapStyle,
         range,
         yearBounds,
+        hideApproximate,
+        regionFilter,
     ]);
 
     useEffect(() => {
@@ -1039,8 +1071,41 @@ export default function PlantDetails() {
         const matchesYear =
             specimenYear >= range.min && specimenYear <= range.max;
 
-        return matchesSearch && matchesYear;
+        const matchesRegion = regionFilter === '' || s.region === regionFilter;
+        const matchesLocation = !hideApproximate || !s.approximate;
+
+        return matchesSearch && matchesYear && matchesRegion && matchesLocation;
     });
+
+    // Regions to pick from, with their pin counts, for what the search, year and location filters leave.
+    const regionOptions = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const s of allSpecies) {
+            const specimenYear = s.year || 0;
+            if (
+                s.region &&
+                (filterTerm === '' ||
+                    s.name.toLowerCase().includes(filterTerm.toLowerCase())) &&
+                specimenYear >= range.min &&
+                specimenYear <= range.max &&
+                (!hideApproximate || !s.approximate)
+            ) {
+                counts.set(s.region, (counts.get(s.region) ?? 0) + 1);
+            }
+        }
+        return Array.from(counts.entries()).sort(([a], [b]) => a.localeCompare(b));
+    }, [allSpecies, filterTerm, range, hideApproximate]);
+
+    // Pins the switch is keeping off the map right now.
+    const hiddenApproximate = hideApproximate
+        ? allSpecies.filter(
+              (s) =>
+                  s.approximate &&
+                  (regionFilter === '' || s.region === regionFilter) &&
+                  (filterTerm === '' ||
+                      s.name.toLowerCase().includes(filterTerm.toLowerCase())),
+          ).length
+        : 0;
 
     const groupedMarkers = useMemo(() => {
         const groups = new Map<string, any[]>();
@@ -1068,6 +1133,8 @@ export default function PlantDetails() {
         setSelectedSpecimen(null);
         setSelectedGroup(null);
         setRange(yearBounds);
+        setRegionFilter('');
+        setHideApproximate(true);
         setIsResetting(true);
         setTimeout(() => setIsResetting(false), 1500);
     };
@@ -1108,7 +1175,11 @@ export default function PlantDetails() {
                             />
                             <ViewSync />
                             {showHeatmap ? (
-                                <HeatmapLayer markers={allSpecies} />
+                                <HeatmapLayer
+                                    markers={allSpecies.filter(
+                                        (s) => !hideApproximate || !s.approximate,
+                                    )}
+                                />
                             ) : (
                                 <ClusteredMarkers
                                     groups={groupedMarkers}
@@ -1147,6 +1218,13 @@ export default function PlantDetails() {
                         </MapToolbar>
 
                         <MapToolbar $align="right">
+                            <ToolbarBtn
+                                $active={hideApproximate}
+                                onClick={() => setHideApproximate((v) => !v)}
+                            >
+                                <Crosshair size={14} />
+                                {t('map.hideApproximate')}
+                            </ToolbarBtn>
                             <ToolbarBtn
                                 $active={showHeatmap}
                                 onClick={() => setShowHeatmap((v) => !v)}
@@ -1231,6 +1309,30 @@ export default function PlantDetails() {
                                             </SearchSuggestionItem>
                                         ))}
                                 </SearchSuggestionList>
+                            )}
+                        </PanelSection>
+
+                        <PanelSection>
+                            <RegionSelect
+                                aria-label={t('map.regionLabel')}
+                                value={regionFilter}
+                                onChange={(e) => setRegionFilter(e.target.value)}
+                            >
+                                <option value="">{t('map.allRegions')}</option>
+                                {regionFilter !== '' &&
+                                    !regionOptions.some(([r]) => r === regionFilter) && (
+                                        <option value={regionFilter}>{regionFilter}</option>
+                                    )}
+                                {regionOptions.map(([region, n]) => (
+                                    <option key={region} value={region}>
+                                        {region} ({n})
+                                    </option>
+                                ))}
+                            </RegionSelect>
+                            {hiddenApproximate > 0 && (
+                                <PanelHint>
+                                    {t('map.approximateHidden', { n: hiddenApproximate })}
+                                </PanelHint>
                             )}
                         </PanelSection>
 

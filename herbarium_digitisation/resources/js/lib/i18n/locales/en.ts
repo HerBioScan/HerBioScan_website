@@ -471,6 +471,10 @@ export const en = {
     },
     map: {
         resetView: 'RESET VIEW',
+        hideApproximate: 'HIDE APPROXIMATE',
+        approximateHidden: '{{n}} approximate locations hidden',
+        regionLabel: 'Region',
+        allRegions: 'All regions',
         terrain: 'TERRAIN',
         vector: 'VECTOR',
         pins: 'PINS',
