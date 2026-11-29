@@ -28,6 +28,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / 'herbarium_digitisation' / 'database' / 'data'
 MIN_SHARED = 8  # SheetLocation::MIN_SHARED
+TOLERANCE = 0.5  # SheetLocation::TOLERANCE_DEGREES
+CENTROIDS = [(p[0], p[1]) for p in json.loads((DATA / 'centroids' / 'countryref_centroids.json').read_text(encoding='utf-8'))['points']]
 
 COUNTRY_CENTROIDS = {
     (3.995139, 102.06181), (4.533421, 114.528851), (0.111569, 113.319607), (13.039578, 101.700169),
@@ -84,6 +86,13 @@ def region(country, lat, lon, locality):
     if 105 <= lon <= 115 and lat < -5.5:
         return 'Java'
     return 'Indonesia'
+
+
+def is_approximate(lat, lon, shared):
+    """Shared by MIN_SHARED or more sheets and within TOLERANCE degrees of a country or state/province centroid
+    (CoordinateCleaner countryref), as SheetLocation::centroidKeys and isApproximate."""
+    return (lat is not None and lon is not None and shared[(lat, lon)] >= MIN_SHARED
+            and any(abs(c[0] - lat) <= TOLERANCE and abs(c[1] - lon) <= TOLERANCE for c in CENTROIDS))
 
 
 def http(url, headers=None, method='GET', timeout=40):
@@ -251,7 +260,7 @@ def main():
                 'locality': s['locality'], 'year': (s['collection_date'] or '')[:4], 'collector': s['collector_name'],
                 'image_url': s['sheet_image_path'], 'json_id': s['sheet_id'], 'db_id': db_ids.get(s['sheet_id'], ''),
                 'latitude': s['latitude'], 'longitude': s['longitude'],
-                'coordinates_approximate': int(shared[(s['latitude'], s['longitude'])] >= MIN_SHARED),
+                'coordinates_approximate': int(is_approximate(s['latitude'], s['longitude'], shared)),
                 'image_bytes': cache[s['sheet_image_path']]['bytes'],
                 'gbif_record_number': g.get('recordNumber') or '',
                 'notes': '',

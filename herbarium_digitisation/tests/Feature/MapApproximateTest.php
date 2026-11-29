@@ -2,6 +2,8 @@
 
 use App\Models\HerbariumSheets;
 use App\Models\User;
+use App\Support\SheetLocation;
+use Database\Seeders\FigureSpeciesSheetsSeeder;
 use Database\Seeders\HerbariumSheetsSeeder;
 use Database\Seeders\InstitutionsSeeder;
 use Database\Seeders\PlantSpeciesSeeder;
@@ -32,8 +34,41 @@ it('stores a region and the approximate flag for every seeded mock sheet', funct
         ->and($sheets->whereNotNull('region')->count())->toBeGreaterThan(0)
         // the Malaysia-wide fallback (3.995139, 102.06181) is always flagged
         ->and($sheets->filter(fn ($s) => abs($s->latitude - 3.995139) < 1e-6 && abs($s->longitude - 102.06181) < 1e-6 && ! $s->coordinates_approximate))->toHaveCount(0);
+    // the flag is exactly "shared by 8 or more sheets of the data set and near a country or state centroid"
+    $centroids = SheetLocation::datasetCentroidKeys();
+    expect($sheets->filter(fn ($s) => $s->coordinates_approximate !== SheetLocation::isApproximate((float) $s->latitude, (float) $s->longitude, $centroids)))->toHaveCount(0);
 
     // region is queryable (and indexed)
     expect(HerbariumSheets::where('region', 'Sarawak')->count())->toBe($sheets->where('region', 'Sarawak')->count())
         ->and(DB::selectOne("select count(*) c from pg_indexes where tablename = 'herbarium_sheets' and indexdef ilike '%(region)%'")->c)->toBeGreaterThan(0);
+});
+
+it('seeds every GBIF sheet of the figure species on top of the selected 500, once', function () {
+    foreach (['plant_species' => 'plant_id', 'institutions' => 'institution_id'] as $table => $key) {
+        DB::statement("select setval(pg_get_serial_sequence('{$table}', '{$key}'), 1, false)");
+    }
+    $this->seed([InstitutionsSeeder::class, PlantSpeciesSeeder::class, HerbariumSheetsSeeder::class, FigureSpeciesSheetsSeeder::class, FigureSpeciesSheetsSeeder::class]);
+
+    $mock = collect(json_decode(file_get_contents(database_path('data/mock_data/herbarium_sheets.json')), true));
+    foreach (FigureSpeciesSheetsSeeder::SPECIES as $species) {
+        expect(HerbariumSheets::where('scientific_name', $species)->count())->toBe($mock->where('scientific_name', $species)->count());
+    }
+    // the 500 selected sheets of other species are still there
+    expect(HerbariumSheets::count())->toBeGreaterThan(500);
+});
+
+it('recomputes the approximate flag of every sheet (shared and near a centroid), and again changes nothing', function () {
+    $fallback = HerbariumSheets::create(['locality' => 'a', 'latitude' => 5.581778, 'longitude' => 117.179279, 'coordinates_approximate' => false]); // the Sabah fallback, flagged wrongly off
+    $lambir = HerbariumSheets::create(['locality' => 'b', 'latitude' => 3.956248, 'longitude' => 113.853525, 'coordinates_approximate' => true]);    // shared but a real place, flagged wrongly on
+    $lone = HerbariumSheets::create(['locality' => 'c', 'latitude' => 5.31115, 'longitude' => 117.095, 'coordinates_approximate' => true]);          // on the Sabah centroid but shared by no other sheet
+    $none = HerbariumSheets::create(['locality' => 'd', 'coordinates_approximate' => true]);                                                         // no coordinates
+
+    $migration = require database_path('migrations/2026_12_02_000000_recompute_approximate_coordinates.php');
+    $migration->up();
+    $migration->up();
+
+    expect($fallback->refresh()->coordinates_approximate)->toBeTrue()
+        ->and($lambir->refresh()->coordinates_approximate)->toBeFalse()
+        ->and($lone->refresh()->coordinates_approximate)->toBeFalse()
+        ->and($none->refresh()->coordinates_approximate)->toBeFalse();
 });

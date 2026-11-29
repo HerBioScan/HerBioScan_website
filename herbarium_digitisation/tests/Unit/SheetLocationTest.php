@@ -21,15 +21,24 @@ it('reads the region from the locality text first, then from the coordinates', f
     'no country but a Malaysian state in the text' => [null, null, null, 'Malaysia, Sarawak, Sematan, Seematan', 'Sarawak'],
 ]);
 
-it('calls a coordinate pair shared by eight or more sheets a centroid', function () {
+it('flags a coordinate pair only when 8 or more sheets share it AND it lies within half a degree of a country or state centroid', function () {
+    $at = fn (float $lat, float $lon, int $n) => array_fill(0, $n, ['latitude' => $lat, 'longitude' => $lon]);
     $sheets = array_merge(
-        array_fill(0, SheetLocation::MIN_SHARED, ['latitude' => 5.581778, 'longitude' => 117.179279]),
-        array_fill(0, SheetLocation::MIN_SHARED - 1, ['latitude' => 4.34027, 'longitude' => 101.887025]),
+        $at(5.581778, 117.179279, SheetLocation::MIN_SHARED),       // the Sabah fallback: shared and 0.3 degrees from the Sabah centroid
+        $at(2.927876, 113.668956, SheetLocation::MIN_SHARED - 1),   // the Sarawak fallback, one sheet short
+        $at(3.956248, 113.853525, 17),                              // Lambir Hills: shared by many, but a real place far from any centroid
+        $at(5.31115, 117.095, 1),                                   // on the Sabah centroid itself, but only one sheet
+        $at(5.71115, 117.095, SheetLocation::MIN_SHARED),           // shared, 0.4 degrees north of the Sabah centroid: inside
+        $at(5.91115, 117.095, SheetLocation::MIN_SHARED),           // shared, 0.6 degrees north of it: outside
         [['latitude' => null, 'longitude' => null]],
     );
-    $centroids = SheetLocation::centroidKeys($sheets);
+    $keys = SheetLocation::centroidKeys($sheets);
 
-    expect(SheetLocation::isApproximate(5.581778, 117.179279, $centroids))->toBeTrue()
-        ->and(SheetLocation::isApproximate(4.34027, 101.887025, $centroids))->toBeFalse()
-        ->and(SheetLocation::isApproximate(null, null, $centroids))->toBeFalse();
+    expect(SheetLocation::isApproximate(5.581778, 117.179279, $keys))->toBeTrue()
+        ->and(SheetLocation::isApproximate(2.927876, 113.668956, $keys))->toBeFalse()
+        ->and(SheetLocation::isApproximate(3.956248, 113.853525, $keys))->toBeFalse()
+        ->and(SheetLocation::isApproximate(5.31115, 117.095, $keys))->toBeFalse()
+        ->and(SheetLocation::isApproximate(5.71115, 117.095, $keys))->toBeTrue()
+        ->and(SheetLocation::isApproximate(5.91115, 117.095, $keys))->toBeFalse()
+        ->and(SheetLocation::isApproximate(null, null, $keys))->toBeFalse();
 });

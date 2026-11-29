@@ -19,8 +19,9 @@ use Illuminate\Database\Seeder;
  * Also left out as not needed: field photos, associated species, inferences, identification
  * requests, geonames.
  *
- * The 500 herbarium sheets from HerbariumSheetsSeeder (GBIF records) carry no measurements; they
- * only give the specimens/map something to show next to the measured ones.
+ * The herbarium sheets from HerbariumSheetsSeeder (500, GBIF records) and FigureSpeciesSheetsSeeder (all
+ * the GBIF sheets of D. oblongifolius and D. confertus) carry no measurements; they only give the
+ * specimens/map something to show next to the measured ones.
  */
 class PaperFigureSeeder extends Seeder
 {
@@ -33,6 +34,7 @@ class PaperFigureSeeder extends Seeder
             PlantSpeciesSeeder::class,       // herbarium_sheets.plant_id
             SpeciesAttributeSeeder::class,   // literature trait labels (ground_truth.json), used by the species filters
             HerbariumSheetsSeeder::class,
+            FigureSpeciesSheetsSeeder::class, // every GBIF sheet of D. oblongifolius and D. confertus, for the map
             RealDigitisationJobSeeder::class,
         ]);
     }
