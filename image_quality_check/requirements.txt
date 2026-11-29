@@ -1,4 +1,4 @@
-fastapi==0.116.1
+fastapi==0.165.0
 # bare uvicorn, not [standard]: this service has no WebSocket routes and
 # the container never runs --reload, so uvloop/httptools/websockets/watchfiles
 # are pure dead weight here.
