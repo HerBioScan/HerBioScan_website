@@ -11,6 +11,8 @@ use App\Models\SpeciesAttribute;
 use App\Services\PlantMeasurementAggregationService;
 use App\Services\WfoSpeciesLookupService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -321,6 +323,7 @@ class SpeciesController extends Controller
                 'measurementAverages' => [],
                 'verifiedOnly' => $verified,
                 'leafComparison' => null,
+                'leafTrend' => null,
             ]);
         }
 
@@ -399,7 +402,80 @@ class SpeciesController extends Controller
             'measurementAverages' => $this->measurements->averagesByPlantIds([$plant->plant_id], $verified)[$plant->plant_id] ?? [],
             'verifiedOnly' => $verified,
             'leafComparison' => $this->leafComparison($request, $plant->plant_id, $verified),
+            'leafTrend' => $this->leafTrend($request, $plant->plant_id, $verified),
         ]);
+    }
+
+    /** Default cutoff of the "Leaf size over time" view: sheets collected before it are "past", the rest "recent". */
+    private const TREND_DEFAULT_SPLIT = 2000;
+
+    /**
+     * The "Leaf size over time" view. A sheet is one specimen, so its leaves are not independent: each
+     * dated sheet becomes one point, the average area and perimeter of its measured whole leaves (partial
+     * leaves excluded). Sheets are split by collection year, before ?trend_split=YYYY (historical) and
+     * from it on (recent); a period's average is the mean of its sheets, so every specimen counts once,
+     * and the change is the recent average against the historical one. When the default 2000 leaves one
+     * period empty, the cutoff becomes the midpoint of the oldest and newest collection year. Leaves of
+     * undated sheets are only counted.
+     *
+     * @return array<string, mixed>
+     */
+    private function leafTrend(Request $request, int $plantId, bool $verified): array
+    {
+        $measured = $this->measurements->leavesForPlant($plantId, $verified)->whereNotNull('measurement_id');
+        $dated = $measured->filter(fn ($leaf) => $leaf->collection_date !== null);
+
+        $sheets = $dated->groupBy('sheet_id')->map(function ($leaves) {
+            $collected = Carbon::parse($leaves->first()->collection_date);
+
+            return [
+                'sheet_id' => (int) $leaves->first()->sheet_id,
+                'collected' => $collected->toDateString(),
+                'year' => $collected->year,
+                'leaves' => $leaves->count(),
+                'exact_area' => $leaves->avg(fn ($leaf) => (float) $leaf->area), // unrounded, for the period averages
+                'avg_area' => round($leaves->avg(fn ($leaf) => (float) $leaf->area), 2),
+                'avg_perimeter' => round($leaves->avg(fn ($leaf) => (float) $leaf->perimeter), 2),
+            ];
+        })->sortBy([['collected', 'asc'], ['sheet_id', 'asc']])->values();
+        $years = $sheets->pluck('year')->unique()->sort()->values();
+
+        $splits = fn (int $year) => $sheets->contains(fn ($sheet) => $sheet['year'] < $year) && $sheets->contains(fn ($sheet) => $sheet['year'] >= $year);
+        $asked = (int) $request->input('trend_split');
+        $split = match (true) {
+            $asked >= 1700 && $asked <= 2100 => $asked,
+            $years->count() < 2 => null,
+            $splits(self::TREND_DEFAULT_SPLIT) => self::TREND_DEFAULT_SPLIT,
+            default => intdiv($years->first() + $years->last() + 1, 2),
+        };
+
+        $period = fn (string $key, $group) => [
+            'key' => $key,
+            'from' => $group->min('year'),
+            'to' => $group->max('year'),
+            'sheets' => $group->count(),
+            'leaves' => $group->sum('leaves'),
+            'avg_area' => $group->isEmpty() ? null : round($group->avg('exact_area'), 2),
+        ];
+        $periods = $split === null ? [] : [
+            $period('historical', $sheets->filter(fn ($sheet) => $sheet['year'] < $split)),
+            $period('recent', $sheets->filter(fn ($sheet) => $sheet['year'] >= $split)),
+        ];
+
+        $before = $periods[0]['avg_area'] ?? null;
+        $after = $periods[1]['avg_area'] ?? null;
+        $change = $before !== null && $after !== null ? [
+            'area' => round($after - $before, 2),
+            'area_pct' => $before > 0 ? round(($after - $before) / $before * 100, 1) : null,
+        ] : null;
+
+        return [
+            'split' => $split,
+            'undated' => $measured->count() - $dated->count(),
+            'periods' => $periods,
+            'change' => $change,
+            'sheets' => $sheets->map(fn ($sheet) => Arr::except($sheet, 'exact_area'))->all(),
+        ];
     }
 
     /**

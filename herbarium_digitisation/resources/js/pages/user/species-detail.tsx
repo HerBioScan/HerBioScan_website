@@ -9,6 +9,8 @@ import { Pagination } from '@/components/pagination';
 import { BackLink } from '@/components/back-link';
 import { LeafComparison } from '@/components/leaf-comparison';
 import type { LeafComparisonData } from '@/components/leaf-comparison';
+import { LeafTrend } from '@/components/leaf-trend';
+import type { LeafTrendData } from '@/components/leaf-trend';
 import { useBackTarget } from '@/hooks/use-back-target';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -136,6 +138,7 @@ interface SpeciesDetailPageProps {
     measurementAverages: Partial<Record<ComponentType, MeasurementAverage>>;
     verifiedOnly?: boolean;
     leafComparison?: LeafComparisonData | null;
+    leafTrend?: LeafTrendData | null;
 }
 
 const GeneralInfoLayout = styled.div`
@@ -370,7 +373,7 @@ function formatMeasurement(value: number | null | undefined, unit: string, t: Tr
 export default function SpeciesDetailPage() {
     const backTarget = useBackTarget();
     const { t } = useTranslation();
-    const { species, referenceImages = [], herbariumSheets, identificationRequests, synonyms, measurementAverages, verifiedOnly = false, leafComparison } =
+    const { species, referenceImages = [], herbariumSheets, identificationRequests, synonyms, measurementAverages, verifiedOnly = false, leafComparison, leafTrend } =
         usePage().props as unknown as SpeciesDetailPageProps;
     const wholeLeaf = measurementAverages.leaf_whole;
 
@@ -582,6 +585,12 @@ export default function SpeciesDetailPage() {
                 {leafComparison && (
                     <SectionBlock>
                         <LeafComparison data={leafComparison} verifiedOnly={verifiedOnly} onToggleVerified={toggleVerified} />
+                    </SectionBlock>
+                )}
+
+                {leafTrend && (
+                    <SectionBlock>
+                        <LeafTrend data={leafTrend} />
                     </SectionBlock>
                 )}
 
