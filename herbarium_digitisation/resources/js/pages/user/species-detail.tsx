@@ -1,4 +1,4 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { Leaf, User, Calendar, MapPin, Building2, Ruler } from 'lucide-react';
 import React from 'react';
 import styled from 'styled-components';
@@ -16,6 +16,7 @@ import {
     PageContainer,
     MainContent,
     SectionHeading,
+    FilterPill,
     HistoryCard,
     CardTitleArea,
     CardImageStage,
@@ -27,9 +28,14 @@ import {
     typography,
 } from '@/styles/shared';
 
-type ComponentType = 'whole_leaf' | 'blade' | 'petiole';
+// Pipeline classes (leaf_whole, leaf_partial, ...) plus the older blade / petiole.
+type ComponentType = 'leaf_whole' | 'leaf_partial' | 'blade' | 'petiole';
 
-const COMPONENT_TYPES: ComponentType[] = ['whole_leaf', 'blade', 'petiole'];
+// Only these have size statistics; a partial leaf is measured on its visible part, so it is only counted.
+const SIZE_TYPES: ComponentType[] = ['leaf_whole', 'blade', 'petiole']; // keep in step with PlantMeasurementAggregationService::SIZE_TYPES
+
+// Per-sheet measurement rows shown on a card before "+n more".
+const MAX_SAMPLE_ROWS = 4;
 
 // 12 divides evenly into the 1–4 columns SectionGrid's minmax(300px) produces,
 // so a full page never leaves a lone card on its last row.
@@ -38,6 +44,7 @@ const PAGE_SIZE = 8;
 type TranslateFn = ReturnType<typeof useTranslation>['t'];
 
 interface SampleMeasurement {
+    component_type: ComponentType;
     component_name: string | null;
     perimeter: number | null;
     area: number | null;
@@ -46,9 +53,19 @@ interface SampleMeasurement {
 
 interface MeasurementAverage {
     count: number;
-    avg_perimeter: number;
-    avg_area: number;
-    avg_aspect_ratio: number;
+    // absent for count-only types (partial leaves); null when no value was numeric
+    avg_perimeter?: number | null;
+    avg_area?: number | null;
+    avg_aspect_ratio?: number | null;
+    sd_perimeter?: number | null;
+    sd_area?: number | null;
+    sd_aspect_ratio?: number | null;
+    min_perimeter?: number | null;
+    min_area?: number | null;
+    min_aspect_ratio?: number | null;
+    max_perimeter?: number | null;
+    max_area?: number | null;
+    max_aspect_ratio?: number | null;
 }
 
 interface HerbariumSheetSummary {
@@ -62,7 +79,7 @@ interface HerbariumSheetSummary {
     collection_date: string | null;
     sheet_thumbnail_path: string | null;
     institution_name: string | null;
-    measurements: Partial<Record<ComponentType, SampleMeasurement>>;
+    measurements: SampleMeasurement[];
 }
 
 interface IdentificationRequestSummary {
@@ -115,6 +132,7 @@ interface SpeciesDetailPageProps {
     identificationRequests: IdentificationRequestSummary[];
     synonyms: WfoLookupResult | null;
     measurementAverages: Partial<Record<ComponentType, MeasurementAverage>>;
+    verifiedOnly?: boolean;
 }
 
 const GeneralInfoLayout = styled.div`
@@ -349,8 +367,18 @@ function formatMeasurement(value: number | null | undefined, unit: string, t: Tr
 export default function SpeciesDetailPage() {
     const backTarget = useBackTarget();
     const { t } = useTranslation();
-    const { species, referenceImages = [], herbariumSheets, identificationRequests, synonyms, measurementAverages } =
+    const { species, referenceImages = [], herbariumSheets, identificationRequests, synonyms, measurementAverages, verifiedOnly = false } =
         usePage().props as unknown as SpeciesDetailPageProps;
+    const wholeLeaf = measurementAverages.leaf_whole;
+
+    // Reload this page with the verified-only switch flipped, keeping the other query params (e.g. from=).
+    const toggleVerified = () => {
+        const params = new URLSearchParams(window.location.search);
+        if (verifiedOnly) params.delete('verified');
+        else params.set('verified', '1');
+        const query = params.toString();
+        router.get(`${window.location.pathname}${query ? `?${query}` : ''}`, {}, { preserveScroll: true });
+    };
     // Both lists arrive whole (the request list is filtered by binomial in PHP,
     // so it can't be paged in SQL), so each section pages client-side.
     const [sheetPage, setSheetPage] = React.useState(1);
@@ -414,28 +442,28 @@ export default function SpeciesDetailPage() {
                                 <label>
                                     <Ruler size={14} /> {t('speciesDetail.measuredSamples')}
                                 </label>
-                                <p>{measurementAverages.whole_leaf?.count ?? '—'}</p>
+                                <p>{wholeLeaf?.count ?? '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
                                     <Ruler size={14} /> {t('speciesDetail.avgLeafArea')}
                                 </label>
-                                <p>{measurementAverages.whole_leaf ? formatMeasurement(measurementAverages.whole_leaf.avg_area, 'cm²', t) : '—'}</p>
+                                <p>{wholeLeaf ? formatMeasurement(wholeLeaf.avg_area, 'cm²', t) : '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
                                     <Ruler size={14} /> {t('speciesDetail.avgLeafPerimeter')}
                                 </label>
-                                <p>{measurementAverages.whole_leaf ? formatMeasurement(measurementAverages.whole_leaf.avg_perimeter, 'cm', t) : '—'}</p>
+                                <p>{wholeLeaf ? formatMeasurement(wholeLeaf.avg_perimeter, 'cm', t) : '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
                                     <Ruler size={14} /> {t('speciesDetail.avgAspectRatio')}
                                 </label>
-                                <p>{measurementAverages.whole_leaf?.avg_aspect_ratio ?? '—'}</p>
+                                <p>{wholeLeaf?.avg_aspect_ratio ?? '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
@@ -493,6 +521,9 @@ export default function SpeciesDetailPage() {
                 <SectionBlock>
                     <SectionHeading>
                         <span>{t('speciesDetail.speciesAverages')}</span>
+                        <FilterPill $active={verifiedOnly} onClick={toggleVerified}>
+                            {t('speciesDetail.verifiedOnly')}
+                        </FilterPill>
                     </SectionHeading>
 
                     {Object.keys(measurementAverages).length === 0 ? (
@@ -501,19 +532,38 @@ export default function SpeciesDetailPage() {
                         <InfoGrid>
                             {(Object.keys(measurementAverages) as ComponentType[]).map((componentType) => {
                                 const avg = measurementAverages[componentType]!;
+                                const isSize = SIZE_TYPES.includes(componentType);
+                                // SD (min-max), blank where the statistic does not exist (n < 2)
+                                const spread = (sd?: number | null, min?: number | null, max?: number | null, unit = '') =>
+                                    min == null || max == null
+                                        ? t('common.notAvailable')
+                                        : `${sd != null ? `±${sd}` : '–'} (${min}–${max}${unit ? ` ${unit}` : ''})`;
                                 return (
                                     <InfoItem key={componentType}>
                                         <label>
                                             <Ruler size={14} /> {t(`species.organs.${componentType}`)} (
                                             {t(avg.count === 1 ? 'speciesDetail.sampleCount' : 'speciesDetail.samplesCount', { n: avg.count })})
                                         </label>
-                                        <p style={{ fontSize: typography.sizes.medium }}>
-                                            {t('speciesDetail.averagesLine', {
-                                                area: formatMeasurement(avg.avg_area, 'cm²', t),
-                                                perimeter: formatMeasurement(avg.avg_perimeter, 'cm', t),
-                                                ratio: avg.avg_aspect_ratio,
-                                            })}
-                                        </p>
+                                        {isSize ? (
+                                            <>
+                                                <p style={{ fontSize: typography.sizes.medium }}>
+                                                    {t('speciesDetail.averagesLine', {
+                                                        area: formatMeasurement(avg.avg_area, 'cm²', t),
+                                                        perimeter: formatMeasurement(avg.avg_perimeter, 'cm', t),
+                                                        ratio: avg.avg_aspect_ratio ?? t('common.notAvailable'),
+                                                    })}
+                                                </p>
+                                                <p style={{ fontSize: typography.sizes.medium, opacity: 0.75 }}>
+                                                    {t('speciesDetail.spreadLine', {
+                                                        area: spread(avg.sd_area, avg.min_area, avg.max_area, 'cm²'),
+                                                        perimeter: spread(avg.sd_perimeter, avg.min_perimeter, avg.max_perimeter, 'cm'),
+                                                        ratio: spread(avg.sd_aspect_ratio, avg.min_aspect_ratio, avg.max_aspect_ratio),
+                                                    })}
+                                                </p>
+                                            </>
+                                        ) : (
+                                            <p style={{ fontSize: typography.sizes.medium }}>{t('speciesDetail.partialNote')}</p>
+                                        )}
                                     </InfoItem>
                                 );
                             })}
@@ -582,22 +632,29 @@ export default function SpeciesDetailPage() {
                                                 <span><Building2 size={12} /> {t('speciesDetail.institution')}</span>
                                                 <span>{sheet.institution_name || t('common.notAvailable')}</span>
                                             </MetaLine>
-                                            {COMPONENT_TYPES.map((componentType) => {
-                                                const m = sheet.measurements[componentType];
-                                                return (
-                                                    <MetaLine key={componentType}>
-                                                        <span><Ruler size={12} /> {t(`species.organs.${componentType}`)}</span>
-                                                        <span>
-                                                            {m
-                                                                ? t('speciesDetail.sheetMeasurementLine', {
-                                                                      area: formatMeasurement(m.area, 'cm²', t),
-                                                                      perimeter: formatMeasurement(m.perimeter, 'cm', t),
-                                                                  })
-                                                                : t('speciesDetail.sheetNoMeasurement')}
-                                                        </span>
-                                                    </MetaLine>
-                                                );
-                                            })}
+                                            {sheet.measurements.length === 0 && (
+                                                <MetaLine>
+                                                    <span><Ruler size={12} /> {t('speciesDetail.measuredSamples')}</span>
+                                                    <span>{t('speciesDetail.sheetNoMeasurement')}</span>
+                                                </MetaLine>
+                                            )}
+                                            {sheet.measurements.slice(0, MAX_SAMPLE_ROWS).map((m, i) => (
+                                                <MetaLine key={`${m.component_name ?? i}`}>
+                                                    <span><Ruler size={12} /> {t(`species.organs.${m.component_type}`)}</span>
+                                                    <span>
+                                                        {t('speciesDetail.sheetMeasurementLine', {
+                                                            area: formatMeasurement(m.area, 'cm²', t),
+                                                            perimeter: formatMeasurement(m.perimeter, 'cm', t),
+                                                        })}
+                                                    </span>
+                                                </MetaLine>
+                                            ))}
+                                            {sheet.measurements.length > MAX_SAMPLE_ROWS && (
+                                                <MetaLine>
+                                                    <span />
+                                                    <span>{t('speciesDetail.moreMeasurements', { n: sheet.measurements.length - MAX_SAMPLE_ROWS })}</span>
+                                                </MetaLine>
+                                            )}
                                         </ProgressFooter>
                                     </HistoryCard>
                                 </Link>

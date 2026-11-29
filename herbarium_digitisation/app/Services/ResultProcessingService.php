@@ -52,6 +52,8 @@ class ResultProcessingService
         foreach (array_chunk($rows, 500) as $chunk) {
             PlantMeasurement::insert($chunk);
         }
+        // A replayed import (components already stored) would otherwise leave the new rows untyped.
+        PlantMeasurement::fillComponentTypes($job->getKey());
 
         $job->results_imported_at = now();
         $job->saveQuietly();
@@ -88,6 +90,7 @@ class ResultProcessingService
         foreach (array_chunk($rows, 500) as $chunk) {
             PlantMeasurement::insert($chunk);
         }
+        PlantMeasurement::fillComponentTypes($job->getKey());
 
         $job->results_imported_at = now();
         $job->saveQuietly();

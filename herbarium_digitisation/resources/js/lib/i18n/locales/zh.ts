@@ -380,6 +380,7 @@ export const zh: Dictionary = {
         summaryAr: '长宽比',
         clearSearch: '清除搜索',
         noMeasurementsShort: '暂无测量数据',
+        verifiedOnly: '仅已验证',
         importedOn: '导入于 {{date}}',
         reviewStatus: {
             columnHeader: '状态',
@@ -1067,6 +1068,10 @@ export const zh: Dictionary = {
         sampleCount: '{{n}} 个样本',
         samplesCount: '{{n}} 个样本',
         averagesLine: '面积：{{area}} · 周长：{{perimeter}} · 长宽比：{{ratio}}',
+        spreadLine: '标准差（最小–最大）— 面积：{{area}} · 周长：{{perimeter}} · 长宽比：{{ratio}}',
+        partialNote: '仅可见部分，不计入平均',
+        verifiedOnly: '仅已验证',
+        moreMeasurements: '另外 {{n}} 项',
         digitisedSheetsHeading: '已数字化的标本台纸（{{n}}）',
         noSheets: '尚无已数字化的台纸被鉴定为该物种。',
         herbariumSheet: '标本台纸',

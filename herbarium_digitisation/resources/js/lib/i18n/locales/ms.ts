@@ -380,6 +380,7 @@ export const ms: Dictionary = {
         summaryAr: 'NA',
         clearSearch: 'Kosongkan carian',
         noMeasurementsShort: 'Tiada ukuran direkodkan',
+        verifiedOnly: 'Disahkan sahaja',
         importedOn: 'Diimport {{date}}',
         reviewStatus: {
             columnHeader: 'Status',
@@ -1101,6 +1102,10 @@ export const ms: Dictionary = {
         sampleCount: '{{n}} sampel',
         samplesCount: '{{n}} sampel',
         averagesLine: 'Luas: {{area}} · Perimeter: {{perimeter}} · Nisbah Aspek: {{ratio}}',
+        spreadLine: 'SD (min–maks) — Luas: {{area}} · Perimeter: {{perimeter}} · Nisbah Aspek: {{ratio}}',
+        partialNote: 'Kawasan nampak sahaja, tidak dipuratakan',
+        verifiedOnly: 'Disahkan sahaja',
+        moreMeasurements: '+{{n}} lagi',
         digitisedSheetsHeading: 'Helaian Herbarium Didigitalkan ({{n}})',
         noSheets: 'Belum ada helaian didigitalkan yang dikenal pasti sebagai spesies ini.',
         herbariumSheet: 'Helaian Herbarium',

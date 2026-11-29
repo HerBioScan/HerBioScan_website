@@ -3,102 +3,124 @@
 namespace App\Services;
 
 use App\Models\PlantMeasurement;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * Species / sheet level views of plant_measurements.
+ *
+ * component_type is the pipeline's class (leaf_whole, leaf_partial, ...). Rows written before the
+ * type was filled in, or by older seeders, are read through COALESCE(component_type, the matching
+ * component's class), and the legacy name whole_leaf is folded into leaf_whole, so every reader sees
+ * one vocabulary.
+ *
+ * Size statistics are only computed for SIZE_TYPES. A partial leaf is measured on its visible part
+ * only, so averaging it with whole leaves would bias every figure; it is counted, nothing more.
+ *
+ * Every public method takes $verifiedOnly: keep only measurements whose component a reviewer
+ * confirmed or edited (never pending, never deleted). Off by default.
+ */
 class PlantMeasurementAggregationService
 {
+    /** Types whose perimeter / area / aspect ratio are meaningful as a size. */
+    public const SIZE_TYPES = ['leaf_whole', 'blade', 'petiole'];
+
+    /** extract_job_components.status values that count as reviewed. */
+    public const VERIFIED_STATUSES = ['confirmed', 'edited'];
+
+    private const FIELDS = ['perimeter', 'area', 'aspect_ratio'];
+
+    /** The canonical type of a measurement row: its own, else its component's class; whole_leaf -> leaf_whole. */
+    private const TYPE_SQL = "CASE COALESCE(pm.component_type, comp.class_name) WHEN 'whole_leaf' THEN 'leaf_whole' ELSE COALESCE(pm.component_type, comp.class_name) END";
+
+    /** aspect_ratio is a string column; anything that is not a plain number becomes NULL instead of an error. */
+    private const ASPECT_SQL = "CASE WHEN pm.aspect_ratio ~ '^-?[0-9]+([.][0-9]+)?$' THEN pm.aspect_ratio::double precision END";
+
     /**
-     * Species-wide averages, grouped by component_type, for each given plant_id.
+     * Species-wide statistics, grouped by component_type, for each given plant_id.
      *
-     * @param array<int> $plantIds
-     * @return array<int, array<string, array{count:int,avg_perimeter:float,avg_area:float,avg_aspect_ratio:float}>>
+     * @param  array<int>  $plantIds
+     * @return array<int, array<string, array<string, int|float|null>>>
      */
-    public function averagesByPlantIds(array $plantIds): array
+    public function averagesByPlantIds(array $plantIds, bool $verifiedOnly = false): array
     {
         if (empty($plantIds)) {
             return [];
         }
 
-        return $this->rows(fn ($query) => $query->whereIn('hs.plant_id', $plantIds))
+        return $this->rows(fn ($query) => $query->whereIn('hs.plant_id', $plantIds), $verifiedOnly)
             ->groupBy('plant_id')
-            ->map(fn ($rows) => $this->averageByComponentType($rows))
+            ->map(fn ($rows) => $this->statsByComponentType($rows))
             ->all();
     }
 
     /**
-     * Per-sheet averages, grouped by component_type, for each given sheet_id.
+     * Per-sheet statistics, grouped by component_type, for each given sheet_id.
      *
-     * @param array<int> $sheetIds
-     * @return array<int, array<string, array{count:int,avg_perimeter:float,avg_area:float,avg_aspect_ratio:float}>>
+     * @param  array<int>  $sheetIds
+     * @return array<int, array<string, array<string, int|float|null>>>
      */
-    public function averagesBySheetIds(array $sheetIds): array
+    public function averagesBySheetIds(array $sheetIds, bool $verifiedOnly = false): array
     {
         if (empty($sheetIds)) {
             return [];
         }
 
-        return $this->rows(fn ($query) => $query->whereIn('hs.sheet_id', $sheetIds))
+        return $this->rows(fn ($query) => $query->whereIn('hs.sheet_id', $sheetIds), $verifiedOnly)
             ->groupBy('sheet_id')
-            ->map(fn ($rows) => $this->averageByComponentType($rows))
+            ->map(fn ($rows) => $this->statsByComponentType($rows))
             ->all();
     }
 
     /**
-     * Per-sample measurements, grouped by component_type, for each given sheet_id.
+     * Every measured component of each given sheet, one entry per leaf (not one per type).
      *
-     * @param array<int> $sheetIds
-     * @return array<int, array<string, array{component_name:?string,perimeter:?float,area:?float,aspect_ratio:?float}>>
+     * @param  array<int>  $sheetIds
+     * @return array<int, list<array{component_type:string,component_name:?string,perimeter:?float,area:?float,aspect_ratio:?float,review_status:?string}>>
      */
-    public function samplesBySheetIds(array $sheetIds): array
+    public function samplesBySheetIds(array $sheetIds, bool $verifiedOnly = false): array
     {
         if (empty($sheetIds)) {
             return [];
         }
 
-        return $this->rows(fn ($query) => $query->whereIn('hs.sheet_id', $sheetIds))
+        return $this->rows(fn ($query) => $query->whereIn('hs.sheet_id', $sheetIds), $verifiedOnly)
+            ->sortBy([['component_type', 'asc'], ['component_name', 'asc']])
             ->groupBy('sheet_id')
-            ->map(function ($rows) {
-                return $rows->keyBy('component_type')->map(fn ($row) => [
-                    'component_name' => $row->component_name,
-                    'perimeter' => $row->perimeter !== null ? (float) $row->perimeter : null,
-                    'area' => $row->area !== null ? (float) $row->area : null,
-                    'aspect_ratio' => $row->aspect_ratio !== null ? (float) $row->aspect_ratio : null,
-                ])->all();
-            })
+            ->map(fn ($rows) => $rows->map(fn ($row) => [
+                'component_type' => $row->component_type,
+                'component_name' => $row->component_name,
+                'perimeter' => $this->number($row->perimeter),
+                'area' => $this->number($row->area),
+                'aspect_ratio' => $this->number($row->aspect_ratio),
+                'review_status' => $row->review_status,
+            ])->values()->all())
             ->all();
     }
 
     /**
-     * Min/max of the per-plant averages for each component_type, across every
-     * species in the system (not just a filtered page). Used to size the
-     * gallery's measurement-range sliders without pulling every species'
-     * averages into PHP on every request.
+     * Min/max of the per-plant averages for each size type, across every species in the system (not
+     * just a filtered page). Used to size the gallery's measurement-range sliders without pulling
+     * every species' averages into PHP on every request.
      *
      * @return array<string, array{avg_perimeter: array{min:float,max:float}, avg_area: array{min:float,max:float}, avg_aspect_ratio: array{min:float,max:float}}>
      */
-    public function globalBoundsByComponentType(): array
+    public function globalBoundsByComponentType(bool $verifiedOnly = false): array
     {
-        return Cache::remember('species-gallery:measurement-bounds', now()->addMinutes(5), function () {
-            return $this->computeGlobalBoundsByComponentType();
-        });
+        return Cache::remember(
+            'species-gallery:measurement-bounds'.($verifiedOnly ? ':verified' : ''),
+            now()->addMinutes(5),
+            fn () => $this->computeGlobalBoundsByComponentType($verifiedOnly),
+        );
     }
 
-    private function computeGlobalBoundsByComponentType(): array
+    private function computeGlobalBoundsByComponentType(bool $verifiedOnly): array
     {
-        $perPlantAverages = DB::table('plant_measurements as pm')
-            ->joinSub(
-                DB::table('extract_job_images')->selectRaw('job_id, MIN(image_id) as image_id')->groupBy('job_id'),
-                'primary_img',
-                'primary_img.job_id',
-                '=',
-                'pm.job_id',
-            )
-            ->join('extract_job_images as eji', 'eji.image_id', '=', 'primary_img.image_id')
-            ->join('herbarium_sheets as hs', 'hs.source_image_id', '=', 'eji.image_id')
-            ->tap(fn ($query) => PlantMeasurement::withoutDeletedComponents($query, 'pm'))
-            ->selectRaw('hs.plant_id, pm.component_type, AVG(pm.perimeter) as avg_perimeter, AVG(pm.area) as avg_area, AVG(pm.aspect_ratio::double precision) as avg_aspect_ratio')
-            ->groupBy('hs.plant_id', 'pm.component_type');
+        $perPlantAverages = $this->baseQuery($verifiedOnly)
+            ->whereRaw(self::TYPE_SQL.' IN ('.implode(',', array_fill(0, count(self::SIZE_TYPES), '?')).')', self::SIZE_TYPES)
+            ->selectRaw('hs.plant_id, '.self::TYPE_SQL.' as component_type, AVG(pm.perimeter) as avg_perimeter, AVG(pm.area) as avg_area, AVG('.self::ASPECT_SQL.') as avg_aspect_ratio')
+            ->groupByRaw('hs.plant_id, '.self::TYPE_SQL);
 
         $rows = DB::query()
             ->fromSub($perPlantAverages, 't')
@@ -121,13 +143,23 @@ class PlantMeasurementAggregationService
     }
 
     /**
-     * Every measurement row joined to its species/sheet, via the pipeline's one
-     * representative image per job (lowest image_id) — mirrors the assumption
-     * already baked into PlantMeasurementSeeder and DigitisationController::outputs().
+     * Measurement rows joined to their species/sheet via the pipeline's one representative image
+     * per job (lowest image_id) - the assumption already baked into PlantMeasurementSeeder and
+     * DigitisationController::outputs() - and to their component for the review status.
+     * Rows with no type at all (no own type, no component) cannot be classified and are left out.
      */
-    private function rows(callable $constrain): \Illuminate\Support\Collection
+    private function baseQuery(bool $verifiedOnly)
     {
-        $query = DB::table('plant_measurements as pm')
+        // At most one component per (job, leaf_name), so the join below can never multiply rows.
+        $components = DB::table('extract_job_components as ejc')
+            ->join('extract_job_images as ejci', 'ejci.image_id', '=', 'ejc.image_id')
+            ->whereNotNull('ejc.leaf_name')
+            ->selectRaw('DISTINCT ON (ejci.job_id, ejc.leaf_name) ejci.job_id, ejc.leaf_name, ejc.class_name, ejc.status')
+            ->orderBy('ejci.job_id')
+            ->orderBy('ejc.leaf_name')
+            ->orderByDesc('ejc.component_id');
+
+        return DB::table('plant_measurements as pm')
             ->joinSub(
                 DB::table('extract_job_images')->selectRaw('job_id, MIN(image_id) as image_id')->groupBy('job_id'),
                 'primary_img',
@@ -137,33 +169,59 @@ class PlantMeasurementAggregationService
             )
             ->join('extract_job_images as eji', 'eji.image_id', '=', 'primary_img.image_id')
             ->join('herbarium_sheets as hs', 'hs.source_image_id', '=', 'eji.image_id')
+            ->leftJoinSub($components, 'comp', fn ($join) => $join
+                ->on('comp.job_id', '=', 'pm.job_id')
+                ->on('comp.leaf_name', '=', 'pm.component_name'))
             ->tap(fn ($query) => PlantMeasurement::withoutDeletedComponents($query, 'pm'))
-            ->select([
-                'hs.plant_id',
-                'hs.sheet_id',
-                'pm.component_type',
-                'pm.component_name',
-                'pm.perimeter',
-                'pm.area',
-                'pm.aspect_ratio',
-            ]);
+            ->whereRaw('COALESCE(pm.component_type, comp.class_name) IS NOT NULL')
+            ->when($verifiedOnly, fn ($query) => $query->whereIn('comp.status', self::VERIFIED_STATUSES));
+    }
+
+    private function rows(callable $constrain, bool $verifiedOnly): Collection
+    {
+        $query = $this->baseQuery($verifiedOnly)->selectRaw(
+            'hs.plant_id, hs.sheet_id, '.self::TYPE_SQL.' as component_type, pm.component_name, pm.perimeter, pm.area, pm.aspect_ratio, comp.status as review_status',
+        );
 
         return collect($constrain($query)->get());
     }
 
     /**
-     * @param \Illuminate\Support\Collection $rows
-     * @return array<string, array{count:int,avg_perimeter:float,avg_area:float,avg_aspect_ratio:float}>
+     * count for every type; mean, sample SD, min and max of perimeter / area / aspect ratio for the
+     * size types only. A field with no numeric values is null, an SD needs at least two values.
+     *
+     * @return array<string, array<string, int|float|null>>
      */
-    private function averageByComponentType(\Illuminate\Support\Collection $rows): array
+    private function statsByComponentType(Collection $rows): array
     {
         return $rows->groupBy('component_type')
-            ->map(fn ($group) => [
-                'count' => $group->count(),
-                'avg_perimeter' => round((float) $group->avg('perimeter'), 2),
-                'avg_area' => round((float) $group->avg('area'), 2),
-                'avg_aspect_ratio' => round($group->avg(fn ($row) => (float) $row->aspect_ratio), 2),
-            ])
+            ->map(function ($group, $type) {
+                $stats = ['count' => $group->count()];
+
+                if (! in_array($type, self::SIZE_TYPES, true)) {
+                    return $stats;
+                }
+
+                foreach (self::FIELDS as $field) {
+                    $values = $group->pluck($field)->map(fn ($v) => $this->number($v))->filter(fn ($v) => $v !== null)->values();
+                    $n = $values->count();
+                    $mean = $n > 0 ? $values->avg() : null;
+
+                    $stats["avg_{$field}"] = $mean !== null ? round($mean, 2) : null;
+                    $stats["sd_{$field}"] = $n > 1
+                        ? round(sqrt($values->sum(fn ($v) => ($v - $mean) ** 2) / ($n - 1)), 2)
+                        : null;
+                    $stats["min_{$field}"] = $n > 0 ? round($values->min(), 2) : null;
+                    $stats["max_{$field}"] = $n > 0 ? round($values->max(), 2) : null;
+                }
+
+                return $stats;
+            })
             ->all();
+    }
+
+    private function number(mixed $value): ?float
+    {
+        return is_numeric($value) ? (float) $value : null;
     }
 }

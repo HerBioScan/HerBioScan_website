@@ -28,8 +28,7 @@ class SpeciesController extends Controller
     public function __construct(
         private WfoSpeciesLookupService $wfoLookup,
         private PlantMeasurementAggregationService $measurements,
-    ) {
-    }
+    ) {}
 
     public function index(Request $request)
     {
@@ -57,7 +56,8 @@ class SpeciesController extends Controller
             'specimensMeta' => $specimensResult['meta'],
             'attributes' => $attributes,
             'speciesAttributeMap' => (object) $this->speciesAttributeMap(),
-            'measurementBounds' => $this->measurements->globalBoundsByComponentType(),
+            'measurementBounds' => $this->measurements->globalBoundsByComponentType($request->boolean('verified')),
+            'verifiedOnly' => $request->boolean('verified'),
         ]);
     }
 
@@ -86,6 +86,7 @@ class SpeciesController extends Controller
         $attributeIds = $this->toIntArray($request->query('attrs', []));
         $ranges = $this->parseRanges($request->query('ranges', []));
         $page = max(1, (int) $request->query('page', 1));
+        $verified = $request->boolean('verified');
 
         $query = PlantSpecies::query()->with('traits:attribute_id');
 
@@ -106,8 +107,8 @@ class SpeciesController extends Controller
         // qualifies before pagination can be computed. Without one, only the
         // page actually being displayed needs averages, so that lookup is
         // deferred past the forPage() slice below.
-        if (!empty($ranges)) {
-            $measurementAverages = $this->measurements->averagesByPlantIds($candidates->pluck('plant_id')->all());
+        if (! empty($ranges)) {
+            $measurementAverages = $this->measurements->averagesByPlantIds($candidates->pluck('plant_id')->all(), $verified);
 
             $candidates = $candidates->filter(function ($plant) use ($ranges, $measurementAverages) {
                 $averages = $measurementAverages[$plant->plant_id] ?? [];
@@ -127,7 +128,7 @@ class SpeciesController extends Controller
         $pageItems = $candidates->forPage($page, $perPage)->values();
 
         if (empty($ranges)) {
-            $measurementAverages = $this->measurements->averagesByPlantIds($pageItems->pluck('plant_id')->all());
+            $measurementAverages = $this->measurements->averagesByPlantIds($pageItems->pluck('plant_id')->all(), $verified);
         }
 
         // Same fallback as show(): prefer the generated thumbnail, but fall
@@ -176,6 +177,7 @@ class SpeciesController extends Controller
         $ranges = $this->parseRanges($request->query('ranges', []));
         $page = max(1, (int) $request->query('page', 1));
         $highlightSheetId = $request->query('highlight');
+        $verified = $request->boolean('verified');
         $currentUserId = $request->user()?->user_id;
 
         $query = HerbariumSheets::query()
@@ -207,9 +209,10 @@ class SpeciesController extends Controller
 
         // Measurement-range filter: compared against each sheet's OWN averages
         // (not its species'), so it has to be resolved in PHP before paginating.
-        if (!empty($ranges)) {
+        if (! empty($ranges)) {
             $sheetAverages = $this->measurements->averagesBySheetIds(
                 (clone $query)->pluck('sheet_id')->all(),
+                $verified,
             );
 
             $passingIds = collect($sheetAverages)->filter(function ($averages) use ($ranges) {
@@ -231,7 +234,7 @@ class SpeciesController extends Controller
         // Jump straight to the page containing the just-saved specimen (the
         // annotation editor redirects here with ?highlight=<sheet_id>) instead
         // of landing on page 1 of an unrelated list.
-        if ($highlightSheetId && !$request->filled('page')) {
+        if ($highlightSheetId && ! $request->filled('page')) {
             $target = HerbariumSheets::query()->find($highlightSheetId, ['sheet_id', 'created_at']);
 
             if ($target) {
@@ -304,22 +307,26 @@ class SpeciesController extends Controller
         return ['data' => $data, 'meta' => $this->meta($page, $perPage, $total)];
     }
 
-    public function show($plantId)
+    public function show(Request $request, $plantId)
     {
+        $verified = $request->boolean('verified');
         $plant = PlantSpecies::find($plantId);
 
-        if (!$plant) {
+        if (! $plant) {
             return Inertia::render('user/species-detail', [
                 'species' => null,
                 'herbariumSheets' => [],
                 'identificationRequests' => [],
                 'synonyms' => null,
                 'measurementAverages' => [],
+                'verifiedOnly' => $verified,
             ]);
         }
 
         $sheets = HerbariumSheets::query()
-            ->join('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
+            // left join: sheets digitised through the pipeline have no institutions row, only the
+            // free-text institution_name, and must still be listed
+            ->leftJoin('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
             ->where('herbarium_sheets.plant_id', $plant->plant_id)
             ->orderByDesc('herbarium_sheets.collection_date')
             ->select([
@@ -334,11 +341,11 @@ class SpeciesController extends Controller
                 'herbarium_sheets.sheet_thumbnail_path',
                 'herbarium_sheets.sheet_original_path',
                 'herbarium_sheets.sheet_image_path',
-                'institutions.institution_name',
+                DB::raw('COALESCE(herbarium_sheets.institution_name, institutions.institution_name) as institution_name'),
             ])
             ->get();
 
-        $sampleMeasurementsBySheetId = $this->measurements->samplesBySheetIds($sheets->pluck('sheet_id')->all());
+        $sampleMeasurementsBySheetId = $this->measurements->samplesBySheetIds($sheets->pluck('sheet_id')->all(), $verified);
 
         $sheets = $sheets->map(function ($sheet) use ($sampleMeasurementsBySheetId) {
             $resolvedOriginal = $sheet->sheet_original_path
@@ -349,7 +356,7 @@ class SpeciesController extends Controller
                 ? $this->signedUrl($sheet->sheet_thumbnail_path)
                 : $resolvedOriginal;
 
-            $sheet->measurements = $sampleMeasurementsBySheetId[$sheet->sheet_id] ?? [];
+            $sheet->measurements = $sampleMeasurementsBySheetId[$sheet->sheet_id] ?? [];  // list: every measured leaf of the sheet
 
             return $sheet;
         });
@@ -363,12 +370,13 @@ class SpeciesController extends Controller
         $identifications = IdentificationRequest::query()
             ->with('user:user_id,name')
             ->where(function ($query) use ($binomial) {
-                $query->where('predicted_species', 'like', $binomial . '%')
-                    ->orWhere('corrected_species', 'like', $binomial . '%');
+                $query->where('predicted_species', 'like', $binomial.'%')
+                    ->orWhere('corrected_species', 'like', $binomial.'%');
             })
             ->get()
             ->filter(function ($request) use ($binomial) {
                 $text = $request->corrected_species ?: $request->predicted_species;
+
                 return $text && $this->binomial($text) === $binomial;
             })
             ->sortByDesc('created_at')
@@ -376,8 +384,8 @@ class SpeciesController extends Controller
 
         // Reference figures/plates live in public/images/species as Genus_epithet_<n>.png.
         // ponytail: filesystem glob, no table; move to a DB column if captions/credits are needed.
-        $referenceImages = collect(glob(public_path('images/species/' . str_replace(' ', '_', $binomial) . '_*.png')) ?: [])
-            ->map(fn ($file) => '/images/species/' . basename($file))
+        $referenceImages = collect(glob(public_path('images/species/'.str_replace(' ', '_', $binomial).'_*.png')) ?: [])
+            ->map(fn ($file) => '/images/species/'.basename($file))
             ->sort(SORT_NATURAL)
             ->values();
 
@@ -387,7 +395,8 @@ class SpeciesController extends Controller
             'herbariumSheets' => $sheets,
             'identificationRequests' => $identifications,
             'synonyms' => $this->wfoLookup->check($plant->scientific_name),
-            'measurementAverages' => $this->measurements->averagesByPlantIds([$plant->plant_id])[$plant->plant_id] ?? [],
+            'measurementAverages' => $this->measurements->averagesByPlantIds([$plant->plant_id], $verified)[$plant->plant_id] ?? [],
+            'verifiedOnly' => $verified,
         ]);
     }
 
@@ -399,6 +408,7 @@ class SpeciesController extends Controller
     private function binomial(string $name): string
     {
         $tokens = preg_split('/\s+/', trim($name));
+
         return implode(' ', array_slice($tokens, 0, 2));
     }
 
@@ -411,7 +421,7 @@ class SpeciesController extends Controller
             $raw = $raw === '' ? [] : explode(',', $raw);
         }
 
-        if (!is_array($raw)) {
+        if (! is_array($raw)) {
             return [];
         }
 
@@ -420,7 +430,7 @@ class SpeciesController extends Controller
 
     /**
      * @param  int[]  $attributeIds
-     * @return array<int, int[]>  attribute ids grouped by category
+     * @return array<int, int[]> attribute ids grouped by category
      */
     private function groupAttributeIdsByCategory(array $attributeIds): array
     {
@@ -434,7 +444,7 @@ class SpeciesController extends Controller
             ->whereIn('attribute_id', $attributeIds)
             ->get(['attribute_id', 'category'])
             ->each(function ($attribute) use (&$groups) {
-                $key = $attribute->category ?? 'uncategorised:' . $attribute->attribute_id;
+                $key = $attribute->category ?? 'uncategorised:'.$attribute->attribute_id;
                 $groups[$key][] = (int) $attribute->attribute_id;
             });
 
@@ -470,17 +480,20 @@ class SpeciesController extends Controller
             $raw = $raw === '' ? [] : (json_decode($raw, true) ?? []);
         }
 
-        if (!is_array($raw)) {
+        if (! is_array($raw)) {
             return $result;
         }
 
         foreach ($raw as $organ => $fields) {
-            if (!is_array($fields)) {
+            if (! is_array($fields)) {
                 continue;
             }
 
+            // whole_leaf is the pre-pipeline name of leaf_whole; old bookmarked URLs still use it.
+            $organ = $organ === 'whole_leaf' ? 'leaf_whole' : $organ;
+
             foreach ($fields as $field => $range) {
-                if (!is_array($range) || !isset($range['min'], $range['max'])) {
+                if (! is_array($range) || ! isset($range['min'], $range['max'])) {
                     continue;
                 }
 

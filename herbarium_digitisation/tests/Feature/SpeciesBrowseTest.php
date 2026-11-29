@@ -135,7 +135,7 @@ describe('species tab', function () {
         $this->actingAs($this->user)->withoutVite()->get("/species?ranges={$ranges}")->assertInertia(fn ($page) => $page
             ->has('species', 1)
             ->where('species.0.scientific_name', 'Bbb big')
-            ->where('species.0.measurements.whole_leaf.avg_area', 50)
+            ->where('species.0.measurements.leaf_whole.avg_area', 50)   // legacy whole_leaf rows and URLs map onto leaf_whole
             ->where('speciesMeta.total', 1));
 
         // Species with no measurements never satisfy a range; malformed ranges are ignored, not a 500.

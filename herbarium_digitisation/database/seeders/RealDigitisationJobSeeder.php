@@ -99,6 +99,10 @@ class RealDigitisationJobSeeder extends Seeder
         foreach ($data['measurements'] as $m) {
             PlantMeasurement::create($m + ['job_id' => $job->job_id]);
         }
+
+        // The export carries component_type = null (Herbascan never sent it); the class is on the
+        // component, matched by leaf_name - the same fill the live callback runs after ingest.
+        PlantMeasurement::fillComponentTypes($job->job_id);
     }
 
     /** Same resolver the live app used when the sheet was saved; falls back to an exact name match. */

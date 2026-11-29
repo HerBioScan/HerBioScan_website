@@ -378,6 +378,7 @@ export const en = {
         summaryAr: 'AR',
         clearSearch: 'Clear search',
         noMeasurementsShort: 'No measurements recorded',
+        verifiedOnly: 'Verified only',
         importedOn: 'Imported {{date}}',
         reviewStatus: {
             columnHeader: 'Status',
@@ -1086,6 +1087,10 @@ export const en = {
         sampleCount: '{{n}} sample',
         samplesCount: '{{n}} samples',
         averagesLine: 'Area: {{area}} · Perimeter: {{perimeter}} · Aspect Ratio: {{ratio}}',
+        spreadLine: 'SD (min–max) — Area: {{area}} · Perimeter: {{perimeter}} · Aspect Ratio: {{ratio}}',
+        partialNote: 'Visible area only, not averaged',
+        verifiedOnly: 'Verified only',
+        moreMeasurements: '+{{n}} more',
         digitisedSheetsHeading: 'Digitised Herbarium Sheets ({{n}})',
         noSheets: 'No digitised sheets have been identified as this species yet.',
         herbariumSheet: 'Herbarium Sheet',

@@ -40,19 +40,20 @@ import type { StatusTone } from '@/styles/shared';
 const PAGE_SIZE = 10;
 const LIST_VIEW_PER_PAGE = 12;
 
-type ComponentType = 'whole_leaf' | 'blade' | 'petiole';
+// leaf_whole is the pipeline's class; whole_leaf was its name before the pipeline (still sent by old URLs).
+type ComponentType = 'leaf_whole' | 'blade' | 'petiole';
 
 const COMPONENT_TYPES: { value: ComponentType }[] = [
-    { value: 'whole_leaf' },
+    { value: 'leaf_whole' },
     { value: 'blade' },
     { value: 'petiole' },
 ];
 
 interface MeasurementAverage {
     count: number;
-    avg_perimeter: number;
-    avg_area: number;
-    avg_aspect_ratio: number;
+    avg_perimeter: number | null;
+    avg_area: number | null;
+    avg_aspect_ratio: number | null;
 }
 
 interface SpeciesGalleryItem {
@@ -110,6 +111,7 @@ interface SpeciesPageProps {
     // plant_id -> attribute ids, used to work out which filter combinations exist.
     speciesAttributeMap?: Record<string, number[]>;
     measurementBounds: MeasurementBounds;
+    verifiedOnly?: boolean;
     auth?: { user?: { user_id: number } | null };
 }
 
@@ -780,7 +782,8 @@ const ThumbTooltipImg = styled.img`
     border-radius: 0.5rem;
 `;
 
-function formatMeasurementValue(value: number, unit: string) {
+function formatMeasurementValue(value: number | null, unit: string) {
+    if (value === null) return '—';
     return `${value}${unit ? ` ${unit}` : ''}`;
 }
 
@@ -814,10 +817,11 @@ function parseRangesParam(raw: string | null): Partial<Record<string, Partial<Re
 
 function MeasurementSummary({ avg }: { avg?: MeasurementAverage }) {
     const { t } = useTranslation();
-    if (!avg) return <MutedPlaceholder>{t('species.noMeasurementsShort')}</MutedPlaceholder>;
+    // a count-only type (partial leaves) has no size statistics to summarise
+    if (!avg || avg.avg_area === undefined) return <MutedPlaceholder>{t('species.noMeasurementsShort')}</MutedPlaceholder>;
     return (
         <span>
-            {t('species.fields.avg_area')}: {formatMeasurementValue(avg.avg_area, 'cm²')} · {t('species.fields.avg_perimeter')}: {formatMeasurementValue(avg.avg_perimeter, 'cm')} · {t('species.summaryAr')}: {avg.avg_aspect_ratio}
+            {t('species.fields.avg_area')}: {formatMeasurementValue(avg.avg_area, 'cm²')} · {t('species.fields.avg_perimeter')}: {formatMeasurementValue(avg.avg_perimeter, 'cm')} · {t('species.summaryAr')}: {avg.avg_aspect_ratio ?? '—'}
         </span>
     );
 }
@@ -831,6 +835,7 @@ export default function SpeciesGalleryPage() {
         attributes = [],
         speciesAttributeMap,
         measurementBounds,
+        verifiedOnly = false,
         auth,
     } = usePage().props as unknown as SpeciesPageProps;
     const { t } = useTranslation();
@@ -851,7 +856,7 @@ export default function SpeciesGalleryPage() {
     const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
     const searchWrapRef = useRef<HTMLDivElement>(null);
     const [mineOnly, setMineOnly] = useState(() => initialParams?.get('mine') === '1');
-    const [componentType, setComponentType] = useState<ComponentType>('whole_leaf');
+    const [componentType, setComponentType] = useState<ComponentType>('leaf_whole');
     const [selectedAttributes, setSelectedAttributes] = useState<Set<number>>(() => {
         const raw = initialParams?.get('attrs');
         if (!raw) return new Set();
@@ -953,6 +958,7 @@ export default function SpeciesGalleryPage() {
         tab?: CatalogMode;
         q?: string;
         mine?: boolean;
+        verified?: boolean;
         attrs?: number[];
         ranges?: OrganRanges;
         page?: number;
@@ -963,6 +969,7 @@ export default function SpeciesGalleryPage() {
         const attrs = overrides.attrs ?? Array.from(selectedAttributes);
         const ranges = overrides.ranges ?? rangesByOrgan;
         const mine = overrides.mine ?? mineOnly;
+        const verified = overrides.verified ?? verifiedOnly;
         const q = overrides.q ?? query;
         const page = overrides.page ?? 1;
 
@@ -977,6 +984,7 @@ export default function SpeciesGalleryPage() {
         const rangesParam = activeRangesParam(ranges, boundsByOrgan);
         if (Object.keys(rangesParam).length) params.ranges = JSON.stringify(rangesParam);
         if (tab === 'specimens' && mine) params.mine = 1;
+        if (verified) params.verified = 1;
 
         router.get('/species', params, { preserveState: true, preserveScroll: true, replace: true });
     };
@@ -1330,6 +1338,9 @@ export default function SpeciesGalleryPage() {
                                 {t('species.myUploads')}
                             </FilterPill>
                         )}
+                        <FilterPill $active={verifiedOnly} onClick={() => navigate({ verified: !verifiedOnly, page: 1 })}>
+                            {t('species.verifiedOnly')}
+                        </FilterPill>
                         <FilterPill $active={activeFilterCount > 0} onClick={openDrawer} aria-haspopup="dialog">
                             <SlidersHorizontal size={14} />
                             {t('species.filter')}
@@ -1683,7 +1694,7 @@ export default function SpeciesGalleryPage() {
                                                 {avg ? formatMeasurementValue(avg.avg_perimeter, 'cm') : <span style={{ opacity: 0.5 }}>—</span>}
                                             </ListTd>
                                             <ListTd style={{ textAlign: 'left' }}>
-                                                {avg ? avg.avg_aspect_ratio : <span style={{ opacity: 0.5 }}>—</span>}
+                                                {avg ? (avg.avg_aspect_ratio ?? '—') : <span style={{ opacity: 0.5 }}>—</span>}
                                             </ListTd>
                                         </ListRow>
                                     );
