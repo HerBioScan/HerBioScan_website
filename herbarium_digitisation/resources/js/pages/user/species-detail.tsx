@@ -383,7 +383,11 @@ function formatDate(dateStr: string | null, t: TranslateFn): string {
 
 function formatMeasurement(value: number | null | undefined, unit: string, t: TranslateFn): string {
     if (value === null || value === undefined) return t('common.notAvailable');
-    return `${value}${unit ? ` ${unit}` : ''}`;
+    // The API may send decimals as strings; show at most 2 decimal places.
+    const num = Number(value);
+    if (!Number.isFinite(num)) return t('common.notAvailable');
+    const rounded = Math.round(num * 100) / 100;
+    return `${rounded}${unit ? ` ${unit}` : ''}`;
 }
 
 export default function SpeciesDetailPage() {
