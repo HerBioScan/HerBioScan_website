@@ -523,6 +523,7 @@ const ComparePaneLabel = styled.div`
 
 const DetailsSidebar = styled.div`
     width: 400px;
+    flex-shrink: 0;
     background: ${(props) => props.theme.cardBg};
     border-radius: 1.5rem;
     border: 1px solid ${(props) => props.theme.mutedText}30;
@@ -530,9 +531,9 @@ const DetailsSidebar = styled.div`
     padding: 2rem;
     display: flex;
     flex-direction: column;
-    height: 630px;
+    /* Match the image card's height: the form never sets the row height, it scrolls instead. */
+    contain: size;
     overflow-y: auto;
-    align-self: flex-start;
     box-sizing: border-box;
 
     &::-webkit-scrollbar {
@@ -3079,7 +3080,7 @@ export default function Digitisation1() {
             <AppSidebar />
 
             <MainContent>
-                <ContentWrapper $maxWidth="88rem">
+                <ContentWrapper $maxWidth="100%">
                     <BackLink href="/job" style={{ marginBottom: '0.5rem' }}>
                         {t('common.backTo', { page: t('job.title') })}
                     </BackLink>

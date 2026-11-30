@@ -17,6 +17,7 @@ import styled from 'styled-components';
 import { currentLocation } from '@/lib/backNavigation';
 import { AppSidebar } from '@/components/app-sidebar';
 import { LoadingIndicator } from '@/components/loading-indicator';
+import { useNoImageFallback } from '@/components/no-image';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
@@ -707,6 +708,7 @@ const pipelineSteps = [
 export default function Home() {
     const scrollRef = useRef<HTMLDivElement>(null);
     const { t } = useTranslation();
+    const noImage = useNoImageFallback();
     const { auth } = usePage().props as any;
     const userName = auth?.user?.name ?? t('common.guest');
 
@@ -859,8 +861,9 @@ export default function Home() {
                                         style={{ cursor: 'pointer' }}
                                     >
                                         <img
-                                            src={item.image_path}
+                                            src={item.image_path || noImage.src}
                                             alt={item.name}
+                                            onError={noImage.onError}
                                         />
                                         <GalleryNameOverlay>
                                             <span>

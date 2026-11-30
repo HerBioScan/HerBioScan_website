@@ -61,13 +61,9 @@ const Panel = styled(GlassCard)`
     gap: 1.25rem;
 `;
 
+// Stretch to the grid row so it ends level with the species card.
 const SidePanel = styled(Panel)`
-    position: sticky;
-    top: 1rem;
-
-    @media (max-width: 1000px) {
-        position: static;
-    }
+    align-self: stretch;
 `;
 
 const Label = styled.h2`
@@ -320,6 +316,12 @@ const ActionCard = styled.div<{ $off?: boolean }>`
     border-radius: 0.9rem;
     border: 1px solid ${(p) => p.theme.mutedText}25;
     opacity: ${(p) => (p.$off ? 0.75 : 1)};
+    /* Share the side panel's spare height; button pinned to the bottom. */
+    flex: 1;
+
+    & > button:last-child {
+        margin-top: auto;
+    }
 
     .head {
         display: flex;
@@ -927,7 +929,7 @@ export function EditingPicker({
                             </ActionCard>
                         </>
                     ) : (
-                        <Placeholder>
+                        <Placeholder style={{ flex: 1, justifyContent: 'center' }}>
                             <FilePenLine size={32} />
                             <p>{t('annotate.picker.selectPrompt')}</p>
                         </Placeholder>
