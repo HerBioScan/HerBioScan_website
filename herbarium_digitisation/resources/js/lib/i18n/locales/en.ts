@@ -47,6 +47,8 @@ export const en = {
         identificationGroup: 'Cross-Domain Identification',
         digitisationGroup: 'Sheet Digitisation',
         notifications: 'Notifications',
+        lightMode: 'Switch to light mode',
+        darkMode: 'Switch to dark mode',
         profile: 'Profile',
         register: 'Register',
         platform: 'Platform',
