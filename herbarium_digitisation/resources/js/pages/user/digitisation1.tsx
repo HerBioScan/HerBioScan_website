@@ -386,7 +386,7 @@ const PreviewCard = styled.div`
 
 const ImageStage = styled.div`
     position: relative;
-    flex: 1;
+    flex: 0 0 auto;
     height: 580px;
     background: ${(props) => props.theme.background};
     border: 1px solid ${(props) => props.theme.mutedText}20;
@@ -646,33 +646,13 @@ const ActionArea = styled.div`
 const SaveStack = styled.div`
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.9rem;
     min-width: 11rem;
 `;
 
-const SaveButton = styled.button`
+const SaveButton = styled(PrimaryButton)`
     width: 100%;
-    background: ${(props) => props.theme.secondaryGreen};
-    color: white;
     padding: 0.6rem 1.1rem;
-    border-radius: 0.75rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.2em;
-    font-size: ${typography.sizes.small};
-    border: none;
-    cursor: pointer;
-    box-shadow: 0 4px 10px -3px rgba(93, 115, 86, 0.35);
-    transition: background 0.2s;
-
-    &:hover:not(:disabled) {
-        background: ${(props) => props.theme.accent};
-    }
-
-    &:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-    }
 `;
 
 const RemoveSheetButton = styled.button`
@@ -680,11 +660,9 @@ const RemoveSheetButton = styled.button`
     background: transparent;
     color: #b91c1c;
     padding: 0.6rem 1.1rem;
-    border-radius: 0.75rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.2em;
-    font-size: ${typography.sizes.small};
+    border-radius: 10px;
+    font-weight: ${typography.weights.bold};
+    font-size: ${typography.sizes.medium};
     border: 1px solid #b91c1c;
     cursor: pointer;
     transition:
