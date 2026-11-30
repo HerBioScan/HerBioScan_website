@@ -893,8 +893,8 @@ export const ms: Dictionary = {
         pipeline: {
             iqc: 'Semakan Kualiti Imej',
             cc: 'Pembetulan Warna',
-            ocr: 'OCR',
-            herbascan: 'HerbaScan',
+            ocr: 'Pengekstrakan Metadata',
+            herbascan: 'Pengukuran Daun',
             on: 'Hidup',
             offAdmin: 'Dimatikan (dilumpuhkan oleh pentadbir)',
             off: 'Mati',
@@ -1336,8 +1336,8 @@ export const ms: Dictionary = {
         runEnded: 'Tamat',
         warningLabel: 'Amaran',
         errorLabel: 'Ralat',
-        ocrLabel: 'OCR',
-        herbascanLabel: 'HerbaScan',
+        ocrLabel: 'Pengekstrakan Metadata',
+        herbascanLabel: 'Pengukuran Daun',
         viewInGallery: 'Lihat di Galeri',
         saveReminder:
             'Jangan lupa semak butiran yang diekstrak dan klik Simpan — itulah yang menambah spesimen ini ke dalam galeri.',
