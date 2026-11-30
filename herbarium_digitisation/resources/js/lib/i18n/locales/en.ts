@@ -882,8 +882,8 @@ export const en = {
         pipeline: {
             iqc: 'Image Quality Check',
             cc: 'Colour Correction',
-            ocr: 'OCR',
-            herbascan: 'HerbaScan',
+            ocr: 'Metadata Extraction',
+            herbascan: 'Leaf Measurement',
             on: 'On',
             offAdmin: 'Off (disabled by admin)',
             off: 'Off',
@@ -1212,8 +1212,8 @@ export const en = {
         runEnded: 'Ended',
         warningLabel: 'Warning',
         errorLabel: 'Error',
-        ocrLabel: 'OCR',
-        herbascanLabel: 'HerbaScan',
+        ocrLabel: 'Metadata Extraction',
+        herbascanLabel: 'Leaf Measurement',
         viewInGallery: 'View in Gallery',
         saveReminder:
             "Don't forget to review the extracted details and click Save — that's what adds this specimen to the gallery.",

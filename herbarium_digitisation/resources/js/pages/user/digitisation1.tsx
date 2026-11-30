@@ -634,11 +634,28 @@ function MapLoadingPlaceholder() {
     return <MapPlaceholder />;
 }
 
+const ActionArea = styled.div`
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+
+    @media (max-width: 900px) {
+        flex-wrap: wrap;
+    }
+`;
+
+const SaveStack = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 11rem;
+`;
+
 const SaveButton = styled.button`
     width: 100%;
     background: ${(props) => props.theme.secondaryGreen};
     color: white;
-    padding: 1rem;
+    padding: 0.6rem 1.1rem;
     border-radius: 0.75rem;
     font-weight: 800;
     text-transform: uppercase;
@@ -646,8 +663,7 @@ const SaveButton = styled.button`
     font-size: ${typography.sizes.small};
     border: none;
     cursor: pointer;
-    box-shadow: 0 10px 15px -3px rgba(93, 115, 86, 0.3);
-    margin-top: auto;
+    box-shadow: 0 4px 10px -3px rgba(93, 115, 86, 0.35);
     transition: background 0.2s;
 
     &:hover:not(:disabled) {
@@ -664,7 +680,7 @@ const RemoveSheetButton = styled.button`
     width: 100%;
     background: transparent;
     color: #b91c1c;
-    padding: 0.75rem;
+    padding: 0.6rem 1.1rem;
     border-radius: 0.75rem;
     font-weight: 800;
     text-transform: uppercase;
@@ -672,7 +688,6 @@ const RemoveSheetButton = styled.button`
     font-size: ${typography.sizes.small};
     border: 1px solid #b91c1c;
     cursor: pointer;
-    margin-top: 0.75rem;
     transition:
         background 0.2s,
         color 0.2s;
@@ -3174,22 +3189,47 @@ export default function Digitisation1() {
                                 </RunDetailRow>
                             </RunDetailsTable>
 
-                            <GalleryColumn>
-                                {workflowProgress.isCompleted && (
-                                    <>
-                                        <PrimaryButton
-                                            type="button"
-                                            style={{ width: 'auto', padding: '0.6rem 1.1rem' }}
-                                            onClick={() => router.visit('/species?tab=specimens')}
+                            <ActionArea>
+                                <GalleryColumn>
+                                    {workflowProgress.isCompleted && (
+                                        <>
+                                            <PrimaryButton
+                                                type="button"
+                                                style={{ width: 'auto', padding: '0.6rem 1.1rem' }}
+                                                onClick={() => router.visit('/species?tab=specimens')}
+                                            >
+                                                {t('ocrResults.viewInGallery')}
+                                            </PrimaryButton>
+                                            <SaveReminderText>
+                                                {t('ocrResults.saveReminder')}
+                                            </SaveReminderText>
+                                        </>
+                                    )}
+                                </GalleryColumn>
+
+                                {selectedCard ? (
+                                    <SaveStack>
+                                        <SaveButton
+                                            type="submit"
+                                            form="ocr-details-form"
+                                            disabled={!selectedCard || isSaving}
                                         >
-                                            {t('ocrResults.viewInGallery')}
-                                        </PrimaryButton>
-                                        <SaveReminderText>
-                                            {t('ocrResults.saveReminder')}
-                                        </SaveReminderText>
-                                    </>
-                                )}
-                            </GalleryColumn>
+                                            {isSaving ? t('common.saving') : t('common.save')}
+                                        </SaveButton>
+                                        {selectedCard.herbarium_sheet_id ? (
+                                            <RemoveSheetButton
+                                                type="button"
+                                                disabled={isRemovingSheet}
+                                                onClick={handleRemoveHerbariumSheet}
+                                            >
+                                                {isRemovingSheet
+                                                    ? t('ocrResults.removing')
+                                                    : t('ocrResults.removeSample')}
+                                            </RemoveSheetButton>
+                                        ) : null}
+                                    </SaveStack>
+                                ) : null}
+                            </ActionArea>
                         </StatusPanelBody>
                     </StatusPanel>
 
@@ -3290,7 +3330,7 @@ export default function Digitisation1() {
                         <DetailsSidebar>
                             <DetailsTitle>{t('ocrResults.details')}</DetailsTitle>
 
-                            <Form onSubmit={handleSave}>
+                            <Form id="ocr-details-form" onSubmit={handleSave}>
                                 <div
                                     style={{
                                         flex: 1,
@@ -3512,23 +3552,6 @@ export default function Digitisation1() {
                   </details> */}
                                 </div>
 
-                                <SaveButton
-                                    type="submit"
-                                    disabled={!selectedCard || isSaving}
-                                >
-                                    {isSaving ? t('common.saving') : t('ocrResults.editAndSave')}
-                                </SaveButton>
-                                {selectedCard?.herbarium_sheet_id ? (
-                                    <RemoveSheetButton
-                                        type="button"
-                                        disabled={isRemovingSheet}
-                                        onClick={handleRemoveHerbariumSheet}
-                                    >
-                                        {isRemovingSheet
-                                            ? t('ocrResults.removing')
-                                            : t('ocrResults.removeSample')}
-                                    </RemoveSheetButton>
-                                ) : null}
                             </Form>
                         </DetailsSidebar>
                     </LayoutGrid>
