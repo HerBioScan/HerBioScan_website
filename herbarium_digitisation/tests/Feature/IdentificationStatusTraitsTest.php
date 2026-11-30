@@ -40,3 +40,22 @@ it('attaches catalog morphological traits to each prediction', function () {
         ])
         ->assertJsonPath('predictions.1.traits', []);
 });
+
+it('lets any botanist view any submission, but only the owner or a senior edit it', function () {
+    $owner = User::factory()->create(['role' => 'junior_botanist', 'status' => 'active']);
+    $otherJunior = User::factory()->create(['role' => 'junior_botanist', 'status' => 'active']);
+    $senior = User::factory()->create(['role' => 'senior_botanist', 'status' => 'active']);
+    $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+
+    $request = IdentificationRequest::create([
+        'user_id' => $owner->user_id,
+        'image_path' => 'identification_pipeline/uploads/x.jpg',
+        'status' => 'completed',
+    ]);
+    $url = "/api/identification-status/{$request->id}";
+
+    $this->actingAs($owner)->getJson($url)->assertOk()->assertJsonPath('can_edit', true);
+    $this->actingAs($otherJunior)->getJson($url)->assertOk()->assertJsonPath('can_edit', false);
+    $this->actingAs($senior)->getJson($url)->assertOk()->assertJsonPath('can_edit', true);
+    $this->actingAs($admin)->getJson($url)->assertForbidden();
+});

@@ -97,12 +97,14 @@ class PredictController extends Controller
 
     public function status($id)
     {
-        $request = IdentificationRequest::with('predictions')
-            ->visibleTo(Auth::user())
-            ->findOrFail($id);
+        // Any botanist (route middleware) may view any submission, e.g. from a species page;
+        // only the owner or a senior may confirm/override it (confirmIdentification uses visibleTo).
+        $request = IdentificationRequest::with('predictions')->findOrFail($id);
+        $user = Auth::user();
 
         return response()->json([
             ...$request->toArray(),
+            'can_edit' => $request->user_id === $user->getKey() || $user->canViewSharedJobs(),
             'predictions' => $this->predictionsWithTraits($request->predictions),
             'heatmap_url' => $request->heatmap_path
                 ? $this->signedUrl($request->heatmap_path)
