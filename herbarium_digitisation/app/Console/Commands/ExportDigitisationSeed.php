@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\ExtractJob;
 use App\Models\HerbariumSheets;
+use App\Models\Institutions;
 use App\Models\PlantSpecies;
 use App\Services\UploadStorageService;
 use Illuminate\Console\Command;
@@ -110,6 +111,8 @@ class ExportDigitisationSeed extends Command
             $r['sheet'] = $sheet ? $this->clean($sheet->attributesToArray(), ['source_image_id', 'plant_id', 'institution_id']) + [
                 // plant_id / institution_id are re-resolved by name at seed time.
                 'plant_species' => $sheet->plant_id ? PlantSpecies::find($sheet->plant_id)?->scientific_name : null,
+                // the institutions row's name; the sheet's own institution_name can be worded differently
+                'institution' => $sheet->institution_id ? Institutions::find($sheet->institution_id)?->institution_name : null,
             ] : null;
 
             return $r;

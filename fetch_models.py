@@ -13,7 +13,7 @@ Usage:
     python fetch_models.py                # download everything missing
     python fetch_models.py --check-only   # report what's missing, download nothing
     python fetch_models.py --images       # also the seeded sheet/field images (~2.1 GB, two zips)
-    python fetch_models.py --digitisation-samples  # also the real digitisation-job images for the seeder
+    python fetch_models.py --digitisation-samples  # also the real digitisation-job images for the seeder (~3.9 GB)
     python fetch_models.py --sdm          # also the SDM outputs + env predictor raster (~16.5 GB)
     python fetch_models.py --wfo          # also the WFO plant list (~600 MB, species-name checks)
     python fetch_models.py --herbascan    # also the sibling HerbaScan repo's weights (~18 GB)
@@ -244,7 +244,16 @@ ZIP_MANIFEST = [
         "group": "digitisation-samples",
         "repo_path": "dataset30-seed.zip",
         "local_dir": "herbarium_digitisation",
-        "check_dir": "herbarium_digitisation/storage/app/public/digitisation/outputs",
+        "check_dir": "herbarium_digitisation/storage/app/public/digitisation/thumbnails/dataset30_complex_layout_0f97e893_0223f922-8944-4e23-b72a-192393acb2be",
+    },
+    {
+        # Images of the three "figure-" jobs in jobs.json (the paper figure's
+        # Dipterocarpus sheets, ~2.5 GB; sources in figure-seed-ATTRIBUTION.txt on
+        # the HF repo). Same layout as the zip above.
+        "group": "digitisation-samples",
+        "repo_path": "figure-seed.zip",
+        "local_dir": "herbarium_digitisation",
+        "check_dir": "herbarium_digitisation/storage/app/public/digitisation/thumbnails/figure_conf_3d483206-8790-48cd-93aa-49ece581face",
     },
 ]
 

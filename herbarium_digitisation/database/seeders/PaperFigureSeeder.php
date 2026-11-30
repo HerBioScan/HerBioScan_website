@@ -9,8 +9,9 @@ use Illuminate\Database\Seeder;
  *
  *   php artisan migrate:fresh --seed --seeder=PaperFigureSeeder
  *
- * Measurements come solely from RealDigitisationJobSeeder (30 real Herbascan jobs replayed from
- * database/data/real_jobs/jobs.json). Deliberately NOT run, because they invent data:
+ * Measurements come solely from RealDigitisationJobSeeder (33 real Herbascan jobs replayed from
+ * database/data/real_jobs/jobs.json: the 30 "Dataset30" jobs and the 3 "figure-" jobs, the reviewed
+ * D. oblongifolius and D. confertus sheets of the paper figure). Deliberately NOT run, because they invent data:
  *   - PlantMeasurementSeeder      hand-typed rows attached to the first two completed jobs
  *   - DemoLeafMeasurementSeeder   fake() leaf sizes, one fake completed job per sheet
  *   - ExtractJobSeeder            hand-written example jobs (fake OCR text, random file sizes); no
