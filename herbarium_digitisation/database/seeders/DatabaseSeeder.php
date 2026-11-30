@@ -22,6 +22,7 @@ class DatabaseSeeder extends Seeder
             PlantSpeciesSeeder::class,
             SpeciesAttributeSeeder::class,
             HerbariumSheetsSeeder::class,
+            ImagelessSpeciesSheetsSeeder::class,
             FieldPhotosSeeder::class,
             AssociatedSpeciesSeeder::class,
             InferencesSeeder::class,

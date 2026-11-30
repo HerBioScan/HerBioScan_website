@@ -36,6 +36,7 @@ class PaperFigureSeeder extends Seeder
             SpeciesAttributeSeeder::class,   // literature trait labels (ground_truth.json), used by the species filters
             HerbariumSheetsSeeder::class,
             FigureSpeciesSheetsSeeder::class, // every GBIF sheet of D. oblongifolius and D. confertus, for the map
+            ImagelessSpeciesSheetsSeeder::class, // after the figure species: its "already seeded" check looks for image-less sheets
             RealDigitisationJobSeeder::class,
         ]);
     }
