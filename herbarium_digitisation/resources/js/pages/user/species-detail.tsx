@@ -39,11 +39,13 @@ type ComponentType = 'leaf_whole' | 'leaf_partial' | 'blade' | 'petiole';
 const SIZE_TYPES: ComponentType[] = ['leaf_whole', 'blade', 'petiole']; // keep in step with PlantMeasurementAggregationService::SIZE_TYPES
 
 // Per-sheet measurement rows shown on a card before "+n more".
-const MAX_SAMPLE_ROWS = 4;
+const MAX_SAMPLE_ROWS = 5;
 
-// 12 divides evenly into the 1–4 columns SectionGrid's minmax(300px) produces,
-// so a full page never leaves a lone card on its last row.
-const PAGE_SIZE = 8;
+// Cards per row in SectionGrid; fixed so the layout doesn't change on resize.
+const GRID_COLUMNS = 5;
+
+// Two full rows of GRID_COLUMNS, so a full page never leaves a partial row.
+const PAGE_SIZE = GRID_COLUMNS * 2;
 
 type TranslateFn = ReturnType<typeof useTranslation>['t'];
 
@@ -251,10 +253,24 @@ const SectionBlock = styled.div`
     margin-bottom: 2.5rem;
 `;
 
+// Holds a card grid and its pagination together.
+const CardsContainer = styled.div`
+    width: 100%;
+`;
+
+// The grid keeps a fixed column count, so on narrow screens it scrolls
+// sideways here instead of reflowing; the pagination below stays in view.
+const GridScroll = styled.div`
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+`;
+
 const SectionGrid = styled.div`
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-template-columns: repeat(${GRID_COLUMNS}, minmax(260px, 1fr));
     gap: 2rem;
+    min-width: calc(${GRID_COLUMNS} * 260px + ${GRID_COLUMNS - 1} * 2rem);
 `;
 
 const CardImagePreview = styled.img`
@@ -604,7 +620,8 @@ export default function SpeciesDetailPage() {
                             {t('speciesDetail.noSheets')}
                         </EmptyStateText>
                     ) : (
-                        <>
+                        <CardsContainer>
+                        <GridScroll>
                         <SectionGrid>
                             {visibleSheets.map((sheet) => (
                                 <Link
@@ -683,8 +700,9 @@ export default function SpeciesDetailPage() {
                                 </Link>
                             ))}
                         </SectionGrid>
+                        </GridScroll>
                         <Pagination page={sheetPage} totalPages={sheetTotalPages} onChange={setSheetPage} />
-                        </>
+                        </CardsContainer>
                     )}
                 </SectionBlock>
 
@@ -698,7 +716,8 @@ export default function SpeciesDetailPage() {
                             {t('speciesDetail.noRequests')}
                         </EmptyStateText>
                     ) : (
-                        <>
+                        <CardsContainer>
+                        <GridScroll>
                         <SectionGrid>
                             {visibleRequests.map((req) => {
                                 const displaySpecies = req.corrected_species ?? req.predicted_species;
@@ -757,8 +776,9 @@ export default function SpeciesDetailPage() {
                                 );
                             })}
                         </SectionGrid>
+                        </GridScroll>
                         <Pagination page={requestPage} totalPages={requestTotalPages} onChange={setRequestPage} />
-                        </>
+                        </CardsContainer>
                     )}
                 </SectionBlock>
 

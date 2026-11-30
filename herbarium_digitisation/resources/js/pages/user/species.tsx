@@ -130,9 +130,29 @@ const FALLBACK_BOUNDS: RangeSliderValue = { min: 0, max: 1 };
 type FieldRanges = Record<MeasurementField, RangeSliderValue>;
 type OrganRanges = Record<ComponentType, FieldRanges>;
 
+// Cards per row in grid view; fixed so the layout doesn't change on resize.
+// PAGE_SIZE (10) fills exactly two rows.
+const GRID_COLUMNS = 5;
+const CARD_MIN_WIDTH = '220px';
+const CARD_MAX_WIDTH = '280px';
+
+// Holds a card grid and its pagination together.
+const CardsContainer = styled.div`
+    width: 100%;
+`;
+
+// On screens too narrow for GRID_COLUMNS cards the grid scrolls sideways here
+// instead of reflowing; the pagination below stays in view.
+const GridScroll = styled.div`
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+`;
+
 const SpeciesGrid = styled.div`
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    grid-template-columns: repeat(${GRID_COLUMNS}, minmax(${CARD_MIN_WIDTH}, ${CARD_MAX_WIDTH}));
+    justify-content: center;
     gap: 1.5rem;
 `;
 
@@ -1404,7 +1424,8 @@ export default function SpeciesGalleryPage() {
                     species.length === 0 ? (
                         <EmptyStateText>{t('species.noMatch')}</EmptyStateText>
                     ) : (
-                        <>
+                        <CardsContainer>
+                            <GridScroll>
                             <SpeciesGrid>
                                 {species.map((s) => (
                                     <Link
@@ -1438,13 +1459,14 @@ export default function SpeciesGalleryPage() {
                                     </Link>
                                 ))}
                             </SpeciesGrid>
+                            </GridScroll>
 
                             <Pagination
                                 page={speciesMeta.page}
                                 totalPages={speciesMeta.totalPages}
                                 onChange={(n) => navigate({ page: n })}
                             />
-                        </>
+                        </CardsContainer>
                     )
                 ) : species.length === 0 ? (
                     <EmptyStateText>{t('species.noMatch')}</EmptyStateText>
@@ -1509,7 +1531,8 @@ export default function SpeciesGalleryPage() {
                         specimens.length === 0 ? (
                             <EmptyStateText>{t('species.noSpecimenMatch')}</EmptyStateText>
                         ) : (
-                            <>
+                            <CardsContainer>
+                                <GridScroll>
                                 <SpeciesGrid>
                                     {specimens.map((s) => (
                                         <Link
@@ -1551,13 +1574,14 @@ export default function SpeciesGalleryPage() {
                                         </Link>
                                     ))}
                                 </SpeciesGrid>
+                                </GridScroll>
 
                                 <Pagination
                                     page={specimensMeta.page}
                                     totalPages={specimensMeta.totalPages}
                                     onChange={(n) => navigate({ page: n })}
                                 />
-                            </>
+                            </CardsContainer>
                         )
                     ) : specimens.length === 0 ? (
                         <EmptyStateText>{t('species.noSpecimenMatch')}</EmptyStateText>
