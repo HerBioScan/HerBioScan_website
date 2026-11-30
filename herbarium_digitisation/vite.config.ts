@@ -26,9 +26,9 @@ export default defineConfig({
         host: '0.0.0.0',
         port: 5173,
         strictPort: true,
-        origin: 'http://10.227.16.48:5173', // Change to Server's IP address
+        origin: 'http://127.0.0.1:5173', // Change to Server's IP address
         hmr: {
-          host: '10.227.16.48', // Change to Server's IP address
+          host: '127.0.0.1', // Change to Server's IP address
           protocol: 'ws',
           port: 5173,
         },

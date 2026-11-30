@@ -11,7 +11,7 @@ param(
 )
 
 # ---- CONFIG: update these whenever a dev's LAN IP changes ----
-$PhyllisIp = "10.227.16.48"
+$PhyllisIp = "127.0.0.1"
 $MichaelIp = "172.17.121.83"
 $DamianIp  = "172.17.99.111"
 

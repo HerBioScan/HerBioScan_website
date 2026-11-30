@@ -248,11 +248,28 @@ const ZoomControls = styled.div`
 const ViewToggleControls = styled.div`
     width: 100%;
     display: flex;
-    justify-content: flex-end;
-    padding: 0 0.25rem 0.5rem;
+    justify-content: center;
+    padding: 0.5rem 0.25rem 0.25rem;
+    position: relative;
     z-index: 5;
+    background: ${(props) => props.theme.cardBg};
 `;
 
+const AccentToggleGroup = styled(ToggleGroup)`
+    border: 1px solid ${(props) => props.theme.accent};
+    border-radius: 0.375rem;
+    overflow: hidden;
+
+    [data-slot='toggle-group-item'] {
+        color: ${(props) => props.theme.accent};
+        font-weight: ${typography.weights.bold};
+    }
+
+    [data-slot='toggle-group-item'][data-state='on'] {
+        background: ${(props) => props.theme.accent};
+        color: #fff;
+    }
+`;
 
 const DistributionCard = styled.div`
     background: ${(props) => props.theme.cardBg};
@@ -663,34 +680,6 @@ export default function PlantDetails() {
                         {plant.sheet_original_path || plant.sheet_image_path ? (
                             <>
                                 {imageLoading && <ImageSkeleton />}
-                                {plant.has_corrected_version && (
-                                    <ViewToggleControls>
-                                        <ToggleGroup
-                                            type="single"
-                                            variant="outline"
-                                            value={imageView}
-                                            onValueChange={(value) => {
-                                                if (value) setImageView(value as 'display' | 'original');
-                                            }}
-                                            className="border-2 border-green-600 bg-white shadow-md"
-                                        >
-                                            <ToggleGroupItem
-                                                value="display"
-                                                aria-label={t('ocrResults.viewCorrected')}
-                                                className="font-semibold text-green-700 data-[state=on]:bg-green-600 data-[state=on]:text-white"
-                                            >
-                                                {t('ocrResults.viewCorrected')}
-                                            </ToggleGroupItem>
-                                            <ToggleGroupItem
-                                                value="original"
-                                                aria-label={t('ocrResults.viewOriginal')}
-                                                className="font-semibold text-green-700 data-[state=on]:bg-green-600 data-[state=on]:text-white"
-                                            >
-                                                {t('ocrResults.viewOriginal')}
-                                            </ToggleGroupItem>
-                                        </ToggleGroup>
-                                    </ViewToggleControls>
-                                )}
                                 <ZoomControls>
                                     <ZoomButton
                                         onClick={panZoom.zoomIn}
@@ -732,6 +721,32 @@ export default function PlantDetails() {
                                             imageNotFoundPlaceholder(400, 600, t('plantDetail.imageNotFound'));
                                     }}
                                 />
+                                {plant.has_corrected_version && (
+                                    <ViewToggleControls>
+                                        <AccentToggleGroup
+                                            type="single"
+                                            variant="outline"
+                                            size="sm"
+                                            value={imageView}
+                                            onValueChange={(value) => {
+                                                if (value) setImageView(value as 'display' | 'original');
+                                            }}
+                                        >
+                                            <ToggleGroupItem
+                                                value="display"
+                                                aria-label={t('ocrResults.viewCorrected')}
+                                            >
+                                                {t('ocrResults.viewCorrected')}
+                                            </ToggleGroupItem>
+                                            <ToggleGroupItem
+                                                value="original"
+                                                aria-label={t('ocrResults.viewOriginal')}
+                                            >
+                                                {t('ocrResults.viewOriginal')}
+                                            </ToggleGroupItem>
+                                        </AccentToggleGroup>
+                                    </ViewToggleControls>
+                                )}
                             </>
                         ) : (
                             <NoImageState>
