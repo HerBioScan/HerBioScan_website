@@ -19,7 +19,7 @@ export const en = {
         specimenDetails: 'Specimen Details',
         notAvailable: 'N/A',
         unknown: 'Unknown',
-        copyright: '© {{year}} HerbaScan. All rights reserved.',
+        copyright: '© {{year}} HerBioScan. All rights reserved.',
         pagination: {
             previous: 'Previous',
             next: 'Next',
@@ -224,7 +224,7 @@ export const en = {
             heading: 'Students Involved',
         },
         footer: {
-            copyright: '© {{year}} HerbaScan. All rights reserved.',
+            copyright: '© {{year}} HerBioScan. All rights reserved.',
         },
     },
     notifications: {
@@ -1522,12 +1522,12 @@ export const en = {
         errCodes: 'Failed to fetch recovery codes',
     },
     auth: {
-        welcomeTitle: 'Welcome to HerbaScan',
+        welcomeTitle: 'Welcome to HerBioScan',
         loginPanelDesc:
             'One stop platform for herbarium sheet digitisation, plant species identification and specimen research.',
         registerPanelDesc:
             'Digitise herbarium sheets, identify plant species, manage collections and support specimen-based research in one unified platform.',
-        copyright: '© {{year}} HerbaScan. All rights reserved.',
+        copyright: '© {{year}} HerBioScan. All rights reserved.',
         plantAlt: 'Plant',
         loginTitle: 'Login to your account',
         loginSubtitle: 'Enter your credentials to continue',
@@ -1554,7 +1554,7 @@ export const en = {
         sending: 'Sending...',
         pendingTitle: 'Awaiting approval',
         pendingBody:
-            "Your access request is waiting for an administrator to approve it. Once approved, you'll receive an email to set your password and can use HerbaScan.",
+            "Your access request is waiting for an administrator to approve it. Once approved, you'll receive an email to set your password and can use HerBioScan.",
         pendingCheck: 'Check again',
         requestSentTitle: 'Request sent',
         requestSentBody: 'Your request has been sent to the administrator. Once it\'s approved, you\'ll receive an email to set your password.',

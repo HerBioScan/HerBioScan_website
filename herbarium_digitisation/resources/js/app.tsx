@@ -29,7 +29,7 @@ router.on('success', (event) => {
 
 initScrollRestore();
 
-const appName = import.meta.env.VITE_APP_NAME || 'HerbaScan';
+const appName = import.meta.env.VITE_APP_NAME || 'HerBioScan';
 
 createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),

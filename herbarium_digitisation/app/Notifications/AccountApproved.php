@@ -25,8 +25,8 @@ class AccountApproved extends Notification
         ], false));
 
         return (new MailMessage)
-            ->subject('Your HerbaScan account request was approved')
-            ->greeting('Welcome to HerbaScan!')
+            ->subject('Your HerBioScan account request was approved')
+            ->greeting('Welcome to HerBioScan!')
             ->line('An administrator has approved your account request.')
             ->line('Click the button below to set your password and get started.')
             ->action('Set your password', $url)

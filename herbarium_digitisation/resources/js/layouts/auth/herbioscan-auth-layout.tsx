@@ -3,7 +3,7 @@ import styled, { createGlobalStyle } from 'styled-components';
 import { FormSubtitle, FormTitle, typography } from '@/styles/shared';
 import { useTranslation } from '@/lib/i18n';
 
-// Centred card shell (HerbaScan styling) used by the forgot-password and
+// Centred card shell (HerBioScan styling) used by the forgot-password and
 // reset-password pages.
 
 const GlobalStyle = createGlobalStyle`
@@ -135,17 +135,17 @@ export const AuthToggleButton = styled.button`
     align-items: center;
 `;
 
-type HerbascanAuthLayoutProps = {
+type HerBioScanAuthLayoutProps = {
     title: string;
     subtitle: string;
     children: ReactNode;
 };
 
-export default function HerbascanAuthLayout({
+export default function HerBioScanAuthLayout({
     title,
     subtitle,
     children,
-}: HerbascanAuthLayoutProps) {
+}: HerBioScanAuthLayoutProps) {
     const { t } = useTranslation();
 
     return (
@@ -154,7 +154,7 @@ export default function HerbascanAuthLayout({
 
             <PageWrapper>
                 <CenterCard>
-                    <Logo>HerbaScan</Logo>
+                    <Logo>HerBioScan</Logo>
                     <FormTitle>{title}</FormTitle>
                     <FormSubtitle>{subtitle}</FormSubtitle>
                     {children}

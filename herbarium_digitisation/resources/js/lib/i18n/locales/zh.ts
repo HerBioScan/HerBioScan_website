@@ -21,7 +21,7 @@ export const zh: Dictionary = {
         specimenDetails: '标本详情',
         notAvailable: '暂无',
         unknown: '未知',
-        copyright: '© {{year}} HerbaScan。保留所有权利。',
+        copyright: '© {{year}} HerBioScan。保留所有权利。',
         pagination: {
             previous: '上一页',
             next: '下一页',
@@ -226,7 +226,7 @@ export const zh: Dictionary = {
             heading: '参与学生',
         },
         footer: {
-            copyright: '© {{year}} HerbaScan。保留所有权利。',
+            copyright: '© {{year}} HerBioScan。保留所有权利。',
         },
     },
     notifications: {
@@ -1500,10 +1500,10 @@ export const zh: Dictionary = {
         errCodes: '获取恢复码失败',
     },
     auth: {
-        welcomeTitle: '欢迎使用 HerbaScan',
+        welcomeTitle: '欢迎使用 HerBioScan',
         loginPanelDesc: '一站式平台，用于植物标本台纸数字化、植物物种鉴定及标本研究。',
         registerPanelDesc: '在一个统一平台上数字化标本台纸、鉴定植物物种、管理馆藏并支持基于标本的研究。',
-        copyright: '© {{year}} HerbaScan。保留所有权利。',
+        copyright: '© {{year}} HerBioScan。保留所有权利。',
         plantAlt: '植物',
         loginTitle: '登录您的账户',
         loginSubtitle: '请输入您的登录信息以继续',
@@ -1530,7 +1530,7 @@ export const zh: Dictionary = {
         sending: '发送中...',
         pendingTitle: '等待批准',
         pendingBody:
-            '您的访问申请正在等待管理员批准。获批后，您将收到一封设置密码的电子邮件，之后即可使用 HerbaScan。',
+            '您的访问申请正在等待管理员批准。获批后，您将收到一封设置密码的电子邮件，之后即可使用 HerBioScan。',
         pendingCheck: '重新检查',
         requestSentTitle: '申请已发送',
         requestSentBody: '您的申请已发送给管理员。获批后，您将收到一封设置密码的电子邮件。',

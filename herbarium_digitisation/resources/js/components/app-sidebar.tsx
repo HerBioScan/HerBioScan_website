@@ -960,7 +960,7 @@ export function AppSidebar() {
                     </BrandIconWrapper>
 
                     <BrandText $isCollapsed={isVisuallyCollapsed}>
-                        <span>HERBASCAN</span>
+                        <span>HERBIOSCAN</span>
                     </BrandText>
                 </Brand>
 

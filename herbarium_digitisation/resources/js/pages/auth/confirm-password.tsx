@@ -2,13 +2,13 @@ import { Form, Head } from '@inertiajs/react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
 import styled from 'styled-components';
-import HerbascanAuthLayout, {
+import HerBioScanAuthLayout, {
     AuthFieldError,
     AuthFormGroup,
     AuthInput,
     AuthPasswordWrapper,
     AuthToggleButton,
-} from '@/layouts/auth/herbascan-auth-layout';
+} from '@/layouts/auth/herbioscan-auth-layout';
 import { store } from '@/routes/password/confirm';
 import { FormLabel, PrimaryButton as SubmitButton } from '@/styles/shared';
 import { useTranslation } from '@/lib/i18n';
@@ -25,7 +25,7 @@ export default function ConfirmPassword() {
     const [showPassword, setShowPassword] = useState(false);
 
     return (
-        <HerbascanAuthLayout
+        <HerBioScanAuthLayout
             title={t('auth.confirmTitle')}
             subtitle={t('auth.confirmSubtitle')}
         >
@@ -70,6 +70,6 @@ export default function ConfirmPassword() {
                     </FormBody>
                 )}
             </Form>
-        </HerbascanAuthLayout>
+        </HerBioScanAuthLayout>
     );
 }

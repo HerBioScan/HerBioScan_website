@@ -2,9 +2,9 @@ import React, { FormEvent, ChangeEvent, useState } from 'react';
 import { useForm, Link } from '@inertiajs/react';
 import styled from 'styled-components';
 import { CheckCircle2 } from 'lucide-react';
-import HerbascanSplitLayout, {
+import HerBioScanSplitLayout, {
     SplitBottomText,
-} from '@/layouts/auth/herbascan-split-layout';
+} from '@/layouts/auth/herbioscan-split-layout';
 import { suggestedDomain } from '@/lib/emailUtils';
 import { useTranslation } from '@/lib/i18n';
 import {
@@ -115,7 +115,7 @@ export default function Register() {
     };
 
     return (
-        <HerbascanSplitLayout>
+        <HerBioScanSplitLayout>
             {submitted ? (
                 <SentPanel>
                     <CheckCircle2 />
@@ -173,6 +173,6 @@ export default function Register() {
                     </>
                 )}
             </SplitBottomText>
-        </HerbascanSplitLayout>
+        </HerBioScanSplitLayout>
     );
 }

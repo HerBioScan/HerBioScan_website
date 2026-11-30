@@ -15,9 +15,9 @@ class AccountRequestDeclined extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Your HerbaScan account request')
+            ->subject('Your HerBioScan account request')
             ->greeting('Hello,')
-            ->line('Unfortunately, your request for a HerbaScan account was not approved.')
+            ->line('Unfortunately, your request for a HerBioScan account was not approved.')
             ->line('If you believe this is a mistake, please contact the administrator or submit a new request.');
     }
 }

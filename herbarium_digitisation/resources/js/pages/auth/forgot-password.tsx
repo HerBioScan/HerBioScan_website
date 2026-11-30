@@ -1,14 +1,14 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { useState } from 'react';
-import HerbascanAuthLayout, {
+import HerBioScanAuthLayout, {
     AuthBottomText,
     AuthFieldError,
     AuthForm,
     AuthFormGroup,
     AuthInput,
     AuthSuccessBanner,
-} from '@/layouts/auth/herbascan-auth-layout';
+} from '@/layouts/auth/herbioscan-auth-layout';
 import { suggestedDomain } from '@/lib/emailUtils';
 import { useTranslation } from '@/lib/i18n';
 import { FormLabel, PrimaryButton as SubmitButton } from '@/styles/shared';
@@ -38,7 +38,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
     };
 
     return (
-        <HerbascanAuthLayout
+        <HerBioScanAuthLayout
             title={t('auth.forgotTitle')}
             subtitle={t('auth.forgotSubtitle')}
         >
@@ -75,6 +75,6 @@ export default function ForgotPassword({ status }: { status?: string }) {
             <AuthBottomText>
                 {t('auth.rememberPassword')} <Link href="/login">{t('auth.backToLogin')}</Link>
             </AuthBottomText>
-        </HerbascanAuthLayout>
+        </HerBioScanAuthLayout>
     );
 }

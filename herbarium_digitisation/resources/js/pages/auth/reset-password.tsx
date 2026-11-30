@@ -3,7 +3,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { useState } from 'react';
 import styled from 'styled-components';
-import HerbascanAuthLayout, {
+import HerBioScanAuthLayout, {
     AuthBottomText,
     AuthFieldError,
     AuthForm,
@@ -11,7 +11,7 @@ import HerbascanAuthLayout, {
     AuthInput,
     AuthPasswordWrapper,
     AuthToggleButton,
-} from '@/layouts/auth/herbascan-auth-layout';
+} from '@/layouts/auth/herbioscan-auth-layout';
 import { useTranslation } from '@/lib/i18n';
 import { passwordRequirements } from '@/lib/passwordUtils';
 import {
@@ -70,7 +70,7 @@ export default function ResetPassword({ token, email, mode = 'reset' }: Props) {
     };
 
     return (
-        <HerbascanAuthLayout
+        <HerBioScanAuthLayout
             title={mode === 'create' ? t('auth.createPasswordTitle') : t('auth.resetTitle')}
             subtitle={t('auth.resetSubtitle')}
         >
@@ -171,6 +171,6 @@ export default function ResetPassword({ token, email, mode = 'reset' }: Props) {
             <AuthBottomText>
                 {t('auth.rememberPassword')} <Link href="/login">{t('auth.backToLogin')}</Link>
             </AuthBottomText>
-        </HerbascanAuthLayout>
+        </HerBioScanAuthLayout>
     );
 }

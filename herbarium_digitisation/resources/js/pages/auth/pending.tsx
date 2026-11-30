@@ -2,9 +2,9 @@ import { Head } from '@inertiajs/react';
 import { Clock } from 'lucide-react';
 import styled from 'styled-components';
 import TextLink from '@/components/text-link';
-import HerbascanSplitLayout, {
+import HerBioScanSplitLayout, {
     SplitBottomText,
-} from '@/layouts/auth/herbascan-split-layout';
+} from '@/layouts/auth/herbioscan-split-layout';
 import { useTranslation } from '@/lib/i18n';
 import { logout } from '@/routes';
 import { FormSubtitle, FormTitle, typography } from '@/styles/shared';
@@ -49,7 +49,7 @@ export default function Pending({ email }: { email: string }) {
     const { t } = useTranslation();
 
     return (
-        <HerbascanSplitLayout>
+        <HerBioScanSplitLayout>
             <Head title={t('auth.pendingTitle')} />
 
             <FormTitle>{t('auth.pendingTitle')}</FormTitle>
@@ -65,6 +65,6 @@ export default function Pending({ email }: { email: string }) {
             <SplitBottomText>
                 <TextLink href={logout()}>{t('auth.backToLogin')}</TextLink>
             </SplitBottomText>
-        </HerbascanSplitLayout>
+        </HerBioScanSplitLayout>
     );
 }

@@ -4,12 +4,12 @@ import { useContext, useMemo, useState } from 'react';
 import styled from 'styled-components';
 import { InputOTP } from '@/components/ui/input-otp';
 import { OTP_MAX_LENGTH } from '@/hooks/use-two-factor-auth';
-import HerbascanAuthLayout, {
+import HerBioScanAuthLayout, {
     AuthBottomText,
     AuthFieldError,
     AuthFormGroup,
     AuthInput,
-} from '@/layouts/auth/herbascan-auth-layout';
+} from '@/layouts/auth/herbioscan-auth-layout';
 import { store } from '@/routes/two-factor/login';
 import { PrimaryButton as SubmitButton } from '@/styles/shared';
 import { useTranslation } from '@/lib/i18n';
@@ -122,7 +122,7 @@ export default function TwoFactorChallenge() {
     };
 
     return (
-        <HerbascanAuthLayout
+        <HerBioScanAuthLayout
             title={authConfigContent.title}
             subtitle={authConfigContent.description}
         >
@@ -199,6 +199,6 @@ export default function TwoFactorChallenge() {
                     </>
                 )}
             </ChallengeForm>
-        </HerbascanAuthLayout>
+        </HerBioScanAuthLayout>
     );
 }

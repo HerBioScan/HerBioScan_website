@@ -1,6 +1,6 @@
 import type { SVGAttributes } from 'react';
 
-// The HerbaScan mark: a scan frame around a sapling. Same artwork as
+// The HerBioScan mark: a scan frame around a sapling. Same artwork as
 // public/favicon.svg, drawn with currentColor so it takes the surrounding text
 // colour (white on the green sidebar tile, green on the login page).
 export default function AppLogoIcon(props: SVGAttributes<SVGElement>) {

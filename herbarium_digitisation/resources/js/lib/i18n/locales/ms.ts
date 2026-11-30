@@ -21,7 +21,7 @@ export const ms: Dictionary = {
         specimenDetails: 'Butiran Spesimen',
         notAvailable: 'T/A',
         unknown: 'Tidak Diketahui',
-        copyright: '© {{year}} HerbaScan. Hak cipta terpelihara.',
+        copyright: '© {{year}} HerBioScan. Hak cipta terpelihara.',
         pagination: {
             previous: 'Sebelumnya',
             next: 'Seterusnya',
@@ -226,7 +226,7 @@ export const ms: Dictionary = {
             heading: 'Pelajar Terlibat',
         },
         footer: {
-            copyright: '© {{year}} HerbaScan. Hak cipta terpelihara.',
+            copyright: '© {{year}} HerBioScan. Hak cipta terpelihara.',
         },
     },
     notifications: {
@@ -1539,12 +1539,12 @@ export const ms: Dictionary = {
         errCodes: 'Gagal mendapatkan kod pemulihan',
     },
     auth: {
-        welcomeTitle: 'Selamat Datang ke HerbaScan',
+        welcomeTitle: 'Selamat Datang ke HerBioScan',
         loginPanelDesc:
             'Platform sehenti untuk pendigitan helaian herbarium, pengecaman spesies tumbuhan dan penyelidikan spesimen.',
         registerPanelDesc:
             'Digitalkan helaian herbarium, kenal pasti spesies tumbuhan, urus koleksi dan sokong penyelidikan berasaskan spesimen dalam satu platform bersepadu.',
-        copyright: '© {{year}} HerbaScan. Hak cipta terpelihara.',
+        copyright: '© {{year}} HerBioScan. Hak cipta terpelihara.',
         plantAlt: 'Tumbuhan',
         loginTitle: 'Log masuk ke akaun anda',
         loginSubtitle: 'Masukkan butiran log masuk anda untuk meneruskan',
@@ -1571,7 +1571,7 @@ export const ms: Dictionary = {
         sending: 'Menghantar...',
         pendingTitle: 'Menunggu kelulusan',
         pendingBody:
-            'Permohonan akses anda sedang menunggu kelulusan pentadbir. Setelah diluluskan, anda akan menerima e-mel untuk menetapkan kata laluan dan boleh menggunakan HerbaScan.',
+            'Permohonan akses anda sedang menunggu kelulusan pentadbir. Setelah diluluskan, anda akan menerima e-mel untuk menetapkan kata laluan dan boleh menggunakan HerBioScan.',
         pendingCheck: 'Semak semula',
         requestSentTitle: 'Permohonan dihantar',
         requestSentBody: 'Permohonan anda telah dihantar kepada pentadbir. Setelah diluluskan, anda akan menerima e-mel untuk menetapkan kata laluan.',
