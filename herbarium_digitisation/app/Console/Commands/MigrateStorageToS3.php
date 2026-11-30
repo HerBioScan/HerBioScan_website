@@ -23,7 +23,7 @@ class MigrateStorageToS3 extends Command
             : 'Migrating files from public disk to s3...'
         );
 
-        $files = Storage::disk('public')->allFiles();
+        $files = $this->filesUnder(Storage::disk('public')->path(''));
 
         if (empty($files)) {
             $this->warn('No files found on public disk.');
@@ -93,5 +93,26 @@ class MigrateStorageToS3 extends Command
 
         $this->info($dryRun ? 'Dry run complete.' : 'Migration complete.');
         return self::SUCCESS;
+    }
+
+    /**
+     * Every file under $root, as paths relative to it. Uses scandir because PHP's directory iterators
+     * (behind Storage::allFiles) stop early on large folders of Docker's Windows bind mount.
+     *
+     * @return array<int, string>
+     */
+    private function filesUnder(string $root, string $prefix = ''): array
+    {
+        $files = [];
+        foreach (array_diff(scandir($root.$prefix), ['.', '..']) as $name) {
+            $path = $prefix.$name;
+            if (is_dir($root.$path)) {
+                array_push($files, ...$this->filesUnder($root, $path.'/'));
+            } else {
+                $files[] = $path;
+            }
+        }
+
+        return $files;
     }
 }
