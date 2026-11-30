@@ -3080,7 +3080,7 @@ export default function Digitisation1() {
             <AppSidebar />
 
             <MainContent>
-                <ContentWrapper $maxWidth="88rem">
+                <ContentWrapper $maxWidth="100%">
                     <BackLink href="/job" style={{ marginBottom: '0.5rem' }}>
                         {t('common.backTo', { page: t('job.title') })}
                     </BackLink>
