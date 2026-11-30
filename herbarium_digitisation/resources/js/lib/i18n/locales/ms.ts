@@ -897,6 +897,9 @@ export const ms: Dictionary = {
             herbascan: 'HerbaScan',
             on: 'Hidup',
             offAdmin: 'Dimatikan (dilumpuhkan oleh pentadbir)',
+            off: 'Mati',
+            disabledByAdmin: 'Dilumpuhkan oleh pentadbir',
+            summary: 'Saluran · {{on}}/{{total}} hidup',
         },
         stage: {
             decode: 'semakan nyahkod',

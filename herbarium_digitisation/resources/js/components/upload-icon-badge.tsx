@@ -1,9 +1,9 @@
 import { UploadCloud } from 'lucide-react';
 import styled from 'styled-components';
 
-const Badge = styled.div`
-    width: 4.5rem;
-    height: 4.5rem;
+const Badge = styled.div<{ $small?: boolean }>`
+    width: ${(props) => (props.$small ? '3rem' : '4.5rem')};
+    height: ${(props) => (props.$small ? '3rem' : '4.5rem')};
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -12,10 +12,15 @@ const Badge = styled.div`
     color: ${(props) => props.theme.accent};
 `;
 
-export function UploadIconBadge() {
+type UploadIconBadgeProps = {
+    size?: 'default' | 'small';
+};
+
+export function UploadIconBadge({ size = 'default' }: UploadIconBadgeProps) {
+    const small = size === 'small';
     return (
-        <Badge>
-            <UploadCloud size={32} />
+        <Badge $small={small}>
+            <UploadCloud size={small ? 22 : 32} />
         </Badge>
     );
 }

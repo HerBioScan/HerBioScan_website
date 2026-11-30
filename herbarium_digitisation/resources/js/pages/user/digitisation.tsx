@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { Minus, Plus, Scan } from 'lucide-react';
+import { ChevronDown, Minus, Plus, Scan } from 'lucide-react';
 import QRCode from 'qrcode';
 import React, { useEffect, useRef, useState } from 'react';
 import styled, { keyframes } from 'styled-components';
@@ -13,6 +13,11 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { UploadIconBadge } from '@/components/upload-icon-badge';
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
@@ -45,35 +50,108 @@ const HeaderRow = styled.div`
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
+    gap: 1.5rem;
+
+    @media (max-width: 900px) {
+        flex-direction: column;
+        align-items: stretch;
+    }
+`;
+
+const PipelinePanel = styled.section`
+    background: ${(props) => props.theme.cardBg};
+    border-radius: 0.85rem;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    padding: 0.6rem;
+    min-width: 22rem;
+`;
+
+const PipelineTrigger = styled.button`
+    flex-shrink: 0;
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+    padding: 0.4rem 0.8rem;
+    border-radius: 999px;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    background: ${(props) => props.theme.cardBg};
+    color: ${(props) => props.theme.text};
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    transition: border-color 0.15s ease;
+
+    &:hover {
+        border-color: ${(props) => props.theme.mutedText}70;
+    }
+
+    svg {
+        transition: transform 0.2s ease;
+        color: ${(props) => props.theme.mutedText};
+    }
+
+    &[data-state='open'] svg {
+        transform: rotate(180deg);
+    }
+`;
+
+const PipelineDot = styled.span<{ $allOn: boolean }>`
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: ${(props) => (props.$allOn ? '#16a34a' : '#d97706')};
+`;
+
+const PipelineBox = styled.div`
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    background: ${(props) => props.theme.mutedText}20;
+    border: 1px solid ${(props) => props.theme.mutedText}30;
+    border-radius: 0.65rem;
+    overflow: hidden;
+`;
+
+const PipelineRow = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.55rem 0.9rem;
+    background: ${(props) => props.theme.background};
+
+    label {
+        font-size: ${typography.sizes.small};
+        font-weight: 800;
+        color: ${(props) => props.theme.mutedText};
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        white-space: nowrap;
+    }
+`;
+
+const PipelineRowHead = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 1rem;
 `;
 
-const PipelineStatusRow = styled.div`
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin: 0.65rem 0 0;
+const PipelineValue = styled.span<{ $enabled: boolean }>`
+    font-size: ${typography.sizes.small};
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-align: right;
+    color: ${(props) => (props.$enabled ? '#16a34a' : props.theme.mutedText)};
 `;
 
-const PipelineStagePill = styled.span<{ $enabled: boolean }>`
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.3rem 0.7rem;
-    border-radius: 999px;
+const PipelineMeta = styled.span`
     font-size: ${typography.sizes.small};
-    font-weight: 700;
-    background: ${(p) => (p.$enabled ? '#dcfce7' : '#f1f5f9')};
-    color: ${(p) => (p.$enabled ? '#166534' : '#94a3b8')};
-
-    &::before {
-        content: '';
-        width: 0.5rem;
-        height: 0.5rem;
-        border-radius: 50%;
-        flex-shrink: 0;
-        background: ${(p) => (p.$enabled ? '#22c55e' : '#94a3b8')};
-    }
+    color: ${(props) => props.theme.mutedText};
 `;
 
 const LayoutGrid = styled.div`
@@ -535,8 +613,14 @@ export default function Digitisation() {
         { key: 'iqc_enabled', label: t('digitisation.pipeline.iqc') },
         { key: 'cc_enabled', label: t('digitisation.pipeline.cc') },
         { key: 'ocr_enabled', label: t('digitisation.pipeline.ocr') },
-        { key: 'herbascan_enabled', label: t('digitisation.pipeline.herbascan') },
+        {
+            key: 'herbascan_enabled',
+            label: t('digitisation.pipeline.herbascan'),
+        },
     ];
+    const pipelineEnabledCount = pipelineStages.filter(
+        ({ key }) => page.props.pipelineSettings?.[key] ?? true,
+    ).length;
 
     const [images, setImages] = useState<(string | null)[]>([null]);
     const [files, setFiles] = useState<(File | null)[]>([null]);
@@ -570,32 +654,39 @@ export default function Digitisation() {
     useEffect(() => {
         if (!phoneUploadOpen) return;
         if (!window.Echo) {
-            console.error('mobile-scan: window.Echo is not initialized (check VITE_REVERB_APP_KEY / restart npm run dev)');
+            console.error(
+                'mobile-scan: window.Echo is not initialized (check VITE_REVERB_APP_KEY / restart npm run dev)',
+            );
             return;
         }
         if (!currentUser?.user_id) {
-            console.error('mobile-scan: currentUser.user_id is missing', currentUser);
+            console.error(
+                'mobile-scan: currentUser.user_id is missing',
+                currentUser,
+            );
             return;
         }
         setScanStatus({ connected: false, photoCount: 0, thumbnail: null });
         const channelName = `mobile-scan.user.${currentUser.user_id}`;
         console.log('mobile-scan: subscribing to', channelName);
         const channel = window.Echo.private(channelName);
-        channel.listen('MobileScanStatusUpdated', (e: {
-            photo_count?: number;
-            thumbnail?: string | null;
-        }) => {
-            console.log('mobile-scan: received event', e);
-            setScanStatus({
-                connected: true,
-                photoCount: e.photo_count ?? 0,
-                thumbnail: e.thumbnail ?? null,
-            });
-        });
+        channel.listen(
+            'MobileScanStatusUpdated',
+            (e: { photo_count?: number; thumbnail?: string | null }) => {
+                console.log('mobile-scan: received event', e);
+                setScanStatus({
+                    connected: true,
+                    photoCount: e.photo_count ?? 0,
+                    thumbnail: e.thumbnail ?? null,
+                });
+            },
+        );
         channel.error((err: unknown) => {
             console.error('mobile-scan: channel subscription error', err);
         });
-        return () => { window.Echo?.leave(channelName); };
+        return () => {
+            window.Echo?.leave(channelName);
+        };
     }, [phoneUploadOpen, currentUser?.user_id]);
 
     const [captureRequesting, setCaptureRequesting] = useState(false);
@@ -611,7 +702,11 @@ export default function Digitisation() {
                 },
             });
             if (!res.ok) {
-                console.error('requestPhoneCapture failed', res.status, await res.text());
+                console.error(
+                    'requestPhoneCapture failed',
+                    res.status,
+                    await res.text(),
+                );
             }
         } catch (err) {
             console.error('requestPhoneCapture network error', err);
@@ -997,9 +1092,12 @@ export default function Digitisation() {
                         if (rejectedDetails.length > 0) {
                             setStatusMsg({
                                 type: 'error',
-                                text: t('digitisation.msg.rejectedSomeAccepted', {
-                                    list: rejectedDetails.join(', '),
-                                }),
+                                text: t(
+                                    'digitisation.msg.rejectedSomeAccepted',
+                                    {
+                                        list: rejectedDetails.join(', '),
+                                    },
+                                ),
                             });
                         } else {
                             setStatusMsg({
@@ -1513,38 +1611,87 @@ export default function Digitisation() {
         <PageContainer>
             <AppSidebar />
             <MainContent>
-                <HeaderRow>
-                    <Header>
-                        <h1>{t('digitisation.title')}</h1>
-                        <p>{t('digitisation.subtitle')}</p>
+                <Header style={{ paddingBottom: 0 }}>
+                    <h1>{t('digitisation.title')}</h1>
+                    <HeaderRow>
+                        <p style={{ flex: 1, minWidth: 0 }}>
+                            {t('digitisation.subtitle')}
+                        </p>
 
-                        <PipelineStatusRow>
-                            {pipelineStages.map(({ key, label }) => {
-                                const enabled =
-                                    page.props.pipelineSettings?.[key] ??
-                                    true;
-                                return (
-                                    <PipelineStagePill
-                                        key={key}
-                                        $enabled={enabled}
-                                    >
-                                        {label}:{' '}
-                                        {enabled
-                                            ? t('digitisation.pipeline.on')
-                                            : t('digitisation.pipeline.offAdmin')}
-                                    </PipelineStagePill>
-                                );
-                            })}
-                        </PipelineStatusRow>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <PipelineTrigger type="button">
+                                    <PipelineDot
+                                        $allOn={
+                                            pipelineEnabledCount ===
+                                            pipelineStages.length
+                                        }
+                                    />
+                                    {t('digitisation.pipeline.summary', {
+                                        on: pipelineEnabledCount,
+                                        total: pipelineStages.length,
+                                    })}
+                                    <ChevronDown size={14} />
+                                </PipelineTrigger>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                                align="end"
+                                sideOffset={8}
+                                className="border-0 bg-transparent p-0 shadow-none"
+                            >
+                                <PipelinePanel>
+                                    <PipelineBox>
+                                        {pipelineStages.map(
+                                            ({ key, label }) => {
+                                                const enabled =
+                                                    page.props
+                                                        .pipelineSettings?.[
+                                                        key
+                                                    ] ?? true;
+                                                return (
+                                                    <PipelineRow key={key}>
+                                                        <PipelineRowHead>
+                                                            <label>
+                                                                {label}
+                                                            </label>
+                                                            <PipelineValue
+                                                                $enabled={
+                                                                    enabled
+                                                                }
+                                                            >
+                                                                {enabled
+                                                                    ? t(
+                                                                          'digitisation.pipeline.on',
+                                                                      )
+                                                                    : t(
+                                                                          'digitisation.pipeline.off',
+                                                                      )}
+                                                            </PipelineValue>
+                                                        </PipelineRowHead>
+                                                        {!enabled && (
+                                                            <PipelineMeta>
+                                                                {t(
+                                                                    'digitisation.pipeline.disabledByAdmin',
+                                                                )}
+                                                            </PipelineMeta>
+                                                        )}
+                                                    </PipelineRow>
+                                                );
+                                            },
+                                        )}
+                                    </PipelineBox>
+                                </PipelinePanel>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </HeaderRow>
+                </Header>
 
-                        <WorkflowStepper
-                            steps={workflowProgress.steps.map((step) => ({
-                                ...step,
-                                label: t(`digitisation.steps.s${step.id}`),
-                            }))}
-                        />
-                    </Header>
-                </HeaderRow>
+                <WorkflowStepper
+                    steps={workflowProgress.steps.map((step) => ({
+                        ...step,
+                        label: t(`digitisation.steps.s${step.id}`),
+                    }))}
+                />
 
                 <LayoutGrid>
                     <LeftColumn>
@@ -1577,7 +1724,9 @@ export default function Digitisation() {
                                         <ResetZoomButton
                                             onClick={panZoom.reset}
                                             title={t('digitisation.resetZoom')}
-                                            aria-label={t('digitisation.resetZoom')}
+                                            aria-label={t(
+                                                'digitisation.resetZoom',
+                                            )}
                                             disabled={panZoom.isDefault}
                                         >
                                             <Scan size={14} />
@@ -1616,9 +1765,12 @@ export default function Digitisation() {
 
                                     <PreviewImage
                                         src={images[activeIndex]!}
-                                        alt={t('digitisation.uploadedImageAlt', {
-                                            n: activeIndex + 1,
-                                        })}
+                                        alt={t(
+                                            'digitisation.uploadedImageAlt',
+                                            {
+                                                n: activeIndex + 1,
+                                            },
+                                        )}
                                         $rotation={activeRotationCorrection}
                                         $scale={panZoom.scale}
                                         $x={panZoom.position.x}
@@ -1688,7 +1840,9 @@ export default function Digitisation() {
                                 {showForceAccept && (
                                     <ForceAcceptButton
                                         onClick={handleForceAccept}
-                                        title={t('digitisation.forceAcceptTitle')}
+                                        title={t(
+                                            'digitisation.forceAcceptTitle',
+                                        )}
                                     >
                                         {t('digitisation.forceAccept')}
                                     </ForceAcceptButton>
@@ -1747,7 +1901,7 @@ export default function Digitisation() {
                                 ref={fileInputRef}
                             />
 
-                            <UploadIconBadge />
+                            <UploadIconBadge size="small" />
                             <span className="text">
                                 {t('digitisation.clickToUpload')}
                             </span>
@@ -1795,19 +1949,33 @@ export default function Digitisation() {
                                             alt={t('digitisation.qrAlt')}
                                         />
                                         <ScanLinkText>{scanUrl}</ScanLinkText>
-                                        <p style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}>
+                                        <p
+                                            style={{
+                                                fontSize: '0.85rem',
+                                                marginTop: '0.5rem',
+                                            }}
+                                        >
                                             {scanStatus.connected
                                                 ? scanStatus.photoCount === 1
-                                                    ? t('digitisation.phoneConnectedOne')
-                                                    : t('digitisation.phoneConnectedMany', {
-                                                          n: scanStatus.photoCount,
-                                                      })
-                                                : t('digitisation.waitingPhone')}
+                                                    ? t(
+                                                          'digitisation.phoneConnectedOne',
+                                                      )
+                                                    : t(
+                                                          'digitisation.phoneConnectedMany',
+                                                          {
+                                                              n: scanStatus.photoCount,
+                                                          },
+                                                      )
+                                                : t(
+                                                      'digitisation.waitingPhone',
+                                                  )}
                                         </p>
                                         {scanStatus.thumbnail && (
                                             <img
                                                 src={scanStatus.thumbnail}
-                                                alt={t('digitisation.liveViewAlt')}
+                                                alt={t(
+                                                    'digitisation.liveViewAlt',
+                                                )}
                                                 style={{
                                                     width: 240,
                                                     height: 240,
@@ -1828,7 +1996,9 @@ export default function Digitisation() {
                                         >
                                             {captureRequesting
                                                 ? t('digitisation.capturing')
-                                                : t('digitisation.captureFromHere')}
+                                                : t(
+                                                      'digitisation.captureFromHere',
+                                                  )}
                                         </button>
                                     </>
                                 )}
