@@ -23,6 +23,7 @@ import {
     ToggleLeft,
     Sun,
     Moon,
+    Languages,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import AppLogoIcon from '@/components/app-logo-icon';
@@ -38,6 +39,8 @@ import {
     subscribeNotifications,
 } from '@/lib/notificationStore';
 import { useAppearance } from '@/hooks/use-appearance';
+import { LOCALE_LABELS, useChangeLocale } from '@/components/language-switcher';
+import { SUPPORTED_LOCALES } from '@/hooks/use-locale';
 
 interface CollapsibleProps {
     $isCollapsed: boolean;
@@ -367,10 +370,76 @@ const SubMenu = styled.div<AdminAwareProps>`
     }
 `;
 
-const BellRow = styled.div`
+// Language switcher sits above the bell/theme row. Clipped so the full toggle
+// doesn't poke out of the rail while the sidebar width is still animating.
+const LanguageRow = styled.div`
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    overflow: hidden;
+    margin-bottom: clamp(0.25rem, 1vh, 0.5rem);
+`;
+
+// Collapsed rail is too narrow for the full toggle; the sidebar expands on
+// hover anyway, so this is only an indicator of the current language.
+const LanguageIndicator = styled.div`
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.3rem 0;
+    color: ${(props) => props.theme.text};
+    opacity: 0.8;
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    white-space: nowrap;
+
+    svg {
+        width: 1.1rem;
+        height: 1.1rem;
+    }
+`;
+
+// Expanded: full-width tabs styled like the bell/theme buttons, with the
+// active language filled in the accent colour like an active nav link.
+const LanguageTabs = styled.div`
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.25rem;
+    width: 100%;
+`;
+
+const LanguageTab = styled.button<{ $active: boolean }>`
+    min-width: 0;
+    padding: clamp(0.3rem, 1.4vh, 0.6rem) 0;
+    border-radius: 12px;
+    border: none;
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    background: ${(props) =>
+        props.$active ? props.theme.accent : 'transparent'};
+    color: ${(props) => (props.$active ? 'white' : props.theme.text)};
+    opacity: ${(props) => (props.$active ? 1 : 0.8)};
+    box-shadow: ${(props) =>
+        props.$active ? '0 4px 12px rgba(74, 103, 65, 0.2)' : 'none'};
+    transition: all 0.2s ease-in-out;
+
+    &:hover {
+        background: ${(props) =>
+            props.$active ? props.theme.accent : props.theme.background};
+        color: ${(props) => (props.$active ? 'white' : props.theme.accent)};
+        opacity: 1;
+    }
+`;
+
+// Collapsed: bell on top, theme toggle below. Expanded: side by side.
+const BellRow = styled.div<CollapsibleProps>`
     position: relative;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: ${(props) =>
+        props.$isCollapsed ? '1fr' : '1fr 1fr'};
     gap: 0.25rem;
     width: 100%;
     margin-bottom: clamp(0.25rem, 1vh, 0.75rem);
@@ -493,6 +562,7 @@ export function AppSidebar() {
     const { t } = useTranslation();
     const { resolvedAppearance, updateAppearance } = useAppearance();
     const isDark = resolvedAppearance === 'dark';
+    const { locale, changeLocale } = useChangeLocale();
     // const sharedProps = props as any;
 
     const user = props.auth?.user;
@@ -862,7 +932,33 @@ export function AppSidebar() {
                     )}
                 </Nav>
 
-                <BellRow ref={bellRowRef}>
+                <LanguageRow>
+                    {isVisuallyCollapsed ? (
+                        <LanguageIndicator title={t('nav.language')}>
+                            <Languages size={18} />
+                            <span>{LOCALE_LABELS[locale]}</span>
+                        </LanguageIndicator>
+                    ) : (
+                        <LanguageTabs
+                            role="group"
+                            aria-label={t('nav.language')}
+                        >
+                            {SUPPORTED_LOCALES.map((code) => (
+                                <LanguageTab
+                                    key={code}
+                                    type="button"
+                                    $active={locale === code}
+                                    aria-pressed={locale === code}
+                                    onClick={() => changeLocale(code)}
+                                >
+                                    {LOCALE_LABELS[code]}
+                                </LanguageTab>
+                            ))}
+                        </LanguageTabs>
+                    )}
+                </LanguageRow>
+
+                <BellRow ref={bellRowRef} $isCollapsed={isVisuallyCollapsed}>
                     {user && (
                         <BellButton
                             type="button"

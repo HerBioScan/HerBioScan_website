@@ -3,7 +3,6 @@ import styled from "styled-components";
 import { Link, usePage, router } from '@inertiajs/react';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { LanguageSwitcher } from '@/components/language-switcher';
 import { useTranslation } from '@/lib/i18n';
 import { roleLabelKey } from '@/lib/roles';
 import {
@@ -352,7 +351,6 @@ export default function AdminDashboard() {
             <MutedText>{t('admin.subtitle')}</MutedText>
           </div>
           <HeaderActions>
-            <LanguageSwitcher />
             <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <Link href="/admin/users/create" style={{ textDecoration: 'none' }}>
                 <PrimaryButton style={{ padding: '0.6rem 1.2rem', borderRadius: '0.75rem', display: 'flex',

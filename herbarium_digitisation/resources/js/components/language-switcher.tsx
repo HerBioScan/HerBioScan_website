@@ -6,7 +6,7 @@ import type { Locale } from '@/hooks/use-locale';
 import { typography } from '@/styles/shared';
 import { useTranslation } from '@/lib/i18n';
 
-const LOCALE_LABELS: Record<Locale, string> = {
+export const LOCALE_LABELS: Record<Locale, string> = {
     en: 'EN',
     zh: '中文',
     ms: 'BM',

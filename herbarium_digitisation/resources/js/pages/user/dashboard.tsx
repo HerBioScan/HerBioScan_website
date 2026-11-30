@@ -18,7 +18,6 @@ import { currentLocation } from '@/lib/backNavigation';
 import { AppSidebar } from '@/components/app-sidebar';
 import { LoadingIndicator } from '@/components/loading-indicator';
 import { useNoImageFallback } from '@/components/no-image';
-import { LanguageSwitcher } from '@/components/language-switcher';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
 import {
@@ -611,13 +610,6 @@ const HeaderRow = styled.div`
     gap: 1rem;
 `;
 
-const HeaderActions = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-shrink: 0;
-`;
-
 const workflowStages = [
     {
         key: 'extraction',
@@ -752,9 +744,6 @@ export default function Home() {
                         </h1>
                         <p>{t('dashboard.hero.subtitle')}</p>
                     </PageHeader>
-                    <HeaderActions>
-                        <LanguageSwitcher />
-                    </HeaderActions>
                 </HeaderRow>
 
                 <PipelineSection>
