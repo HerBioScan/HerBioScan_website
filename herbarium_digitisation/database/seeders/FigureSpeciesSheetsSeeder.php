@@ -49,9 +49,9 @@ class FigureSpeciesSheetsSeeder extends HerbariumSheetsSeeder
     }
 
     /** @return array<int, string> sheet_id in the JSON => image URL */
-    public static function foundImages(): array
+    public static function foundImages(string $csv = 'figure_sheet_images.csv'): array
     {
-        $rows = array_map('str_getcsv', file(base_path('database/data/mock_data/figure_sheet_images.csv'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES));
+        $rows = array_map('str_getcsv', file(base_path('database/data/mock_data/'.$csv), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES));
         $header = array_shift($rows);
 
         return array_column(array_map(fn (array $row) => array_combine($header, $row), $rows), 'image_url', 'json_id');

@@ -22,9 +22,14 @@ class ImagelessSpeciesSheetsSeeder extends HerbariumSheetsSeeder
         $missing = array_filter(array_column($species, 'plant_id'), fn ($id) => ! isset($haveSheets[$id]));
 
         $centroids = SheetLocation::centroidKeys($sheets); // sharing is counted over the whole file
+        $images = FigureSpeciesSheetsSeeder::foundImages('imageless_sheet_images.csv'); // sheet_id in the JSON => image URL
         $now = now();
         $rows = array_map(
-            fn (array $item) => $this->toRow($item, $now, $centroids),
+            fn (array $item) => $this->toRow(
+                ['sheet_image_path' => $item['sheet_image_path'] ?: ($images[$item['sheet_id']] ?? null)] + $item,
+                $now,
+                $centroids,
+            ),
             array_filter($sheets, fn (array $sheet) => in_array($sheet['plant_id'], $missing)),
         );
 
