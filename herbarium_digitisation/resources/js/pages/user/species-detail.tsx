@@ -40,10 +40,10 @@ type ComponentType = 'leaf_whole' | 'leaf_partial' | 'blade' | 'petiole';
 const SIZE_TYPES: ComponentType[] = ['leaf_whole', 'blade', 'petiole']; // keep in step with PlantMeasurementAggregationService::SIZE_TYPES
 
 // Per-sheet measurement rows shown on a card before "+n more".
-const MAX_SAMPLE_ROWS = 5;
+const MAX_SAMPLE_ROWS = 3;
 
 // Cards per row in SectionGrid; fixed so the layout doesn't change on resize.
-const GRID_COLUMNS = 5;
+const GRID_COLUMNS = 3;
 
 // Two full rows of GRID_COLUMNS, so a full page never leaves a partial row.
 const PAGE_SIZE = GRID_COLUMNS * 2;
