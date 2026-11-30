@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import {
     CircleMarker,
@@ -23,6 +23,8 @@ import {
     X,
 } from 'lucide-react';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LoadingIndicator, LoadingOverlay } from '@/components/loading-indicator';
+import { usePageReadiness } from '@/hooks/use-page-readiness';
 import { AppFooter } from '@/components/app-footer';
 import { PageContainer, selectChevron, typography } from '@/styles/shared';
 import {
@@ -30,6 +32,7 @@ import {
     SwipeCompareLayer,
 } from '@/components/SuitabilityCompareLayers';
 import SuitabilityMapLayer, {
+    LayerStatus,
     ChangeLegend,
     FutureScenario,
     OccurrencePointsLayer,
@@ -545,14 +548,31 @@ function loadCountriesAsia(): Promise<any> {
     return countriesAsiaPromise;
 }
 
-function AsiaDetailBasemap({ dark }: { dark: boolean }) {
+function AsiaDetailBasemap({
+    dark,
+    onSettled,
+}: {
+    dark: boolean;
+    onSettled?: (ok: boolean) => void;
+}) {
     const [countriesAsia, setCountriesAsia] = useState<any>(null);
+    const settledRef = useRef(onSettled);
+    useEffect(() => {
+        settledRef.current = onSettled;
+    });
 
     useEffect(() => {
         let cancelled = false;
-        loadCountriesAsia().then((data) => {
-            if (!cancelled) setCountriesAsia(data);
-        });
+        loadCountriesAsia()
+            .then((data) => {
+                if (cancelled) return;
+                setCountriesAsia(data);
+                settledRef.current?.(true);
+            })
+            .catch(() => {
+                // The coarse world outline is still drawn, so the map is usable without it.
+                if (!cancelled) settledRef.current?.(false);
+            });
         return () => {
             cancelled = true;
         };
@@ -575,7 +595,7 @@ function AsiaDetailBasemap({ dark }: { dark: boolean }) {
     );
 }
 
-function LocalBasemap({ dark }: { dark: boolean }) {
+function LocalBasemap({ dark, onDetailSettled }: { dark: boolean; onDetailSettled?: (ok: boolean) => void }) {
     const map = useMap();
 
     useEffect(() => {
@@ -611,7 +631,7 @@ function LocalBasemap({ dark }: { dark: boolean }) {
                 })}
                 interactive={false}
             />
-            <AsiaDetailBasemap dark={dark} />
+            <AsiaDetailBasemap dark={dark} onSettled={onDetailSettled} />
             {GRATICULE_LINES.map((positions, i) => (
                 <Polyline
                     key={`grid-${dark}-${i}`}
@@ -627,6 +647,15 @@ function LocalBasemap({ dark }: { dark: boolean }) {
             ))}
         </Pane>
     );
+}
+
+// Reports once Leaflet has a size and view, i.e. layers can be drawn into it.
+function MapReadySignal({ onReady }: { onReady: () => void }) {
+    const map = useMap();
+    useEffect(() => {
+        map.whenReady(onReady);
+    }, [map, onReady]);
+    return null;
 }
 
 interface SpeciesOption {
@@ -706,7 +735,19 @@ export default function SpeciesDistribution() {
     const [selectedPlantId, setSelectedPlantId] = useState<number | null>(null);
     const [distribution, setDistribution] =
         useState<SuitabilityDistribution | null>(null);
-    const [loading, setLoading] = useState(false);
+    // Everything the first view needs: the model list, the selected model's data, the
+    // basemap detail, the map itself and the suitability raster actually drawn.
+    const readiness = usePageReadiness(['models', 'distribution', 'basemap', 'map', 'raster']);
+    const { run, set } = readiness;
+    const loading = !readiness.settled;
+    const loadError = ['models', 'distribution', 'raster'].some((key) => readiness.failed.includes(key));
+    const onLayerStatus = useCallback(
+        (status: LayerStatus) =>
+            set('raster', status === 'loading' ? 'pending' : status === 'ready' ? 'ready' : 'failed'),
+        [set],
+    );
+    const onBasemapSettled = useCallback(() => set('basemap', 'ready'), [set]);
+    const onMapReady = useCallback(() => set('map', 'ready'), [set]);
     const [resetSignal, setResetSignal] = useState(0);
     const [envQuery, setEnvQuery] = useState<EnvQuery | null>(null);
     const [mode, setMode] = useState<'current' | 'future'>('current');
@@ -774,23 +815,38 @@ export default function SpeciesDistribution() {
     };
 
     useEffect(() => {
-        axios.get('/api/species-distribution').then((res) => {
+        // Nothing to draw if there is no model to show: those parts are finished, not pending.
+        const nothingToShow = () => {
+            set('distribution', 'ready');
+            set('raster', 'ready');
+        };
+        run('models', async () => {
+            const res = await axios.get('/api/species-distribution');
             setSpecies(res.data);
             if (res.data.length > 0) setSelectedPlantId(res.data[0].plant_id);
-        });
-    }, []);
+            else nothingToShow();
+        }).catch(nothingToShow);
+    }, [run, set]);
 
     useEffect(() => {
         if (selectedPlantId === null) return;
-        setLoading(true);
+        let stale = false;
         setEnvQuery(null);
         setMode('current');
         setView('single');
-        axios
-            .get(`/api/species-distribution/${selectedPlantId}`)
-            .then((res) => setDistribution(res.data))
-            .finally(() => setLoading(false));
-    }, [selectedPlantId]);
+        // The new model's raster is pending until its layer reports it has drawn.
+        set('raster', 'pending');
+        run('distribution', async () => {
+            const res = await axios.get(`/api/species-distribution/${selectedPlantId}`);
+            if (!stale) setDistribution(res.data);
+        }).catch(() => {
+            // No data means no raster to wait for.
+            if (!stale) set('raster', 'ready');
+        });
+        return () => {
+            stale = true;
+        };
+    }, [selectedPlantId, run, set]);
 
     const futureScenarios: FutureScenario[] =
         distribution?.futureScenarios ?? [];
@@ -851,6 +907,8 @@ export default function SpeciesDistribution() {
                 <AppSidebar />
                 <ContentArea>
                     <MapSection ref={mapSectionRef}>
+                        {/* first load: covers the map only; the side panel stays usable */}
+                        {!readiness.ready && <LoadingOverlay page />}
                         <MapContainer
                             zoomControl
                             preferCanvas
@@ -861,7 +919,8 @@ export default function SpeciesDistribution() {
                             center={[5, 105]}
                             zoom={4}
                         >
-                            <LocalBasemap dark={false} />
+                            <LocalBasemap dark={false} onDetailSettled={onBasemapSettled} />
+                            <MapReadySignal onReady={onMapReady} />
                             {distribution && (
                                 <>
                                     <FitDistributionBounds
@@ -877,6 +936,7 @@ export default function SpeciesDistribution() {
                                             }
                                             position={swipePos}
                                             landMasked
+                                            onStatus={onLayerStatus}
                                         />
                                     ) : effView === 'change' &&
                                       selectedScenarioObj ? (
@@ -888,6 +948,7 @@ export default function SpeciesDistribution() {
                                                 selectedScenarioObj.url
                                             }
                                             landMasked
+                                            onStatus={onLayerStatus}
                                         />
                                     ) : (
                                         <SuitabilityMapLayer
@@ -896,6 +957,7 @@ export default function SpeciesDistribution() {
                                                 selectedScenarioObj?.name
                                             }
                                             landMasked
+                                            onStatus={onLayerStatus}
                                         />
                                     )}
                                     {distribution.occurrencePoints && (
@@ -924,6 +986,7 @@ export default function SpeciesDistribution() {
                                 />
                             )}
                         </MapContainer>
+                        {readiness.ready && loading && <LoadingOverlay />}
                         {distribution && (
                             <ScenarioBadge $accent={accent}>
                                 <BadgeTitle $accent={accent}>
@@ -1003,7 +1066,12 @@ export default function SpeciesDistribution() {
                                     ))}
                                 </Select>
                             </SelectWrapper>
-                            {species.length === 0 && !loading && (
+                            {loadError && (
+                                <EmptyState role="alert">
+                                    {t('distribution.loadError')}
+                                </EmptyState>
+                            )}
+                            {species.length === 0 && !loading && !loadError && (
                                 <EmptyState>
                                     {t('distribution.noModels')}
                                 </EmptyState>
@@ -1274,9 +1342,9 @@ export default function SpeciesDistribution() {
                                         </ClearButton>
                                     </EnvHeader>
                                     {envQuery.loading ? (
-                                        <EmptyState>
-                                            {t('distribution.env.loading')}
-                                        </EmptyState>
+                                        <LoadingIndicator
+                                            label={t('distribution.env.loading')}
+                                        />
                                     ) : envQuery.error ? (
                                         <EmptyState>
                                             {envQuery.error}

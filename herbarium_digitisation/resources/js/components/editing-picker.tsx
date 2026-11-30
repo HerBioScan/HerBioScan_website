@@ -3,6 +3,7 @@ import { Check, ChevronLeft, ChevronRight, FilePenLine, ImageOff, Leaf, ScanSear
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
+import { LoadingIndicator } from '@/components/loading-indicator';
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { withFrom } from '@/lib/backNavigation';
 import { formatScientificName } from '@/lib/formatScientificName';
@@ -796,7 +797,7 @@ export function EditingPicker({
                         </Placeholder>
                     )}
 
-                    {showSheets && !listed && <Muted>{t('annotate.picker.loading')}</Muted>}
+                    {showSheets && !listed && <LoadingIndicator label={t('annotate.picker.loading')} />}
 
                     {showSheets && listed && (
                         <div>

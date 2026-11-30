@@ -10,6 +10,7 @@ use App\Models\PlantMeasurement;
 use App\Models\PlantSpecies;
 use App\Models\SpeciesAttribute;
 use App\Models\User;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     $this->user = User::factory()->create(['role' => 'senior_botanist']);
@@ -27,6 +28,12 @@ function makeSheet(array $attrs = []): HerbariumSheets
         'institution_id' => Institutions::query()->value('institution_id'),
         'collector_name' => 'A. Collector',
     ]);
+}
+
+/** scientific_name => thumbnail_url, as the Species Catalogue page receives it (pass the /species response). */
+function speciesPreviews($response): array
+{
+    return collect($response->viewData('page')['props']['species'])->pluck('thumbnail_url', 'scientific_name')->all();
 }
 
 function attachTrait(PlantSpecies $plant, SpeciesAttribute $attribute): void
@@ -111,6 +118,140 @@ describe('species tab', function () {
             ->where('species.0.thumbnail_url', 'https://example.test/full.jpg')
             ->where('attributes.0.name', 'Tall')
             ->where('attributes.0.species_count', 1));
+    });
+
+    describe('catalogue card preview image (CTPB-227)', function () {
+        beforeEach(function () {
+            // Signing needs a real S3; a stub keeps the URL readable in assertions.
+            Storage::fake('s3');
+            Storage::disk('s3')->buildTemporaryUrlsUsing(fn (string $path) => "https://signed.test/{$path}");
+        });
+
+        it('uses the newest sheet that has a generated thumbnail, not just any sheet', function () {
+            $plant = makeSpecies('Aaa multi');
+            makeSheet(['plant_id' => $plant->plant_id, 'collection_date' => '2020-01-01', 'sheet_thumbnail_path' => 'old/thumb.jpg']);
+            makeSheet(['plant_id' => $plant->plant_id, 'collection_date' => '2022-05-05', 'sheet_thumbnail_path' => 'new/thumb.jpg']);
+            // newest of all, but no thumbnail: must not win over a sheet that has one
+            makeSheet(['plant_id' => $plant->plant_id, 'collection_date' => '2024-01-01', 'sheet_original_path' => 'newest/original.jpg']);
+
+            expect(speciesPreviews($this->actingAs($this->user)->withoutVite()->get('/species'))['Aaa multi'])->toBe('https://signed.test/new/thumb.jpg');
+        });
+
+        it('shows the same preview on every request', function () {
+            $plant = makeSpecies('Aaa stable');
+            // identical dates: the sheet id breaks the tie, so the answer never depends on row order
+            makeSheet(['plant_id' => $plant->plant_id, 'collection_date' => '2021-03-03', 'sheet_thumbnail_path' => 'a/thumb.jpg']);
+            makeSheet(['plant_id' => $plant->plant_id, 'collection_date' => '2021-03-03', 'sheet_thumbnail_path' => 'b/thumb.jpg']);
+
+            $first = speciesPreviews($this->actingAs($this->user)->withoutVite()->get('/species'))['Aaa stable'];
+            expect($first)->toBe('https://signed.test/b/thumb.jpg')
+                ->and(speciesPreviews($this->actingAs($this->user)->withoutVite()->get('/species'))['Aaa stable'])->toBe($first);
+        });
+
+        it('puts undated sheets after dated ones', function () {
+            $plant = makeSpecies('Aaa dated');
+            makeSheet(['plant_id' => $plant->plant_id, 'collection_date' => null, 'sheet_thumbnail_path' => 'undated/thumb.jpg']);
+            makeSheet(['plant_id' => $plant->plant_id, 'collection_date' => '1999-09-09', 'sheet_thumbnail_path' => 'dated/thumb.jpg']);
+
+            expect(speciesPreviews($this->actingAs($this->user)->withoutVite()->get('/species'))['Aaa dated'])->toBe('https://signed.test/dated/thumb.jpg');
+        });
+
+        it('falls back to the original image, then the stored image URL', function () {
+            $original = makeSpecies('Aaa original');
+            makeSheet(['plant_id' => $original->plant_id, 'sheet_original_path' => 'o/original.jpg']);
+            $stored = makeSpecies('Bbb stored');
+            makeSheet(['plant_id' => $stored->plant_id, 'sheet_image_path' => 'https://example.test/stored.jpg']);
+
+            expect(speciesPreviews($this->actingAs($this->user)->withoutVite()->get('/species')))->toMatchArray([
+                'Aaa original' => 'https://signed.test/o/original.jpg',
+                'Bbb stored' => 'https://example.test/stored.jpg',
+            ]);
+        });
+
+        it('returns null for a species with no sheet or no image, and never borrows another species image', function () {
+            makeSpecies('Aaa no sheets');
+            $imageless = makeSpecies('Bbb no image');
+            makeSheet(['plant_id' => $imageless->plant_id]);
+            $other = makeSpecies('Ccc has image');
+            makeSheet(['plant_id' => $other->plant_id, 'sheet_thumbnail_path' => 'c/thumb.jpg']);
+
+            expect(speciesPreviews($this->actingAs($this->user)->withoutVite()->get('/species')))->toMatchArray([
+                'Aaa no sheets' => null,
+                'Bbb no image' => null,
+                'Ccc has image' => 'https://signed.test/c/thumb.jpg',
+            ]);
+        });
+
+        it('keeps the species sample images in the payload for the card fallback', function () {
+            PlantSpecies::create([
+                'scientific_name' => 'Aaa sample',
+                'sample_sheet_image_path' => '/images/sample-sheet.jpg',
+                'sample_field_photo_path' => '/images/sample-field.jpg',
+            ]);
+
+            $this->actingAs($this->user)->withoutVite()->get('/species')->assertInertia(fn ($page) => $page
+                ->where('species.0.thumbnail_url', null)
+                ->where('species.0.sample_sheet_image_path', '/images/sample-sheet.jpg')
+                ->where('species.0.sample_field_photo_path', '/images/sample-field.jpg'));
+        });
+    });
+
+    describe('species card specimen preview endpoint (CTPB-227)', function () {
+        beforeEach(function () {
+            Storage::fake('s3');
+            Storage::disk('s3')->buildTemporaryUrlsUsing(fn (string $path) => "https://signed.test/{$path}");
+        });
+
+        it('returns only the sheets of the requested species, newest first, with thumbnails', function () {
+            $a = makeSpecies('Aaa first');
+            $b = makeSpecies('Bbb second');
+            makeSheet(['plant_id' => $a->plant_id, 'collection_date' => '2020-01-01', 'sheet_thumbnail_path' => 'a/old.jpg']);
+            $new = makeSheet(['plant_id' => $a->plant_id, 'collection_date' => '2023-01-01', 'sheet_thumbnail_path' => 'a/new.jpg']);
+            makeSheet(['plant_id' => $b->plant_id, 'sheet_thumbnail_path' => 'b/other.jpg']);
+
+            $response = $this->actingAs($this->user)->getJson("/api/species/{$a->plant_id}/specimens")->assertOk();
+
+            expect($response->json('total'))->toBe(2)
+                ->and(collect($response->json('data'))->pluck('plant_id')->unique()->all())->toBe([$a->plant_id])
+                ->and($response->json('data.0.sheet_id'))->toBe($new->sheet_id)
+                ->and($response->json('data.0.thumbnail_url'))->toBe('https://signed.test/a/new.jpg');
+        });
+
+        it('falls back to the original image and returns null when a sheet has no image', function () {
+            $plant = makeSpecies('Aaa images');
+            makeSheet(['plant_id' => $plant->plant_id, 'collection_date' => '2022-01-01', 'sheet_original_path' => 'o/original.jpg']);
+            makeSheet(['plant_id' => $plant->plant_id, 'collection_date' => '2021-01-01']);
+
+            $data = $this->actingAs($this->user)->getJson("/api/species/{$plant->plant_id}/specimens")->json('data');
+
+            expect($data[0]['thumbnail_url'])->toBe('https://signed.test/o/original.jpg')
+                ->and($data[1]['thumbnail_url'])->toBeNull();
+        });
+
+        it('returns an empty list for a species with no sheets or an unknown species', function () {
+            $plant = makeSpecies('Aaa none');
+
+            $this->actingAs($this->user)->getJson("/api/species/{$plant->plant_id}/specimens")
+                ->assertOk()->assertJson(['data' => [], 'total' => 0]);
+            $this->actingAs($this->user)->getJson('/api/species/999999/specimens')
+                ->assertOk()->assertJson(['data' => [], 'total' => 0]);
+        });
+
+        it('caps the list but still reports the full total', function () {
+            $plant = makeSpecies('Aaa many');
+            foreach (range(1, 32) as $i) {
+                makeSheet(['plant_id' => $plant->plant_id]);
+            }
+
+            $response = $this->actingAs($this->user)->getJson("/api/species/{$plant->plant_id}/specimens")->assertOk();
+
+            expect($response->json('data'))->toHaveCount(30)->and($response->json('total'))->toBe(32);
+        });
+
+        it('requires a signed-in user', function () {
+            $plant = makeSpecies('Aaa guest');
+            $this->getJson("/api/species/{$plant->plant_id}/specimens")->assertUnauthorized();
+        });
     });
 
     it('filters by an average measurement range', function () {

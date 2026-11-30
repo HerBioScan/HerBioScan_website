@@ -8,6 +8,7 @@ import React, {
 import styled, { keyframes } from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LoadingSkeleton } from '@/components/loading-indicator';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { UploadIconBadge } from '@/components/upload-icon-badge';
 import { BackLink } from '@/components/back-link';
@@ -729,34 +730,14 @@ const StuckJobCard = styled.div`
     }
 `;
 
-const LoadingSkeleton = styled.div`
+const SkeletonList = styled.div`
     display: flex;
     flex-direction: column;
     gap: 14px;
     padding: 10px;
 `;
 
-const SkeletonCard = styled.div`
-    height: 70px;
-    border-radius: 10px;
-    background: linear-gradient(
-        90deg,
-        ${(props) => props.theme.cardBg} 25%,
-        ${(props) => props.theme.background} 37%,
-        ${(props) => props.theme.cardBg} 63%
-    );
-    background-size: 400% 100%;
-    animation: shimmer 1.4s ease infinite;
-
-    @keyframes shimmer {
-        0% {
-            background-position: 100% 0;
-        }
-        100% {
-            background-position: -100% 0;
-        }
-    }
-`;
+const SkeletonCard = styled(LoadingSkeleton).attrs({ $height: '70px', $radius: '10px' })``;
 
 const ServiceErrorBanner = styled.div`
     width: 100%;
@@ -792,26 +773,6 @@ const ServiceErrorBanner = styled.div`
         font-size: ${typography.sizes.small};
         color: #7f1d1d;
         margin: 0;
-    }
-`;
-
-const ImageSkeleton = styled.div`
-    width: 100%;
-    height: 100%;
-    border-radius: 0.5rem;
-
-    background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 37%, #f3f4f6 63%);
-    background-size: 400% 100%;
-
-    animation: shimmer 1.4s ease infinite;
-
-    @keyframes shimmer {
-        0% {
-            background-position: 100% 0;
-        }
-        100% {
-            background-position: -100% 0;
-        }
     }
 `;
 
@@ -2051,13 +2012,13 @@ export default function Identification() {
                                     {imageUrl &&
                                         predictionloading &&
                                         !jobMeta?.is_stuck && (
-                                            <LoadingSkeleton>
+                                            <SkeletonList>
                                                 <SkeletonCard />
                                                 <SkeletonCard />
                                                 <SkeletonCard />
                                                 <SkeletonCard />
                                                 <SkeletonCard />
-                                            </LoadingSkeleton>
+                                            </SkeletonList>
                                         )}
 
                                     {/* STATE 2 (stuck): no progress in a while — likely no queue worker running */}

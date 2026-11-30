@@ -85,6 +85,7 @@ Route::middleware(['auth', 'botanist'])->group(function () {
     // before /species/{plantId}, which would take "compare" for an id
     Route::get('/species/compare', [SpeciesCompareController::class, 'show'])->name('species.compare');
     Route::get('/species/{plantId}', [SpeciesController::class, 'show'])->name('species.show');
+    Route::get('/api/species/{plantId}/specimens', [SpeciesController::class, 'specimens'])->name('species.specimens');
     Route::inertia('/job', 'user/job')->name('job');
 
     // Segmentation review (what HerbaScan segmented, per sheet). Distinct from /digitisation/review,

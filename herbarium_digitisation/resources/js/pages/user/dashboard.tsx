@@ -13,9 +13,10 @@ import {
     BookOpen,
 } from 'lucide-react';
 import React, { useRef, useState, useEffect } from 'react';
-import styled, { useTheme } from 'styled-components';
+import styled from 'styled-components';
 import { currentLocation } from '@/lib/backNavigation';
 import { AppSidebar } from '@/components/app-sidebar';
+import { LoadingIndicator } from '@/components/loading-indicator';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
@@ -705,7 +706,6 @@ const pipelineSteps = [
 
 export default function Home() {
     const scrollRef = useRef<HTMLDivElement>(null);
-    const theme = useTheme() as any;
     const { t } = useTranslation();
     const { auth } = usePage().props as any;
     const userName = auth?.user?.name ?? t('common.guest');
@@ -843,14 +843,9 @@ export default function Home() {
 
                         <CarouselContainer ref={scrollRef}>
                             {loading ? (
-                                <div
-                                    style={{
-                                        padding: '20px',
-                                        color: theme.mutedText,
-                                    }}
-                                >
-                                    {t('dashboard.gallery.loading')}
-                                </div>
+                                <LoadingIndicator
+                                    label={t('dashboard.gallery.loading')}
+                                />
                             ) : (
                                 galleryImages.map((item: any, index) => (
                                     <GalleryImage
