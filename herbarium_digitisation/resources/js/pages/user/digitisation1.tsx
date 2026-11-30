@@ -316,21 +316,34 @@ const RunDetailMeta = styled.span`
     color: ${(props) => props.theme.mutedText};
 `;
 
-const GalleryColumn = styled.div`
+const GalleryColumn = styled.div<{ $divided?: boolean }>`
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
+    align-items: stretch;
     gap: 0.6rem;
-    min-width: 10rem;
-    text-align: center;
+    width: 11rem;
+    text-align: left;
+
+    ${(props) =>
+        props.$divided
+            ? `
+        border-left: 1px solid ${props.theme.mutedText}30;
+        padding-left: 1.25rem;
+
+        @media (max-width: 900px) {
+            border-left: none;
+            padding-left: 0;
+        }
+    `
+            : ''}
 `;
+
 
 const SaveReminderText = styled.p`
     margin: 0;
     font-size: ${typography.sizes.small};
+    line-height: 1.4;
     color: ${(props) => props.theme.mutedText};
-    max-width: 14rem;
 `;
 
 const InfoRow = styled.div`
@@ -528,13 +541,23 @@ const DetailsSidebar = styled.div`
     border-radius: 1.5rem;
     border: 1px solid ${(props) => props.theme.mutedText}30;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-    padding: 2rem;
+    padding: 0;
     display: flex;
     flex-direction: column;
     /* Match the image card's height: the form never sets the row height, it scrolls instead. */
     contain: size;
-    overflow-y: auto;
+    overflow: hidden;
     box-sizing: border-box;
+`;
+
+// Scrollable part of the Details card (title + form); the footer below it stays fixed.
+const DetailsScroll = styled.div`
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 2rem 2rem 1rem;
+    display: flex;
+    flex-direction: column;
 
     &::-webkit-scrollbar {
         width: 5px;
@@ -543,6 +566,19 @@ const DetailsSidebar = styled.div`
         background: ${(props) => props.theme.mutedText}40;
         border-radius: 10px;
     }
+`;
+
+// Always-visible Save | Remove sample row at the bottom of the Details card,
+// mirroring the Original | Corrected row under the image.
+const DetailsFooter = styled.div`
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 1rem 2rem 1.5rem;
+    border-top: 1px solid ${(props) => props.theme.mutedText}30;
+    background: ${(props) => props.theme.cardBg};
 `;
 
 const DetailsTitle = styled.h2`
@@ -637,7 +673,7 @@ function MapLoadingPlaceholder() {
 
 const ActionArea = styled.div`
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 1.25rem;
 
     @media (max-width: 900px) {
@@ -645,20 +681,13 @@ const ActionArea = styled.div`
     }
 `;
 
-const SaveStack = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-    min-width: 11rem;
-`;
-
 const SaveButton = styled(PrimaryButton)`
-    width: 100%;
+    flex: 1;
     padding: 0.6rem 1.1rem;
 `;
 
 const RemoveSheetButton = styled.button`
-    width: 100%;
+    flex: 1;
     background: transparent;
     color: #b91c1c;
     padding: 0.6rem 1.1rem;
@@ -3172,44 +3201,19 @@ export default function Digitisation1() {
                             </RunDetailsTable>
 
                             <ActionArea>
-                                <GalleryColumn>
-                                    {workflowProgress.isCompleted && (
-                                        <>
-                                            <PrimaryButton
-                                                type="button"
-                                                style={{ width: 'auto', padding: '0.6rem 1.1rem' }}
-                                                onClick={() => router.visit('/species?tab=specimens')}
-                                            >
-                                                {t('ocrResults.viewInGallery')}
-                                            </PrimaryButton>
-                                            <SaveReminderText>
-                                                {t('ocrResults.saveReminder')}
-                                            </SaveReminderText>
-                                        </>
-                                    )}
-                                </GalleryColumn>
-
-                                {selectedCard ? (
-                                    <SaveStack>
-                                        <SaveButton
-                                            type="submit"
-                                            form="ocr-details-form"
-                                            disabled={!selectedCard || isSaving}
+                                {workflowProgress.isCompleted ? (
+                                    <GalleryColumn $divided>
+                                        <PrimaryButton
+                                            type="button"
+                                            style={{ width: '100%', padding: '0.6rem 1.1rem' }}
+                                            onClick={() => router.visit('/species?tab=specimens')}
                                         >
-                                            {isSaving ? t('common.saving') : t('common.save')}
-                                        </SaveButton>
-                                        {selectedCard.herbarium_sheet_id ? (
-                                            <RemoveSheetButton
-                                                type="button"
-                                                disabled={isRemovingSheet}
-                                                onClick={handleRemoveHerbariumSheet}
-                                            >
-                                                {isRemovingSheet
-                                                    ? t('ocrResults.removing')
-                                                    : t('ocrResults.removeSample')}
-                                            </RemoveSheetButton>
-                                        ) : null}
-                                    </SaveStack>
+                                            {t('ocrResults.viewInGallery')}
+                                        </PrimaryButton>
+                                        <SaveReminderText>
+                                            {t('ocrResults.saveReminder')}
+                                        </SaveReminderText>
+                                    </GalleryColumn>
                                 ) : null}
                             </ActionArea>
                         </StatusPanelBody>
@@ -3311,6 +3315,7 @@ export default function Digitisation1() {
                         </PreviewCard>
 
                         <DetailsSidebar>
+                            <DetailsScroll>
                             <DetailsTitle>{t('ocrResults.details')}</DetailsTitle>
 
                             <Form id="ocr-details-form" onSubmit={handleSave}>
@@ -3536,6 +3541,30 @@ export default function Digitisation1() {
                                 </div>
 
                             </Form>
+                            </DetailsScroll>
+
+                            {selectedCard ? (
+                                <DetailsFooter>
+                                    <SaveButton
+                                        type="submit"
+                                        form="ocr-details-form"
+                                        disabled={!selectedCard || isSaving}
+                                    >
+                                        {isSaving ? t('common.saving') : t('common.save')}
+                                    </SaveButton>
+                                    {selectedCard.herbarium_sheet_id ? (
+                                        <RemoveSheetButton
+                                            type="button"
+                                            disabled={isRemovingSheet}
+                                            onClick={handleRemoveHerbariumSheet}
+                                        >
+                                            {isRemovingSheet
+                                                ? t('ocrResults.removing')
+                                                : t('ocrResults.removeSample')}
+                                        </RemoveSheetButton>
+                                    ) : null}
+                                </DetailsFooter>
+                            ) : null}
                         </DetailsSidebar>
                     </LayoutGrid>
 
