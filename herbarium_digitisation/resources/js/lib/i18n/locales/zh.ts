@@ -874,6 +874,9 @@ export const zh: Dictionary = {
             herbascan: 'HerbaScan',
             on: '开启',
             offAdmin: '关闭（管理员已禁用）',
+            off: '关闭',
+            disabledByAdmin: '管理员已禁用',
+            summary: '流程 · {{on}}/{{total}} 已开启',
         },
         stage: {
             decode: '解码检查',

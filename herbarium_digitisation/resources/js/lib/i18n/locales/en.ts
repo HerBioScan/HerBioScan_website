@@ -886,6 +886,9 @@ export const en = {
             herbascan: 'HerbaScan',
             on: 'On',
             offAdmin: 'Off (disabled by admin)',
+            off: 'Off',
+            disabledByAdmin: 'Disabled by admin',
+            summary: 'Pipeline · {{on}}/{{total}} on',
         },
         stage: {
             decode: 'decode check',
