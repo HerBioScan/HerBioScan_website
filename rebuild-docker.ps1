@@ -9,7 +9,9 @@ param(
     [switch]$BuildOnly
 )
 
-$ErrorActionPreference = 'Stop'
+# Docker writes progress to stderr; with 'Stop' Windows PowerShell 5.1 treats that as an error.
+# Exit codes are checked by hand below.
+$ErrorActionPreference = 'Continue'
 Set-Location $PSScriptRoot
 
 $profiles = if ($All) { '--profile', 'id', '--profile', 'dig', '--profile', 'herbascan' } else { @() }
