@@ -41,6 +41,8 @@ class LinkFigureSheets extends Command
         }
 
         $jobId = $this->argument('job');
+        // artisan command run by the operator: there is no signed-in user whose ownership could be checked
+        // nosemgrep: semgrep.extractjob-lookup-without-ownership-check
         if ($jobId !== null && ! ExtractJob::where('external_job_id', $jobId)->exists()) {
             $this->error("No job with external id {$jobId}.");
 
