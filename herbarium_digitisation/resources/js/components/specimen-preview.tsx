@@ -81,7 +81,7 @@ export function SpecimenPreview({
     const { t } = useTranslation();
     const image = useFallbackImage(
         sources,
-        imageNotFoundPlaceholder(width, height, t('species.noImage')),
+        imageNotFoundPlaceholder(width, height, t('common.noImage')),
     );
 
     return (

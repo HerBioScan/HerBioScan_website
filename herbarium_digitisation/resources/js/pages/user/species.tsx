@@ -588,7 +588,7 @@ const ThumbTooltipImg = styled.img`
 // Hover preview in the list rows: same fallback chain as the card image.
 function ThumbTooltip({ sources, name }: { sources: Array<string | null | undefined>; name: string }) {
     const { t } = useTranslation();
-    const image = useFallbackImage(sources, imageNotFoundPlaceholder(160, 120, t('species.noImage')));
+    const image = useFallbackImage(sources, imageNotFoundPlaceholder(160, 120, t('common.noImage')));
     return (
         <ThumbTooltipImg
             src={image.src}

@@ -4,6 +4,7 @@ import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { LoadingIndicator } from '@/components/loading-indicator';
+import { NoImage } from '@/components/no-image';
 import { Pagination } from '@/components/pagination';
 import { withFrom } from '@/lib/backNavigation';
 import { resolveXsrfCookie } from '@/lib/csrf';
@@ -175,14 +176,6 @@ const CardImagePreview = styled.img<{ $rotation: number }>`
     object-fit: contain;
     transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
     transform-origin: center;
-`;
-
-const EmptyImageText = styled.span`
-    font-size: ${typography.sizes.small};
-    text-transform: uppercase;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: ${(props) => props.theme.mutedText};
 `;
 
 const ClickableModule = styled(Link)<{ $enabled: boolean }>`
@@ -788,7 +781,7 @@ function PendingReviewCard({
                         onError={() => setImgFailed(true)}
                     />
                 ) : (
-                    <EmptyImageText>{t('job.noPreviewYet')}</EmptyImageText>
+                    <NoImage width={300} height={400} />
                 )}
             </CardImageStage>
 
@@ -892,7 +885,7 @@ function JobCard({
                         onError={() => setImgFailed(true)}
                     />
                 ) : (
-                    <EmptyImageText>{t('job.noPreview')}</EmptyImageText>
+                    <NoImage width={300} height={400} />
                 )}
             </CardImageStage>
 

@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { Check, ChevronLeft, ChevronRight, FilePenLine, ImageOff, Leaf, ScanSearch, Search, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, FilePenLine, Leaf, ScanSearch, Search, X } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
@@ -8,6 +8,7 @@ import { WorkflowStepper } from '@/components/workflow-stepper';
 import { withFrom } from '@/lib/backNavigation';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
+import { imageNotFoundPlaceholder } from '@/lib/utils';
 import type { WorkflowStep } from '@/lib/workflow-progress';
 import {
     GlassCard,
@@ -485,15 +486,14 @@ type CardProps = {
 /** One selectable specimen card; the caller decides which lines to show. */
 function SheetCardView({ sheet, on, onSelect, title, lines, badge }: CardProps) {
     // an image that fails to load falls back to the placeholder, as in the species catalogue
+    const { t } = useTranslation();
     const [broken, setBroken] = useState(false);
     return (
         <SheetCard type="button" $on={on} aria-pressed={on} onClick={onSelect}>
             {sheet.thumbnail_url && !broken ? (
                 <img className="thumb" src={sheet.thumbnail_url} alt="" loading="lazy" onError={() => setBroken(true)} />
             ) : (
-                <div className="thumb">
-                    <ImageOff size={28} />
-                </div>
+                <img className="thumb" src={imageNotFoundPlaceholder(160, 120, t('common.noImage'))} alt={t('common.noImage')} />
             )}
             {on && (
                 <span className="tick">
@@ -870,7 +870,7 @@ export function EditingPicker({
                     {chosen ? (
                         <>
                             <Selected>
-                                {chosen.thumbnail_url ? <img src={chosen.thumbnail_url} alt="" /> : <div className="thumb" />}
+                                {chosen.thumbnail_url ? <img src={chosen.thumbnail_url} alt="" /> : <img className="thumb" src={imageNotFoundPlaceholder(160, 120, t('common.noImage'))} alt={t('common.noImage')} />}
                                 <div>
                                     <div className="name">{chosen.saved ? (chosen.scientific_name ?? t('common.unknown')) : (chosen.filename ?? t('common.unknown'))}</div>
                                     {chosen.saved ? (

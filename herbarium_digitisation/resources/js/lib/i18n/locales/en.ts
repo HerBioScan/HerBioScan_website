@@ -1,5 +1,6 @@
 export const en = {
     common: {
+        noImage: 'No image',
         unsavedTitle: 'Unsaved changes',
         leaveWithoutSaving: 'Leave without saving',
         stayOnPage: 'Stay on page',
@@ -366,7 +367,6 @@ export const en = {
         clearAll: 'Clear all',
         removeFilter: 'Remove filter',
         noMatch: 'No species match your search.',
-        noImage: 'No Image',
         previewButton: 'Specimens',
         previewTrigger: 'Preview specimens of {{name}}',
         previewTitle: '{{name}}: specimens',
@@ -537,7 +537,6 @@ export const en = {
     },
     specimenPanel: {
         specimensAtLocation: '{{n}} specimens at this location',
-        noImage: 'No Image Available',
         collector: 'Collector:',
         locality: 'Locality:',
         collectionDate: 'Collection Date:',
@@ -781,7 +780,6 @@ export const en = {
         },
         jobId: 'Job ID',
         humanCorrected: 'Human Corrected',
-        noImage: 'No image',
         specimenAlt: 'specimen',
         humanCorrection: 'Human correction',
         additionalMatches: 'Additional Matches',
@@ -822,8 +820,6 @@ export const en = {
         },
         runName: 'Run Name',
         jobFallback: 'Job {{id}}',
-        noPreviewYet: 'No preview yet',
-        noPreview: 'No preview',
         imageUploaded: '1 image uploaded',
         imagesUploaded: '{{n}} images uploaded',
         iqc: 'IQC: {{status}}',
@@ -1129,7 +1125,6 @@ export const en = {
     },
     speciesDetail: {
         notFound: 'Species not found.',
-        noSampleImage: 'No Sample Image',
         referenceImages: 'Reference Images',
         scientificName: 'Scientific Name',
         measuredSamples: 'Measured Samples',
@@ -1265,8 +1260,6 @@ export const en = {
         loading: 'Loading specimen data...',
         notFoundTitle: 'Specimen Not Found',
         notFoundBody: "We couldn't find a specimen with that ID. It may have been removed, or the link may be incorrect.",
-        imageNotFound: 'Specimen Image Not Found',
-        noSpecimenImage: 'No specimen image available',
         specimenMetadata: 'Specimen Metadata',
         speciesName: 'Species Name',
         familyName: 'Family Name',

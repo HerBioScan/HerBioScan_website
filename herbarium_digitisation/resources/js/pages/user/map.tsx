@@ -1,5 +1,4 @@
 ﻿import React, { useState, useRef, useEffect, useMemo } from 'react';
-import styled, { createGlobalStyle } from 'styled-components';
 import {
     ImageOverlay,
     MapContainer,
@@ -10,20 +9,27 @@ import {
     ZoomControl,
     useMap,
 } from 'react-leaflet';
-import { formatScientificName } from '@/lib/formatScientificName';
-import { imageNotFoundPlaceholder } from '@/lib/utils';
-import 'leaflet/dist/leaflet.css';
-import L from 'leaflet';
-import 'leaflet.heat';
+import styled, { createGlobalStyle } from 'styled-components';
 import { feature } from 'topojson-client';
-import worldLand from 'world-atlas/land-50m.json';
 import worldCountries from 'world-atlas/countries-50m.json';
-import placeLabelData from '@/data/place-labels.json';
+import worldLand from 'world-atlas/land-50m.json';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { LoadingOverlay } from '@/components/loading-indicator';
+import { SpecimenDetailPanel } from '@/components/SpecimenDetailPanel';
+import {
+    SmartMarker,
+    SpecimenMarkerGlobalStyle,
+} from '@/components/SpecimenMarker';
+import placeLabelData from '@/data/place-labels.json';
+import { formatScientificName } from '@/lib/formatScientificName';
+import 'leaflet/dist/leaflet.css';
+import L from 'leaflet';
+import 'leaflet.heat';
 import { Crosshair, RotateCcw, Search, X, Flame, MapPin, Mountain } from 'lucide-react';
 import axios from 'axios';
+import { useTranslation } from '@/lib/i18n';
+import { queryNumber, readQuery, replaceQuery } from '@/lib/viewState';
 import {
     PageContainer,
     typography,
@@ -33,13 +39,6 @@ import {
     SearchSuggestionName,
     SearchSuggestionMeta,
 } from '@/styles/shared';
-import {
-    SmartMarker,
-    SpecimenMarkerGlobalStyle,
-} from '@/components/SpecimenMarker';
-import { SpecimenDetailPanel } from '@/components/SpecimenDetailPanel';
-import { useTranslation } from '@/lib/i18n';
-import { queryNumber, readQuery, replaceQuery } from '@/lib/viewState';
 
 declare module 'leaflet' {
     function heatLayer(

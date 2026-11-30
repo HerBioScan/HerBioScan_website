@@ -2,6 +2,7 @@ import type { Dictionary } from './en';
 
 export const zh: Dictionary = {
     common: {
+        noImage: '无图像',
         unsavedTitle: '未保存的更改',
         leaveWithoutSaving: '不保存并离开',
         stayOnPage: '留在此页',
@@ -368,7 +369,6 @@ export const zh: Dictionary = {
         clearAll: '清除全部',
         removeFilter: '移除筛选',
         noMatch: '没有符合搜索条件的物种。',
-        noImage: '无图片',
         previewButton: '标本',
         previewTrigger: '预览{{name}}的标本',
         previewTitle: '{{name}}：标本',
@@ -539,7 +539,6 @@ export const zh: Dictionary = {
     },
     specimenPanel: {
         specimensAtLocation: '此地点有 {{n}} 份标本',
-        noImage: '暂无图像',
         collector: '采集者：',
         locality: '采集地：',
         collectionDate: '采集日期：',
@@ -770,7 +769,6 @@ export const zh: Dictionary = {
         },
         jobId: '任务编号',
         humanCorrected: '人工更正',
-        noImage: '无图像',
         specimenAlt: '标本',
         humanCorrection: '人工更正',
         additionalMatches: '其他匹配',
@@ -811,8 +809,6 @@ export const zh: Dictionary = {
         },
         runName: '批次名称',
         jobFallback: '任务 {{id}}',
-        noPreviewYet: '暂无预览',
-        noPreview: '无预览',
         imageUploaded: '已上传 1 张图像',
         imagesUploaded: '已上传 {{n}} 张图像',
         iqc: '质检：{{status}}',
@@ -1110,7 +1106,6 @@ export const zh: Dictionary = {
     },
     speciesDetail: {
         notFound: '未找到该物种。',
-        noSampleImage: '无样本图像',
         referenceImages: '参考图像',
         scientificName: '学名',
         measuredSamples: '已测量样本',
@@ -1246,8 +1241,6 @@ export const zh: Dictionary = {
         loading: '正在加载标本数据...',
         notFoundTitle: '未找到标本',
         notFoundBody: '找不到该 ID 对应的标本。它可能已被移除，或链接有误。',
-        imageNotFound: '未找到标本图像',
-        noSpecimenImage: '暂无标本图像',
         specimenMetadata: '标本元数据',
         speciesName: '物种名称',
         familyName: '科名',

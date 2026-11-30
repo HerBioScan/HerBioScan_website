@@ -1,17 +1,18 @@
+import { Link, router } from '@inertiajs/react';
+import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
 import React from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { LoadingIndicator } from '@/components/loading-indicator';
+import { NoImage } from '@/components/no-image';
 import { Pagination } from '@/components/pagination';
+import { withFrom } from '@/lib/backNavigation';
+import { resolveXsrfCookie } from '@/lib/csrf';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
-import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
-import { withFrom } from '@/lib/backNavigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, router } from '@inertiajs/react';
-import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
 import {
     PageContainer,
     MainContent,
@@ -93,14 +94,6 @@ const CardImagePreview = styled.img`
     width: 100%;
     height: 100%;
     object-fit: contain;
-`;
-
-const EmptyImageText = styled.span`
-    font-size: ${typography.sizes.small};
-    text-transform: uppercase;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: ${(props) => props.theme.mutedText};
 `;
 
 // Fills the space between the image and "Created" and centres the card's info in it,
@@ -332,7 +325,7 @@ function JobCard({
                         onError={() => setImgFailed(true)}
                     />
                 ) : (
-                    <EmptyImageText>{t('job.noPreview')}</EmptyImageText>
+                    <NoImage width={300} height={400} />
                 )}
             </CardImageStage>
 

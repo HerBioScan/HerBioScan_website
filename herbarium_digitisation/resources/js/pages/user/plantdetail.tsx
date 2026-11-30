@@ -1,21 +1,7 @@
-import { useState, useEffect } from 'react';
-import styled, { useTheme } from 'styled-components';
-import { AppFooter } from '@/components/app-footer';
-import { AppSidebar } from '@/components/app-sidebar';
-import { LoadingOverlay, LoadingSkeleton } from '@/components/loading-indicator';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { BackLink } from '@/components/back-link';
-import { useBackTarget } from '@/hooks/use-back-target';
-import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
-import { useProgressiveImage } from '@/hooks/use-progressive-image';
-import { withFrom } from '@/lib/backNavigation';
-import { formatScientificName } from '@/lib/formatScientificName';
-import { useTranslation } from '@/lib/i18n';
-import { imageNotFoundPlaceholder } from '@/lib/utils';
+import { Link, usePage } from '@inertiajs/react';
 import {
     Leaf,
     Info,
-    Image as ImageIcon,
     User,
     Calendar,
     MapPin,
@@ -31,14 +17,29 @@ import {
     History,
     Printer,
 } from 'lucide-react';
-import { Link, usePage } from '@inertiajs/react';
+import { useState, useEffect } from 'react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
-import 'leaflet/dist/leaflet.css';
+import styled, { useTheme } from 'styled-components';
+import { AppFooter } from '@/components/app-footer';
+import { AppSidebar } from '@/components/app-sidebar';
+import { BackLink } from '@/components/back-link';
+import { LoadingOverlay, LoadingSkeleton } from '@/components/loading-indicator';
+import { NoImage } from '@/components/no-image';
+import type {
+    LayerStatus} from '@/components/SuitabilityMapLayer';
 import SuitabilityMapLayer, {
-    LayerStatus,
     OccurrencePointsLayer,
     SuitabilityLegend,
 } from '@/components/SuitabilityMapLayer';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useBackTarget } from '@/hooks/use-back-target';
+import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
+import { useProgressiveImage } from '@/hooks/use-progressive-image';
+import { withFrom } from '@/lib/backNavigation';
+import { formatScientificName } from '@/lib/formatScientificName';
+import { useTranslation } from '@/lib/i18n';
+import { imageNotFoundPlaceholder } from '@/lib/utils';
+import 'leaflet/dist/leaflet.css';
 import {
     PageContainer,
     MainContent,
@@ -224,15 +225,6 @@ const HistoryChangeRow = styled.div`
         color: ${(props) => props.theme.text};
         font-weight: 700;
     }
-`;
-
-const NoImageState = styled.div`
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-    color: ${(props) => props.theme.mutedText};
-    padding: 4rem 0;
 `;
 
 const ZoomControls = styled.div`
@@ -474,15 +466,12 @@ export default function PlantDetails() {
                                         onError={(e) => {
                                             setImageLoading(false);
                                             (e.target as HTMLImageElement).src =
-                                                imageNotFoundPlaceholder(400, 600, t('plantDetail.imageNotFound'));
+                                                imageNotFoundPlaceholder(400, 600, t('common.noImage'));
                                         }}
                                     />
                                 </>
                             ) : (
-                                <NoImageState>
-                                    <ImageIcon size={64} strokeWidth={1} />
-                                    <p>{t('plantDetail.noSpecimenImage')}</p>
-                                </NoImageState>
+                                <NoImage width={400} height={600} style={{ flex: 1, minHeight: 0 }} />
                             )}
                         </HerbariumImageContainer>
 
@@ -718,7 +707,7 @@ export default function PlantDetails() {
                                     onError={(e) => {
                                         setImageLoading(false);
                                         (e.target as HTMLImageElement).src =
-                                            imageNotFoundPlaceholder(400, 600, t('plantDetail.imageNotFound'));
+                                            imageNotFoundPlaceholder(400, 600, t('common.noImage'));
                                     }}
                                 />
                                 {plant.has_corrected_version && (
@@ -749,10 +738,7 @@ export default function PlantDetails() {
                                 )}
                             </>
                         ) : (
-                            <NoImageState>
-                                <ImageIcon size={64} strokeWidth={1} />
-                                <p>{t('plantDetail.noSpecimenImage')}</p>
-                            </NoImageState>
+                            <NoImage width={400} height={600} style={{ flex: 1, minHeight: 0 }} />
                         )}
                     </HerbariumImageContainer>
 

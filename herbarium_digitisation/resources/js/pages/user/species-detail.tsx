@@ -2,16 +2,17 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { Leaf, User, Calendar, MapPin, Building2, Ruler } from 'lucide-react';
 import React from 'react';
 import styled from 'styled-components';
-import { withFrom } from '@/lib/backNavigation';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { Pagination } from '@/components/pagination';
 import { BackLink } from '@/components/back-link';
 import { LeafComparison } from '@/components/leaf-comparison';
 import type { LeafComparisonData } from '@/components/leaf-comparison';
 import { LeafTrend } from '@/components/leaf-trend';
 import type { LeafTrendData } from '@/components/leaf-trend';
+import { NoImage } from '@/components/no-image';
+import { Pagination } from '@/components/pagination';
 import { useBackTarget } from '@/hooks/use-back-target';
+import { withFrom } from '@/lib/backNavigation';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
@@ -172,8 +173,8 @@ const SampleImageContainer = styled.div`
 `;
 
 const SampleImage = styled.img`
-    max-width: 100%;
-    max-height: 380px;
+    width: 100%;
+    height: 380px;
     object-fit: contain;
     border-radius: 4px;
 `;
@@ -277,14 +278,6 @@ const CardImagePreview = styled.img`
     width: 100%;
     height: 100%;
     object-fit: contain;
-`;
-
-const EmptyImageText = styled.span`
-    font-size: ${typography.sizes.small};
-    text-transform: uppercase;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: ${(p) => p.theme.mutedText};
 `;
 
 const MetaLine = styled.div`
@@ -445,12 +438,12 @@ export default function SpeciesDetailPage() {
                                 species.thumbnail_url ??
                                 species.sample_sheet_image_path ??
                                 species.sample_field_photo_path ??
-                                imageNotFoundPlaceholder(380, 380, t('speciesDetail.noSampleImage'))
+                                imageNotFoundPlaceholder(380, 380, t('common.noImage'))
                             }
                             alt={species.scientific_name}
                             onError={(e) => {
                                 (e.target as HTMLImageElement).src =
-                                    imageNotFoundPlaceholder(380, 380, t('speciesDetail.noSampleImage'));
+                                    imageNotFoundPlaceholder(380, 380, t('common.noImage'));
                             }}
                         />
                     </SampleImageContainer>
@@ -651,11 +644,11 @@ export default function SpeciesDetailPage() {
                                                     loading="lazy"
                                                     onError={(e) => {
                                                         (e.target as HTMLImageElement).src =
-                                                            imageNotFoundPlaceholder(300, 180, t('species.noImage'));
+                                                            imageNotFoundPlaceholder(300, 180, t('common.noImage'));
                                                     }}
                                                 />
                                             ) : (
-                                                <EmptyImageText>{t('history.noImage')}</EmptyImageText>
+                                                <NoImage width={300} height={180} />
                                             )}
                                         </CardImageStage>
 
@@ -745,9 +738,9 @@ export default function SpeciesDetailPage() {
                                             <CardImageStage $height="180px">
                                                 {req.is_corrected && <HumanBadge>{t('history.humanCorrected')}</HumanBadge>}
                                                 {req.image_url ? (
-                                                    <CardImagePreview src={req.image_url} alt={t('history.specimenAlt')} loading="lazy" />
+                                                    <CardImagePreview src={req.image_url} alt={t('history.specimenAlt')} loading="lazy" onError={(e) => { (e.target as HTMLImageElement).src = imageNotFoundPlaceholder(300, 180, t('common.noImage')); }} />
                                                 ) : (
-                                                    <EmptyImageText>{t('history.noImage')}</EmptyImageText>
+                                                    <NoImage width={300} height={180} />
                                                 )}
                                             </CardImageStage>
 

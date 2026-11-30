@@ -2,6 +2,7 @@ import type { Dictionary } from './en';
 
 export const ms: Dictionary = {
     common: {
+        noImage: 'Tiada imej',
         unsavedTitle: 'Perubahan belum disimpan',
         leaveWithoutSaving: 'Keluar tanpa menyimpan',
         stayOnPage: 'Kekal di halaman',
@@ -368,7 +369,6 @@ export const ms: Dictionary = {
         clearAll: 'Kosongkan semua',
         removeFilter: 'Buang penapis',
         noMatch: 'Tiada spesies sepadan dengan carian anda.',
-        noImage: 'Tiada Imej',
         previewButton: 'Spesimen',
         previewTrigger: 'Pratonton spesimen {{name}}',
         previewTitle: '{{name}}: spesimen',
@@ -539,7 +539,6 @@ export const ms: Dictionary = {
     },
     specimenPanel: {
         specimensAtLocation: '{{n}} spesimen di lokasi ini',
-        noImage: 'Tiada Imej',
         collector: 'Pengumpul:',
         locality: 'Lokaliti:',
         collectionDate: 'Tarikh Pengumpulan:',
@@ -783,7 +782,6 @@ export const ms: Dictionary = {
         },
         jobId: 'ID Kerja',
         humanCorrected: 'Dibetulkan Manusia',
-        noImage: 'Tiada imej',
         specimenAlt: 'spesimen',
         humanCorrection: 'Pembetulan manusia',
         additionalMatches: 'Padanan Tambahan',
@@ -825,8 +823,6 @@ export const ms: Dictionary = {
         },
         runName: 'Nama Larian',
         jobFallback: 'Kerja {{id}}',
-        noPreviewYet: 'Belum ada pratonton',
-        noPreview: 'Tiada pratonton',
         imageUploaded: '1 imej dimuat naik',
         imagesUploaded: '{{n}} imej dimuat naik',
         iqc: 'IQC: {{status}}',
@@ -1144,7 +1140,6 @@ export const ms: Dictionary = {
     },
     speciesDetail: {
         notFound: 'Spesies tidak ditemui.',
-        noSampleImage: 'Tiada Imej Sampel',
         referenceImages: 'Imej Rujukan',
         scientificName: 'Nama Saintifik',
         measuredSamples: 'Sampel Diukur',
@@ -1280,8 +1275,6 @@ export const ms: Dictionary = {
         loading: 'Memuatkan data spesimen...',
         notFoundTitle: 'Spesimen Tidak Ditemui',
         notFoundBody: 'Kami tidak dapat menemui spesimen dengan ID tersebut. Ia mungkin telah dialih keluar, atau pautan tidak betul.',
-        imageNotFound: 'Imej Spesimen Tidak Ditemui',
-        noSpecimenImage: 'Tiada imej spesimen tersedia',
         specimenMetadata: 'Metadata Spesimen',
         speciesName: 'Nama Spesies',
         familyName: 'Nama Famili',

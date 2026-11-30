@@ -10,18 +10,19 @@ import React, {
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { LoadingIndicator, LoadingSkeleton } from '@/components/loading-indicator';
+import { BackLink } from '@/components/back-link';
 import { CollectionDatePicker } from '@/components/CollectionDatePicker';
 import { CountryPicker } from '@/components/CountryPicker';
+import { LoadingIndicator, LoadingSkeleton } from '@/components/loading-indicator';
+import { useNoImageFallback } from '@/components/no-image';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WorkflowStepper } from '@/components/workflow-stepper';
-import { BackLink } from '@/components/back-link';
+import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
+import { useProgressiveImage } from '@/hooks/use-progressive-image';
 import { parseDecimalCoordinates } from '@/lib/coordinates';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatElapsedDuration } from '@/lib/formatElapsedDuration';
-import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
-import { useProgressiveImage } from '@/hooks/use-progressive-image';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
 import {
@@ -2105,6 +2106,7 @@ function ComparePaneView({
     zoomOutLabel: string;
     resetZoomLabel: string;
 }) {
+    const noImage = useNoImageFallback();
     const [scale, setScale] = useState(1);
     const [position, setPosition] = useState({ x: 0, y: 0 });
     const [isDragging, setIsDragging] = useState(false);
@@ -2140,8 +2142,9 @@ function ComparePaneView({
                 </ResetZoomButton>
             </ZoomControls>
             <StageImage
-                src={src}
+                src={src || noImage.src}
                 alt={alt}
+                onError={noImage.onError}
                 $rotation={rotation}
                 $scale={scale}
                 $x={position.x}
@@ -2168,6 +2171,7 @@ function ComparePaneView({
 
 export default function Digitisation1() {
     const { t } = useTranslation();
+    const noImage = useNoImageFallback();
     // Polling callbacks read the translator through a ref so a language switch
     // doesn't restart the poll loop (and reset stall detection).
     const tRef = useRef(t);
@@ -3242,6 +3246,7 @@ export default function Digitisation1() {
                                         <StageImage
                                             src={displayedImageUrl}
                                             alt={selectedCard.original_filename}
+                                            onError={noImage.onError}
                                             $rotation={
                                                 selectedRotationCorrection
                                             }
@@ -3665,6 +3670,7 @@ export default function Digitisation1() {
                                                                             }
                                                                             alt=""
                                                                             loading="lazy"
+                                                                            onError={noImage.onError}
                                                                         />
                                                                     </MeasurementThumb>
                                                                 ) : (
@@ -3798,8 +3804,8 @@ export default function Digitisation1() {
                                                                                 src={
                                                                                     lc
                                                                                         .artifact
-                                                                                        .preview_url ??
-                                                                                    ''
+                                                                                        .preview_url ||
+                                                                                    noImage.src
                                                                                 }
                                                                                 alt={
                                                                                     lc
@@ -3807,6 +3813,7 @@ export default function Digitisation1() {
                                                                                         .source_path
                                                                                 }
                                                                                 loading="lazy"
+                                                                                onError={noImage.onError}
                                                                             />
                                                                         </SegmentationThumbButton>
                                                                     </SegmentationTile>
@@ -3954,8 +3961,9 @@ export default function Digitisation1() {
                                                                 }
                                                             >
                                                                 <img
-                                                                    src={artifact.preview_url ?? ''}
+                                                                    src={artifact.preview_url || noImage.src}
                                                                     alt={artifact.source_path}
+                                                                    onError={noImage.onError}
                                                                     loading="lazy"
                                                                 />
                                                             </SegmentationThumbButton>
@@ -3998,6 +4006,7 @@ export default function Digitisation1() {
                                     <SegmentationPreviewImage
                                         src={previewArtifact.preview_url}
                                         alt={previewArtifact.source_path}
+                                        onError={noImage.onError}
                                     />
                                 </SegmentationPreviewImageWrap>
                             </SegmentationPreviewDialog>
