@@ -63,7 +63,6 @@ json_id,species,image_url,gbif_id,gbif_institution,catalog_number,licence,grade
 1509,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/9c86f7a93c59dc00949c40971d7dd243.jpg,5028664329,K,K005440155,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
 1564,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/3df758d44fb94bdc41af0866eafeb3a5.jpg,912525637,K,K000671048,http://creativecommons.org/licenses/by/4.0/,duplicate at another herbarium
 1565,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/c3ce968a220c1999bab0b5db95f8c61a.jpg,912525681,K,K000671049,http://creativecommons.org/licenses/by/4.0/,duplicate at another herbarium
-1566,Dipterocarpus oblongifolius,https://ans-images.ansp.org/botany/Spermatophyte/Fullsize/00802/PH00802089_A.jpg,4929881617,ANSP,PH00802089,http://creativecommons.org/licenses/by-nc/4.0/legalcode,"same herbarium, matched without date"
 1584,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/5859bcc1558f01d8707a2a71637c6aec.jpg,4929004147,K,K005440118,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
 1585,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/be7f0ac139bb74cf4e450d52982f2441.jpg,4929022970,K,K005440108,http://creativecommons.org/licenses/by/4.0/,same herbarium
 1592,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/7ed802783205bc78e336df7140fc41e2.jpg,4929019922,K,K005440140,http://creativecommons.org/licenses/by/4.0/,same herbarium
@@ -258,4 +257,3 @@ json_id,species,image_url,gbif_id,gbif_institution,catalog_number,licence,grade
 5967,Dipterocarpus confertus,https://collections.nmnh.si.edu/media/?i=13098899&h=2000,2235778717,US,US 3222487,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
 5987,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13106500&h=2000,2235754918,US,US 2953366,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
 5991,Dipterocarpus confertus,https://collections.nmnh.si.edu/media/?i=13103384&h=2000,2235748785,US,US 3564486,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, matched without date"
-6143,Dipterocarpus confertus,http://sweetgum.nybg.org/images3/982/045/00094395.jpg,1927841489,NY,94395,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
