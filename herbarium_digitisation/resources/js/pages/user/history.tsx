@@ -59,9 +59,29 @@ const FETCH_INIT: RequestInit = {
     credentials: 'same-origin',
 };
 
-const HistoryGrid = styled.div`
+// Cards per row; fixed so the layout doesn't change on resize (same as the Species page).
+// PAGE_SIZE (9) fills exactly three rows.
+const GRID_COLUMNS = 3;
+const CARD_MIN_WIDTH = '380px';
+const CARD_MAX_WIDTH = '480px';
+
+// Holds the card grid and its pagination together.
+const CardsContainer = styled.div`
+    width: 100%;
+`;
+
+// On screens too narrow for GRID_COLUMNS cards the grid scrolls sideways here
+// instead of reflowing; the pagination below stays in view.
+const GridScroll = styled.div`
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+`;
+
+const CardGrid = styled.div`
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    grid-template-columns: repeat(${GRID_COLUMNS}, minmax(${CARD_MIN_WIDTH}, ${CARD_MAX_WIDTH}));
+    justify-content: center;
     gap: 2rem;
     padding-bottom: 3rem;
 `;
@@ -650,26 +670,30 @@ export default function HistoryPage() {
                             })}
                         </FilterBar>
 
-                        <HistoryGrid>
-                            {jobs.map((job) => (
-                                <JobCard
-                                    key={job.id}
-                                    job={job}
-                                    getBadgeTone={getBadgeTone}
-                                    formatConfidence={formatConfidence}
-                                    onRetry={handleRetry}
-                                    retrying={retryingJobId === job.id}
-                                />
-                            ))}
-                        </HistoryGrid>
+                        <CardsContainer>
+                            <GridScroll>
+                                <CardGrid>
+                                    {jobs.map((job) => (
+                                        <JobCard
+                                            key={job.id}
+                                            job={job}
+                                            getBadgeTone={getBadgeTone}
+                                            formatConfidence={formatConfidence}
+                                            onRetry={handleRetry}
+                                            retrying={retryingJobId === job.id}
+                                        />
+                                    ))}
+                                </CardGrid>
+                            </GridScroll>
 
-                        <Pagination
-                            page={page}
-                            totalPages={totalPages}
-                            onChange={(p) =>
-                                setPages((prev) => ({ ...prev, [activeFilter]: p }))
-                            }
-                        />
+                            <Pagination
+                                page={page}
+                                totalPages={totalPages}
+                                onChange={(p) =>
+                                    setPages((prev) => ({ ...prev, [activeFilter]: p }))
+                                }
+                            />
+                        </CardsContainer>
 
                         {jobsByKey[cacheKey] === undefined && !loadError ? (
                             <LoadingIndicator label={t('history.loading')} />
