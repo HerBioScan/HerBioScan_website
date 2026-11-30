@@ -68,6 +68,7 @@ type PageProps = {
     jobName?: string | null;
     jobStage?: 'pending_start' | 'in_progress' | 'in_review' | 'completed' | 'failed' | null;
     view?: 'catalogue' | 'pending';
+    preselect?: { sheet_id: number; plant_id: number; scientific_name: string; sheets_count: number } | null;
 };
 
 const MenuDescription = styled.p`
@@ -689,7 +690,7 @@ export default function AdminAnnotate() {
                     <p>{t('annotate.subtitle')}</p>
                 </Header>
 
-                {!page.props.openAnnotation && <EditingPicker jobId={page.props.jobId} jobName={page.props.jobName} jobStage={page.props.jobStage} initialView={page.props.view} />}
+                {!page.props.openAnnotation && <EditingPicker jobId={page.props.jobId} jobName={page.props.jobName} jobStage={page.props.jobStage} initialView={page.props.view} preselect={page.props.preselect} />}
 
                 {page.props.openAnnotation && selectedId !== null && (
                     <EditingBanner>

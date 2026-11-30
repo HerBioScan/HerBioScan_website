@@ -533,11 +533,14 @@ export function EditingPicker({
     jobName,
     jobStage,
     initialView,
+    preselect,
 }: {
     jobId?: string | null;
     jobName?: string | null;
     jobStage?: keyof typeof JOB_STAGE_KEY | null;
     initialView?: 'catalogue' | 'pending';
+    /** Open on this species with this sheet already selected (the plant detail page's Edit button). */
+    preselect?: (SpeciesOption & { sheet_id: number }) | null;
 }) {
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
@@ -631,7 +634,7 @@ export function EditingPicker({
             .catch(() => setFailed(true));
     };
 
-    const pick = (option: SpeciesOption) => {
+    const pick = (option: SpeciesOption, selectSheetId?: number) => {
         setOpen(false);
         setSpecies(option);
         setQuery(option.scientific_name);
@@ -641,10 +644,19 @@ export function EditingPicker({
             .then((list) => {
                 setSheets(list);
                 setFailed(false);
-                if (list.length === 1) setSelected(list[0]);
+                const wanted = selectSheetId !== undefined ? list.find((s) => s.sheet_id === selectSheetId) : undefined;
+                if (wanted) setSelected(wanted);
+                else if (list.length === 1) setSelected(list[0]);
             })
             .catch(() => setFailed(true));
     };
+
+    // Opened from a plant's detail page: go straight to its species with that sheet selected.
+    useEffect(() => {
+        if (!preselect) return;
+        pick({ plant_id: preselect.plant_id, scientific_name: preselect.scientific_name, sheets_count: preselect.sheets_count }, preselect.sheet_id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const clear = () => {
         setQuery('');

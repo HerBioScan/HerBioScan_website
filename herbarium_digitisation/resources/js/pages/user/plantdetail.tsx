@@ -755,7 +755,7 @@ export default function PlantDetails() {
                             </h2>
                             {plant.sheet_id && (
                                 <div style={{ display: 'flex', gap: '0.6rem' }}>
-                                    <Link href={withFrom(`/manual-annotation?sheet_id=${plant.sheet_id}`)}>
+                                    <Link href={withFrom(`/manual-annotation?select_sheet=${plant.sheet_id}`)}>
                                         <PrimaryButton
                                             type="button"
                                             style={{

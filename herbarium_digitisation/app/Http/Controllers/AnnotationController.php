@@ -46,6 +46,13 @@ class AnnotationController extends Controller
             ? ExtractJob::query()->visibleTo($user)->where('external_job_id', $jobId)
                 ->selectRaw('job_name, ('.DigitisationController::JOB_CATEGORY_SQL.') as stage')->first()
             : null;
+        // ?select_sheet= (the plant detail page's Edit button): open the picker on that sheet's species
+        // with the sheet already selected, so the user chooses metadata editing or segmentation review.
+        $selectSheetId = $request->integer('select_sheet') ?: null;
+        $selectSheet = $selectSheetId !== null ? HerbariumSheets::find($selectSheetId) : null;
+        $selectSpecies = $selectSheet?->plant_id !== null
+            ? PlantSpecies::query()->withCount(['sheets as sheets_count'])->find($selectSheet->plant_id)
+            : null;
 
         return Inertia::render('user/annotate', [
             'openAnnotation' => match (true) {
@@ -58,6 +65,12 @@ class AnnotationController extends Controller
             'view' => $request->query('view') === 'pending' ? 'pending' : 'catalogue',
             'jobName' => $job?->job_name,
             'jobStage' => $job?->stage,
+            'preselect' => $selectSpecies ? [
+                'sheet_id' => $selectSheet->sheet_id,
+                'plant_id' => $selectSpecies->plant_id,
+                'scientific_name' => $selectSpecies->scientific_name,
+                'sheets_count' => (int) $selectSpecies->sheets_count,
+            ] : null,
         ]);
     }
 

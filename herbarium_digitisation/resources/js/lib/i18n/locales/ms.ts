@@ -49,6 +49,8 @@ export const ms: Dictionary = {
         identificationGroup: 'Kenal Pasti',
         digitisationGroup: 'Digitalkan',
         notifications: 'Notifikasi',
+        lightMode: 'Tukar ke mod cerah',
+        darkMode: 'Tukar ke mod gelap',
         profile: 'Profil',
         register: 'Daftar',
         platform: 'Platform',

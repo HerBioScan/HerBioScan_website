@@ -49,6 +49,8 @@ export const zh: Dictionary = {
         identificationGroup: '识别',
         digitisationGroup: '数字化',
         notifications: '通知',
+        lightMode: '切换到浅色模式',
+        darkMode: '切换到深色模式',
         profile: '个人资料',
         register: '注册',
         platform: '平台',
