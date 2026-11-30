@@ -2436,7 +2436,7 @@ export default function Digitisation1() {
                     leafStartedAtRef.current > 0 &&
                     now - leafStartedAtRef.current > STALL_TIMEOUT_MS
                 ) {
-                    newStalled.push('HerbaScan');
+                    newStalled.push(t('ocrResults.herbascanLabel'));
                 }
 
                 if (newStalled.length > 0) {
