@@ -164,24 +164,26 @@ export const ms: Dictionary = {
         about: {
             overview: {
                 title: 'Gambaran Keseluruhan Projek',
-                body: 'Pendigitan Automatik dan Pengekstrakan Maklumat daripada Spesimen Herbarium adalah projek yang dibangunkan dengan kerjasama Neuon Ai. Projek ini bertujuan untuk mendigitalkan spesimen herbarium dengan menukarkan rekod tumbuhan fizikal kepada data digital yang boleh diakses. Dengan mengekstrak secara automatik maklumat penting seperti nama spesies, tarikh pengumpulan dan lokasi pengumpulan daripada imej spesimen, sistem ini membantu memelihara dan menguruskan rekod botani dengan lebih cekap. Projek ini menyokong penyelidikan biodiversiti, usaha pemuliharaan dan tujuan pendidikan dengan menambah baik akses kepada data herbarium di Sarawak.',
+                body: 'HerbaScan ialah platform pendigitan herbarium yang dibangunkan dengan kerjasama Neuon AI. Platform ini menukarkan helaian spesimen kepada rekod yang boleh dicari: ia menyemak kualiti imej, membetulkan warna, membaca butiran label seperti nama spesies, pengumpul, tarikh dan lokasi, serta mensegmen dan mengukur daun pada setiap helaian. Pengguna boleh menyemak dan membetulkan hasilnya. Platform ini menyokong penyelidikan biodiversiti, pemuliharaan dan pendidikan dengan menambah baik akses kepada data herbarium di Sarawak.',
             },
             initiative: {
                 title: 'Tentang Inisiatif Ini',
-                body1: 'Platform ini menggabungkan sistem Pengecaman Aksara Optik (OCR) yang dilatih khas serta aliran kerja penghuraian automatik untuk mengendalikan label yang padat dengan lancar. Disokong oleh pemodelan penglihatan komputer rentas domain yang terkini, ia menghubungkan penyelidikan lapangan semasa secara terus dengan helaian herbarium yang telah dikatalogkan bagi memperkemas aliran kerja biodiversiti.',
-                body2: 'Dengan menjadikan koleksi lama terbuka sepenuhnya dan boleh dicari, sistem ini mempercepatkan hasil saintifik untuk pakar taksonomi global, kumpulan pemuliharaan serantau, dan pendidik ekologi yang komited memetakan serta menjejaki taburan hutan yang kritikal.',
+                body1: 'Pendigitan menggabungkan OCR dengan model bahasa untuk menukarkan label kepada medan berstruktur, manakala model penglihatan komputer menggariskan setiap daun dan mengukur luas, perimeter serta bentuknya menggunakan skala pada helaian. Model pengecaman yang berasingan memadankan foto lapangan dengan spesies yang diketahui.',
+                body2: 'Rekod yang terhasil menyokong katalog spesies dengan perbandingan daun merentas wilayah, spesies dan tempoh pengumpulan, peta lokasi spesimen, model taburan spesies di bawah senario iklim semasa dan masa hadapan, serta analitik koleksi.',
             },
             metadata: {
                 title: 'Metadata Projek',
                 collaborationPartner: 'Rakan Kerjasama',
                 corePipelineFocus: 'Fokus Aliran Kerja Teras',
-                corePipelineFocusValue: 'Penglihatan Mesin & Pengekstrakan Teks',
+                corePipelineFocusValue: 'Pendigitan Spesimen & Pengukuran Daun',
                 targetRegion: 'Rantau Sasaran',
                 targetRegionValue: 'Sarawak, Borneo Malaysia',
                 systemModules: 'Modul Sistem',
-                moduleLabelParsing: 'Enjin Penghuraian Label (OCR)',
-                moduleCrossDomain: 'Pengecaman Rentas Domain',
-                moduleHerbascan: 'Analisis HerbaScan',
+                moduleLabelParsing: 'Pembacaan Label (OCR + LLM)',
+                moduleCrossDomain: 'Pengecaman Tumbuhan',
+                moduleHerbascan: 'Pengukuran Daun HerbaScan',
+                moduleCatalogue: 'Katalog & Perbandingan Spesies',
+                moduleDistribution: 'Peta & Pemodelan Taburan',
             },
         },
         serviceStatus: {

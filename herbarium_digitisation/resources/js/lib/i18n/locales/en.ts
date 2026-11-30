@@ -162,24 +162,26 @@ export const en = {
         about: {
             overview: {
                 title: 'Project Overview',
-                body: 'Automated Digitisation and Information Extraction from Herbarium Specimens is a project developed in collaboration with the Neuon Ai. The project aims to digitise herbarium specimens by converting physical plant records into accessible digital data. By automatically extracting important information such as species names, collection dates, and collection locations from specimen images, the system helps preserve and manage botanical records more efficiently. The project supports biodiversity research, conservation efforts, and educational purposes by improving access to herbarium data in Sarawak.',
+                body: 'HerbaScan is a herbarium digitisation platform developed in collaboration with Neuon AI. It turns specimen sheets into searchable records: it checks image quality, corrects colour, reads label details such as species name, collector, date and locality, and segments and measures the leaves on each sheet. Users can review and correct the results. The platform supports biodiversity research, conservation and education by improving access to herbarium data in Sarawak.',
             },
             initiative: {
                 title: 'About the Initiative',
-                body1: 'The platform integrates custom-trained Optical Character Recognition (OCR) systems and automated parsing workflows to handle dense labels smoothly. Backed by cutting-edge cross-domain computer vision modelling, it links contemporary field research directly with catalogued herbarium sheets to streamline biodiversity workflows.',
-                body2: 'By rendering legacy collections fully open and searchable, the system accelerates scientific output for global taxonomists, regional conservation groups, and ecological educators dedicated to mapping and tracking critical forest distributions.',
+                body1: 'Digitisation combines OCR with a language model to turn labels into structured fields, while computer vision models outline each leaf and measure its area, perimeter and shape using the scale on the sheet. A separate identification model matches field photographs against known species.',
+                body2: 'The resulting records feed a species catalogue with leaf comparisons across regions, species and collection periods, maps of specimen locations, species distribution models under current and future climate scenarios, and collection analytics.',
             },
             metadata: {
                 title: 'Project Metadata',
                 collaborationPartner: 'Collaboration Partner',
                 corePipelineFocus: 'Core Pipeline Focus',
-                corePipelineFocusValue: 'Machine Vision & Text Extraction',
+                corePipelineFocusValue: 'Specimen Digitisation & Leaf Measurement',
                 targetRegion: 'Target Region',
                 targetRegionValue: 'Sarawak, Malaysian Borneo',
                 systemModules: 'System Modules',
-                moduleLabelParsing: 'Label Parsing Engine (OCR)',
-                moduleCrossDomain: 'Cross-Domain Identification',
-                moduleHerbascan: 'Herbascan Analysis',
+                moduleLabelParsing: 'Label Reading (OCR + LLM)',
+                moduleCrossDomain: 'Plant Identification',
+                moduleHerbascan: 'HerbaScan Leaf Measurement',
+                moduleCatalogue: 'Species Catalogue & Comparison',
+                moduleDistribution: 'Maps & Distribution Modelling',
             },
         },
         serviceStatus: {

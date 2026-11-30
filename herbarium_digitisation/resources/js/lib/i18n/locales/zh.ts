@@ -164,24 +164,26 @@ export const zh: Dictionary = {
         about: {
             overview: {
                 title: '项目概述',
-                body: '"植物标本自动数字化与信息提取"是与 Neuon Ai 合作开发的项目。该项目旨在通过将实体植物记录转换为可访问的数字数据，实现植物标本的数字化。系统通过自动从标本图像中提取物种名称、采集日期和采集地点等重要信息，帮助更高效地保存和管理植物学记录。该项目通过改善砂拉越标本数据的获取途径，支持生物多样性研究、保育工作及教育用途。',
+                body: 'HerbaScan 是与 Neuon AI 合作开发的植物标本数字化平台。它将标本页转换为可检索的记录：检查图像质量、校正色彩，读取物种名称、采集人、采集日期和采集地点等标签信息，并分割和测量每张标本页上的叶片。用户可以审核并修正结果。该平台通过改善砂拉越标本数据的获取途径，支持生物多样性研究、保育工作及教育用途。',
             },
             initiative: {
                 title: '关于本倡议',
-                body1: '该平台整合了自主训练的光学字符识别（OCR）系统与自动化解析流程，可流畅处理密集的标签信息。凭借领先的跨领域计算机视觉建模技术，它将当代野外研究与已编目的标本馆样本直接关联，从而简化生物多样性工作流程。',
-                body2: '通过将旧有馆藏完全开放并可供检索，该系统为全球分类学家、区域保育团体及致力于绘制和追踪关键森林分布的生态教育工作者加速了科研成果的产出。',
+                body1: '数字化流程结合 OCR 与语言模型，将标签内容转换为结构化字段；计算机视觉模型则勾勒每片叶子的轮廓，并依据标本页上的比例尺测量其面积、周长和形状。另有独立的识别模型将野外照片与已知物种进行匹配。',
+                body2: '生成的记录用于支持物种目录（可按地区、物种和采集时期比较叶片）、标本分布地图、当前与未来气候情景下的物种分布模型，以及馆藏数据分析。',
             },
             metadata: {
                 title: '项目元数据',
                 collaborationPartner: '合作伙伴',
                 corePipelineFocus: '核心流程重点',
-                corePipelineFocusValue: '机器视觉与文字提取',
+                corePipelineFocusValue: '标本数字化与叶片测量',
                 targetRegion: '目标区域',
                 targetRegionValue: '砂拉越，马来西亚婆罗洲',
                 systemModules: '系统模块',
-                moduleLabelParsing: '标签解析引擎（OCR）',
-                moduleCrossDomain: '跨领域物种识别',
-                moduleHerbascan: '植物扫描分析',
+                moduleLabelParsing: '标签读取（OCR + LLM）',
+                moduleCrossDomain: '植物识别',
+                moduleHerbascan: 'HerbaScan 叶片测量',
+                moduleCatalogue: '物种目录与比较',
+                moduleDistribution: '地图与分布建模',
             },
         },
         serviceStatus: {

@@ -967,6 +967,10 @@ export default function Home() {
                                 )}
                                 <br />•{' '}
                                 {t('dashboard.about.metadata.moduleHerbascan')}
+                                <br />•{' '}
+                                {t('dashboard.about.metadata.moduleCatalogue')}
+                                <br />•{' '}
+                                {t('dashboard.about.metadata.moduleDistribution')}
                             </span>
                         </MetaGridItem>
                     </AboutSidePanel>
