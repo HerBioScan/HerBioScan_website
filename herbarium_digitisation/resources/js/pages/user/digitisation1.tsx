@@ -379,6 +379,8 @@ const PreviewCard = styled.div`
     padding: 1.5rem;
     position: relative;
     display: flex;
+    flex-direction: column;
+    gap: 1rem;
     align-self: flex-start;
 `;
 
@@ -439,13 +441,10 @@ const ZoomControls = styled.div`
 `;
 
 const ViewControls = styled.div`
-    position: absolute;
-    top: 1rem;
-    right: 1rem;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.5rem;
-    z-index: 20;
 `;
 
 const AccentToggleGroup = styled(ToggleGroup)`
@@ -3262,41 +3261,6 @@ export default function Digitisation1() {
                                                 <Scan size={14} />
                                             </ResetZoomButton>
                                         </ZoomControls>
-                                        {hasCorrectedImage ? (
-                                            <ViewControls>
-                                                <AccentToggleGroup
-                                                    type="single"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    value={imageView}
-                                                    onValueChange={(value) => {
-                                                        if (value) {
-                                                            setImageView(
-                                                                value as
-                                                                    | 'original'
-                                                                    | 'corrected',
-                                                            );
-                                                        }
-                                                    }}
-                                                >
-                                                    <ToggleGroupItem value="original">
-                                                        {t('ocrResults.viewOriginal')}
-                                                    </ToggleGroupItem>
-                                                    <ToggleGroupItem value="corrected">
-                                                        {t('ocrResults.viewCorrected')}
-                                                    </ToggleGroupItem>
-                                                </AccentToggleGroup>
-                                                <CompareButton
-                                                    type="button"
-                                                    onClick={() => setIsCompareOpen(true)}
-                                                    title={t('ocrResults.compareAria')}
-                                                    aria-label={t('ocrResults.compareAria')}
-                                                >
-                                                    <Columns2 size={14} />
-                                                    {t('ocrResults.compare')}
-                                                </CompareButton>
-                                            </ViewControls>
-                                        ) : null}
                                         <StageImage
                                             src={displayedImageUrl}
                                             alt={selectedCard.original_filename}
@@ -3325,6 +3289,41 @@ export default function Digitisation1() {
                                     </PlaceholderText>
                                 )}
                             </ImageStage>
+                            {selectedCard?.preview_url && hasCorrectedImage ? (
+                                <ViewControls>
+                                    <AccentToggleGroup
+                                        type="single"
+                                        variant="outline"
+                                        size="sm"
+                                        value={imageView}
+                                        onValueChange={(value) => {
+                                            if (value) {
+                                                setImageView(
+                                                    value as
+                                                        | 'original'
+                                                        | 'corrected',
+                                                );
+                                            }
+                                        }}
+                                    >
+                                        <ToggleGroupItem value="original">
+                                            {t('ocrResults.viewOriginal')}
+                                        </ToggleGroupItem>
+                                        <ToggleGroupItem value="corrected">
+                                            {t('ocrResults.viewCorrected')}
+                                        </ToggleGroupItem>
+                                    </AccentToggleGroup>
+                                    <CompareButton
+                                        type="button"
+                                        onClick={() => setIsCompareOpen(true)}
+                                        title={t('ocrResults.compareAria')}
+                                        aria-label={t('ocrResults.compareAria')}
+                                    >
+                                        <Columns2 size={14} />
+                                        {t('ocrResults.compare')}
+                                    </CompareButton>
+                                </ViewControls>
+                            ) : null}
                         </PreviewCard>
 
                         <DetailsSidebar>
