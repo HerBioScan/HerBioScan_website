@@ -55,6 +55,21 @@ it('seeds every GBIF sheet of the figure species on top of the selected 500, onc
     }
     // the 500 selected sheets of other species are still there
     expect(HerbariumSheets::count())->toBeGreaterThan(500);
+
+    // every image found afterwards sits on exactly one sheet
+    $images = FigureSpeciesSheetsSeeder::foundImages();
+    expect(HerbariumSheets::whereIn('sheet_image_path', $images)->distinct()->count('sheet_image_path'))->toBe(count($images))
+        ->and(HerbariumSheets::whereIn('sheet_image_path', $images)->count())->toBe(count($images));
+
+    // a database seeded before the images were found gets them on the next run, with no new sheets
+    $total = HerbariumSheets::count();
+    $imageless = HerbariumSheets::whereNull('sheet_image_path')->count();
+    HerbariumSheets::whereIn('sheet_image_path', $images)->update(['sheet_image_path' => null]);
+    $this->seed(FigureSpeciesSheetsSeeder::class);
+
+    expect(HerbariumSheets::count())->toBe($total)
+        ->and(HerbariumSheets::whereNull('sheet_image_path')->count())->toBe($imageless)
+        ->and(HerbariumSheets::whereIn('sheet_image_path', $images)->count())->toBe(count($images));
 });
 
 it('recomputes the approximate flag of every sheet (shared and near a centroid), and again changes nothing', function () {
