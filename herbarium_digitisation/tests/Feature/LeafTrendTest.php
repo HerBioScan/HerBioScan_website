@@ -116,6 +116,21 @@ it('has no split with fewer than two collection years', function () {
     expect(trend('', $this->plant))->toMatchArray(['split' => null, 'periods' => [], 'change' => null]);
 });
 
+it('skips missing areas and perimeters instead of averaging them as zero', function () {
+    trSheet($this->plant, [['area' => 20], ['area' => 30], ['area' => 99]], '1930-01-01');
+    trSheet($this->plant, [['area' => 40]], '2020-01-01');
+    trSheet($this->plant, [['area' => 77]], '2021-01-01'); // no area at all: not a point
+    PlantMeasurement::whereIn('area', [99, 77])->update(['area' => null]);
+    PlantMeasurement::whereIn('area', [30, 40])->update(['perimeter' => null]);
+
+    $t = trend('', $this->plant);
+
+    expect($t['sheets'])->toHaveCount(2)
+        ->and($t['sheets'][0])->toMatchArray(['leaves' => 2, 'avg_area' => 25.0, 'avg_perimeter' => 40.0])
+        ->and($t['sheets'][1]['avg_perimeter'])->toBeNull()
+        ->and($t['periods'][1]['avg_area'])->toEqual(40);
+});
+
 it('keeps only reviewed leaves with verified=1', function () {
     trSheet($this->plant, [['area' => 10, 'status' => 'pending'], ['area' => 20]], '1930-01-01');
     trSheet($this->plant, [['area' => 30, 'status' => 'edited']], '2020-01-01');

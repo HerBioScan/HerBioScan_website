@@ -480,11 +480,13 @@ class SpeciesController extends Controller
      */
     private function leafTrend(Request $request, int $plantId, bool $verified): array
     {
-        $measured = $this->measurements->leavesForPlant($plantId, $verified)->whereNotNull('measurement_id');
+        // a leaf without an area (unmeasured, or an empty value) is left out, never counted as 0
+        $measured = $this->measurements->leavesForPlant($plantId, $verified)->whereNotNull('area');
         $dated = $measured->filter(fn ($leaf) => $leaf->collection_date !== null);
 
         $sheets = $dated->groupBy('sheet_id')->map(function ($leaves) {
             $collected = Carbon::parse($leaves->first()->collection_date);
+            $perimeter = $leaves->avg('perimeter'); // skips nulls; null when none has one
 
             return [
                 'sheet_id' => (int) $leaves->first()->sheet_id,
@@ -493,7 +495,7 @@ class SpeciesController extends Controller
                 'leaves' => $leaves->count(),
                 'exact_area' => $leaves->avg(fn ($leaf) => (float) $leaf->area), // unrounded, for the period averages
                 'avg_area' => round($leaves->avg(fn ($leaf) => (float) $leaf->area), 2),
-                'avg_perimeter' => round($leaves->avg(fn ($leaf) => (float) $leaf->perimeter), 2),
+                'avg_perimeter' => $perimeter === null ? null : round($perimeter, 2),
             ];
         })->sortBy([['collected', 'asc'], ['sheet_id', 'asc']])->values();
         $years = $sheets->pluck('year')->unique()->sort()->values();

@@ -26,7 +26,7 @@ export interface TrendSheet {
     year: number;
     leaves: number;
     avg_area: number;
-    avg_perimeter: number;
+    avg_perimeter: number | null;
 }
 
 export interface LeafTrendData {
@@ -527,7 +527,7 @@ export function LeafTrend({ data }: { data: LeafTrendData }) {
                                 >
                                     <td>{sheet.collected}</td>
                                     <td>{sheet.avg_area}</td>
-                                    <td>{sheet.avg_perimeter}</td>
+                                    <td>{sheet.avg_perimeter ?? '—'}</td>
                                     <td>{sheet.leaves}</td>
                                 </tr>
                             ))}
