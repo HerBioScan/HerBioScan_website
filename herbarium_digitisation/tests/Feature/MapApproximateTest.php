@@ -72,6 +72,26 @@ it('seeds every GBIF sheet of the figure species on top of the selected 500, onc
         ->and(HerbariumSheets::whereIn('sheet_image_path', $images)->count())->toBe(count($images));
 });
 
+it('points a figure sheet at its stored image when the mapping lists its URL', function () {
+    foreach (['plant_species' => 'plant_id', 'institutions' => 'institution_id'] as $table => $key) {
+        DB::statement("select setval(pg_get_serial_sequence('{$table}', '{$key}'), 1, false)");
+    }
+    $url = head(FigureSpeciesSheetsSeeder::foundImages());
+    // the mapping file is local and not in git: stand in for it
+    $map = new ReflectionProperty(HerbariumSheetsSeeder::class, 'bucketImageMap');
+    $before = $map->getValue();
+    $map->setValue(null, ['sheet' => [$url => 'stored.jpg'], 'photo' => []]);
+
+    try {
+        $this->seed([InstitutionsSeeder::class, PlantSpeciesSeeder::class, FigureSpeciesSheetsSeeder::class]);
+    } finally {
+        $map->setValue(null, $before);
+    }
+
+    expect(HerbariumSheets::whereNotNull('sheet_original_path')->pluck('sheet_original_path', 'sheet_image_path')->all())
+        ->toBe([$url => 'herbarium-sheets/originals/stored.jpg']);
+});
+
 it('recomputes the approximate flag of every sheet (shared and near a centroid), and again changes nothing', function () {
     $fallback = HerbariumSheets::create(['locality' => 'a', 'latitude' => 5.581778, 'longitude' => 117.179279, 'coordinates_approximate' => false]); // the Sabah fallback, flagged wrongly off
     $lambir = HerbariumSheets::create(['locality' => 'b', 'latitude' => 3.956248, 'longitude' => 113.853525, 'coordinates_approximate' => true]);    // shared but a real place, flagged wrongly on

@@ -32,6 +32,20 @@ class FigureSpeciesSheetsSeeder extends HerbariumSheetsSeeder
 
         $this->insertMissing($sheets, $images);
         $this->addImages($sheets, $images);
+        $this->linkStoredCopies();
+    }
+
+    /** A sheet whose image URL is in seeder_image_mapping.csv uses the stored copy, as the 500 sheets do. */
+    private function linkStoredCopies(): void
+    {
+        $sheets = HerbariumSheets::whereIn('scientific_name', self::SPECIES)
+            ->whereNotNull('sheet_image_path')->whereNull('sheet_original_path')->get(['sheet_id', 'sheet_image_path']);
+
+        foreach ($sheets as $sheet) {
+            if ($path = $this->bucketOriginalPath('sheet', $sheet->sheet_image_path)) {
+                $sheet->update(['sheet_original_path' => $path]);
+            }
+        }
     }
 
     /** @return array<int, string> sheet_id in the JSON => image URL */
