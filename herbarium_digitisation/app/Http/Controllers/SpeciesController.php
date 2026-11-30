@@ -32,6 +32,9 @@ class SpeciesController extends Controller
         private PlantMeasurementAggregationService $measurements,
     ) {}
 
+    /** Sorts sheets that have no image at all after those that have one (false before true). */
+    private const NO_IMAGE_SQL = '(COALESCE(sheet_thumbnail_path, sheet_original_path, sheet_image_path) IS NULL)';
+
     public function index(Request $request)
     {
         $tab = $request->query('tab') === 'specimens' ? 'specimens' : 'species';
@@ -171,6 +174,7 @@ class SpeciesController extends Controller
 
         $sheets = $query
             ->select('sheet_id', 'plant_id', 'scientific_name', 'collector_name', 'locality', 'country', 'collection_date', 'sheet_thumbnail_path', 'sheet_original_path', 'sheet_image_path')
+            ->orderByRaw(self::NO_IMAGE_SQL)
             ->orderByRaw('collection_date DESC NULLS LAST')
             ->orderByDesc('sheet_id')
             ->limit($limit)
@@ -289,20 +293,26 @@ class SpeciesController extends Controller
             $query->whereIn('sheet_id', $passingIds);
         }
 
-        $query->orderByDesc('created_at')->orderByDesc('sheet_id');
+        $query->orderByRaw(self::NO_IMAGE_SQL)->orderByDesc('created_at')->orderByDesc('sheet_id');
 
         // Jump straight to the page containing the just-saved specimen (the
         // annotation editor redirects here with ?highlight=<sheet_id>) instead
         // of landing on page 1 of an unrelated list.
         if ($highlightSheetId && ! $request->filled('page')) {
-            $target = HerbariumSheets::query()->find($highlightSheetId, ['sheet_id', 'created_at']);
+            $target = HerbariumSheets::query()
+                ->selectRaw('sheet_id, created_at, '.self::NO_IMAGE_SQL.' as no_image')
+                ->find($highlightSheetId);
 
             if ($target) {
-                $countBefore = (clone $query)->where(function ($w) use ($target) {
-                    $w->where('created_at', '>', $target->created_at)
-                        ->orWhere(function ($w2) use ($target) {
-                            $w2->where('created_at', $target->created_at)
-                                ->where('sheet_id', '>', $target->sheet_id);
+                // the sheets listed before the target, in the order above
+                $noImage = $target->no_image ? 'true' : 'false';
+                $countBefore = (clone $query)->where(function ($w) use ($target, $noImage) {
+                    $w->whereRaw(self::NO_IMAGE_SQL." < {$noImage}")
+                        ->orWhere(function ($same) use ($target, $noImage) {
+                            $same->whereRaw(self::NO_IMAGE_SQL." = {$noImage}")->where(function ($newer) use ($target) {
+                                $newer->where('created_at', '>', $target->created_at)
+                                    ->orWhere(fn ($tie) => $tie->where('created_at', $target->created_at)->where('sheet_id', '>', $target->sheet_id));
+                            });
                         });
                 })->count();
 
@@ -321,6 +331,7 @@ class SpeciesController extends Controller
             'collection_date',
             'sheet_thumbnail_path',
             'sheet_original_path',
+            'sheet_image_path',
             'source_image_id',
             'created_at',
             'last_annotated_at',
@@ -354,7 +365,11 @@ class SpeciesController extends Controller
                 'locality' => $sheet->locality,
                 'country' => $sheet->country,
                 'collection_date' => $sheet->collection_date?->toIso8601String(),
-                'thumbnail_url' => $sheet->sheet_thumbnail_path ? $this->signedUrl($sheet->sheet_thumbnail_path) : null,
+                'thumbnail_url' => $sheet->sheet_thumbnail_path
+                    ? $this->signedUrl($sheet->sheet_thumbnail_path)
+                    : ($sheet->sheet_original_path
+                        ? $this->signedUrl($sheet->sheet_original_path)
+                        : $sheet->sheet_image_path),
                 'created_at' => $sheet->created_at?->toIso8601String(),
                 'uploaded_by_user_id' => $uploader?->user_id,
                 'uploaded_by_name' => $uploader?->name,
@@ -390,6 +405,7 @@ class SpeciesController extends Controller
             // free-text institution_name, and must still be listed
             ->leftJoin('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
             ->where('herbarium_sheets.plant_id', $plant->plant_id)
+            ->orderByRaw(self::NO_IMAGE_SQL)
             ->orderByDesc('herbarium_sheets.collection_date')
             ->select([
                 'herbarium_sheets.sheet_id',

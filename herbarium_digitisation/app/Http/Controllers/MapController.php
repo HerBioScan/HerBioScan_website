@@ -28,6 +28,8 @@ class MapController extends Controller
             'coordinates_approximate',
             'collection_date',
             'sheet_thumbnail_path',
+            'sheet_original_path',
+            'sheet_image_path',
         ])
             ->whereNotNull('latitude')
             ->whereNotNull('longitude')
@@ -58,7 +60,9 @@ class MapController extends Controller
                 'full_date' => $sheet->collection_date ? Carbon::parse($sheet->collection_date)->format('d M Y') : 'N/A',
                 'image' => $sheet->sheet_thumbnail_path
                     ? $this->signedUrl($sheet->sheet_thumbnail_path)
-                    : null,
+                    : ($sheet->sheet_original_path
+                        ? $this->signedUrl($sheet->sheet_original_path)
+                        : $sheet->sheet_image_path),
             ];
         });
 
