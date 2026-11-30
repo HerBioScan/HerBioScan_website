@@ -5,6 +5,10 @@
 #   -SkipOcr           Skip GLM-OCR pipeline (port 8002) - requires GPU
 #   -SkipHerbascan     Skip Herbascan (port 9000)
 #   -SkipSeaweed       Skip SeaweedFS object storage (ports 8333/8888/9333)
+#   -SkipLaravel       Skip starting `php artisan serve` for the Laravel backend - use this
+#                       if Apache/XAMPP is already serving port 8000 instead (artisan serve
+#                       is single-worker only on Windows; Apache+mod_php gives real concurrency).
+#                       Start/stop Apache yourself via the XAMPP Control Panel.
 #   -Redis             Start the Docker redis container too (opt-in - skipped by default). Only
 #                       useful if SESSION_DRIVER/CACHE_STORE/QUEUE_CONNECTION=redis in .env
 #                       (set that up with dev-quickstart.ps1 -Redis). If Docker isn't running or
@@ -20,6 +24,7 @@ param(
     [switch]$SkipOcr,
     [switch]$SkipHerbascan,
     [switch]$SkipSeaweed,
+    [switch]$SkipLaravel,
     [switch]$Redis,
     [switch]$UsePostgresDocker,
     [string]$HerbascanPath = "D:/Github/Herbascan",
@@ -88,10 +93,14 @@ if ($Redis) {
 }
 
 # 1. Laravel backend
-Write-Host "[1/10] Laravel backend (port 8000)" -ForegroundColor Yellow
-Start-Service -Name "Laravel" `
-    -WorkDir "$Root\herbarium_digitisation" `
-    -Command "php artisan serve --host 0.0.0.0 --port 8000"
+if (-not $SkipLaravel) {
+    Write-Host "[1/10] Laravel backend (port 8000)" -ForegroundColor Yellow
+    Start-Service -Name "Laravel" `
+        -WorkDir "$Root\herbarium_digitisation" `
+        -Command "php artisan serve --host 0.0.0.0 --port 8000"
+} else {
+    Write-Host "[1/10] Laravel backend skipped (-SkipLaravel) - make sure Apache is running on port 8000" -ForegroundColor DarkGray
+}
 
 # 2. Vite / React frontend
 Write-Host "[2/10] Vite + React frontend (port 5173)" -ForegroundColor Yellow

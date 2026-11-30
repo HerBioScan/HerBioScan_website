@@ -180,6 +180,54 @@ powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 
 Done: `http://localhost:8000`, login `test@example.com` / `1234` (or `admin123@gmail.com` / `Admin123!`).
 
+## Optional: serve the Laravel backend through Apache/XAMPP instead of `artisan serve`
+
+`php artisan serve` (step 11's Laravel window) is single-worker only on Windows —
+`PHP_CLI_SERVER_WORKERS` is a no-op here because PHP's built-in server needs POSIX
+`fork()`, which Windows PHP builds don't have (confirmed empirically: workers=1 vs
+workers=2 gave identical per-request latency). Under any real concurrent load this
+is the bottleneck, not the database or the microservices. There's no native fix for
+`artisan serve` itself — only Apache/PHP-FPM or Docker (Linux, where `fork()` exists)
+give real concurrency on this machine.
+
+These two edits live in `C:\xampp\apache\conf\...`, **outside this repo** — they
+can't be committed, so redo them by hand on each machine that wants this setup:
+
+1. In `C:\xampp\apache\conf\httpd.conf`, add a second `Listen` line next to the
+   existing `Listen 80`:
+   ```
+   Listen 8000
+   ```
+2. In `C:\xampp\apache\conf\extra\httpd-vhosts.conf`, add a vhost bound to that
+   port, pointed at this project's `public/` folder. No `ServerName` on purpose —
+   as the only vhost on :8000 it catches every request to that port regardless of
+   `Host` header, which matters because the IQC/CC/OCR microservices' callback URLs
+   point at a bare IP (`http://<LAN-IP>:8000/api/internal/...`), not a hostname:
+   ```apache
+   <VirtualHost *:8000>
+       DocumentRoot "C:/xampp/htdocs/COS40005_Computing_Technology_Project_A/herbarium_digitisation/public"
+       <Directory "C:/xampp/htdocs/COS40005_Computing_Technology_Project_A/herbarium_digitisation/public">
+           Options Indexes FollowSymLinks
+           AllowOverride All
+           Require all granted
+       </Directory>
+       ErrorLog "logs/herbarium-8000-error.log"
+       CustomLog "logs/herbarium-8000-access.log" common
+   </VirtualHost>
+   ```
+3. `"C:/xampp/apache/bin/httpd.exe" -t` to check syntax, then start Apache from the
+   XAMPP Control Panel (there's no Windows service here — it only runs via that GUI).
+4. Run `start-dev.ps1 -SkipLaravel` instead of plain `start-dev.ps1` — this skips
+   launching `artisan serve` (which would otherwise fight Apache for port 8000) and
+   starts everything else (Vite, both queue workers, Reverb, scheduler, SeaweedFS,
+   the Python microservices) exactly as before. `APP_URL` and the microservices'
+   callback URLs stay untouched, since Apache answers on the same `IP:8000` that
+   `artisan serve` used to.
+
+Verify with `curl http://<LAN-IP>:8000/up` — should return `200` — and that a real
+IQC/CC/OCR job's callback actually lands (check `storage/logs/laravel.log` for the
+`/api/internal/.../jobs` hit).
+
 HerbaScan (leaf/plant measurements) and the SDM pipeline (species distribution maps)
 are never set up by this doc or by `dev-quickstart.ps1` — both are heavier, GPU-bound,
 and not different between Docker and native. Use
