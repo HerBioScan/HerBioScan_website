@@ -163,7 +163,7 @@ if ($Status) {
     if (Test-Path $LaravelEnv) {
         $checks = @(
             'APP_KEY', 'HERBASCAN_CALLBACK_TOKEN', 'HERBASCAN_API_KEY', 'IQC_CALLBACK_TOKEN',
-            'CC_CALLBACK_TOKEN', 'OCR_CALLBACK_TOKEN', 'IDENTIFICATION_API_KEY',
+            'CC_CALLBACK_TOKEN', 'OCR_CALLBACK_TOKEN', 'OCR_API_KEY', 'IDENTIFICATION_API_KEY',
             'REVERB_APP_ID', 'REVERB_APP_KEY', 'REVERB_APP_SECRET'
         )
         foreach ($k in $checks) {
@@ -297,7 +297,7 @@ $herbascanToken = Get-EnvValue -Path $LaravelEnv -Key 'HERBASCAN_CALLBACK_TOKEN'
 if ($herbascanToken) {
     Write-Host "  Skip (already set): callback/Reverb tokens" -ForegroundColor DarkGray
 } else {
-    $tokenPhp = "echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'HERBASCAN_API_KEY='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32)), 'REVERB_APP_ID='.random_int(100000, 999999), 'REVERB_APP_KEY='.bin2hex(random_bytes(20)), 'REVERB_APP_SECRET='.bin2hex(random_bytes(20))]);"
+    $tokenPhp = "echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'HERBASCAN_API_KEY='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_API_KEY='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32)), 'REVERB_APP_ID='.random_int(100000, 999999), 'REVERB_APP_KEY='.bin2hex(random_bytes(20)), 'REVERB_APP_SECRET='.bin2hex(random_bytes(20))]);"
     $tokenOutput = docker compose run --rm --no-deps -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp app php artisan tinker --execute="$tokenPhp"
     Stop-OnFailure "docker compose run app php artisan tinker (token generation)"
     $tokens = @{}
@@ -314,6 +314,7 @@ if ($herbascanToken) {
         'IQC_CALLBACK_TOKEN'       = 'image_quality_check\.env'
         'CC_CALLBACK_TOKEN'        = 'colour_correction\.env'
         'OCR_CALLBACK_TOKEN'       = 'digitisation_pipeline\.env'
+        'OCR_API_KEY'              = 'digitisation_pipeline\.env'
         'IDENTIFICATION_API_KEY'   = 'ai_service_identification\.env'
         'HERBASCAN_API_KEY'        = '..\HerbaScan\herbascan\api\.env'
     }
@@ -332,7 +333,7 @@ if ($herbascanToken) {
     if ($tokens.ContainsKey('REVERB_APP_KEY')) {
         Set-EnvValue -Path $RootEnv -Key 'VITE_REVERB_APP_KEY' -Value $tokens['REVERB_APP_KEY']
     }
-    Write-Host "  Set: callback/Reverb tokens (9)" -ForegroundColor Green
+    Write-Host "  Set: callback/Reverb tokens (10)" -ForegroundColor Green
 }
 
 # 2b. Optional -- replace the default SeaweedFS secret. Must happen before
