@@ -71,6 +71,8 @@ export interface LeafComparisonData {
     partial: boolean;
     // false (default): each group's grid is up to 4 representative whole leaves; true: every leaf
     show_all: boolean;
+    // whole leaves (and their sheets) with neither country nor region: segmented, but in no group
+    unlocated: { leaves: number; sheets: number };
     options: Record<'country' | 'region', ComparisonOption[]>;
     selected: string[];
     // leaves: the grid; total: every leaf of the group (the statistics are over these, not over the grid)
@@ -437,7 +439,11 @@ export function LeafComparison({ data, verifiedOnly, onToggleVerified }: { data:
             </SectionHeading>
 
             {choices.length === 0 && data.options.country.length === 0 && data.options.region.length === 0 ? (
-                <EmptyStateText>{t('speciesDetail.leafComparison.noLeaves')}</EmptyStateText>
+                <EmptyStateText>
+                    {data.unlocated.leaves > 0
+                        ? t('speciesDetail.leafComparison.noLocation', { leaves: data.unlocated.leaves, sheets: data.unlocated.sheets })
+                        : t('speciesDetail.leafComparison.noLeaves')}
+                </EmptyStateText>
             ) : (
                 <>
                     <Controls>

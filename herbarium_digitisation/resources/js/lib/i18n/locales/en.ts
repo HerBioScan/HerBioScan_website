@@ -1160,6 +1160,7 @@ export const en = {
             noRepresentative: 'No representative leaf: none is a measured whole leaf whose outline matches its measurement. Show all leaves to see them.',
             pickGroup: 'Pick a {{by}} to compare.',
             noLeaves: 'No segmented leaves have been recorded for this species yet.',
+            noLocation: '{{leaves}} segmented whole leaves from {{sheets}} specimen(s) have no country or region recorded, so they cannot be grouped here. Add a location to those specimens to compare them.',
             noGroupLeaves: 'No real measurements for {{value}}.',
             leaves: 'Whole leaves',
             sheets: 'Specimens',

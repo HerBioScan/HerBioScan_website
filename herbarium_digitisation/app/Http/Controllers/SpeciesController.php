@@ -653,11 +653,16 @@ class SpeciesController extends Controller
             ];
         })->all();
 
+        // whole leaves whose sheet has neither country nor region: segmented, but in no group
+        $unlocated = $allLeaves->where('component_type', 'leaf_whole')
+            ->filter(fn ($leaf) => $label($leaf, 'country') === null && $label($leaf, 'region') === null);
+
         return [
             'by' => $by,
             'country' => $country,
             'partial' => $partial,
             'show_all' => $showAll,
+            'unlocated' => ['leaves' => $unlocated->count(), 'sheets' => $unlocated->pluck('sheet_id')->unique()->count()],
             'options' => $options,
             'selected' => $selected->all(),
             'groups' => $groups,

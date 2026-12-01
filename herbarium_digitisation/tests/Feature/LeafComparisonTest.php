@@ -425,3 +425,19 @@ it('never puts a partial leaf in the default grid, even with ?partial=1, but sti
         ->and($default['total'])->toBe(2)
         ->and(array_column($all['leaves'], 'component_type'))->toBe(['leaf_partial', 'leaf_whole']);
 });
+
+it('counts segmented whole leaves whose sheet has no country or region, so the page can say why nothing is grouped', function () {
+    $plant = PlantSpecies::create(['scientific_name' => 'Dipterocarpus geniculatus']);
+    cmpSheet($plant, null, [cmpRep(30), cmpRep(40)]);
+    cmpSheet($plant, null, [cmpRep(50), cmpRep(60, ['class' => 'leaf_partial'])]);
+
+    $props = comparison('', $plant);
+
+    expect($props['groups'])->toBe([])
+        ->and($props['options'])->toBe(['country' => [], 'region' => []])
+        ->and($props['unlocated'])->toBe(['leaves' => 3, 'sheets' => 2]); // whole leaves only
+
+    // a located sheet is grouped and not counted as unlocated
+    cmpSheet($plant, 'Malaysia', [cmpRep(70)], 'Sarawak');
+    expect(comparison('', $plant)['unlocated'])->toBe(['leaves' => 3, 'sheets' => 2]);
+});

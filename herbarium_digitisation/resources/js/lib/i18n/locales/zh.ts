@@ -1141,6 +1141,7 @@ export const zh: Dictionary = {
             noRepresentative: '没有代表性叶片：没有轮廓与测量值相符的已测量完整叶片。请显示所有叶片查看。',
             pickGroup: '请选择要比较的{{by}}。',
             noLeaves: '该物种尚无已分割的叶片记录。',
+            noLocation: '来自 {{sheets}} 份标本的 {{leaves}} 片已分割完整叶片没有记录国家或地区，因此无法在此分组。请为这些标本添加地点后再比较。',
             noGroupLeaves: '{{value}} 没有实测数据。',
             leaves: '完整叶片',
             sheets: '标本',

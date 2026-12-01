@@ -1175,6 +1175,7 @@ export const ms: Dictionary = {
             noRepresentative: 'Tiada daun wakil: tiada daun penuh yang diukur dengan garis luar sepadan dengan ukurannya. Tunjukkan semua daun untuk melihatnya.',
             pickGroup: 'Pilih {{by}} untuk dibandingkan.',
             noLeaves: 'Belum ada daun tersegmen direkodkan untuk spesies ini.',
+            noLocation: '{{leaves}} daun penuh tersegmen daripada {{sheets}} spesimen tiada negara atau wilayah direkodkan, jadi tidak boleh dikumpulkan di sini. Tambah lokasi pada spesimen tersebut untuk membandingkannya.',
             noGroupLeaves: 'Tiada ukuran sebenar untuk {{value}}.',
             leaves: 'Daun penuh',
             sheets: 'Spesimen',
