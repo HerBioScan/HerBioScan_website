@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ResilientCache;
 use Database\Factories\HerbariumSheetsFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,8 @@ class HerbariumSheets extends Model
 {
     /** @use HasFactory<HerbariumSheetsFactory> */
     use HasFactory;
+
+    public const MAP_CACHE_KEY = 'map.specimens';
 
     protected $table = 'herbarium_sheets';
 
@@ -39,5 +42,16 @@ class HerbariumSheets extends Model
     public function lastAnnotatedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'last_annotated_by', 'user_id');
+    }
+
+    /**
+     * Called from every write path that touches a sheet's map-visible fields
+     * (publish, remove, manual edit) so MapController's cached response never
+     * outlives an actual change - the cache's own TTL is just a safety net
+     * for a write path this misses, not the primary invalidation mechanism.
+     */
+    public static function forgetMapCache(): void
+    {
+        ResilientCache::forget(self::MAP_CACHE_KEY);
     }
 }

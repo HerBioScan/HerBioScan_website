@@ -599,6 +599,21 @@ class AnnotationController extends Controller
                 }
             }
 
+            // SHEET_FIELD_MAP only ever writes the raw "coordinates" text
+            // column - MapController's pin placement reads latitude/
+            // longitude instead (see HerbariumSheetIngestionService::
+            // publishFromImage, which already does this parse on first
+            // publish). Without this, re-editing coordinates here updates
+            // the text shown on the sheet's own detail view but never moves
+            // its pin on /map - the bug this was chasing.
+            if (isset($updates['coordinates'])) {
+                [$parsedLat, $parsedLng] = $this->herbariumSheets->parseCoordinates($updates['coordinates']);
+                if ($parsedLat !== null && $parsedLng !== null) {
+                    $updates['latitude'] = $parsedLat;
+                    $updates['longitude'] = $parsedLng;
+                }
+            }
+
             if (isset($updates['collection_date'])) {
                 // The picker only ever writes "YYYY", "YYYY-MM" or
                 // "YYYY-MM-DD" - PartialDate parses those strictly so a
@@ -623,10 +638,12 @@ class AnnotationController extends Controller
             // a real edit and shouldn't clutter the history with a no-op row.
             $changes = [];
             foreach ($updates as $column => $newValue) {
-                // Written to the sheet (below) but not logged on its own -
-                // there's no history label for a raw id, and it only ever
-                // changes alongside scientific_name, which already is logged.
-                if ($column === 'plant_id') {
+                // Written to the sheet (below) but not logged on their own -
+                // plant_id has no history label and only ever changes
+                // alongside scientific_name, which already is logged;
+                // latitude/longitude are derived from coordinates, which
+                // already is logged too.
+                if (in_array($column, ['plant_id', 'latitude', 'longitude'], true)) {
                     continue;
                 }
 
@@ -666,6 +683,8 @@ class AnnotationController extends Controller
                     'changes' => $changes,
                     'edited_at' => now(),
                 ]);
+
+                HerbariumSheets::forgetMapCache();
             }
         }
 

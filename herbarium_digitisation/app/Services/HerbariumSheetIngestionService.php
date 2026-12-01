@@ -133,6 +133,8 @@ class HerbariumSheetIngestionService
             $this->logEdit($existing, $attributes, $sheet, $editedBy);
         }
 
+        HerbariumSheets::forgetMapCache();
+
         return ['sheet' => $sheet, 'warning' => $species ? null : (
             $speciesQuery !== ''
                 ? __('Species ":name" was not recognised in the World Flora Online registry. The sheet was still saved, but its species field needs to be set manually.', ['name' => $speciesQuery])
@@ -195,7 +197,13 @@ class HerbariumSheetIngestionService
 
     public function removeForImage(ExtractJobImage $image): bool
     {
-        return HerbariumSheets::where('source_image_id', $image->image_id)->delete() > 0;
+        $removed = HerbariumSheets::where('source_image_id', $image->image_id)->delete() > 0;
+
+        if ($removed) {
+            HerbariumSheets::forgetMapCache();
+        }
+
+        return $removed;
     }
 
     /** @param  mixed  $rawPlantId  Whatever came through editable_details['species_plant_id'] - a numeric string, or absent/blank. */
@@ -227,9 +235,14 @@ class HerbariumSheetIngestionService
     }
 
     /**
+     * Public - also called from AnnotationController::syncToHerbariumSheet()
+     * so its free-text "coordinates" edits parse into latitude/longitude too
+     * (see that call site for why: those are the columns MapController's pin
+     * placement actually reads, not the raw "coordinates" text column).
+     *
      * @return array{0: ?float, 1: ?float}
      */
-    private function parseCoordinates(string $raw): array
+    public function parseCoordinates(string $raw): array
     {
         if (preg_match('/(-?\d{1,3}(?:\.\d+)?)[,\s]+(-?\d{1,3}(?:\.\d+)?)/', $raw, $matches)) {
             return [(float) $matches[1], (float) $matches[2]];

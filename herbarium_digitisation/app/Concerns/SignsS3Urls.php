@@ -2,7 +2,7 @@
 
 namespace App\Concerns;
 
-use Illuminate\Support\Facades\Cache;
+use App\Support\ResilientCache;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -23,14 +23,18 @@ use Illuminate\Support\Facades\Storage;
  */
 trait SignsS3Urls
 {
-    protected function signedUrl(string $path, int $validMinutes = 15): string
+    // $disk defaults to 's3' - every existing caller signs against that one
+    // disk; SpeciesDistributionModel::toDistributionPayload() is the only
+    // caller that needs a different disk (SDM_OUTPUTS_DISK, 'local' by
+    // default), hence the explicit param rather than hardcoding 's3' here.
+    protected function signedUrl(string $path, int $validMinutes = 15, string $disk = 's3'): string
     {
-        $cacheKey = 'signed-url:' . md5($path . ':' . $validMinutes);
+        $cacheKey = 'signed-url:' . $disk . ':' . md5($path . ':' . $validMinutes);
 
-        return Cache::remember(
+        return ResilientCache::remember(
             $cacheKey,
             now()->addMinutes($validMinutes - 5),
-            fn () => Storage::disk('s3')->temporaryUrl($path, now()->addMinutes($validMinutes)),
+            fn () => Storage::disk($disk)->temporaryUrl($path, now()->addMinutes($validMinutes)),
         );
     }
 }
