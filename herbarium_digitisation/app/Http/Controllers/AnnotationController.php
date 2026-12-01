@@ -195,6 +195,7 @@ class AnnotationController extends Controller
             'job_id' => $job?->external_job_id,
             'job_name' => $job?->job_name,
             'scientific_name' => $sheet->scientific_name,
+            'genus' => $sheet->genus,
             'collector_name' => $sheet->collector_name,
             'locality' => $sheet->locality,
             'country' => $sheet->country,
@@ -228,6 +229,7 @@ class AnnotationController extends Controller
             'job_name' => $job?->job_name,
             'filename' => $image->original_filename,
             'scientific_name' => null,
+            'genus' => null,
             'collector_name' => null,
             'locality' => null,
             'country' => null,
@@ -581,6 +583,22 @@ class AnnotationController extends Controller
                 }
             }
 
+            // The species picker (SpeciesPicker.tsx) only ever commits an
+            // existing catalog row, carrying its id alongside the display
+            // text in edited_details.species_plant_id. Without this, this
+            // branch only ever wrote scientific_name as plain text - a
+            // re-identification here never updated plant_id, so the sheet
+            // kept showing up grouped under its OLD species on the species
+            // page while displaying the NEW name on its own detail view.
+            $rawPlantId = trim((string) ($details['species_plant_id'] ?? ''));
+            if ($rawPlantId !== '' && ctype_digit($rawPlantId)) {
+                $species = PlantSpecies::find((int) $rawPlantId);
+                if ($species) {
+                    $updates['plant_id'] = $species->plant_id;
+                    $updates['scientific_name'] = $species->scientific_name;
+                }
+            }
+
             if (isset($updates['collection_date'])) {
                 // The picker only ever writes "YYYY", "YYYY-MM" or
                 // "YYYY-MM-DD" - PartialDate parses those strictly so a
@@ -605,6 +623,13 @@ class AnnotationController extends Controller
             // a real edit and shouldn't clutter the history with a no-op row.
             $changes = [];
             foreach ($updates as $column => $newValue) {
+                // Written to the sheet (below) but not logged on its own -
+                // there's no history label for a raw id, and it only ever
+                // changes alongside scientific_name, which already is logged.
+                if ($column === 'plant_id') {
+                    continue;
+                }
+
                 $oldValue = $sheet->getAttribute($column);
                 $oldValue = $oldValue instanceof \DateTimeInterface
                     ? Carbon::instance($oldValue)->toDateString()

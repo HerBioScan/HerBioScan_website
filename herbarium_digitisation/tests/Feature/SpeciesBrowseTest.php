@@ -285,6 +285,32 @@ describe('species tab', function () {
     });
 });
 
+describe('species search endpoint (SpeciesPicker)', function () {
+    it('returns the full catalog, including species with no sheet yet', function () {
+        makeSpecies('Dipterocarpus alatus');
+        $noSheet = makeSpecies('Shorea robusta');
+
+        $response = $this->actingAs($this->user)->getJson('/api/species/search')->assertOk();
+
+        expect(collect($response->json())->pluck('plant_id'))->toContain($noSheet->plant_id);
+    });
+
+    it('searches case-insensitively and limits the fields to plant_id and scientific_name', function () {
+        $match = makeSpecies('Dipterocarpus alatus');
+        makeSpecies('Shorea robusta');
+
+        $response = $this->actingAs($this->user)->getJson('/api/species/search?q=DIPTERO')->assertOk();
+
+        expect($response->json())->toBe([
+            ['plant_id' => $match->plant_id, 'scientific_name' => 'Dipterocarpus alatus'],
+        ]);
+    });
+
+    it('requires a signed-in user', function () {
+        $this->getJson('/api/species/search')->assertUnauthorized();
+    });
+});
+
 describe('specimens tab', function () {
     it('lists newest first with a review status per sheet', function () {
         makeSheet(['scientific_name' => 'Pending sp', 'created_at' => now()->subDays(3)]);

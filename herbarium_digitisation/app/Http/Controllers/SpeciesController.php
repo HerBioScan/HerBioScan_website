@@ -10,6 +10,7 @@ use App\Models\PlantSpecies;
 use App\Models\SpeciesAttribute;
 use App\Services\PlantMeasurementAggregationService;
 use App\Services\WfoSpeciesLookupService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -66,6 +67,9 @@ class SpeciesController extends Controller
         ]);
     }
 
+    // Enough for a picker's dropdown to page through by typing a more specific query.
+    private const SEARCH_LIMIT = 20;
+
     /**
      * Case-insensitive "contains" pattern for use with `LOWER(column) LIKE ?`.
      * PostgreSQL's LIKE is case-sensitive, so both sides are lowercased, and
@@ -76,6 +80,32 @@ class SpeciesController extends Controller
         $escaped = addcslashes(mb_strtolower($search), '\\%_');
 
         return "%{$escaped}%";
+    }
+
+    /**
+     * The full plant_species catalog (unlike AnnotationController::species(),
+     * which only lists species that already have a sheet), for a species
+     * picker that links a sheet to an existing catalog row by plant_id
+     * rather than free-typed text - see SpeciesPicker.tsx.
+     */
+    public function search(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('q', ''));
+
+        $species = PlantSpecies::query()
+            ->when($search !== '', fn ($q) => $q->whereRaw(
+                'LOWER(scientific_name) LIKE ?',
+                [$this->likePattern($search)],
+            ))
+            ->whereNotNull('scientific_name')
+            ->orderBy('scientific_name')
+            ->limit(self::SEARCH_LIMIT)
+            ->get(['plant_id', 'scientific_name']);
+
+        return response()->json($species->map(fn (PlantSpecies $plant) => [
+            'plant_id' => $plant->plant_id,
+            'scientific_name' => $plant->scientific_name,
+        ])->values());
     }
 
     /**

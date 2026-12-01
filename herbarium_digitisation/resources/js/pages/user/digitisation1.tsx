@@ -15,6 +15,7 @@ import { CollectionDatePicker } from '@/components/CollectionDatePicker';
 import { CountryPicker } from '@/components/CountryPicker';
 import { LoadingIndicator, LoadingSkeleton } from '@/components/loading-indicator';
 import { useNoImageFallback } from '@/components/no-image';
+import { SpeciesPicker } from '@/components/SpeciesPicker';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WorkflowStepper } from '@/components/workflow-stepper';
 import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
@@ -655,6 +656,15 @@ const InputGroup = styled.div`
             font-style: italic;
         }
     }
+`;
+
+// Secondary caption under the species field's free-text input, labelling
+// the SpeciesPicker search box below it - see that field's branch for why
+// there are two controls for one canonical field.
+const SpeciesLinkLabel = styled.p`
+    margin: 0.6rem 0 0.3rem;
+    font-size: ${typography.sizes.small};
+    color: ${(props) => props.theme.mutedText};
 `;
 
 // Suspense fallback while the lazy-loaded CoordinatePicker chunk is being
@@ -2266,6 +2276,13 @@ export default function Digitisation1() {
     const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
     const [formData, setFormData] =
         useState<EditableDetails>(emptyOcrFormData());
+    // The species picker's authoritative pick - what actually links the
+    // sheet to a plant_species row (formData.species is just its display
+    // text). Kept alongside formData.species in editable_details.
+    // species_plant_id rather than folded into `formData` itself, since
+    // canonicalizeEditableDetails()/buildEditableFormData() only ever keep
+    // OCR_FIELD_DISPLAY_ORDER's known field keys.
+    const [speciesPlantId, setSpeciesPlantId] = useState<number | null>(null);
     // Tracks the "context key" used to initialise formData: "<image_id>:<ocr_status>".
     // When the key is unchanged (same image, same status), the form is left alone so
     // that unsaved user edits are not wiped out by background poll updates.
@@ -2843,6 +2860,7 @@ export default function Digitisation1() {
 
         if (!selectedCard) {
             setFormData(emptyOcrFormData());
+            setSpeciesPlantId(null);
             setSaveError(null);
             setSaveSuccess(null);
             return;
@@ -2851,6 +2869,12 @@ export default function Digitisation1() {
         const editableFromPayload = selectedCard.editable_details
             ? normalizeEditableDetails(selectedCard.editable_details)
             : {};
+        // Only present once this image has been saved through the species
+        // picker at least once - an image saved before SpeciesPicker existed
+        // has no id here yet, so this is just null until the reviewer picks
+        // a species again.
+        const rawPlantId = editableFromPayload.species_plant_id ?? '';
+        setSpeciesPlantId(/^\d+$/.test(rawPlantId) ? Number(rawPlantId) : null);
 
         const canonicalEditable =
             canonicalizeEditableDetails(editableFromPayload);
@@ -2926,7 +2950,18 @@ export default function Digitisation1() {
                             : {}),
                     },
                     credentials: 'same-origin',
-                    body: JSON.stringify({ editable_details: formData }),
+                    body: JSON.stringify({
+                        editable_details: {
+                            ...formData,
+                            // The actual link to the catalog (see
+                            // HerbariumSheetIngestionService::publishFromImage())
+                            // - formData.species is only ever its display text.
+                            species_plant_id:
+                                speciesPlantId !== null
+                                    ? String(speciesPlantId)
+                                    : '',
+                        },
+                    }),
                 },
             );
 
@@ -3398,7 +3433,52 @@ export default function Digitisation1() {
                                                       <label>
                                                           {t(`ocrResults.fields.${fieldKey}`)}
                                                       </label>
-                                                      {fieldKey === 'collection_date' ? (
+                                                      {fieldKey === 'species' ? (
+                                                          // The name itself is still free text
+                                                          // (typo-fixes, subspecies, anything the
+                                                          // catalog doesn't have yet) - SpeciesPicker
+                                                          // below is a second, optional control that
+                                                          // links the sheet to an exact catalog row
+                                                          // for species-page grouping. Typing here
+                                                          // clears that link (species_plant_id) since
+                                                          // a hand-edited name is no longer guaranteed
+                                                          // to match it - see
+                                                          // HerbariumSheetIngestionService::
+                                                          // resolveSpeciesById().
+                                                          <>
+                                                              <input
+                                                                  type="text"
+                                                                  name={fieldKey}
+                                                                  placeholder={t('ocrResults.enterPlaceholder', {
+                                                                      field: t(`ocrResults.fields.${fieldKey}`),
+                                                                  })}
+                                                                  value={fieldValue}
+                                                                  onChange={(e) => {
+                                                                      handleFieldValueChange(fieldKey, e.target.value);
+                                                                      setSpeciesPlantId(null);
+                                                                  }}
+                                                              />
+                                                              <SpeciesLinkLabel>
+                                                                  {t('ocrResults.speciesLinkLabel')}
+                                                              </SpeciesLinkLabel>
+                                                              <SpeciesPicker
+                                                                  idPrefix={`ocr-field-${fieldKey}-link`}
+                                                                  value={fieldValue}
+                                                                  onChange={(value, plantId) => {
+                                                                      // Only overwrite the free-text
+                                                                      // name on an actual pick - its
+                                                                      // own Clear button fires this
+                                                                      // with ('', null) too, and that
+                                                                      // should only drop the link, not
+                                                                      // the typed name.
+                                                                      if (plantId !== null) {
+                                                                          handleFieldValueChange(fieldKey, value);
+                                                                      }
+                                                                      setSpeciesPlantId(plantId);
+                                                                  }}
+                                                              />
+                                                          </>
+                                                      ) : fieldKey === 'collection_date' ? (
                                                           // Year/Month/Day selects, not free text -
                                                           // see annotate.tsx's structured-fields editor
                                                           // for why (herbarium_sheets.collection_date is

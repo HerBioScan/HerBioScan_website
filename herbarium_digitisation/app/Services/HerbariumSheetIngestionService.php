@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ExtractJobImage;
 use App\Models\HerbariumSheetEdit;
 use App\Models\HerbariumSheets;
+use App\Models\PlantSpecies;
 use App\Support\PartialDate;
 use Illuminate\Support\Carbon;
 
@@ -57,7 +58,17 @@ class HerbariumSheetIngestionService
     public function publishFromImage(ExtractJobImage $image, array $editableDetails, ?int $editedBy = null): array
     {
         $speciesQuery = $this->speciesQuery($editableDetails);
-        $species = $speciesQuery !== '' ? $this->speciesResolver->resolveOrCreate($speciesQuery) : null;
+
+        // The species picker (SpeciesPicker.tsx) only ever commits an
+        // existing catalog row, carrying its id alongside the display text -
+        // trust that id over re-deriving one from text, which is both exact
+        // (no ambiguity between e.g. "Rosa chinensis" and "Rosa chinensis
+        // var. minima") and immune to catalog rows that happen to share a
+        // binomial. Falls back to the old free-text resolution for callers
+        // that never went through the picker (e.g. a fresh OCR pass with no
+        // human review yet, or LinkFigureSheets).
+        $species = $this->resolveSpeciesById($editableDetails['species_plant_id'] ?? null)
+            ?? ($speciesQuery !== '' ? $this->speciesResolver->resolveOrCreate($speciesQuery) : null);
 
         [$latitude, $longitude] = $this->parseCoordinates($editableDetails['coordinates'] ?? '');
         if ($latitude === null || $longitude === null) {
@@ -185,6 +196,14 @@ class HerbariumSheetIngestionService
     public function removeForImage(ExtractJobImage $image): bool
     {
         return HerbariumSheets::where('source_image_id', $image->image_id)->delete() > 0;
+    }
+
+    /** @param  mixed  $rawPlantId  Whatever came through editable_details['species_plant_id'] - a numeric string, or absent/blank. */
+    private function resolveSpeciesById(mixed $rawPlantId): ?PlantSpecies
+    {
+        $id = trim((string) $rawPlantId);
+
+        return $id !== '' && ctype_digit($id) ? PlantSpecies::find((int) $id) : null;
     }
 
     private function speciesQuery(array $editableDetails): string

@@ -292,3 +292,75 @@ it('does not log a no-op save that only resaves the same values', function () {
 
     expect(HerbariumSheetEdit::where('sheet_id', $sheet->sheet_id)->exists())->toBeFalse();
 });
+
+it('links to the exact catalog row named by species_plant_id instead of re-resolving from text', function () {
+    $wrongMatch = PlantSpecies::create(['scientific_name' => 'Rosa chinensis Jacq.']);
+    $picked = PlantSpecies::create(['scientific_name' => 'Rosa chinensis var. minima']);
+
+    $image = createIngestionTestImage('job-sheet-species-plant-id-001');
+
+    // Free-text resolution (the old behaviour) would have matched
+    // $wrongMatch first, since both rows share the "Rosa chinensis"
+    // binomial - species_plant_id must win instead.
+    $response = $this->postJson(
+        "/api/digitisation/jobs/{$image->job->external_job_id}/images/{$image->image_id}/details",
+        [
+            'editable_details' => [
+                'species' => 'Rosa chinensis var. minima',
+                'species_plant_id' => (string) $picked->plant_id,
+            ],
+        ],
+    );
+
+    $response->assertOk();
+    $sheet = HerbariumSheets::where('source_image_id', $image->image_id)->first();
+
+    expect($sheet->plant_id)->toBe($picked->plant_id);
+    expect($sheet->plant_id)->not->toBe($wrongMatch->plant_id);
+    expect($sheet->scientific_name)->toBe('Rosa chinensis var. minima');
+});
+
+it('updates scientific_name (not just plant_id) when re-picking a different species on a second save', function () {
+    $first = PlantSpecies::create(['scientific_name' => 'Rosa chinensis Jacq.']);
+    $second = PlantSpecies::create(['scientific_name' => 'Hibiscus rosa-sinensis L.']);
+
+    $image = createIngestionTestImage('job-sheet-relink-001');
+    $url = "/api/digitisation/jobs/{$image->job->external_job_id}/images/{$image->image_id}/details";
+
+    $this->postJson($url, [
+        'editable_details' => [
+            'species' => $first->scientific_name,
+            'species_plant_id' => (string) $first->plant_id,
+        ],
+    ])->assertOk();
+    $sheet = HerbariumSheets::where('source_image_id', $image->image_id)->first();
+    expect($sheet->plant_id)->toBe($first->plant_id);
+    expect($sheet->scientific_name)->toBe($first->scientific_name);
+
+    $this->postJson($url, [
+        'editable_details' => [
+            'species' => $second->scientific_name,
+            'species_plant_id' => (string) $second->plant_id,
+        ],
+    ])->assertOk();
+    $sheet->refresh();
+
+    expect($sheet->plant_id)->toBe($second->plant_id);
+    expect($sheet->scientific_name)->toBe($second->scientific_name);
+});
+
+it('falls back to free-text species resolution when species_plant_id is absent', function () {
+    PlantSpecies::create(['scientific_name' => 'Rosa chinensis Jacq.']);
+
+    $image = createIngestionTestImage('job-sheet-species-fallback-001');
+
+    $response = $this->postJson(
+        "/api/digitisation/jobs/{$image->job->external_job_id}/images/{$image->image_id}/details",
+        ['editable_details' => ['species' => 'Rosa chinensis']],
+    );
+
+    $response->assertOk();
+    $sheet = HerbariumSheets::where('source_image_id', $image->image_id)->first();
+
+    expect($sheet->scientific_name)->toBe('Rosa chinensis Jacq.');
+});

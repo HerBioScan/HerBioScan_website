@@ -32,6 +32,7 @@ type SheetOption = {
     filename?: string;
     job_name: string | null;
     scientific_name: string | null;
+    genus: string | null;
     collector_name: string | null;
     locality: string | null;
     country: string | null;
@@ -849,7 +850,11 @@ export function EditingPicker({
                                             title={s.saved ? (s.collector_name ?? t('common.unknown')) : (s.filename ?? t('common.unknown'))}
                                             lines={[
                                                 ...(s.saved
-                                                    ? [[s.locality, s.country].filter(Boolean).join(', ') || '—', date(s.collection_date)]
+                                                    ? [
+                                                          s.genus ? t('annotate.picker.genusLine', { genus: s.genus }) : '',
+                                                          [s.locality, s.country].filter(Boolean).join(', ') || '—',
+                                                          date(s.collection_date),
+                                                      ].filter(Boolean)
                                                     : [t('annotate.picker.notSaved')]),
                                                 // in the all-jobs view, say which job a sheet belongs to
                                                 ...(pendingView && !jobId && s.job_name ? [t('annotate.picker.jobChip', { name: s.job_name })] : []),
