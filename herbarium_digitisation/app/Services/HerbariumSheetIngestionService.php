@@ -3,11 +3,33 @@
 namespace App\Services;
 
 use App\Models\ExtractJobImage;
+use App\Models\HerbariumSheetEdit;
 use App\Models\HerbariumSheets;
 use App\Support\PartialDate;
+use Illuminate\Support\Carbon;
 
 class HerbariumSheetIngestionService
 {
+    // Columns worth surfacing in a sheet's edit history - the same ones
+    // AnnotationController::SHEET_FIELD_MAP tracks for the manual-annotation
+    // path, so a sheet's history reads the same regardless of which editor
+    // (this one, from digitisation1.tsx, or that one) touched it.
+    private const LOGGED_SHEET_COLUMNS = [
+        'scientific_name',
+        'genus',
+        'family_name',
+        'vernacular_name',
+        'country',
+        'region',
+        'locality',
+        'elevation',
+        'coordinates',
+        'institution_name',
+        'collector_name',
+        'collection_date',
+        'collection_date_precision',
+    ];
+
     public function __construct(
         private readonly PlantSpeciesResolutionService $speciesResolver,
         private readonly GeonamePlaceLookupService $geonameLookup,
@@ -23,9 +45,16 @@ class HerbariumSheetIngestionService
      * existing plant_id untouched rather than clearing it.
      *
      * @param  array<string, string>  $editableDetails
+     * @param  ?int  $editedBy  When given, and a sheet already existed for this image, the
+     *                          fields actually changed are written to herbarium_sheet_edits
+     *                          (see LOGGED_SHEET_COLUMNS) - same history trail the manual
+     *                          annotation editor keeps. Null (the default) skips logging
+     *                          entirely, for the one call site (AnnotationController's own
+     *                          first-save-creates-the-sheet path) that already records the
+     *                          "edited by" fact its own way and would otherwise double up.
      * @return array{sheet: ?HerbariumSheets, warning: ?string}
      */
-    public function publishFromImage(ExtractJobImage $image, array $editableDetails): array
+    public function publishFromImage(ExtractJobImage $image, array $editableDetails, ?int $editedBy = null): array
     {
         $speciesQuery = $this->speciesQuery($editableDetails);
         $species = $speciesQuery !== '' ? $this->speciesResolver->resolveOrCreate($speciesQuery) : null;
@@ -44,6 +73,7 @@ class HerbariumSheetIngestionService
         $collectionDate = PartialDate::parse($editableDetails['collection_date'] ?? '');
 
         $attributes = array_filter([
+            'genus' => $this->nullableValue($editableDetails['genus'] ?? null),
             'family_name' => $this->nullableValue($editableDetails['family'] ?? null),
             'vernacular_name' => $this->nullableValue($editableDetails['vernacular_name'] ?? null),
             'identified_as' => $this->nullableValue($speciesQuery),
@@ -52,6 +82,10 @@ class HerbariumSheetIngestionService
             'country' => $this->nullableValue($editableDetails['country'] ?? null),
             // also kept in locality above (as written on the label); this column is what can be filtered on
             'region' => $this->nullableValue($editableDetails['region'] ?? null),
+            'elevation' => $this->nullableValue($editableDetails['elevation'] ?? null),
+            // The raw text as corrected, kept alongside the parsed latitude/longitude
+            // below - same split AnnotationController's own SHEET_FIELD_MAP keeps.
+            'coordinates' => $this->nullableValue($editableDetails['coordinates'] ?? null),
             'sheet_thumbnail_path' => $image->thumbnail_path,
             'sheet_image_path' => $image->corrected_path ?? $image->thumbnail_path,
             'sheet_original_path' => $image->corrected_path ?? $image->thumbnail_path,
@@ -72,16 +106,80 @@ class HerbariumSheetIngestionService
             $attributes['scientific_name'] = $species->scientific_name;
         }
 
+        // Fetched before updateOrCreate touches the row - updateOrCreate finds
+        // and saves its own model instance, so this one is left holding the
+        // pre-save values to diff against.
+        $existing = $editedBy !== null
+            ? HerbariumSheets::where('source_image_id', $image->image_id)->first()
+            : null;
+
         $sheet = HerbariumSheets::updateOrCreate(
             ['source_image_id' => $image->image_id],
             $attributes,
         );
+
+        if ($existing !== null) {
+            $this->logEdit($existing, $attributes, $sheet, $editedBy);
+        }
 
         return ['sheet' => $sheet, 'warning' => $species ? null : (
             $speciesQuery !== ''
                 ? __('Species ":name" was not recognised in the World Flora Online registry. The sheet was still saved, but its species field needs to be set manually.', ['name' => $speciesQuery])
                 : null
         )];
+    }
+
+    /**
+     * Record what actually changed on an already-existing sheet, same as
+     * AnnotationController::syncToHerbariumSheet()'s diff - a field the
+     * annotator left matching what was already there isn't a real edit and
+     * shouldn't clutter the history with a no-op row.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function logEdit(HerbariumSheets $before, array $attributes, HerbariumSheets $sheet, int $editedBy): void
+    {
+        $changes = [];
+
+        foreach (self::LOGGED_SHEET_COLUMNS as $column) {
+            if (! array_key_exists($column, $attributes)) {
+                continue;
+            }
+
+            $oldValue = $before->getAttribute($column);
+            $oldValue = $oldValue instanceof \DateTimeInterface
+                ? Carbon::instance($oldValue)->toDateString()
+                : $oldValue;
+            $newValue = $attributes[$column];
+            $newValue = $newValue instanceof \DateTimeInterface
+                ? Carbon::instance($newValue)->toDateString()
+                : $newValue;
+
+            // A sheet saved before collection_date_precision existed has it
+            // null, which (per that column's own migration) means "assume
+            // day" - the same precision re-saving an untouched full date
+            // always resolves to.
+            if ($column === 'collection_date_precision') {
+                $oldValue ??= PartialDate::PRECISION_DAY;
+            }
+
+            if ((string) $oldValue !== (string) $newValue) {
+                $changes[$column] = ['old' => $oldValue, 'new' => $newValue];
+            }
+        }
+
+        if ($changes === []) {
+            return;
+        }
+
+        HerbariumSheetEdit::create([
+            'sheet_id' => $sheet->sheet_id,
+            'edited_by' => $editedBy,
+            'changes' => $changes,
+            'edited_at' => now(),
+        ]);
+
+        $sheet->update(['last_annotated_at' => now(), 'last_annotated_by' => $editedBy]);
     }
 
     public function removeForImage(ExtractJobImage $image): bool

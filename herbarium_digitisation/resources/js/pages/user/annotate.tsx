@@ -16,6 +16,7 @@ import { withFrom } from '@/lib/backNavigation';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { CollectionDatePicker } from '@/components/CollectionDatePicker';
+import { CountryPicker } from '@/components/CountryPicker';
 import { EditingPicker } from '@/components/editing-picker';
 import { UploadIconBadge } from '@/components/upload-icon-badge';
 import { parseDecimalCoordinates } from '@/lib/coordinates';
@@ -296,10 +297,35 @@ const VersionPill = styled.button<{ $active: boolean }>`
     white-space: nowrap;
 `;
 
+// Two fields per row, same as the label generator's field form
+// (SheetFieldsForm.tsx's `grid gap-4 sm:grid-cols-2`) - short fields
+// (genus, elevation, collection date...) no longer stretch across the
+// whole column just because they were stacked one per row.
 const FieldGrid = styled.div`
     display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.9rem;
     margin-bottom: 1.5rem;
+
+    /* CountryPicker renders a plain <input> (styled via whichever ancestor
+       wraps it, same trick SheetFieldsForm.tsx relies on) rather than
+       FieldInput, so it needs this descendant rule to match every other
+       field here. */
+    input {
+        width: 100%;
+        padding: 0.6rem 0.85rem;
+        border-radius: 0.6rem;
+        border: 1.5px solid ${(p) => p.theme.mutedText}40;
+        background: ${(p) => p.theme.cardBg};
+        color: ${(p) => p.theme.text};
+        font-size: ${typography.sizes.small};
+        outline: none;
+        box-sizing: border-box;
+
+        &:focus {
+            border-color: ${(p) => p.theme.accent};
+        }
+    }
 `;
 
 // Suspense fallback while the lazy-loaded CoordinatePicker chunk is being
@@ -864,6 +890,15 @@ export default function AdminAnnotate() {
                                         // to "YYYY" / "YYYY-MM" / "YYYY-MM-DD" (see find_dates()) -
                                         // exactly what this picker reads and writes (lib/collectionDate.ts).
                                         <CollectionDatePicker
+                                            idPrefix={`field-${key}`}
+                                            value={fields[key]}
+                                            onChange={(value) => handleFieldChange(key, value)}
+                                        />
+                                    ) : key === 'country' ? (
+                                        // Searchable, constrained to Asia - see
+                                        // CountryPicker.tsx for why a plain text
+                                        // input isn't used here anymore.
+                                        <CountryPicker
                                             idPrefix={`field-${key}`}
                                             value={fields[key]}
                                             onChange={(value) => handleFieldChange(key, value)}

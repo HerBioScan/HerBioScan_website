@@ -613,6 +613,16 @@ class AnnotationController extends Controller
                     ? Carbon::instance($newValue)->toDateString()
                     : $newValue;
 
+                // A row saved before collection_date_precision existed has it
+                // null, which (per that column's own migration) means "assume
+                // day" - the same precision re-saving an untouched full date
+                // always resolves to. Without this, every first edit of a
+                // legacy sheet logs a no-op "day" change purely from
+                // backfilling that metadata.
+                if ($column === 'collection_date_precision') {
+                    $oldValue ??= PartialDate::PRECISION_DAY;
+                }
+
                 if ((string) $oldValue !== (string) $comparableNewValue) {
                     $changes[$column] = ['old' => $oldValue, 'new' => $comparableNewValue];
                 }

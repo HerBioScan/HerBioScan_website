@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\HerbariumSheetEdit;
 use App\Models\HerbariumSheets;
 use App\Models\OcrAnnotation;
 use App\Models\User;
@@ -59,4 +60,29 @@ it('stores a full collection date with precision day', function () {
     $sheet->refresh();
     expect($sheet->collection_date->toDateString())->toBe('1985-06-19');
     expect($sheet->collection_date_precision)->toBe('day');
+});
+
+it('does not log a change when re-saving a legacy sheet\'s untouched collection date', function () {
+    // A sheet written before collection_date_precision existed: the date
+    // itself is already full, but the precision column is still null.
+    $user = User::factory()->create();
+    $sheet = HerbariumSheets::factory()->create([
+        'collection_date' => '1985-06-19',
+        'collection_date_precision' => null,
+    ]);
+    $annotation = OcrAnnotation::create([
+        'herbarium_sheet_id' => $sheet->sheet_id,
+        'raw_ocr_text' => '',
+        'annotator_id' => $user->user_id,
+    ]);
+
+    // Same date the sheet already has - the annotator never touched it.
+    putSavedAnnotation($annotation, $user, '1985-06-19')->assertOk();
+
+    $sheet->refresh();
+    // Untouched - no update was ever applied, so the precision column stays
+    // null (LabelController's own read side already treats null the same
+    // as 'day', so this isn't a loss of information).
+    expect($sheet->collection_date_precision)->toBeNull();
+    expect(HerbariumSheetEdit::where('sheet_id', $sheet->sheet_id)->exists())->toBeFalse();
 });

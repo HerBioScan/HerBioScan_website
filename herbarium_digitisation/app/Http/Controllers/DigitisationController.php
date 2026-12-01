@@ -1113,7 +1113,7 @@ class DigitisationController extends Controller
             'ocr_llm_verified' => $current,
         ]);
 
-        $published = $this->herbariumSheets->publishFromImage($image, $editable);
+        $published = $this->herbariumSheets->publishFromImage($image, $editable, $request->user()->user_id);
 
         return response()->json([
             'message' => __('Image details saved.'),
