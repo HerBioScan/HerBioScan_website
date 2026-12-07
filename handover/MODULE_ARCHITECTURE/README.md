@@ -28,7 +28,7 @@ implementation surprises and stale docs.
 | Digitisation ingestion (Laravel) + `digitisation_pipeline` OCR/classifier service | [`DIGITISATION_PIPELINE.md`](DIGITISATION_PIPELINE.md) | Complete — original template, lighter depth than `MODULE_FORMAT.md` |
 | Image Quality Check (`image_quality_check` service) | [`IMAGE_QUALITY_CHECK.md`](IMAGE_QUALITY_CHECK.md) | Complete |
 | Colour Correction (`colour_correction` service) | [`COLOUR_CORRECTION.md`](COLOUR_CORRECTION.md) | Complete, with Limitations/caveats |
-| HerbaScan (sheet segmentation + measurement, sibling repo at `../HerbaScan`) | [`HERBASCAN.md`](HERBASCAN.md) | Complete |
+| HerbaScan (sheet segmentation + measurement, sibling repo at `../HerBioScan-Segmentation`) | [`HERBASCAN.md`](HERBASCAN.md) | Complete |
 | Species identification (`ai_service_identification`, Docker service `ai-identification`) | [`SPECIES_IDENTIFICATION.md`](SPECIES_IDENTIFICATION.md) | Complete, with Limitations/caveats |
 | Species distribution modelling (`sdm_pipeline` + Laravel bridge) | [`SDM_PIPELINE.md`](SDM_PIPELINE.md) | Stub — old table format, not yet rewritten to the template |
 

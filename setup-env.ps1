@@ -6,7 +6,7 @@ profile later -- it only fills in what's missing).
 Usage:
   .\setup-env.ps1                         # base stack only (root + herbarium_digitisation + iqc + cc)
   .\setup-env.ps1 -Profiles id,dig        # also ai_service_identification / digitisation_pipeline
-  .\setup-env.ps1 -Profiles herbascan     # also sibling ..\HerbaScan .env (decoupled mode only)
+  .\setup-env.ps1 -Profiles herbascan     # also sibling ..\HerBioScan-Segmentation .env (decoupled mode only)
 #>
 param(
     [string[]]$Profiles = @()
@@ -26,7 +26,7 @@ if ($Profiles -contains 'dig') {
 }
 if ($Profiles -contains 'herbascan') {
     # Decoupled mode only -- in local mode compose sets HerbaScan's config itself.
-    $targets += @{ Example = '..\HerbaScan\herbascan\api\.env.example'; Target = '..\HerbaScan\herbascan\api\.env' }
+    $targets += @{ Example = '..\HerBioScan-Segmentation\herbascan\api\.env.example'; Target = '..\HerBioScan-Segmentation\herbascan\api\.env' }
 }
 
 foreach ($t in $targets) {

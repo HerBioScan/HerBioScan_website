@@ -1,7 +1,7 @@
 # HerbaScan (Segmentation & Measurement)
 
-Sibling repo at `C:\xampp\htdocs\HerbaScan` (`../HerbaScan` relative to this repo's
-root) — *not* part of this monorepo, not in this repo's git history. Follows the
+Sibling repo at `../HerBioScan-Segmentation` (relative to this repo's root, i.e.
+`HerBioScan_website`; GitHub: `HerBioScan/HerBioScan-Segmentation`) — *not* part of this monorepo, not in this repo's git history. Follows the
 [`DIGITISATION_PIPELINE.md`](DIGITISATION_PIPELINE.md) template; see [`README.md`](README.md)
 for how this folder is organised. Companion to [`../DATAFLOW.md`](../DATAFLOW.md) §1
 step 4 (the HerbaScan leg of the dual OCR+HerbaScan submission).
@@ -292,7 +292,7 @@ side needs a HerbaScan restart.
 | `PORT` | no | 5000 | Docker image sets 9000, matching this stack's `herbascan-api` service |
 | `LARAVEL_CALLBACK_URL` | no | `""` (disables callbacks) | must match `http://app:8000/api/internal/herbascan/jobs` |
 | `LARAVEL_CALLBACK_TOKEN` | no | `""` | must equal Laravel's `HERBASCAN_CALLBACK_TOKEN` |
-| `HERBASCAN_API_KEY` | no | `""` (fails closed) | must equal Laravel's `HERBASCAN_API_KEY` (`config('services.herbascan.api_key')`) — **not auto-wired** through this repo's root `.env`/`docker-compose.yml` the way `LARAVEL_CALLBACK_TOKEN` is; it only arrives via the optional `env_file: ../HerbaScan/herbascan/api/.env`, so it must be set by hand on both sides. Already flagged as a manual setup step in `handover/install_report.md:193` and `README_MASTER.md` §7.5. |
+| `HERBASCAN_API_KEY` | no | `""` (fails closed) | must equal Laravel's `HERBASCAN_API_KEY` (`config('services.herbascan.api_key')`) — **not auto-wired** through this repo's root `.env`/`docker-compose.yml` the way `LARAVEL_CALLBACK_TOKEN` is; it only arrives via the optional `env_file: ../HerBioScan-Segmentation/herbascan/api/.env`, so it must be set by hand on both sides. Already flagged as a manual setup step in `handover/install_report.md:193` and `README_MASTER.md` §7.5. |
 | `LM2_HOME` | no | repo root | |
 
 Pipeline-level config (`configs/HerbaScan.yaml`, overridable per-job via

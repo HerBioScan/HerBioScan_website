@@ -445,8 +445,10 @@ GLM load settings: `GLM_MODEL_PATH`, `GLM_ADAPTER_PATH`, `GLM_DEVICE_MODE`/`GLM_
 
 ### 7.4 Leaf Measurement / Herbascan (port 9000, separate repo)
 
-Lives outside this monorepo — clone as a sibling directory (`start-dev.ps1` defaults to
-`D:/Github/Herbascan`, override with `-HerbascanPath` if yours is elsewhere). Full detail
+Lives outside this monorepo — clone as a sibling directory named `HerBioScan-Segmentation`
+(`start-dev.ps1`/`update-ip.ps1` default to `..\HerBioScan-Segmentation`, override with
+`-HerbascanPath` if yours is elsewhere). `dev-quickstart.ps1 -Profiles herbascan` does all of
+the steps below for you. Full detail
 (Docker, optional Detectron2 backend, phenology/censoring config) lives in the HerbaScan
 repo's own `README.md` — this is the condensed path to a working `port 9000` service.
 
@@ -535,8 +537,8 @@ herbascan --download-weights detection # or restrict to one set (see --check-wei
 **7. `.env`** — copy `herbascan/api/.env.example` → `herbascan/api/.env`:
 
 ```
-HERBASCAN_UPLOAD_DIR=D:\Github\Herbascan\data\uploads
-HERBASCAN_OUTPUT_DIR=D:\Github\Herbascan\data\outputs
+HERBASCAN_UPLOAD_DIR=<path to HerBioScan-Segmentation>\data\uploads
+HERBASCAN_OUTPUT_DIR=<path to HerBioScan-Segmentation>\data\outputs
 PORT=9000
 LARAVEL_CALLBACK_URL=http://<your-lan-ip>:8000/api/internal/herbascan/jobs
 LARAVEL_CALLBACK_TOKEN=<same value as HERBASCAN_CALLBACK_TOKEN — see §8>
@@ -651,7 +653,7 @@ The `/species-distribution` page, specimen-detail map inset, and `/map` range-ov
 1. **Get the outputs** from a teammate, place as a sibling of `herbarium_digitisation/`:
 
    ```
-   COS40005_Computing_Technology_Project_A/
+   HerBioScan_website/
    ├── herbarium_digitisation/
    └── sdm_pipeline/
        └── outputs/

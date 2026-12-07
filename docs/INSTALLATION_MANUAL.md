@@ -51,7 +51,7 @@ Each of these can be combined (e.g. `-Profiles id -SkipImages`):
 | `.\quickstart.ps1`                     | base stack only (`herbarium_digitisation` + `iqc` + `cc`)        | ~2.1GB (seed images) |
 | `.\quickstart.ps1 -Profiles id`        | + species identification (`ai-identification`)                   | included above      |
 | `.\quickstart.ps1 -Profiles dig`       | + OCR (`digitisation-pipeline`, `ollama`) — GPU required         | none (GLM-OCR weights are manual, see below) |
-| `.\quickstart.ps1 -Profiles herbascan` | + HerbaScan (leaf/plant measurements) — GPU required, clones `../HerbaScan/detectron2` if missing | ~18GB |
+| `.\quickstart.ps1 -Profiles herbascan` | + HerbaScan (leaf/plant measurements) — GPU required, clones `../HerBioScan-Segmentation/detectron2` if missing | ~18GB |
 | `.\quickstart.ps1 -Sdm`                | + species-distribution maps, published after the DB is seeded      | ~13.6GB |
 | `.\quickstart.ps1 -Redis`              | + redis container, points cache/session/queue at it                | — |
 | `.\quickstart.ps1 -Full`               | everything above at once (`-Profiles id,dig,herbascan -Sdm -Redis`) | ~34GB total |
@@ -64,7 +64,7 @@ Notes:
   `digitisation_pipeline\models\glm-ocr` (get them from a teammate) — nothing in this
   repo can fetch them automatically. Ollama's own container pulls `qwen2.5:7b-instruct`
   itself on first start.
-- `-Profiles herbascan` needs the sibling `../HerbaScan` repo already cloned; the script
+- `-Profiles herbascan` needs the sibling `../HerBioScan-Segmentation` repo already cloned; the script
   clones `detectron2` into it for you if missing, but not `HerbaScan` itself.
 - `-Profiles herbascan`/`-Full` can fail the `herbascan-api` build with
   `E: Unable to locate package python3.12` after several minutes of apt retries —
@@ -193,14 +193,16 @@ sections 1–4.
 
 Optional, only if you'll use the matching feature:
 
-- An **NVIDIA GPU**, **Ollama** installed, and the GLM-OCR model weights placed by hand
-  in `digitisation_pipeline\models\glm-ocr` — needed for the OCR/label-extraction
-  pipeline. Nothing in this repo can fetch the GLM weights automatically; get them from
-  a teammate.
-- The **HerbaScan** repo cloned as a sibling folder (`../HerbaScan`) — needed for leaf
-  measurements. It has its own, much heavier native setup (CUDA, SAM2, a separate model
-  weight set) — see `README_MASTER.md` section 7.4 for that in full; this project's own
-  scripts don't touch it at all.
+- An **NVIDIA GPU** and **Ollama** installed — needed for the OCR/label-extraction
+  pipeline (`-Profiles dig`). The GLM-OCR model weights are fetched for you by
+  `fetch_models.py` (part of the default model fetch), and `dev-quickstart.ps1` runs the
+  `ollama pull` itself; only the GPU and the Ollama install are yours.
+- **Git** and, for HerbaScan's detectron2 build, the **MSVC C++ Build Tools** ("Desktop
+  development with C++") — needed for leaf measurements (`-Profiles herbascan`). HerbaScan is
+  the separate `HerBioScan-Segmentation` repo, expected as a sibling folder
+  (`../HerBioScan-Segmentation`); `dev-quickstart.ps1 -Profiles herbascan` clones and sets it up
+  (venv, packages, detectron2, ~18GB of weights, `.env`). Without the build tools it skips
+  detectron2 and HerbaScan falls back to SAM-HQ leaf masks. A CUDA machine adds `-HerbascanGpu`.
 
 Full detail and the reasoning behind every one of these (why each PHP extension is
 needed, the SeaweedFS IPv6 gotcha, every known pitfall) is in
@@ -217,39 +219,42 @@ automatable without system-level installs. It handles: **`php.ini`** (enables th
 required extensions and raises `upload_max_filesize`/`post_max_size`/`memory_limit`/
 `max_execution_time` to the minimums in §3.1 above — bootstraps `php.ini` itself from
 `php.ini-production`/`-development` if none is loaded yet; only ever raises a value,
-never lowers one you already set higher by hand), env files, `APP_KEY`, the 8
-callback/Reverb tokens, **downloading the SeaweedFS binary itself if it isn't already at
+never lowers one you already set higher by hand), env files, `APP_KEY`, the 9
+callback/Reverb tokens (incl. `HERBASCAN_API_KEY`), **downloading the SeaweedFS binary itself if it isn't already at
 `C:\seaweedfs`** (and writing its default `s3.json`), `composer install`/`npm install`,
 starting SeaweedFS just long enough to create its storage bucket and push seeded images
 to it, running migrations and the first-time seed, fetching model weights and seed
-images, and setting up a Python virtual environment per microservice — then, by
+images, setting up a Python virtual environment per microservice (and, per profile,
+pulling the Ollama model and setting up HerbaScan — see below) — then, by
 default, `update-ip.ps1` (this team's fixed Phyllis/Michael/Damian LAN-IP split) and
 `start-dev.ps1` (see 3.3), so one command takes you from a fresh clone to a running
 stack. Pass `-SetupOnly` to stop after setup instead — useful for reviewing `.env`
 values first, or running `update-ip.ps1`/`start-dev.ps1` yourself with non-default flags.
 
 ```powershell
-.\dev-quickstart.ps1 -Profiles id,dig     # also set up AI-identification / OCR pipeline (+ launch them)
+.\dev-quickstart.ps1 -Profiles id,dig     # also set up AI-identification / OCR pipeline, incl. `ollama pull` (+ launch them)
+.\dev-quickstart.ps1 -Profiles herbascan  # also clone + set up HerbaScan (add -HerbascanGpu on a CUDA machine)
 .\dev-quickstart.ps1 -Redis                # also brings up the redis container + points cache/session/queue at it
-.\dev-quickstart.ps1 -Full                 # everything this script can set up: -Profiles id,dig -Redis
+.\dev-quickstart.ps1 -Full                 # everything this script can set up: -Profiles id,dig,herbascan -Redis
 .\dev-quickstart.ps1 -SkipImages          # skip the ~2.1GB demo image download
-.\dev-quickstart.ps1 -SkipModels          # skip model weights + images entirely
+.\dev-quickstart.ps1 -SkipModels          # skip model weights + images entirely (HerbaScan's ~18GB too)
 .\dev-quickstart.ps1 -SetupOnly           # stop after setup -- don't touch IPs, don't launch anything
 .\dev-quickstart.ps1 -Status              # no changes -- just report what's missing/broken
 ```
 
-`-Full` here is scoped to what this script can actually do — it never covers HerbaScan or
-SDM, unlike `quickstart.ps1 -Full` (§2 above). Use `quickstart.ps1 -Profiles herbascan`/
-`-Sdm`, or `handover/QUICKSTART.md`'s manual steps, for those instead.
+`-Full` here matches `quickstart.ps1 -Full` (§2 above) except for SDM, which this script
+never covers — use `quickstart.ps1 -Sdm`, or `handover/QUICKSTART.md`'s SDM steps, for that.
+It also doesn't imply `-HerbascanGpu`. `-Redis` needs Docker Desktop running (redis has no
+native install here); after that, `start-dev.ps1` restarts the container by itself whenever
+`.env` points a driver at redis.
 
 **What it deliberately does not do**, matching the prerequisites split above:
 
-- Install PHP/Composer/Node/Python/PostgreSQL themselves — it checks these are present
-  and tells you exactly what's missing, but doesn't touch your system install. (`php.ini`
-  itself is the one exception — see below.)
-- Set up HerbaScan, or get the OCR pipeline fully working — `-Profiles dig` creates
-  that service's Python environment, but you still need the GPU, Ollama, and the
-  manually-placed GLM weights described above before it can actually run.
+- Install PHP/Composer/Node/Python/PostgreSQL (or Git, Ollama, the MSVC build tools)
+  themselves — it checks these are present and tells you exactly what's missing, but
+  doesn't touch your system install. (`php.ini` itself is the one exception — see below.)
+- Provide a GPU — `-Profiles dig` needs an NVIDIA one to actually run the OCR model;
+  the script sets up everything else (venv, GLM weights, `ollama pull`).
 - Patch around Colour Correction's one-time interactive prompt — its first-ever run
   asks "trust this repository?" in its own window (a `torch.hub` download). Answer `y`
   there once; the script just warns you this is coming rather than silently patching

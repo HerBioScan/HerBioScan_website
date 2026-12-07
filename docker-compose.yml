@@ -26,7 +26,7 @@
 # `docker compose up -d` alone won't stop already-running id/dig/herbascan containers:
 #   docker compose stop ai-identification ollama digitisation-pipeline herbascan-api
 #
-# herbascan-api/-cli build from the sibling HerbaScan repo (../HerbaScan, not part
+# herbascan-api/-cli build from the sibling HerbaScan repo (../HerBioScan-Segmentation, not part
 # of this monorepo -- see handover/DEPLOYMENT_HANDBOOK.md's "SSD handover copy"
 # section).
 #
@@ -451,24 +451,24 @@ services:
       - herbarium
     restart: unless-stopped
 
-  # HerbaScan (ruler/leaf measurement pipeline) -- sibling repo at ../HerbaScan,
+  # HerbaScan (ruler/leaf measurement pipeline) -- sibling repo at ../HerBioScan-Segmentation,
   # not part of this monorepo. Gated behind --profile herbascan, same reasoning
   # as --profile id/dig above: GPU-reserved and a from-source build compiles
   # detectron2's CUDA ops, so it shouldn't start on a plain `docker compose up`.
-  # Mirrors ../HerbaScan/docker/docker-compose.yml's own service definitions,
+  # Mirrors ../HerBioScan-Segmentation/docker/docker-compose.yml's own service definitions,
   # just relocated onto this stack's shared `herbarium` network instead of its
   # own standalone one.
   herbascan-api:
     profiles: ['herbascan']
     image: herbascan:latest
     build:
-      context: ../HerbaScan
+      context: ../HerBioScan-Segmentation
       dockerfile: docker/Dockerfile
     # Optional: not required to exist (required: false) -- real file doesn't exist
     # on this machine yet (only herbascan/api/.env.example does). Exists so
     # docker-compose.decoupled.yml has something real to fall back to once it does.
     env_file:
-      - path: ../HerbaScan/herbascan/api/.env
+      - path: ../HerBioScan-Segmentation/herbascan/api/.env
         required: false
     ports:
       - '9000:9000'
@@ -485,9 +485,9 @@ services:
       - LARAVEL_CALLBACK_URL=http://app:8000/api/internal/herbascan/jobs
       - LARAVEL_CALLBACK_TOKEN=${HERBASCAN_CALLBACK_TOKEN}
     volumes:
-      - ../HerbaScan/weights:/app/weights
-      - ../HerbaScan/data/images:/data/images
-      - ../HerbaScan/data/output:/data/output
+      - ../HerBioScan-Segmentation/weights:/app/weights
+      - ../HerBioScan-Segmentation/data/images:/data/images
+      - ../HerBioScan-Segmentation/data/output:/data/output
     deploy:
       resources:
         reservations:
@@ -504,14 +504,14 @@ services:
     profiles: ['herbascan']
     image: herbascan:latest
     build:
-      context: ../HerbaScan
+      context: ../HerBioScan-Segmentation
       dockerfile: docker/Dockerfile
     entrypoint: ['python', 'herbascan.py']
     command: ['--images', '/data/images', '--output', '/data/output']
     volumes:
-      - ../HerbaScan/weights:/app/weights
-      - ../HerbaScan/data/images:/data/images
-      - ../HerbaScan/data/output:/data/output
+      - ../HerBioScan-Segmentation/weights:/app/weights
+      - ../HerBioScan-Segmentation/data/images:/data/images
+      - ../HerBioScan-Segmentation/data/output:/data/output
     deploy:
       resources:
         reservations:

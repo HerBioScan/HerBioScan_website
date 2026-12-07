@@ -5,6 +5,7 @@
 #   -SkipOcr           Skip GLM-OCR pipeline (port 8002) - requires GPU
 #   -SkipHerbascan     Skip Herbascan (port 9000)
 #   -SkipSeaweed       Skip SeaweedFS object storage (ports 8333/8888/9333)
+<<<<<<< Updated upstream
 #   -SkipLaravel       Skip starting `php artisan serve` for the Laravel backend - use this
 #                       if Apache/XAMPP is already serving port 8000 instead (artisan serve
 #                       is single-worker only on Windows; Apache+mod_php gives real concurrency).
@@ -14,8 +15,15 @@
 #                       (set that up with dev-quickstart.ps1 -Redis). If Docker isn't running or
 #                       the container fails to start, this is skipped with a warning and
 #                       everything else still launches.
+=======
+#   -Redis             Start the Docker redis container too. Started automatically
+#                       (no flag needed) whenever SESSION_DRIVER/CACHE_STORE/QUEUE_CONNECTION=redis
+#                       in herbarium_digitisation\.env (set that up with dev-quickstart.ps1 -Redis);
+#                       the flag forces it on regardless. If Docker isn't running or the container
+#                       fails to start, this is skipped with a warning and everything else still launches.
+>>>>>>> Stashed changes
 #   -UsePostgresDocker Start PostgreSQL via docker/postgres (skip if using a local install - it auto-starts as a Windows service)
-#   -HerbascanPath     Path to HerbaScan/LeafMachine2 repo (default: D:\Github\Herbascan)
+#   -HerbascanPath     Path to the HerbaScan repo (default: the sibling folder ..\HerBioScan-Segmentation)
 #   -SeaweedPath       Folder containing weed.exe, s3.json, and a data/ dir (default: C:\seaweedfs)
 #   -SeaweedIp         IP weed.exe advertises (default: host of AWS_TEMPORARY_URL in herbarium_digitisation\.env, set by update-ip.ps1)
 
@@ -27,7 +35,7 @@ param(
     [switch]$SkipLaravel,
     [switch]$Redis,
     [switch]$UsePostgresDocker,
-    [string]$HerbascanPath = "D:/Github/Herbascan",
+    [string]$HerbascanPath = (Join-Path (Split-Path $PSScriptRoot -Parent) 'HerBioScan-Segmentation'),
     [string]$SeaweedPath = "C:/seaweedfs",
     [string]$SeaweedIp = ""
 )
@@ -71,7 +79,15 @@ if ($UsePostgresDocker) {
 #     REDIS_CLIENT) is still dev-quickstart.ps1 -Redis's job. Docker missing,
 #     not running, or the container failing to start is never fatal here -
 #     warn and keep launching everything else.
-if ($Redis) {
+#     Starts automatically when the .env actually points a driver at redis -
+#     otherwise a plain relaunch after a reboot would leave every request that
+#     touches sessions/cache/queue failing with "connection refused".
+$redisInUse = $false
+$laravelEnvForRedis = "$Root\herbarium_digitisation\.env"
+if (Test-Path $laravelEnvForRedis) {
+    $redisInUse = [bool](Select-String -Path $laravelEnvForRedis -Pattern '^\s*(SESSION_DRIVER|CACHE_STORE|QUEUE_CONNECTION)\s*=\s*redis\s*$' -Quiet)
+}
+if ($Redis -or $redisInUse) {
     Write-Host "[redis] Redis (Docker, port 6379)" -ForegroundColor Yellow
     $dockerOk = $false
     if (Get-Command docker -ErrorAction SilentlyContinue) {
@@ -81,15 +97,18 @@ if ($Redis) {
     if (-not $dockerOk) {
         Write-Host "  Docker isn't available - skipping redis, continuing with everything else" -ForegroundColor DarkYellow
     } else {
+        Push-Location $Root
         docker compose --profile redis up -d redis
-        if ($LASTEXITCODE -eq 0) {
+        $redisExit = $LASTEXITCODE
+        Pop-Location
+        if ($redisExit -eq 0) {
             Write-Host "  Started: [redis]" -ForegroundColor Green
         } else {
-            Write-Host "  redis failed to start (exit code $LASTEXITCODE) - skipping it, continuing with everything else" -ForegroundColor DarkYellow
+            Write-Host "  redis failed to start (exit code $redisExit) - skipping it, continuing with everything else" -ForegroundColor DarkYellow
         }
     }
 } else {
-    Write-Host "[redis] Redis skipped (pass -Redis to start it too)" -ForegroundColor DarkGray
+    Write-Host "[redis] Redis skipped (not in use per .env; pass -Redis to start it anyway)" -ForegroundColor DarkGray
 }
 
 # 1. Laravel backend
@@ -240,9 +259,15 @@ Start-Service -Name "CC" `
 # 9. Ollama
 if (-not $SkipOllama) {
     Write-Host "[9/10] Ollama serve" -ForegroundColor Yellow
-    Start-Service -Name "Ollama" `
-        -WorkDir "$Root" `
-        -Command "ollama serve"
+    # The Windows Ollama installer's tray app already serves on 11434 at login;
+    # a second `ollama serve` would just die with "address already in use".
+    if (Test-NetConnection -ComputerName 127.0.0.1 -Port 11434 -InformationLevel Quiet -WarningAction SilentlyContinue) {
+        Write-Host "  Ollama already listening on 11434 - not starting another" -ForegroundColor DarkGray
+    } else {
+        Start-Service -Name "Ollama" `
+            -WorkDir "$Root" `
+            -Command "ollama serve"
+    }
 } else {
     Write-Host "[9/10] Ollama skipped (-SkipOllama)" -ForegroundColor DarkGray
 }

@@ -121,7 +121,7 @@ MANIFEST = [
 ]
 
 # HerbaScan's own measurement pipeline -- a sibling repo that always lives at
-# ../HerbaScan relative to this project root (the two repos are developed side by
+# ../HerBioScan-Segmentation relative to this project root (the two repos are developed side by
 # side on purpose). Opt-in via --herbascan: unlike MANIFEST above, these weights
 # belong to a different project entirely, so they shouldn't download by default on
 # every plain `python fetch_models.py` run. Uploaded under the measurement_pipeline/
@@ -131,79 +131,79 @@ MANIFEST = [
 HERBASCAN_MANIFEST = [
     {
         "repo_path": "measurement_pipeline/acd/best.onnx",
-        "local_path": "../HerbaScan/weights/acd/best.onnx",
+        "local_path": "../HerBioScan-Segmentation/weights/acd/best.onnx",
     },
     {
         "repo_path": "measurement_pipeline/pcd/best.onnx",
-        "local_path": "../HerbaScan/weights/pcd/best.onnx",
+        "local_path": "../HerBioScan-Segmentation/weights/pcd/best.onnx",
     },
     {
         "repo_path": "measurement_pipeline/pcd/LeafPriority.onnx",
-        "local_path": "../HerbaScan/weights/pcd/LeafPriority.onnx",
+        "local_path": "../HerBioScan-Segmentation/weights/pcd/LeafPriority.onnx",
     },
     {
         "repo_path": "measurement_pipeline/pcd/best_new.onnx",
-        "local_path": "../HerbaScan/weights/pcd/best_new.onnx",
+        "local_path": "../HerBioScan-Segmentation/weights/pcd/best_new.onnx",
     },
     {
         "repo_path": "measurement_pipeline/landmarks/best.onnx",
-        "local_path": "../HerbaScan/weights/landmarks/best.onnx",
+        "local_path": "../HerBioScan-Segmentation/weights/landmarks/best.onnx",
     },
     {
         "repo_path": "measurement_pipeline/ruler_classifier/ruler_classifier_38classes_v-1.pt",
-        "local_path": "../HerbaScan/weights/ruler_classifier/ruler_classifier_38classes_v-1.pt",
+        "local_path": "../HerBioScan-Segmentation/weights/ruler_classifier/ruler_classifier_38classes_v-1.pt",
     },
     {
         "repo_path": "measurement_pipeline/ruler_classifier/ruler_classes.txt",
-        "local_path": "../HerbaScan/weights/ruler_classifier/ruler_classes.txt",
+        "local_path": "../HerBioScan-Segmentation/weights/ruler_classifier/ruler_classes.txt",
     },
     {
         "repo_path": "measurement_pipeline/ruler_classifier/binary_classes.txt",
-        "local_path": "../HerbaScan/weights/ruler_classifier/binary_classes.txt",
+        "local_path": "../HerBioScan-Segmentation/weights/ruler_classifier/binary_classes.txt",
     },
     {
         "repo_path": "measurement_pipeline/binarizer/small_256_8__epoch-10.pt",
-        "local_path": "../HerbaScan/weights/binarizer/small_256_8__epoch-10.pt",
+        "local_path": "../HerBioScan-Segmentation/weights/binarizer/small_256_8__epoch-10.pt",
     },
     {
         "repo_path": "measurement_pipeline/segmentation/model_final.pth",
-        "local_path": "../HerbaScan/weights/segmentation/model_final.pth",
+        "local_path": "../HerBioScan-Segmentation/weights/segmentation/model_final.pth",
     },
     {
         "repo_path": "measurement_pipeline/segmentation/config.yaml",
-        "local_path": "../HerbaScan/weights/segmentation/config.yaml",
+        "local_path": "../HerBioScan-Segmentation/weights/segmentation/config.yaml",
     },
     {
         "repo_path": "measurement_pipeline/segmentation/metadata.json",
-        "local_path": "../HerbaScan/weights/segmentation/metadata.json",
+        "local_path": "../HerBioScan-Segmentation/weights/segmentation/metadata.json",
     },
     {
         "repo_path": "measurement_pipeline/samhq/sam_hq_vit_l.pth",
-        "local_path": "../HerbaScan/weights/samhq/sam_hq_vit_l.pth",
+        "local_path": "../HerBioScan-Segmentation/weights/samhq/sam_hq_vit_l.pth",
     },
     {
         "repo_path": "measurement_pipeline/herbarium_rulers/clip/clip_image_features.h5",
-        "local_path": "../HerbaScan/weights/herbarium_rulers/clip/clip_image_features.h5",
+        "local_path": "../HerBioScan-Segmentation/weights/herbarium_rulers/clip/clip_image_features.h5",
     },
     {
         "repo_path": "measurement_pipeline/herbarium_rulers/clip/open_clip_model.safetensors",
-        "local_path": "../HerbaScan/weights/herbarium_rulers/clip/open_clip_model.safetensors",
+        "local_path": "../HerBioScan-Segmentation/weights/herbarium_rulers/clip/open_clip_model.safetensors",
     },
     {
         "repo_path": "measurement_pipeline/herbarium_rulers/lightglue/superpoint_v1.pth",
-        "local_path": "../HerbaScan/weights/herbarium_rulers/lightglue/superpoint_v1.pth",
+        "local_path": "../HerBioScan-Segmentation/weights/herbarium_rulers/lightglue/superpoint_v1.pth",
     },
     {
         "repo_path": "measurement_pipeline/herbarium_rulers/lightglue/superpoint_lightglue_v0-1_arxiv.pth",
-        "local_path": "../HerbaScan/weights/herbarium_rulers/lightglue/superpoint_lightglue_v0-1_arxiv.pth",
+        "local_path": "../HerBioScan-Segmentation/weights/herbarium_rulers/lightglue/superpoint_lightglue_v0-1_arxiv.pth",
     },
     {
         "repo_path": "measurement_pipeline/poly_regressor.joblib",
-        "local_path": "../HerbaScan/weights/poly_regressor.joblib",
+        "local_path": "../HerBioScan-Segmentation/weights/poly_regressor.joblib",
     },
     {
         "repo_path": "measurement_pipeline/rf_classifier.joblib",
-        "local_path": "../HerbaScan/weights/rf_classifier.joblib",
+        "local_path": "../HerBioScan-Segmentation/weights/rf_classifier.joblib",
     },
 ]
 
@@ -214,7 +214,7 @@ HERBASCAN_DIR_MANIFEST = [
     {
         # ~980 reference crops the HerbaScan ruler matcher compares against.
         "repo_dir": "measurement_pipeline/herbarium_rulers/ruler_crops_normalized",
-        "local_dir": "../HerbaScan/weights/herbarium_rulers/ruler_crops_normalized",
+        "local_dir": "../HerBioScan-Segmentation/weights/herbarium_rulers/ruler_crops_normalized",
     },
 ]
 

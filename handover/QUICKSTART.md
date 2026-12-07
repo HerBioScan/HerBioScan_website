@@ -18,8 +18,8 @@ Variations (combine freely, e.g. `-Profiles id -SkipImages`):
 | Command                                | Adds                                                                                              | Extra download |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------- |
 | `.\quickstart.ps1 -Profiles id`        | species identification (`ai-identification`)                                                       | included in the base fetch |
-| `.\quickstart.ps1 -Profiles dig`       | OCR (`digitisation-pipeline` + `ollama`) — GPU required                                           | none (GLM-OCR weights are manual, see below) |
-| `.\quickstart.ps1 -Profiles herbascan` | HerbaScan (leaf/plant measurements) — GPU required; clones `../HerbaScan/detectron2` if missing     | ~18GB |
+| `.\quickstart.ps1 -Profiles dig`       | OCR (`digitisation-pipeline` + `ollama`) — GPU required                                           | included in the base fetch (GLM-OCR weights) |
+| `.\quickstart.ps1 -Profiles herbascan` | HerbaScan (leaf/plant measurements) — GPU required; clones `../HerBioScan-Segmentation/detectron2` if missing     | ~18GB |
 | `.\quickstart.ps1 -Sdm`                | species-distribution maps, published once the DB is seeded                                          | ~13.6GB |
 | `.\quickstart.ps1 -Redis`              | brings up `redis` and points `SESSION_DRIVER`/`CACHE_STORE`/`QUEUE_CONNECTION` at it                | — |
 | `.\quickstart.ps1 -Full`               | everything above at once (`-Profiles id,dig,herbascan -Sdm -Redis`)                                 | ~34GB total |
@@ -28,11 +28,11 @@ Variations (combine freely, e.g. `-Profiles id -SkipImages`):
 | `.\quickstart.ps1 -RotateS3Secret`     | replaces the default SeaweedFS secret before first boot                                             | — |
 
 Gotchas that flags don't cover:
-- `-Profiles dig` still needs the GLM-OCR weights placed by hand in
-  `digitisation_pipeline\models\glm-ocr` (get them from a teammate) — nothing in this
-  repo can fetch them automatically. Ollama's own container pulls `qwen2.5:7b-instruct`
-  itself on first start, no action needed.
-- `-Profiles herbascan` needs the sibling `../HerbaScan` repo already cloned yourself;
+- `-Profiles dig` needs no manual weights: the GLM-OCR weights land in
+  `digitisation_pipeline\models\glm-ocr` as part of `fetch_models.py`'s default fetch
+  (unless you pass `-SkipModels`), and Ollama's own container fetches `qwen2.5:7b-instruct`
+  itself on first start. It still needs an NVIDIA GPU.
+- `-Profiles herbascan` needs the sibling `../HerBioScan-Segmentation` repo already cloned yourself;
   the script only clones `detectron2` into it, not `HerbaScan` itself.
 - `-Profiles herbascan`/`-Full`'s `herbascan-api` build installs Python 3.12 from
   `ppa:deadsnakes/ppa` (Ubuntu 22.04 only ships 3.10) — that's a third-party Launchpad
@@ -97,7 +97,7 @@ docker compose run --rm --no-deps -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp app php a
 #      CC_CALLBACK_TOKEN             -> colour_correction\.env
 #      OCR_CALLBACK_TOKEN            -> digitisation_pipeline\.env      (--profile dig only)
 #      IDENTIFICATION_API_KEY        -> ai_service_identification\.env  (--profile id only)
-#      HERBASCAN_API_KEY             -> ..\HerbaScan\herbascan\api\.env (--profile herbascan only;
+#      HERBASCAN_API_KEY             -> ..\HerBioScan-Segmentation\herbascan\api\.env (--profile herbascan only;
 #                                        that file must already exist -- see step 1's herbascan
 #                                        profile. Unlike HERBASCAN_CALLBACK_TOKEN below, this key
 #                                        is NOT wired through docker-compose.yml at all, only
@@ -195,7 +195,7 @@ docker compose exec -T pgsql psql -U postgres -d herbarium_db -c "select count(*
 # the database, including any jobs you've run, so only do it on a fresh setup:
 Remove-Item Env:SEED_DATA -ErrorAction SilentlyContinue
 docker compose down
-docker volume rm cos140005_computing_technology_project_a_herbarium-pgdata
+docker volume rm herbioscan_website_herbarium-pgdata
 docker compose up -d pgsql seaweedfs
 $env:SEED_DATA='true'; docker compose up migrate; Remove-Item Env:SEED_DATA
 docker compose up -d app queue-default queue-identification reverb scheduler
@@ -215,12 +215,12 @@ Done: `http://localhost:8000`, login `test@example.com` / `1234` (or `admin123@g
 > partial `SEED_DATA=true` run" if you need to re-link without repeating
 > `db:seed`.
 
-For `--profile herbascan` only, do this once BEFORE the first build. The image build runs `pip install detectron2/` (it compiles the CUDA ops itself -- you don't run `setup.py`), but `..\HerbaScan\detectron2\` is gitignored, so a fresh clone doesn't have it and the build fails with "File 'detectron2/' does not exist":
+For `--profile herbascan` only, do this once BEFORE the first build. The image build runs `pip install detectron2/` (it compiles the CUDA ops itself -- you don't run `setup.py`), but `..\HerBioScan-Segmentation\detectron2\` is gitignored, so a fresh clone doesn't have it and the build fails with "File 'detectron2/' does not exist":
 
 ```powershell
-# Skip if ..\HerbaScan\detectron2\setup.py already exists. If your team has a
+# Skip if ..\HerBioScan-Segmentation\detectron2\setup.py already exists. If your team has a
 # patched copy, copy that folder in instead of cloning upstream.
-if (-not (Test-Path ..\HerbaScan\detectron2\setup.py)) { git clone --depth 1 https://github.com/facebookresearch/detectron2.git ..\HerbaScan\detectron2 }
+if (-not (Test-Path ..\HerBioScan-Segmentation\detectron2\setup.py)) { git clone --depth 1 https://github.com/facebookresearch/detectron2.git ..\HerBioScan-Segmentation\detectron2 }
 docker compose --profile herbascan up -d --build herbascan-api   # long first build: compiles detectron2's CUDA ops
 ```
 
@@ -230,7 +230,7 @@ docker compose --profile herbascan up -d --build herbascan-api   # long first bu
 # fetched by the plain run in step 3):
 docker compose --profile id up -d              # + ai-identification (CPU by default)
 docker compose --profile dig up -d             # + ollama, digitisation-pipeline (GPU required)
-docker compose --profile herbascan up -d herbascan-api   # + HerbaScan (sibling ../HerbaScan repo, GPU required)
+docker compose --profile herbascan up -d herbascan-api   # + HerbaScan (sibling ../HerBioScan-Segmentation repo, GPU required)
 ```
 
 Which service gives you what (a base-stack `up -d` only runs the first two):
@@ -419,6 +419,6 @@ All confirmed live on 2026-10-28:
 - **`FileNotFoundError ... seeder_image_mapping.csv` in step 3** (confirmed 2026-11-03): `herbarium_digitisation\app\Console\util\` doesn't exist on a fresh clone (git doesn't track it), and `shutil.copy` doesn't create parent folders. Run `New-Item -ItemType Directory -Force herbarium_digitisation\app\Console\util`, then repeat the download command.
 - **`docker` isn't recognised in PowerShell** (confirmed 2026-10-29): a per-user Docker Desktop install puts `docker.exe` in `%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin` without adding it to PATH. Add that folder to your user PATH and open a new terminal.
 - **The first `docker compose run ... app` takes 10-20+ minutes**: the `app` image doesn't exist yet, so it builds first (apt packages, `composer install`, `npm ci`, `npm run build` — the frontend stage alone took 13 minutes on this machine). That's a one-off; layers are cached afterwards.
-- **`herbascan-api` build fails with `E: Unable to locate package python3.12`, after the build sits for several minutes retrying `apt-get update`** (confirmed 2026-11-23): `../HerbaScan/docker/Dockerfile` installs Python 3.12 from `ppa:deadsnakes/ppa` because Ubuntu 22.04's own repos only ship 3.10 — that PPA is a third-party Launchpad mirror outside this repo's control, and it was confirmed down (`503 Service Unavailable` on every mirror, reproduced directly against the PPA three times). Nothing here can fix an unreachable upstream apt source; check https://launchpad.net/~deadsnakes/+archive/ubuntu/ppa for status and retry `-Profiles herbascan`/`-Full` (or the manual `docker compose --profile herbascan up -d --build herbascan-api`) once it's back.
+- **`herbascan-api` build fails with `E: Unable to locate package python3.12`, after the build sits for several minutes retrying `apt-get update`** (confirmed 2026-11-23): `../HerBioScan-Segmentation/docker/Dockerfile` installs Python 3.12 from `ppa:deadsnakes/ppa` because Ubuntu 22.04's own repos only ship 3.10 — that PPA is a third-party Launchpad mirror outside this repo's control, and it was confirmed down (`503 Service Unavailable` on every mirror, reproduced directly against the PPA three times). Nothing here can fix an unreachable upstream apt source; check https://launchpad.net/~deadsnakes/+archive/ubuntu/ppa for status and retry `-Profiles herbascan`/`-Full` (or the manual `docker compose --profile herbascan up -d --build herbascan-api`) once it's back.
 
 For everything else — why the base stack needs no native installs, how Postgres credentials are decoupled, what each named volume holds, env-file requirements per profile, model-weight details, and local vs. decoupled networking — see [`DEPLOYMENT_HANDBOOK.md`](DEPLOYMENT_HANDBOOK.md)'s "Detailed Setup Guide".

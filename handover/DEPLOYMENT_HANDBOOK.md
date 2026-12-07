@@ -19,7 +19,7 @@ The root `docker-compose.yml` ships its own Postgres (`pgsql`) and SeaweedFS (`s
 ```powershell
 docker compose stop pgsql
 docker compose rm -f pgsql
-docker volume rm cos40005_computing_technology_project_a_herbarium-pgdata   # wipes seeded DB rows only
+docker volume rm herbioscan_website_herbarium-pgdata   # wipes seeded DB rows only
 docker compose up -d pgsql
 docker compose up migrate                                                  # re-migrates the fresh volume
 ```
@@ -41,7 +41,7 @@ Compose validates an `env_file:` only for services actually in the resolved serv
 
 - **Always required** (default profile, no flags): `herbarium_digitisation/.env`, `image_quality_check/.env`, `colour_correction/.env`.
 - **Required only once that profile is used**: `ai_service_identification/.env` (`--profile id`), `digitisation_pipeline/.env` (`--profile dig`).
-- **Optional, defaults exist either way**: root `.env` (`HERBASCAN_CALLBACK_TOKEN`, `VITE_REVERB_APP_KEY`, `AWS_PUBLIC_ENDPOINT`, `DOCKER_DB_PASSWORD` all fall back harmlessly if unset — though `HERBASCAN_CALLBACK_TOKEN` and `VITE_REVERB_APP_KEY` only matter once `--profile herbascan`/realtime are actually exercised), `../HerbaScan/herbascan/api/.env` (`required: false`, only matters for `--profile herbascan`).
+- **Optional, defaults exist either way**: root `.env` (`HERBASCAN_CALLBACK_TOKEN`, `VITE_REVERB_APP_KEY`, `AWS_PUBLIC_ENDPOINT`, `DOCKER_DB_PASSWORD` all fall back harmlessly if unset — though `HERBASCAN_CALLBACK_TOKEN` and `VITE_REVERB_APP_KEY` only matter once `--profile herbascan`/realtime are actually exercised), `../HerBioScan-Segmentation/herbascan/api/.env` (`required: false`, only matters for `--profile herbascan`).
 
 ### Token/key generation inside Docker — why `--show` is required
 
@@ -51,7 +51,7 @@ Note the container's `entrypoint.sh` waits for Postgres before running *anything
 
 ### Model weights (`fetch_models.py`)
 
-Run on the **host** (needs `pip install huggingface_hub`; there's no in-container equivalent set up). A plain `python fetch_models.py` fetches everything in the base manifest: `ai_service_identification`'s 4 weight files (~3.2GB), GLM-OCR + adapter (~2.1GB), and colour_correction's `herbarium_region.pt` (~270MB, path fixed 2026-10-28 — see `DOCKER_SETUP_ISSUES.md`). The sibling HerbaScan repo's `measurement_pipeline` weight sets (under `../HerbaScan/weights/...`, ~18GB) are a separate opt-in `--herbascan` flag (fixed 2026-10-28 — it used to run unconditionally even without `../HerbaScan` cloned or `--profile herbascan`, install report finding F-12), same pattern as `--images`/`--sdm`/`--wfo` for demo data (2.1GB/14.7GB/600MB respectively) — only fetch what you'll actually use. `--sdm`'s SDM outputs (`sdm_pipeline/outputs`) are a plain directory tree on the HF repo (fetched 2026-10-28, the old `outputs.zip` no longer exists there), fetched the same way as the HerbaScan weights (`snapshot_download`, no zip/extract step); `--images`' two zips still are real zips, downloaded then extracted. `--check-only` reports every group regardless of flags, so a missing file is always visible without having to guess which flag covers it.
+Run on the **host** (needs `pip install huggingface_hub`; there's no in-container equivalent set up). A plain `python fetch_models.py` fetches everything in the base manifest: `ai_service_identification`'s 4 weight files (~3.2GB), GLM-OCR + adapter (~2.1GB), and colour_correction's `herbarium_region.pt` (~270MB, path fixed 2026-10-28 — see `DOCKER_SETUP_ISSUES.md`). The sibling HerbaScan repo's `measurement_pipeline` weight sets (under `../HerBioScan-Segmentation/weights/...`, ~18GB) are a separate opt-in `--herbascan` flag (fixed 2026-10-28 — it used to run unconditionally even without `../HerBioScan-Segmentation` cloned or `--profile herbascan`, install report finding F-12), same pattern as `--images`/`--sdm`/`--wfo` for demo data (2.1GB/14.7GB/600MB respectively) — only fetch what you'll actually use. `--sdm`'s SDM outputs (`sdm_pipeline/outputs`) are a plain directory tree on the HF repo (fetched 2026-10-28, the old `outputs.zip` no longer exists there), fetched the same way as the HerbaScan weights (`snapshot_download`, no zip/extract step); `--images`' two zips still are real zips, downloaded then extracted. `--check-only` reports every group regardless of flags, so a missing file is always visible without having to guess which flag covers it.
 
 **Failure handling (fixed 2026-10-28, confirmed live)**: each entry is now fully independent — a 404, network drop, or disk-full error on one file is caught, printed as `[FAIL]`, and does not stop the rest of the manifest from being attempted. A real (non-`--check-only`) run ends with a `fetched/already present/failed` summary and exits non-zero only if something genuinely failed; re-running the same command retries only what's missing or failed (everything already present is skipped). Verified by injecting a deliberately-bad manifest entry between two real ones: the bad entry logged `[FAIL]` with the actual 404 from Hugging Face, every other entry still ran, and the exit code was 1.
 
@@ -185,7 +185,7 @@ docker compose up -d --force-recreate app queue-default queue-identification rev
 
 # Logs / health
 docker compose ps
-docker logs cos40005_computing_technology_project_a-app-1 --tail 30
+docker logs herbioscan_website-app-1 --tail 30
 docker compose exec pgsql psql -U postgres -d herbarium_db -c "\dt"
 ```
 
@@ -280,7 +280,7 @@ docker compose exec app php -d memory_limit=-1 artisan sample:generate-thumbnail
 ```powershell
 Remove-Item Env:SEED_DATA -ErrorAction SilentlyContinue
 docker compose down
-docker volume rm cos40005_computing_technology_project_a_herbarium-pgdata
+docker volume rm herbioscan_website_herbarium-pgdata
 docker compose up -d pgsql seaweedfs
 $env:SEED_DATA='true'; docker compose up migrate; Remove-Item Env:SEED_DATA
 docker compose up -d app queue-default queue-identification reverb scheduler
@@ -520,7 +520,7 @@ Two links, both async (confirmed via reading `HerbascanService.php` and `routes/
 
 **The token substitution needed a new root-level `.env`** (`.env.example` committed, real `.env` gitignored via the existing bare `.env` pattern in `.gitignore`) — Compose's `${VAR}` substitution in `docker-compose.yml` reads only from the project's root `.env`/shell environment, it cannot reach into `herbarium_digitisation/.env` (a different service's `env_file`) to pull the same value across. **Not done — needs a manual step**: the sandbox's auto-classifier blocked writing the real token value into a new file (flagged as "credential materialization"), so `.env.example` has a blank placeholder only. Whoever picks this up needs to copy `herbarium_digitisation/.env`'s `HERBASCAN_CALLBACK_TOKEN` value into a new root `.env` by hand (`Copy-Item .env.example .env` then paste the value in) before this link will actually authenticate.
 
-**Decoupled mode's HerbaScan callback specifically needs one more thing to exist**: `herbascan-api`'s `env_file` now optionally points at `../HerbaScan/herbascan/api/.env` (`required: false`, since it genuinely doesn't exist yet — only `.env.example` does). Until someone creates that real file with `LARAVEL_CALLBACK_URL`/`LARAVEL_CALLBACK_TOKEN` filled in (mirroring `update-ip.ps1`'s own existing-but-stale reference to `D:\Github\Herbascan\herbascan\api\.env` — same file, just at this project's current path), decoupled mode leaves those two vars completely unset for `herbascan-api`, i.e. callbacks silently disabled, same as running it with no env at all today.
+**Decoupled mode's HerbaScan callback specifically needs one more thing to exist**: `herbascan-api`'s `env_file` now optionally points at `../HerBioScan-Segmentation/herbascan/api/.env` (`required: false`, since it genuinely doesn't exist yet — only `.env.example` does). Until someone creates that real file with `LARAVEL_CALLBACK_URL`/`LARAVEL_CALLBACK_TOKEN` filled in (mirroring `update-ip.ps1`'s own existing-but-stale reference to `D:\Github\Herbascan\herbascan\api\.env` — same file, just at this project's current path), decoupled mode leaves those two vars completely unset for `herbascan-api`, i.e. callbacks silently disabled, same as running it with no env at all today.
 
 **AI identification uses an inbound key, not a callback token.** Identification is synchronous (Laravel waits on `/predict` + `/heatmap`), so `ProcessIdentificationJob` sends `X-Service-Token` from `services.identification_pipeline.api_key` ← `IDENTIFICATION_API_KEY` in `herbarium_digitisation/.env`, and `ai-identification` checks it against `IDENTIFICATION_API_KEY` in its own `ai_service_identification/.env` (compose `env_file`, `required: false`; `load_dotenv()` when run outside Docker) — same pattern as IQC/CC/OCR, no root `.env` involved. A mismatch shows up as identification jobs failing with `Prediction failed: {"detail":"Invalid or missing service token."}`.
 
