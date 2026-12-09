@@ -101,7 +101,7 @@ The system is a **monorepo** with one web application and four microservices. Al
 ## 2. Repository Structure
 
 ```
-COS40005_Computing_Technology_Project_A/
+HerBioScan_website/
 │
 ├── herbarium_digitisation/        # Main web application (Laravel + React)
 ├── ai_service_identification/     # Plant species AI (Python/FastAPI)

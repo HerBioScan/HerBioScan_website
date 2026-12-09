@@ -20,7 +20,7 @@ Three systems cooperate:
 - **`digitisation_pipeline`** (this repo, Python/FastAPI) — GLM-OCR + the Pass1/Pass2
   classifier. Called by `OcrPipelineService`.
 - **HerbaScan** — sheet segmentation (label/specimen/ruler crops, measurements).
-  Sibling repo at `../HerbaScan`, *not* part of this monorepo; built/run via the
+  Sibling repo at `../HerBioScan-Segmentation`, *not* part of this monorepo; built/run via the
   `herbascan` Docker Compose profile. Called by `HerbascanService`, talked back to
   via signed callbacks under `/api/internal/herbascan/jobs`.
 

@@ -1,21 +1,7 @@
-import { useState, useEffect } from 'react';
-import styled, { useTheme } from 'styled-components';
-import { AppFooter } from '@/components/app-footer';
-import { AppSidebar } from '@/components/app-sidebar';
-import { LoadingOverlay, LoadingSkeleton } from '@/components/loading-indicator';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { BackLink } from '@/components/back-link';
-import { useBackTarget } from '@/hooks/use-back-target';
-import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
-import { useProgressiveImage } from '@/hooks/use-progressive-image';
-import { withFrom } from '@/lib/backNavigation';
-import { formatScientificName } from '@/lib/formatScientificName';
-import { useTranslation } from '@/lib/i18n';
-import { imageNotFoundPlaceholder } from '@/lib/utils';
+import { Link, usePage } from '@inertiajs/react';
 import {
     Leaf,
     Info,
-    Image as ImageIcon,
     User,
     Calendar,
     MapPin,
@@ -31,14 +17,29 @@ import {
     History,
     Printer,
 } from 'lucide-react';
-import { Link, usePage } from '@inertiajs/react';
+import { useState, useEffect } from 'react';
 import { MapContainer, TileLayer, useMap } from 'react-leaflet';
-import 'leaflet/dist/leaflet.css';
+import styled, { useTheme } from 'styled-components';
+import { AppFooter } from '@/components/app-footer';
+import { AppSidebar } from '@/components/app-sidebar';
+import { BackLink } from '@/components/back-link';
+import { LoadingOverlay, LoadingSkeleton } from '@/components/loading-indicator';
+import { NoImage } from '@/components/no-image';
+import type {
+    LayerStatus} from '@/components/SuitabilityMapLayer';
 import SuitabilityMapLayer, {
-    LayerStatus,
     OccurrencePointsLayer,
     SuitabilityLegend,
 } from '@/components/SuitabilityMapLayer';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useBackTarget } from '@/hooks/use-back-target';
+import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
+import { useProgressiveImage } from '@/hooks/use-progressive-image';
+import { withFrom } from '@/lib/backNavigation';
+import { formatScientificName } from '@/lib/formatScientificName';
+import { useTranslation } from '@/lib/i18n';
+import { imageNotFoundPlaceholder } from '@/lib/utils';
+import 'leaflet/dist/leaflet.css';
 import {
     PageContainer,
     MainContent,
@@ -226,15 +227,6 @@ const HistoryChangeRow = styled.div`
     }
 `;
 
-const NoImageState = styled.div`
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-    color: ${(props) => props.theme.mutedText};
-    padding: 4rem 0;
-`;
-
 const ZoomControls = styled.div`
     position: absolute;
     top: 0.75rem;
@@ -248,11 +240,28 @@ const ZoomControls = styled.div`
 const ViewToggleControls = styled.div`
     width: 100%;
     display: flex;
-    justify-content: flex-end;
-    padding: 0 0.25rem 0.5rem;
+    justify-content: center;
+    padding: 0.5rem 0.25rem 0.25rem;
+    position: relative;
     z-index: 5;
+    background: ${(props) => props.theme.cardBg};
 `;
 
+const AccentToggleGroup = styled(ToggleGroup)`
+    border: 1px solid ${(props) => props.theme.accent};
+    border-radius: 0.375rem;
+    overflow: hidden;
+
+    [data-slot='toggle-group-item'] {
+        color: ${(props) => props.theme.accent};
+        font-weight: ${typography.weights.bold};
+    }
+
+    [data-slot='toggle-group-item'][data-state='on'] {
+        background: ${(props) => props.theme.accent};
+        color: #fff;
+    }
+`;
 
 const DistributionCard = styled.div`
     background: ${(props) => props.theme.cardBg};
@@ -457,15 +466,12 @@ export default function PlantDetails() {
                                         onError={(e) => {
                                             setImageLoading(false);
                                             (e.target as HTMLImageElement).src =
-                                                imageNotFoundPlaceholder(400, 600, t('plantDetail.imageNotFound'));
+                                                imageNotFoundPlaceholder(400, 600, t('common.noImage'));
                                         }}
                                     />
                                 </>
                             ) : (
-                                <NoImageState>
-                                    <ImageIcon size={64} strokeWidth={1} />
-                                    <p>{t('plantDetail.noSpecimenImage')}</p>
-                                </NoImageState>
+                                <NoImage width={400} height={600} style={{ flex: 1, minHeight: 0 }} />
                             )}
                         </HerbariumImageContainer>
 
@@ -663,34 +669,6 @@ export default function PlantDetails() {
                         {plant.sheet_original_path || plant.sheet_image_path ? (
                             <>
                                 {imageLoading && <ImageSkeleton />}
-                                {plant.has_corrected_version && (
-                                    <ViewToggleControls>
-                                        <ToggleGroup
-                                            type="single"
-                                            variant="outline"
-                                            value={imageView}
-                                            onValueChange={(value) => {
-                                                if (value) setImageView(value as 'display' | 'original');
-                                            }}
-                                            className="border-2 border-green-600 bg-white shadow-md"
-                                        >
-                                            <ToggleGroupItem
-                                                value="display"
-                                                aria-label={t('ocrResults.viewCorrected')}
-                                                className="font-semibold text-green-700 data-[state=on]:bg-green-600 data-[state=on]:text-white"
-                                            >
-                                                {t('ocrResults.viewCorrected')}
-                                            </ToggleGroupItem>
-                                            <ToggleGroupItem
-                                                value="original"
-                                                aria-label={t('ocrResults.viewOriginal')}
-                                                className="font-semibold text-green-700 data-[state=on]:bg-green-600 data-[state=on]:text-white"
-                                            >
-                                                {t('ocrResults.viewOriginal')}
-                                            </ToggleGroupItem>
-                                        </ToggleGroup>
-                                    </ViewToggleControls>
-                                )}
                                 <ZoomControls>
                                     <ZoomButton
                                         onClick={panZoom.zoomIn}
@@ -729,15 +707,38 @@ export default function PlantDetails() {
                                     onError={(e) => {
                                         setImageLoading(false);
                                         (e.target as HTMLImageElement).src =
-                                            imageNotFoundPlaceholder(400, 600, t('plantDetail.imageNotFound'));
+                                            imageNotFoundPlaceholder(400, 600, t('common.noImage'));
                                     }}
                                 />
+                                {plant.has_corrected_version && (
+                                    <ViewToggleControls>
+                                        <AccentToggleGroup
+                                            type="single"
+                                            variant="outline"
+                                            size="sm"
+                                            value={imageView}
+                                            onValueChange={(value) => {
+                                                if (value) setImageView(value as 'display' | 'original');
+                                            }}
+                                        >
+                                            <ToggleGroupItem
+                                                value="display"
+                                                aria-label={t('ocrResults.viewCorrected')}
+                                            >
+                                                {t('ocrResults.viewCorrected')}
+                                            </ToggleGroupItem>
+                                            <ToggleGroupItem
+                                                value="original"
+                                                aria-label={t('ocrResults.viewOriginal')}
+                                            >
+                                                {t('ocrResults.viewOriginal')}
+                                            </ToggleGroupItem>
+                                        </AccentToggleGroup>
+                                    </ViewToggleControls>
+                                )}
                             </>
                         ) : (
-                            <NoImageState>
-                                <ImageIcon size={64} strokeWidth={1} />
-                                <p>{t('plantDetail.noSpecimenImage')}</p>
-                            </NoImageState>
+                            <NoImage width={400} height={600} style={{ flex: 1, minHeight: 0 }} />
                         )}
                     </HerbariumImageContainer>
 
@@ -755,7 +756,7 @@ export default function PlantDetails() {
                             </h2>
                             {plant.sheet_id && (
                                 <div style={{ display: 'flex', gap: '0.6rem' }}>
-                                    <Link href={withFrom(`/manual-annotation?sheet_id=${plant.sheet_id}`)}>
+                                    <Link href={withFrom(`/manual-annotation?select_sheet=${plant.sheet_id}`)}>
                                         <PrimaryButton
                                             type="button"
                                             style={{

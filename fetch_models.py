@@ -13,7 +13,8 @@ Usage:
     python fetch_models.py                # download everything missing
     python fetch_models.py --check-only   # report what's missing, download nothing
     python fetch_models.py --images       # also the seeded sheet/field images (~2.1 GB, two zips)
-    python fetch_models.py --digitisation-samples  # also the real digitisation-job images for the seeder
+    python fetch_models.py --digitisation-samples  # also the real digitisation-job images for the seeder (~3.9 GB)
+    python fetch_models.py --figure-sheets  # also the figure-species sheet images (~4.3 GB)
     python fetch_models.py --sdm          # also the SDM outputs + env predictor raster (~16.5 GB)
     python fetch_models.py --wfo          # also the WFO plant list (~600 MB, species-name checks)
     python fetch_models.py --herbascan    # also the sibling HerbaScan repo's weights (~18 GB)
@@ -120,7 +121,7 @@ MANIFEST = [
 ]
 
 # HerbaScan's own measurement pipeline -- a sibling repo that always lives at
-# ../HerbaScan relative to this project root (the two repos are developed side by
+# ../HerBioScan-Segmentation relative to this project root (the two repos are developed side by
 # side on purpose). Opt-in via --herbascan: unlike MANIFEST above, these weights
 # belong to a different project entirely, so they shouldn't download by default on
 # every plain `python fetch_models.py` run. Uploaded under the measurement_pipeline/
@@ -130,79 +131,79 @@ MANIFEST = [
 HERBASCAN_MANIFEST = [
     {
         "repo_path": "measurement_pipeline/acd/best.onnx",
-        "local_path": "../HerbaScan/weights/acd/best.onnx",
+        "local_path": "../HerBioScan-Segmentation/weights/acd/best.onnx",
     },
     {
         "repo_path": "measurement_pipeline/pcd/best.onnx",
-        "local_path": "../HerbaScan/weights/pcd/best.onnx",
+        "local_path": "../HerBioScan-Segmentation/weights/pcd/best.onnx",
     },
     {
         "repo_path": "measurement_pipeline/pcd/LeafPriority.onnx",
-        "local_path": "../HerbaScan/weights/pcd/LeafPriority.onnx",
+        "local_path": "../HerBioScan-Segmentation/weights/pcd/LeafPriority.onnx",
     },
     {
         "repo_path": "measurement_pipeline/pcd/best_new.onnx",
-        "local_path": "../HerbaScan/weights/pcd/best_new.onnx",
+        "local_path": "../HerBioScan-Segmentation/weights/pcd/best_new.onnx",
     },
     {
         "repo_path": "measurement_pipeline/landmarks/best.onnx",
-        "local_path": "../HerbaScan/weights/landmarks/best.onnx",
+        "local_path": "../HerBioScan-Segmentation/weights/landmarks/best.onnx",
     },
     {
         "repo_path": "measurement_pipeline/ruler_classifier/ruler_classifier_38classes_v-1.pt",
-        "local_path": "../HerbaScan/weights/ruler_classifier/ruler_classifier_38classes_v-1.pt",
+        "local_path": "../HerBioScan-Segmentation/weights/ruler_classifier/ruler_classifier_38classes_v-1.pt",
     },
     {
         "repo_path": "measurement_pipeline/ruler_classifier/ruler_classes.txt",
-        "local_path": "../HerbaScan/weights/ruler_classifier/ruler_classes.txt",
+        "local_path": "../HerBioScan-Segmentation/weights/ruler_classifier/ruler_classes.txt",
     },
     {
         "repo_path": "measurement_pipeline/ruler_classifier/binary_classes.txt",
-        "local_path": "../HerbaScan/weights/ruler_classifier/binary_classes.txt",
+        "local_path": "../HerBioScan-Segmentation/weights/ruler_classifier/binary_classes.txt",
     },
     {
         "repo_path": "measurement_pipeline/binarizer/small_256_8__epoch-10.pt",
-        "local_path": "../HerbaScan/weights/binarizer/small_256_8__epoch-10.pt",
+        "local_path": "../HerBioScan-Segmentation/weights/binarizer/small_256_8__epoch-10.pt",
     },
     {
         "repo_path": "measurement_pipeline/segmentation/model_final.pth",
-        "local_path": "../HerbaScan/weights/segmentation/model_final.pth",
+        "local_path": "../HerBioScan-Segmentation/weights/segmentation/model_final.pth",
     },
     {
         "repo_path": "measurement_pipeline/segmentation/config.yaml",
-        "local_path": "../HerbaScan/weights/segmentation/config.yaml",
+        "local_path": "../HerBioScan-Segmentation/weights/segmentation/config.yaml",
     },
     {
         "repo_path": "measurement_pipeline/segmentation/metadata.json",
-        "local_path": "../HerbaScan/weights/segmentation/metadata.json",
+        "local_path": "../HerBioScan-Segmentation/weights/segmentation/metadata.json",
     },
     {
         "repo_path": "measurement_pipeline/samhq/sam_hq_vit_l.pth",
-        "local_path": "../HerbaScan/weights/samhq/sam_hq_vit_l.pth",
+        "local_path": "../HerBioScan-Segmentation/weights/samhq/sam_hq_vit_l.pth",
     },
     {
         "repo_path": "measurement_pipeline/herbarium_rulers/clip/clip_image_features.h5",
-        "local_path": "../HerbaScan/weights/herbarium_rulers/clip/clip_image_features.h5",
+        "local_path": "../HerBioScan-Segmentation/weights/herbarium_rulers/clip/clip_image_features.h5",
     },
     {
         "repo_path": "measurement_pipeline/herbarium_rulers/clip/open_clip_model.safetensors",
-        "local_path": "../HerbaScan/weights/herbarium_rulers/clip/open_clip_model.safetensors",
+        "local_path": "../HerBioScan-Segmentation/weights/herbarium_rulers/clip/open_clip_model.safetensors",
     },
     {
         "repo_path": "measurement_pipeline/herbarium_rulers/lightglue/superpoint_v1.pth",
-        "local_path": "../HerbaScan/weights/herbarium_rulers/lightglue/superpoint_v1.pth",
+        "local_path": "../HerBioScan-Segmentation/weights/herbarium_rulers/lightglue/superpoint_v1.pth",
     },
     {
         "repo_path": "measurement_pipeline/herbarium_rulers/lightglue/superpoint_lightglue_v0-1_arxiv.pth",
-        "local_path": "../HerbaScan/weights/herbarium_rulers/lightglue/superpoint_lightglue_v0-1_arxiv.pth",
+        "local_path": "../HerBioScan-Segmentation/weights/herbarium_rulers/lightglue/superpoint_lightglue_v0-1_arxiv.pth",
     },
     {
         "repo_path": "measurement_pipeline/poly_regressor.joblib",
-        "local_path": "../HerbaScan/weights/poly_regressor.joblib",
+        "local_path": "../HerBioScan-Segmentation/weights/poly_regressor.joblib",
     },
     {
         "repo_path": "measurement_pipeline/rf_classifier.joblib",
-        "local_path": "../HerbaScan/weights/rf_classifier.joblib",
+        "local_path": "../HerBioScan-Segmentation/weights/rf_classifier.joblib",
     },
 ]
 
@@ -213,7 +214,7 @@ HERBASCAN_DIR_MANIFEST = [
     {
         # ~980 reference crops the HerbaScan ruler matcher compares against.
         "repo_dir": "measurement_pipeline/herbarium_rulers/ruler_crops_normalized",
-        "local_dir": "../HerbaScan/weights/herbarium_rulers/ruler_crops_normalized",
+        "local_dir": "../HerBioScan-Segmentation/weights/herbarium_rulers/ruler_crops_normalized",
     },
 ]
 
@@ -244,7 +245,26 @@ ZIP_MANIFEST = [
         "group": "digitisation-samples",
         "repo_path": "dataset30-seed.zip",
         "local_dir": "herbarium_digitisation",
-        "check_dir": "herbarium_digitisation/storage/app/public/digitisation/outputs",
+        "check_dir": "herbarium_digitisation/storage/app/public/digitisation/thumbnails/dataset30_complex_layout_0f97e893_0223f922-8944-4e23-b72a-192393acb2be",
+    },
+    {
+        # Images of the three "figure-" jobs in jobs.json (the paper figure's
+        # Dipterocarpus sheets, ~2.5 GB; sources in figure-seed-ATTRIBUTION.txt on
+        # the HF repo). Same layout as the zip above.
+        "group": "digitisation-samples",
+        "repo_path": "figure-seed.zip",
+        "local_dir": "herbarium_digitisation",
+        "check_dir": "herbarium_digitisation/storage/app/public/digitisation/thumbnails/figure_conf_3d483206-8790-48cd-93aa-49ece581face",
+    },
+    {
+        # Sheet images FigureSpeciesSheetsSeeder links to (seeder_image_mapping.csv
+        # lists them). Licences differ per image, some non-commercial: see the
+        # attribution folder inside the zip. That folder is also the "present" check,
+        # because herbarium-sheets/originals/ already exists after --images.
+        "group": "figure-sheets",
+        "repo_path": "herbarium-sheets-figure.zip",
+        "local_dir": "herbarium_digitisation/storage/app/public",
+        "check_dir": "herbarium_digitisation/storage/app/public/herbarium-sheets/figure-species-attribution",
     },
 ]
 
@@ -368,6 +388,7 @@ def main() -> None:
     parser.add_argument("--check-only", action="store_true", help="Report what's missing, download nothing.")
     parser.add_argument("--images", action="store_true", help="Also fetch the seeded sheet/field images (~2.1 GB).")
     parser.add_argument("--digitisation-samples", action="store_true", help="Also fetch the real digitisation-job images the seeder links to.")
+    parser.add_argument("--figure-sheets", action="store_true", help="Also fetch the figure-species sheet images (~4.3 GB).")
     parser.add_argument("--sdm", action="store_true", help="Also fetch the SDM outputs (~13.6 GB zip).")
     parser.add_argument("--wfo", action="store_true", help="Also fetch the WFO plant list (~600 MB).")
     parser.add_argument("--herbascan", action="store_true", help="Also fetch the sibling HerbaScan repo's weights (~18 GB).")
@@ -386,7 +407,8 @@ def main() -> None:
         jobs += [(e["local_path"], fetch, e) for e in HERBASCAN_MANIFEST]
         jobs += [(e["local_dir"], fetch_dir, e) for e in HERBASCAN_DIR_MANIFEST]
 
-    groups = {g for g, on in (("images", args.images), ("digitisation-samples", args.digitisation_samples), ("sdm", args.sdm)) if on}
+    groups = {g for g, on in (("images", args.images), ("digitisation-samples", args.digitisation_samples),
+                              ("figure-sheets", args.figure_sheets), ("sdm", args.sdm)) if on}
     # --check-only reports every zip/data-dir so a missing one is visible without the flag.
     jobs += [(e["check_dir"], fetch_zip, e) for e in ZIP_MANIFEST
              if args.check_only or e["group"] in groups]

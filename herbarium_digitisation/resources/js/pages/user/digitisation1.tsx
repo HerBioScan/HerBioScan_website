@@ -10,17 +10,20 @@ import React, {
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { LoadingIndicator, LoadingSkeleton } from '@/components/loading-indicator';
+import { BackLink } from '@/components/back-link';
 import { CollectionDatePicker } from '@/components/CollectionDatePicker';
+import { CountryPicker } from '@/components/CountryPicker';
+import { LoadingIndicator, LoadingSkeleton } from '@/components/loading-indicator';
+import { useNoImageFallback } from '@/components/no-image';
+import { SpeciesPicker } from '@/components/SpeciesPicker';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WorkflowStepper } from '@/components/workflow-stepper';
-import { BackLink } from '@/components/back-link';
+import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
+import { useProgressiveImage } from '@/hooks/use-progressive-image';
 import { parseDecimalCoordinates } from '@/lib/coordinates';
 import { resolveXsrfCookie } from '@/lib/csrf';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatElapsedDuration } from '@/lib/formatElapsedDuration';
-import { useImagePanZoom } from '@/hooks/use-image-pan-zoom';
-import { useProgressiveImage } from '@/hooks/use-progressive-image';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n';
 import {
@@ -314,21 +317,34 @@ const RunDetailMeta = styled.span`
     color: ${(props) => props.theme.mutedText};
 `;
 
-const GalleryColumn = styled.div`
+const GalleryColumn = styled.div<{ $divided?: boolean }>`
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
+    align-items: stretch;
     gap: 0.6rem;
-    min-width: 10rem;
-    text-align: center;
+    width: 11rem;
+    text-align: left;
+
+    ${(props) =>
+        props.$divided
+            ? `
+        border-left: 1px solid ${props.theme.mutedText}30;
+        padding-left: 1.25rem;
+
+        @media (max-width: 900px) {
+            border-left: none;
+            padding-left: 0;
+        }
+    `
+            : ''}
 `;
+
 
 const SaveReminderText = styled.p`
     margin: 0;
     font-size: ${typography.sizes.small};
+    line-height: 1.4;
     color: ${(props) => props.theme.mutedText};
-    max-width: 14rem;
 `;
 
 const InfoRow = styled.div`
@@ -378,12 +394,14 @@ const PreviewCard = styled.div`
     padding: 1.5rem;
     position: relative;
     display: flex;
+    flex-direction: column;
+    gap: 1rem;
     align-self: flex-start;
 `;
 
 const ImageStage = styled.div`
     position: relative;
-    flex: 1;
+    flex: 0 0 auto;
     height: 580px;
     background: ${(props) => props.theme.background};
     border: 1px solid ${(props) => props.theme.mutedText}20;
@@ -438,13 +456,10 @@ const ZoomControls = styled.div`
 `;
 
 const ViewControls = styled.div`
-    position: absolute;
-    top: 1rem;
-    right: 1rem;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.5rem;
-    z-index: 20;
 `;
 
 const AccentToggleGroup = styled(ToggleGroup)`
@@ -522,17 +537,28 @@ const ComparePaneLabel = styled.div`
 
 const DetailsSidebar = styled.div`
     width: 400px;
+    flex-shrink: 0;
     background: ${(props) => props.theme.cardBg};
     border-radius: 1.5rem;
     border: 1px solid ${(props) => props.theme.mutedText}30;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-    padding: 2rem;
+    padding: 0;
     display: flex;
     flex-direction: column;
-    height: 630px;
-    overflow-y: auto;
-    align-self: flex-start;
+    /* Match the image card's height: the form never sets the row height, it scrolls instead. */
+    contain: size;
+    overflow: hidden;
     box-sizing: border-box;
+`;
+
+// Scrollable part of the Details card (title + form); the footer below it stays fixed.
+const DetailsScroll = styled.div`
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 2rem 2rem 1rem;
+    display: flex;
+    flex-direction: column;
 
     &::-webkit-scrollbar {
         width: 5px;
@@ -541,6 +567,19 @@ const DetailsSidebar = styled.div`
         background: ${(props) => props.theme.mutedText}40;
         border-radius: 10px;
     }
+`;
+
+// Always-visible Save | Remove sample row at the bottom of the Details card,
+// mirroring the Original | Corrected row under the image.
+const DetailsFooter = styled.div`
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 1rem 2rem 1.5rem;
+    border-top: 1px solid ${(props) => props.theme.mutedText}30;
+    background: ${(props) => props.theme.cardBg};
 `;
 
 const DetailsTitle = styled.h2`
@@ -619,6 +658,15 @@ const InputGroup = styled.div`
     }
 `;
 
+// Secondary caption under the species field's free-text input, labelling
+// the SpeciesPicker search box below it - see that field's branch for why
+// there are two controls for one canonical field.
+const SpeciesLinkLabel = styled.p`
+    margin: 0.6rem 0 0.3rem;
+    font-size: ${typography.sizes.small};
+    color: ${(props) => props.theme.mutedText};
+`;
+
 // Suspense fallback while the lazy-loaded CoordinatePicker chunk is being
 // fetched - matches the height of its own field+button row so the form
 // doesn't jump once it's ready.
@@ -633,45 +681,31 @@ function MapLoadingPlaceholder() {
     return <MapPlaceholder />;
 }
 
-const SaveButton = styled.button`
-    width: 100%;
-    background: ${(props) => props.theme.secondaryGreen};
-    color: white;
-    padding: 1rem;
-    border-radius: 0.75rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.2em;
-    font-size: ${typography.sizes.small};
-    border: none;
-    cursor: pointer;
-    box-shadow: 0 10px 15px -3px rgba(93, 115, 86, 0.3);
-    margin-top: auto;
-    transition: background 0.2s;
+const ActionArea = styled.div`
+    display: flex;
+    align-items: flex-start;
+    gap: 1.25rem;
 
-    &:hover:not(:disabled) {
-        background: ${(props) => props.theme.accent};
-    }
-
-    &:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
+    @media (max-width: 900px) {
+        flex-wrap: wrap;
     }
 `;
 
+const SaveButton = styled(PrimaryButton)`
+    flex: 1;
+    padding: 0.6rem 1.1rem;
+`;
+
 const RemoveSheetButton = styled.button`
-    width: 100%;
+    flex: 1;
     background: transparent;
     color: #b91c1c;
-    padding: 0.75rem;
-    border-radius: 0.75rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.2em;
-    font-size: ${typography.sizes.small};
+    padding: 0.6rem 1.1rem;
+    border-radius: 10px;
+    font-weight: ${typography.weights.bold};
+    font-size: ${typography.sizes.medium};
     border: 1px solid #b91c1c;
     cursor: pointer;
-    margin-top: 0.75rem;
     transition:
         background 0.2s,
         color 0.2s;
@@ -2112,6 +2146,7 @@ function ComparePaneView({
     zoomOutLabel: string;
     resetZoomLabel: string;
 }) {
+    const noImage = useNoImageFallback();
     const [scale, setScale] = useState(1);
     const [position, setPosition] = useState({ x: 0, y: 0 });
     const [isDragging, setIsDragging] = useState(false);
@@ -2147,8 +2182,9 @@ function ComparePaneView({
                 </ResetZoomButton>
             </ZoomControls>
             <StageImage
-                src={src}
+                src={src || noImage.src}
                 alt={alt}
+                onError={noImage.onError}
                 $rotation={rotation}
                 $scale={scale}
                 $x={position.x}
@@ -2175,6 +2211,7 @@ function ComparePaneView({
 
 export default function Digitisation1() {
     const { t } = useTranslation();
+    const noImage = useNoImageFallback();
     // Polling callbacks read the translator through a ref so a language switch
     // doesn't restart the poll loop (and reset stall detection).
     const tRef = useRef(t);
@@ -2239,6 +2276,13 @@ export default function Digitisation1() {
     const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
     const [formData, setFormData] =
         useState<EditableDetails>(emptyOcrFormData());
+    // The species picker's authoritative pick - what actually links the
+    // sheet to a plant_species row (formData.species is just its display
+    // text). Kept alongside formData.species in editable_details.
+    // species_plant_id rather than folded into `formData` itself, since
+    // canonicalizeEditableDetails()/buildEditableFormData() only ever keep
+    // OCR_FIELD_DISPLAY_ORDER's known field keys.
+    const [speciesPlantId, setSpeciesPlantId] = useState<number | null>(null);
     // Tracks the "context key" used to initialise formData: "<image_id>:<ocr_status>".
     // When the key is unchanged (same image, same status), the form is left alone so
     // that unsaved user edits are not wiped out by background poll updates.
@@ -2443,7 +2487,7 @@ export default function Digitisation1() {
                     leafStartedAtRef.current > 0 &&
                     now - leafStartedAtRef.current > STALL_TIMEOUT_MS
                 ) {
-                    newStalled.push('HerbaScan');
+                    newStalled.push(t('ocrResults.herbascanLabel'));
                 }
 
                 if (newStalled.length > 0) {
@@ -2816,6 +2860,7 @@ export default function Digitisation1() {
 
         if (!selectedCard) {
             setFormData(emptyOcrFormData());
+            setSpeciesPlantId(null);
             setSaveError(null);
             setSaveSuccess(null);
             return;
@@ -2824,6 +2869,12 @@ export default function Digitisation1() {
         const editableFromPayload = selectedCard.editable_details
             ? normalizeEditableDetails(selectedCard.editable_details)
             : {};
+        // Only present once this image has been saved through the species
+        // picker at least once - an image saved before SpeciesPicker existed
+        // has no id here yet, so this is just null until the reviewer picks
+        // a species again.
+        const rawPlantId = editableFromPayload.species_plant_id ?? '';
+        setSpeciesPlantId(/^\d+$/.test(rawPlantId) ? Number(rawPlantId) : null);
 
         const canonicalEditable =
             canonicalizeEditableDetails(editableFromPayload);
@@ -2899,7 +2950,18 @@ export default function Digitisation1() {
                             : {}),
                     },
                     credentials: 'same-origin',
-                    body: JSON.stringify({ editable_details: formData }),
+                    body: JSON.stringify({
+                        editable_details: {
+                            ...formData,
+                            // The actual link to the catalog (see
+                            // HerbariumSheetIngestionService::publishFromImage())
+                            // - formData.species is only ever its display text.
+                            species_plant_id:
+                                speciesPlantId !== null
+                                    ? String(speciesPlantId)
+                                    : '',
+                        },
+                    }),
                 },
             );
 
@@ -3082,7 +3144,7 @@ export default function Digitisation1() {
             <AppSidebar />
 
             <MainContent>
-                <ContentWrapper $maxWidth="88rem">
+                <ContentWrapper $maxWidth="100%">
                     <BackLink href="/job" style={{ marginBottom: '0.5rem' }}>
                         {t('common.backTo', { page: t('job.title') })}
                     </BackLink>
@@ -3173,12 +3235,12 @@ export default function Digitisation1() {
                                 </RunDetailRow>
                             </RunDetailsTable>
 
-                            <GalleryColumn>
-                                {workflowProgress.isCompleted && (
-                                    <>
+                            <ActionArea>
+                                {workflowProgress.isCompleted ? (
+                                    <GalleryColumn $divided>
                                         <PrimaryButton
                                             type="button"
-                                            style={{ width: 'auto', padding: '0.6rem 1.1rem' }}
+                                            style={{ width: '100%', padding: '0.6rem 1.1rem' }}
                                             onClick={() => router.visit('/species?tab=specimens')}
                                         >
                                             {t('ocrResults.viewInGallery')}
@@ -3186,9 +3248,9 @@ export default function Digitisation1() {
                                         <SaveReminderText>
                                             {t('ocrResults.saveReminder')}
                                         </SaveReminderText>
-                                    </>
-                                )}
-                            </GalleryColumn>
+                                    </GalleryColumn>
+                                ) : null}
+                            </ActionArea>
                         </StatusPanelBody>
                     </StatusPanel>
 
@@ -3221,44 +3283,10 @@ export default function Digitisation1() {
                                                 <Scan size={14} />
                                             </ResetZoomButton>
                                         </ZoomControls>
-                                        {hasCorrectedImage ? (
-                                            <ViewControls>
-                                                <AccentToggleGroup
-                                                    type="single"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    value={imageView}
-                                                    onValueChange={(value) => {
-                                                        if (value) {
-                                                            setImageView(
-                                                                value as
-                                                                    | 'original'
-                                                                    | 'corrected',
-                                                            );
-                                                        }
-                                                    }}
-                                                >
-                                                    <ToggleGroupItem value="original">
-                                                        {t('ocrResults.viewOriginal')}
-                                                    </ToggleGroupItem>
-                                                    <ToggleGroupItem value="corrected">
-                                                        {t('ocrResults.viewCorrected')}
-                                                    </ToggleGroupItem>
-                                                </AccentToggleGroup>
-                                                <CompareButton
-                                                    type="button"
-                                                    onClick={() => setIsCompareOpen(true)}
-                                                    title={t('ocrResults.compareAria')}
-                                                    aria-label={t('ocrResults.compareAria')}
-                                                >
-                                                    <Columns2 size={14} />
-                                                    {t('ocrResults.compare')}
-                                                </CompareButton>
-                                            </ViewControls>
-                                        ) : null}
                                         <StageImage
                                             src={displayedImageUrl}
                                             alt={selectedCard.original_filename}
+                                            onError={noImage.onError}
                                             $rotation={
                                                 selectedRotationCorrection
                                             }
@@ -3284,12 +3312,48 @@ export default function Digitisation1() {
                                     </PlaceholderText>
                                 )}
                             </ImageStage>
+                            {selectedCard?.preview_url && hasCorrectedImage ? (
+                                <ViewControls>
+                                    <AccentToggleGroup
+                                        type="single"
+                                        variant="outline"
+                                        size="sm"
+                                        value={imageView}
+                                        onValueChange={(value) => {
+                                            if (value) {
+                                                setImageView(
+                                                    value as
+                                                        | 'original'
+                                                        | 'corrected',
+                                                );
+                                            }
+                                        }}
+                                    >
+                                        <ToggleGroupItem value="original">
+                                            {t('ocrResults.viewOriginal')}
+                                        </ToggleGroupItem>
+                                        <ToggleGroupItem value="corrected">
+                                            {t('ocrResults.viewCorrected')}
+                                        </ToggleGroupItem>
+                                    </AccentToggleGroup>
+                                    <CompareButton
+                                        type="button"
+                                        onClick={() => setIsCompareOpen(true)}
+                                        title={t('ocrResults.compareAria')}
+                                        aria-label={t('ocrResults.compareAria')}
+                                    >
+                                        <Columns2 size={14} />
+                                        {t('ocrResults.compare')}
+                                    </CompareButton>
+                                </ViewControls>
+                            ) : null}
                         </PreviewCard>
 
                         <DetailsSidebar>
+                            <DetailsScroll>
                             <DetailsTitle>{t('ocrResults.details')}</DetailsTitle>
 
-                            <Form onSubmit={handleSave}>
+                            <Form id="ocr-details-form" onSubmit={handleSave}>
                                 <div
                                     style={{
                                         flex: 1,
@@ -3369,7 +3433,52 @@ export default function Digitisation1() {
                                                       <label>
                                                           {t(`ocrResults.fields.${fieldKey}`)}
                                                       </label>
-                                                      {fieldKey === 'collection_date' ? (
+                                                      {fieldKey === 'species' ? (
+                                                          // The name itself is still free text
+                                                          // (typo-fixes, subspecies, anything the
+                                                          // catalog doesn't have yet) - SpeciesPicker
+                                                          // below is a second, optional control that
+                                                          // links the sheet to an exact catalog row
+                                                          // for species-page grouping. Typing here
+                                                          // clears that link (species_plant_id) since
+                                                          // a hand-edited name is no longer guaranteed
+                                                          // to match it - see
+                                                          // HerbariumSheetIngestionService::
+                                                          // resolveSpeciesById().
+                                                          <>
+                                                              <input
+                                                                  type="text"
+                                                                  name={fieldKey}
+                                                                  placeholder={t('ocrResults.enterPlaceholder', {
+                                                                      field: t(`ocrResults.fields.${fieldKey}`),
+                                                                  })}
+                                                                  value={fieldValue}
+                                                                  onChange={(e) => {
+                                                                      handleFieldValueChange(fieldKey, e.target.value);
+                                                                      setSpeciesPlantId(null);
+                                                                  }}
+                                                              />
+                                                              <SpeciesLinkLabel>
+                                                                  {t('ocrResults.speciesLinkLabel')}
+                                                              </SpeciesLinkLabel>
+                                                              <SpeciesPicker
+                                                                  idPrefix={`ocr-field-${fieldKey}-link`}
+                                                                  value={fieldValue}
+                                                                  onChange={(value, plantId) => {
+                                                                      // Only overwrite the free-text
+                                                                      // name on an actual pick - its
+                                                                      // own Clear button fires this
+                                                                      // with ('', null) too, and that
+                                                                      // should only drop the link, not
+                                                                      // the typed name.
+                                                                      if (plantId !== null) {
+                                                                          handleFieldValueChange(fieldKey, value);
+                                                                      }
+                                                                      setSpeciesPlantId(plantId);
+                                                                  }}
+                                                              />
+                                                          </>
+                                                      ) : fieldKey === 'collection_date' ? (
                                                           // Year/Month/Day selects, not free text -
                                                           // see annotate.tsx's structured-fields editor
                                                           // for why (herbarium_sheets.collection_date is
@@ -3377,6 +3486,17 @@ export default function Digitisation1() {
                                                           // type, so typing a full date here would tempt
                                                           // a guessed day/month into looking observed).
                                                           <CollectionDatePicker
+                                                              idPrefix={`ocr-field-${fieldKey}`}
+                                                              value={fieldValue}
+                                                              onChange={(value) =>
+                                                                  handleFieldValueChange(fieldKey, value)
+                                                              }
+                                                          />
+                                                      ) : fieldKey === 'country' ? (
+                                                          // Searchable, constrained to Asia - see
+                                                          // CountryPicker.tsx for why a plain text
+                                                          // input isn't used here anymore.
+                                                          <CountryPicker
                                                               idPrefix={`ocr-field-${fieldKey}`}
                                                               value={fieldValue}
                                                               onChange={(value) =>
@@ -3500,24 +3620,31 @@ export default function Digitisation1() {
                   </details> */}
                                 </div>
 
-                                <SaveButton
-                                    type="submit"
-                                    disabled={!selectedCard || isSaving}
-                                >
-                                    {isSaving ? t('common.saving') : t('ocrResults.editAndSave')}
-                                </SaveButton>
-                                {selectedCard?.herbarium_sheet_id ? (
-                                    <RemoveSheetButton
-                                        type="button"
-                                        disabled={isRemovingSheet}
-                                        onClick={handleRemoveHerbariumSheet}
-                                    >
-                                        {isRemovingSheet
-                                            ? t('ocrResults.removing')
-                                            : t('ocrResults.removeSample')}
-                                    </RemoveSheetButton>
-                                ) : null}
                             </Form>
+                            </DetailsScroll>
+
+                            {selectedCard ? (
+                                <DetailsFooter>
+                                    <SaveButton
+                                        type="submit"
+                                        form="ocr-details-form"
+                                        disabled={!selectedCard || isSaving}
+                                    >
+                                        {isSaving ? t('common.saving') : t('common.save')}
+                                    </SaveButton>
+                                    {selectedCard.herbarium_sheet_id ? (
+                                        <RemoveSheetButton
+                                            type="button"
+                                            disabled={isRemovingSheet}
+                                            onClick={handleRemoveHerbariumSheet}
+                                        >
+                                            {isRemovingSheet
+                                                ? t('ocrResults.removing')
+                                                : t('ocrResults.removeSample')}
+                                        </RemoveSheetButton>
+                                    ) : null}
+                                </DetailsFooter>
+                            ) : null}
                         </DetailsSidebar>
                     </LayoutGrid>
 
@@ -3653,6 +3780,7 @@ export default function Digitisation1() {
                                                                             }
                                                                             alt=""
                                                                             loading="lazy"
+                                                                            onError={noImage.onError}
                                                                         />
                                                                     </MeasurementThumb>
                                                                 ) : (
@@ -3786,8 +3914,8 @@ export default function Digitisation1() {
                                                                                 src={
                                                                                     lc
                                                                                         .artifact
-                                                                                        .preview_url ??
-                                                                                    ''
+                                                                                        .preview_url ||
+                                                                                    noImage.src
                                                                                 }
                                                                                 alt={
                                                                                     lc
@@ -3795,6 +3923,7 @@ export default function Digitisation1() {
                                                                                         .source_path
                                                                                 }
                                                                                 loading="lazy"
+                                                                                onError={noImage.onError}
                                                                             />
                                                                         </SegmentationThumbButton>
                                                                     </SegmentationTile>
@@ -3942,8 +4071,9 @@ export default function Digitisation1() {
                                                                 }
                                                             >
                                                                 <img
-                                                                    src={artifact.preview_url ?? ''}
+                                                                    src={artifact.preview_url || noImage.src}
                                                                     alt={artifact.source_path}
+                                                                    onError={noImage.onError}
                                                                     loading="lazy"
                                                                 />
                                                             </SegmentationThumbButton>
@@ -3986,6 +4116,7 @@ export default function Digitisation1() {
                                     <SegmentationPreviewImage
                                         src={previewArtifact.preview_url}
                                         alt={previewArtifact.source_path}
+                                        onError={noImage.onError}
                                     />
                                 </SegmentationPreviewImageWrap>
                             </SegmentationPreviewDialog>

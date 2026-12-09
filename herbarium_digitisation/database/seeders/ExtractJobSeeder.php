@@ -34,7 +34,7 @@ class ExtractJobSeeder extends Seeder
                 'images' => [
                     [
                         'filename'       => '02565798.jpg',
-                        'thumbnail_path' => 'herbarium-sheets/originals/02565798.jpg',
+                        'bucket_file'    => 'Dipterocarpus_borneensis_sheet_492.jpg',
                         'accepted'       => true,
                         'rotation'       => 0,
                         'ocr_text'       => "Species Name\nDipterocarpus borneensis Slooten\n\nFamily Name\nDipterocarpaceae\n\nCollector\nP. C. Yii, Jegong & Shalih\n\nCountry\nMalaysia\n\nCollection Date\n19 Sep 1994\n\nInstitution\nHarvard University\n\nInstitution Address\nCambridge, MA 02138, USA\n\nHabitat\nLowland Mixed Dipterocarp Forest\n\nLocality\nSemengoh Forest Reserve, Kuching Division, Sarawak\n\nDescription\nTree m tall, 90 cm diameter. Bark brown, deeply flaky. Calyx green, wings greenish, reddish at tip.",
@@ -75,7 +75,7 @@ class ExtractJobSeeder extends Seeder
                 'images' => [
                     [
                         'filename'         => '02566010.jpg',
-                        'thumbnail_path'   => 'herbarium-sheets/originals/02566010.jpg',
+                        'bucket_file'      => 'Dipterocarpus_crinitus_sheet_410.jpg',
                         'accepted'         => true,
                         'rotation'         => 0,
                         'ocr_text'         => null,
@@ -104,7 +104,7 @@ class ExtractJobSeeder extends Seeder
                 'images' => [
                     [
                         'filename'       => '02566232.jpg',
-                        'thumbnail_path' => 'herbarium-sheets/originals/02566232.jpg',
+                        'bucket_file'    => 'Dipterocarpus_lamellatus_sheet_325.jpg',
                         'accepted'       => true,
                         'rotation'       => 0,
                         'ocr_text'       => "Species Name\nDipterocarpus lamellatus Hook.fil.\n\nFamily Name\nDipterocarpaceae\n\nCollector\nJ. K. Jarvie & A. Ruskandi\n\nCountry\nIndonesia\n\nCollection Date\n31 Jan 1995\n\nInstitution\nHarvard University\n\nInstitution Address\nCambridge, MA 02138, USA\n\nHabitat\nPrimary forest. Hilly terrain, red clay soil. Slope.\n\nLocality\nBorneo. Kalteng. Samba. 1994-1995 cutting blocks of PT Handiyani.\n\nDescription\nTree, 30 m tall; 120 cm dbh. Bark grey-brown; strongly lenticelled. Buttresses to 2 m up, 1 m out. Inner bark reddish. Wood red-brown. Young twigs, buds and leaf abaxial surface long hairy. Nuts winged their entire length. Calyx wings red-green.",
@@ -136,8 +136,8 @@ class ExtractJobSeeder extends Seeder
                 ExtractJobImage::create([
                     'job_id'                  => $job->job_id,
                     'original_filename'       => $filename,
-                    'stored_path'             => $img['thumbnail_path'] ?? "digitisation/{$job->external_job_id}/{$filename}",
-                    'thumbnail_path'          => $img['thumbnail_path'] ?? null,
+                    'stored_path'             => "herbarium-sheets/originals/{$img['bucket_file']}",
+                    'thumbnail_path'          => "herbarium-sheets/thumbnails/{$img['bucket_file']}",
                     'mime_type'               => 'image/jpeg',
                     'file_size'               => rand(200_000, 800_000),
                     'iqc_status'              => $iqcDone ? 'completed' : 'pending',

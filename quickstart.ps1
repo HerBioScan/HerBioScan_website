@@ -7,7 +7,7 @@ Usage (see docs/INSTALLATION_MANUAL.md section 2 for the full list of
 variations with their download sizes):
   .\quickstart.ps1                      # base stack: herbarium_digitisation + iqc + cc
   .\quickstart.ps1 -Profiles id,dig      # also bring up ai-identification / digitisation-pipeline
-  .\quickstart.ps1 -Profiles herbascan   # also HerbaScan (~18GB weights, clones ../HerbaScan/detectron2)
+  .\quickstart.ps1 -Profiles herbascan   # also HerbaScan (~18GB weights, clones ../HerBioScan-Segmentation/detectron2)
   .\quickstart.ps1 -Sdm                  # also species-distribution maps (~13.6GB, needs a seeded DB)
   .\quickstart.ps1 -Redis                # also brings up redis + points cache/session/queue at it
   .\quickstart.ps1 -Full                 # everything above at once: id + dig + herbascan + SDM + redis
@@ -163,7 +163,7 @@ if ($Status) {
     if (Test-Path $LaravelEnv) {
         $checks = @(
             'APP_KEY', 'HERBASCAN_CALLBACK_TOKEN', 'HERBASCAN_API_KEY', 'IQC_CALLBACK_TOKEN',
-            'CC_CALLBACK_TOKEN', 'OCR_CALLBACK_TOKEN', 'IDENTIFICATION_API_KEY',
+            'CC_CALLBACK_TOKEN', 'OCR_CALLBACK_TOKEN', 'OCR_API_KEY', 'IDENTIFICATION_API_KEY',
             'REVERB_APP_ID', 'REVERB_APP_KEY', 'REVERB_APP_SECRET'
         )
         foreach ($k in $checks) {
@@ -213,8 +213,8 @@ if ($Status) {
     }
 
     if ($Profiles -contains 'herbascan') {
-        if (Test-Path '..\HerbaScan\detectron2\setup.py') { Write-Host "[ok]   ..\HerbaScan\detectron2 present" -ForegroundColor Green }
-        else { Write-Host "[fail] ..\HerbaScan\detectron2 missing -- re-run with -Profiles herbascan to clone it" -ForegroundColor Red }
+        if (Test-Path '..\HerBioScan-Segmentation\detectron2\setup.py') { Write-Host "[ok]   ..\HerBioScan-Segmentation\detectron2 present" -ForegroundColor Green }
+        else { Write-Host "[fail] ..\HerBioScan-Segmentation\detectron2 missing -- re-run with -Profiles herbascan to clone it" -ForegroundColor Red }
     }
 
     if (Test-DockerRunning) {
@@ -297,7 +297,7 @@ $herbascanToken = Get-EnvValue -Path $LaravelEnv -Key 'HERBASCAN_CALLBACK_TOKEN'
 if ($herbascanToken) {
     Write-Host "  Skip (already set): callback/Reverb tokens" -ForegroundColor DarkGray
 } else {
-    $tokenPhp = "echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'HERBASCAN_API_KEY='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32)), 'REVERB_APP_ID='.random_int(100000, 999999), 'REVERB_APP_KEY='.bin2hex(random_bytes(20)), 'REVERB_APP_SECRET='.bin2hex(random_bytes(20))]);"
+    $tokenPhp = "echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'HERBASCAN_API_KEY='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_API_KEY='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32)), 'REVERB_APP_ID='.random_int(100000, 999999), 'REVERB_APP_KEY='.bin2hex(random_bytes(20)), 'REVERB_APP_SECRET='.bin2hex(random_bytes(20))]);"
     $tokenOutput = docker compose run --rm --no-deps -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp app php artisan tinker --execute="$tokenPhp"
     Stop-OnFailure "docker compose run app php artisan tinker (token generation)"
     $tokens = @{}
@@ -314,8 +314,9 @@ if ($herbascanToken) {
         'IQC_CALLBACK_TOKEN'       = 'image_quality_check\.env'
         'CC_CALLBACK_TOKEN'        = 'colour_correction\.env'
         'OCR_CALLBACK_TOKEN'       = 'digitisation_pipeline\.env'
+        'OCR_API_KEY'              = 'digitisation_pipeline\.env'
         'IDENTIFICATION_API_KEY'   = 'ai_service_identification\.env'
-        'HERBASCAN_API_KEY'        = '..\HerbaScan\herbascan\api\.env'
+        'HERBASCAN_API_KEY'        = '..\HerBioScan-Segmentation\herbascan\api\.env'
     }
     foreach ($key in $propagate.Keys) {
         $target = $propagate[$key]
@@ -332,7 +333,7 @@ if ($herbascanToken) {
     if ($tokens.ContainsKey('REVERB_APP_KEY')) {
         Set-EnvValue -Path $RootEnv -Key 'VITE_REVERB_APP_KEY' -Value $tokens['REVERB_APP_KEY']
     }
-    Write-Host "  Set: callback/Reverb tokens (9)" -ForegroundColor Green
+    Write-Host "  Set: callback/Reverb tokens (10)" -ForegroundColor Green
 }
 
 # 2b. Optional -- replace the default SeaweedFS secret. Must happen before
@@ -442,19 +443,19 @@ if ($SkipModels) {
 
 # 3b. HerbaScan needs its detectron2 CUDA ops compiled from source before the
 #     first build -- the image build runs `pip install detectron2/` itself,
-#     but ../HerbaScan/detectron2 is gitignored, so a fresh clone doesn't have
+#     but ../HerBioScan-Segmentation/detectron2 is gitignored, so a fresh clone doesn't have
 #     it and the build fails with "File 'detectron2/' does not exist".
 if ($Profiles -contains 'herbascan') {
-    if (-not (Test-Path '..\HerbaScan')) {
-        Write-Host "  ..\HerbaScan sibling repo not found -- clone it first, then re-run with -Profiles herbascan" -ForegroundColor Red
+    if (-not (Test-Path '..\HerBioScan-Segmentation')) {
+        Write-Host "  ..\HerBioScan-Segmentation sibling repo not found -- clone it first, then re-run with -Profiles herbascan" -ForegroundColor Red
         exit 1
     }
-    if (-not (Test-Path '..\HerbaScan\detectron2\setup.py')) {
-        Write-Host "  Cloning detectron2 into ..\HerbaScan\detectron2 (one-off, needed before the herbascan-api build)..." -ForegroundColor DarkGray
-        git clone --depth 1 https://github.com/facebookresearch/detectron2.git '..\HerbaScan\detectron2'
+    if (-not (Test-Path '..\HerBioScan-Segmentation\detectron2\setup.py')) {
+        Write-Host "  Cloning detectron2 into ..\HerBioScan-Segmentation\detectron2 (one-off, needed before the herbascan-api build)..." -ForegroundColor DarkGray
+        git clone --depth 1 https://github.com/facebookresearch/detectron2.git '..\HerBioScan-Segmentation\detectron2'
         Stop-OnFailure "git clone detectron2"
     } else {
-        Write-Host "  Skip (already present): ..\HerbaScan\detectron2" -ForegroundColor DarkGray
+        Write-Host "  Skip (already present): ..\HerBioScan-Segmentation\detectron2" -ForegroundColor DarkGray
     }
 }
 

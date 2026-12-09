@@ -19,6 +19,7 @@ use App\Http\Controllers\PredictController;
 use App\Http\Controllers\SegmentationEditController;
 use App\Http\Controllers\SegmentationReviewController;
 use App\Http\Controllers\ServiceStatusController;
+use App\Http\Controllers\SpeciesCompareController;
 use App\Http\Controllers\SpeciesController;
 use App\Http\Controllers\SpeciesDistributionController;
 use App\Http\Controllers\SpeciesLookupController;
@@ -81,8 +82,11 @@ Route::middleware(['auth', 'botanist'])->group(function () {
     Route::inertia('/plantdetail', 'user/plantdetail')->name('plantdetail');
     Route::inertia('/species-distribution', 'user/speciesdistribution')->name('species-distribution');
     Route::get('/species', [SpeciesController::class, 'index'])->name('species.index');
+    // before /species/{plantId}, which would take "compare" for an id
+    Route::get('/species/compare', [SpeciesCompareController::class, 'show'])->name('species.compare');
     Route::get('/species/{plantId}', [SpeciesController::class, 'show'])->name('species.show');
     Route::get('/api/species/{plantId}/specimens', [SpeciesController::class, 'specimens'])->name('species.specimens');
+    Route::get('/api/species/search', [SpeciesController::class, 'search'])->name('species.search');
     Route::inertia('/job', 'user/job')->name('job');
 
     // Segmentation review (what HerbaScan segmented, per sheet). Distinct from /digitisation/review,

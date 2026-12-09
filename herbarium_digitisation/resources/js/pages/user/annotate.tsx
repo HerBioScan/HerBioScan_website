@@ -16,7 +16,9 @@ import { withFrom } from '@/lib/backNavigation';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { CollectionDatePicker } from '@/components/CollectionDatePicker';
+import { CountryPicker } from '@/components/CountryPicker';
 import { EditingPicker } from '@/components/editing-picker';
+import { SpeciesPicker } from '@/components/SpeciesPicker';
 import { UploadIconBadge } from '@/components/upload-icon-badge';
 import { parseDecimalCoordinates } from '@/lib/coordinates';
 import { resolveXsrfCookie } from '@/lib/csrf';
@@ -41,15 +43,6 @@ import {
 // only loads the first time the coordinates field actually renders.
 const CoordinatePicker = React.lazy(() => import('@/components/CoordinatePicker'));
 
-type ImageVersion = 'original' | 'concat';
-
-function pickDefaultVersion(
-    hasOriginal: boolean,
-    hasConcat: boolean,
-): ImageVersion {
-    return hasOriginal || !hasConcat ? 'original' : 'concat';
-}
-
 type AnnotationDetail = {
     id: number;
     herbariumSheetId?: number | null;
@@ -59,7 +52,6 @@ type AnnotationDetail = {
     rawOcrText: string;
     editedDetails: Record<string, string>;
     originalImageUrl: string | null;
-    concatImageUrl: string | null;
 };
 
 type PageProps = {
@@ -68,6 +60,7 @@ type PageProps = {
     jobName?: string | null;
     jobStage?: 'pending_start' | 'in_progress' | 'in_review' | 'completed' | 'failed' | null;
     view?: 'catalogue' | 'pending';
+    preselect?: { sheet_id: number; plant_id: number; scientific_name: string; sheets_count: number } | null;
 };
 
 const MenuDescription = styled.p`
@@ -268,37 +261,35 @@ const RemoveToolbarButton = styled(ToolbarButton)`
     }
 `;
 
-const VersionToggleRow = styled.div`
-    position: absolute;
-    bottom: 0.9rem;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 0.35rem;
-    background: ${(p) => p.theme.cardBg};
-    padding: 0.3rem;
-    border-radius: 2rem;
-    border: 1px solid ${(p) => p.theme.mutedText}30;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
-    z-index: 15;
-`;
-
-const VersionPill = styled.button<{ $active: boolean }>`
-    padding: 0.4rem 0.9rem;
-    border-radius: 1.5rem;
-    border: none;
-    background: ${(p) => (p.$active ? p.theme.accent : 'transparent')};
-    color: ${(p) => (p.$active ? '#fff' : p.theme.text)};
-    font-size: ${typography.sizes.small};
-    font-weight: 700;
-    cursor: pointer;
-    white-space: nowrap;
-`;
-
+// Two fields per row, same as the label generator's field form
+// (SheetFieldsForm.tsx's `grid gap-4 sm:grid-cols-2`) - short fields
+// (genus, elevation, collection date...) no longer stretch across the
+// whole column just because they were stacked one per row.
 const FieldGrid = styled.div`
     display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.9rem;
     margin-bottom: 1.5rem;
+
+    /* CountryPicker renders a plain <input> (styled via whichever ancestor
+       wraps it, same trick SheetFieldsForm.tsx relies on) rather than
+       FieldInput, so it needs this descendant rule to match every other
+       field here. */
+    input {
+        width: 100%;
+        padding: 0.6rem 0.85rem;
+        border-radius: 0.6rem;
+        border: 1.5px solid ${(p) => p.theme.mutedText}40;
+        background: ${(p) => p.theme.cardBg};
+        color: ${(p) => p.theme.text};
+        font-size: ${typography.sizes.small};
+        outline: none;
+        box-sizing: border-box;
+
+        &:focus {
+            border-color: ${(p) => p.theme.accent};
+        }
+    }
 `;
 
 // Suspense fallback while the lazy-loaded CoordinatePicker chunk is being
@@ -340,6 +331,15 @@ const FieldInput = styled.input`
     &:focus {
         border-color: ${(p) => p.theme.accent};
     }
+`;
+
+// Secondary caption under the species field's free-text FieldInput,
+// labelling the SpeciesPicker search box below it - see that field's
+// branch for why there are two controls for one canonical field.
+const SpeciesLinkLabel = styled.p`
+    margin: 0.5rem 0 0.3rem;
+    font-size: ${typography.sizes.small};
+    color: ${(p) => p.theme.mutedText};
 `;
 
 const StatusBanner = styled.div<{ $type: 'success' | 'error' }>`
@@ -425,6 +425,12 @@ export default function AdminAnnotate() {
     const [fields, setFields] = useState<Record<CanonicalFieldKey, string>>(
         emptyFields(),
     );
+    // The species picker's authoritative pick - what actually links the
+    // sheet to a plant_species row (fields.species is just its display
+    // text). Carried alongside fields.species in edited_details.
+    // species_plant_id rather than folded into `fields` itself, since it
+    // isn't one of FIELD_ORDER's rendered columns.
+    const [speciesPlantId, setSpeciesPlantId] = useState<number | null>(null);
 
     const [originalImageFile, setOriginalImageFile] = useState<File | null>(
         null,
@@ -434,16 +440,6 @@ export default function AdminAnnotate() {
     >(null);
     const [removeExistingOriginalImage, setRemoveExistingOriginalImage] =
         useState(false);
-
-    const [concatImageFile, setConcatImageFile] = useState<File | null>(null);
-    const [concatImagePreview, setConcatImagePreview] = useState<
-        string | null
-    >(null);
-    const [removeExistingConcatImage, setRemoveExistingConcatImage] =
-        useState(false);
-
-    const [activeImageVersion, setActiveImageVersion] =
-        useState<ImageVersion>('original');
 
     const panZoom = useImagePanZoom();
     const { reset: resetZoom } = panZoom;
@@ -455,7 +451,6 @@ export default function AdminAnnotate() {
     } | null>(null);
 
     const originalImageInputRef = useRef<HTMLInputElement>(null);
-    const concatImageInputRef = useRef<HTMLInputElement>(null);
 
     // What the editor held when it was loaded or last saved; anything different is unsaved work.
     const snapshot = () =>
@@ -466,8 +461,6 @@ export default function AdminAnnotate() {
             fields,
             originalImageFile && [originalImageFile.name, originalImageFile.size],
             removeExistingOriginalImage,
-            concatImageFile && [concatImageFile.name, concatImageFile.size],
-            removeExistingConcatImage,
         ]);
     const savedSnapshot = useRef<string | null>(null);
     useEffect(() => {
@@ -483,7 +476,7 @@ export default function AdminAnnotate() {
 
     useEffect(() => {
         resetZoom();
-    }, [activeImageVersion, selectedId, resetZoom]);
+    }, [selectedId, resetZoom]);
 
     const handleOriginalImageChange = (
         event: React.ChangeEvent<HTMLInputElement>,
@@ -494,7 +487,6 @@ export default function AdminAnnotate() {
         setOriginalImageFile(file);
         setOriginalImagePreview(URL.createObjectURL(file));
         setRemoveExistingOriginalImage(false);
-        setActiveImageVersion('original');
         if (originalImageInputRef.current) originalImageInputRef.current.value = '';
     };
 
@@ -504,39 +496,8 @@ export default function AdminAnnotate() {
         if (selectedId !== null) setRemoveExistingOriginalImage(true);
     };
 
-    const handleConcatImageChange = (
-        event: React.ChangeEvent<HTMLInputElement>,
-    ) => {
-        const file = event.target.files?.[0];
-        if (!file) return;
-
-        setConcatImageFile(file);
-        setConcatImagePreview(URL.createObjectURL(file));
-        setRemoveExistingConcatImage(false);
-        setActiveImageVersion('concat');
-        if (concatImageInputRef.current) concatImageInputRef.current.value = '';
-    };
-
-    const removeConcatImage = () => {
-        setConcatImageFile(null);
-        setConcatImagePreview(null);
-        if (selectedId !== null) setRemoveExistingConcatImage(true);
-    };
-
-    const triggerActiveImageInput = () => {
-        if (activeImageVersion === 'original') {
-            originalImageInputRef.current?.click();
-        } else {
-            concatImageInputRef.current?.click();
-        }
-    };
-
-    const handleRemoveActiveImage = () => {
-        if (activeImageVersion === 'original') {
-            removeOriginalImage();
-        } else {
-            removeConcatImage();
-        }
+    const triggerOriginalImageInput = () => {
+        originalImageInputRef.current?.click();
     };
 
     const handleFieldChange = (key: CanonicalFieldKey, value: string) => {
@@ -555,18 +516,15 @@ export default function AdminAnnotate() {
             loadedFields[key] = detail.editedDetails[key] ?? '';
         });
         setFields(loadedFields);
+        // Only present once a sheet has been saved through the species
+        // picker at least once - a sheet saved before SpeciesPicker existed
+        // has no id here yet, so this is just null until the reviewer picks
+        // a species again.
+        const rawPlantId = detail.editedDetails.species_plant_id ?? '';
+        setSpeciesPlantId(/^\d+$/.test(rawPlantId) ? Number(rawPlantId) : null);
         setOriginalImageFile(null);
         setOriginalImagePreview(detail.originalImageUrl);
         setRemoveExistingOriginalImage(false);
-        setConcatImageFile(null);
-        setConcatImagePreview(detail.concatImageUrl);
-        setRemoveExistingConcatImage(false);
-        setActiveImageVersion(
-            pickDefaultVersion(
-                detail.originalImageUrl !== null,
-                detail.concatImageUrl !== null,
-            ),
-        );
     };
 
     // A specimen deep-link (?sheet_id=) hands the annotation over as an
@@ -598,17 +556,17 @@ export default function AdminAnnotate() {
         Object.entries(fields).forEach(([key, value]) => {
             formData.append(`edited_details[${key}]`, value);
         });
+        // The actual link to the catalog (see syncToHerbariumSheet()) -
+        // fields.species is only ever its display text.
+        formData.append(
+            'edited_details[species_plant_id]',
+            speciesPlantId !== null ? String(speciesPlantId) : '',
+        );
 
         if (originalImageFile) {
             formData.append('original_image', originalImageFile);
         } else if (removeExistingOriginalImage) {
             formData.append('remove_original_image', '1');
-        }
-
-        if (concatImageFile) {
-            formData.append('concat_image', concatImageFile);
-        } else if (removeExistingConcatImage) {
-            formData.append('remove_concat_image', '1');
         }
 
         const csrfToken = resolveXsrfCookie();
@@ -671,11 +629,6 @@ export default function AdminAnnotate() {
         }
     };
 
-    const activePreview =
-        activeImageVersion === 'original'
-            ? originalImagePreview
-            : concatImagePreview;
-
     return (
         <PageContainer>
             {leaveDialog}
@@ -689,7 +642,7 @@ export default function AdminAnnotate() {
                     <p>{t('annotate.subtitle')}</p>
                 </Header>
 
-                {!page.props.openAnnotation && <EditingPicker jobId={page.props.jobId} jobName={page.props.jobName} jobStage={page.props.jobStage} initialView={page.props.view} />}
+                {!page.props.openAnnotation && <EditingPicker jobId={page.props.jobId} jobName={page.props.jobName} jobStage={page.props.jobStage} initialView={page.props.view} preselect={page.props.preselect} />}
 
                 {page.props.openAnnotation && selectedId !== null && (
                     <EditingBanner>
@@ -709,7 +662,7 @@ export default function AdminAnnotate() {
                         <EditorSectionTitle>{t('annotate.editor.specimenImage')}</EditorSectionTitle>
 
                         <ImageStage>
-                            {activePreview ? (
+                            {originalImagePreview ? (
                                 <>
                                     <ZoomControls>
                                         <ZoomButton
@@ -737,13 +690,8 @@ export default function AdminAnnotate() {
                                     </ZoomControls>
 
                                     <StageImage
-                                        src={activePreview}
-                                        alt={t('annotate.editor.imageAlt', {
-                                            version:
-                                                activeImageVersion === 'original'
-                                                    ? t('annotate.editor.versionOriginal')
-                                                    : t('annotate.editor.versionConcat'),
-                                        })}
+                                        src={originalImagePreview}
+                                        alt={t('annotate.editor.imageAlt')}
                                         $scale={panZoom.scale}
                                         $x={panZoom.position.x}
                                         $y={panZoom.position.y}
@@ -755,15 +703,10 @@ export default function AdminAnnotate() {
                             ) : (
                                 <UploadPrompt
                                     type="button"
-                                    onClick={triggerActiveImageInput}
+                                    onClick={triggerOriginalImageInput}
                                 >
                                     <UploadIconBadge />
-                                    {t('annotate.editor.uploadImage', {
-                                        version:
-                                            activeImageVersion === 'original'
-                                                ? t('annotate.editor.versionOriginal')
-                                                : t('annotate.editor.versionConcat'),
-                                    })}
+                                    {t('annotate.editor.uploadImage')}
                                 </UploadPrompt>
                             )}
 
@@ -775,53 +718,27 @@ export default function AdminAnnotate() {
                                     onChange={handleOriginalImageChange}
                                     ref={originalImageInputRef}
                                 />
-                                <input
-                                    type="file"
-                                    hidden
-                                    accept="image/*"
-                                    onChange={handleConcatImageChange}
-                                    ref={concatImageInputRef}
-                                />
                                 <ToolbarButton
                                     type="button"
-                                    onClick={triggerActiveImageInput}
+                                    onClick={triggerOriginalImageInput}
                                     title={
-                                        activePreview
+                                        originalImagePreview
                                             ? t('annotate.editor.replaceImage')
                                             : t('annotate.editor.attachImage')
                                     }
                                 >
                                     <ImagePlus size={16} />
                                 </ToolbarButton>
-                                {activePreview && (
+                                {originalImagePreview && (
                                     <RemoveToolbarButton
                                         type="button"
-                                        onClick={handleRemoveActiveImage}
+                                        onClick={removeOriginalImage}
                                         title={t('annotate.editor.removeImage')}
                                     >
                                         <X size={16} />
                                     </RemoveToolbarButton>
                                 )}
                             </ImageToolbar>
-
-                            <VersionToggleRow>
-                                <VersionPill
-                                    type="button"
-                                    $active={activeImageVersion === 'original'}
-                                    onClick={() => setActiveImageVersion('original')}
-                                >
-                                    {t('annotate.editor.versionOriginal')}
-                                    {originalImagePreview ? '' : t('annotate.editor.empty')}
-                                </VersionPill>
-                                <VersionPill
-                                    type="button"
-                                    $active={activeImageVersion === 'concat'}
-                                    onClick={() => setActiveImageVersion('concat')}
-                                >
-                                    {t('annotate.editor.versionConcat')}
-                                    {concatImagePreview ? '' : t('annotate.editor.empty')}
-                                </VersionPill>
-                            </VersionToggleRow>
                         </ImageStage>
                     </LeftColumn>
 
@@ -852,7 +769,44 @@ export default function AdminAnnotate() {
                                     <FieldLabel htmlFor={`field-${key}`}>
                                         {t(`annotate.fields.${key}`)}
                                     </FieldLabel>
-                                    {key === 'collection_date' ? (
+                                    {key === 'species' ? (
+                                        // The name itself is still free text (typo-fixes,
+                                        // subspecies, anything the catalog doesn't have yet) -
+                                        // SpeciesPicker below is a second, optional control that
+                                        // links the sheet to an exact catalog row for
+                                        // species-page grouping. Typing here clears that link
+                                        // (species_plant_id) since a hand-edited name is no
+                                        // longer guaranteed to match it - see
+                                        // AnnotationController::syncToHerbariumSheet().
+                                        <>
+                                            <FieldInput
+                                                id={`field-${key}`}
+                                                type="text"
+                                                value={fields[key]}
+                                                onChange={(e) => {
+                                                    handleFieldChange(key, e.target.value);
+                                                    setSpeciesPlantId(null);
+                                                }}
+                                            />
+                                            <SpeciesLinkLabel>
+                                                {t('annotate.fields.speciesLinkLabel')}
+                                            </SpeciesLinkLabel>
+                                            <SpeciesPicker
+                                                idPrefix={`field-${key}-link`}
+                                                value={fields[key]}
+                                                onChange={(value, plantId) => {
+                                                    // Only overwrite the free-text name on an
+                                                    // actual pick - its own Clear button fires
+                                                    // this with ('', null) too, and that should
+                                                    // only drop the link, not the typed name.
+                                                    if (plantId !== null) {
+                                                        handleFieldChange(key, value);
+                                                    }
+                                                    setSpeciesPlantId(plantId);
+                                                }}
+                                            />
+                                        </>
+                                    ) : key === 'collection_date' ? (
                                         // Year/Month/Day selects, not free text - a label may only
                                         // show "June 1985" or even just "1985" (see
                                         // digitisation_pipeline's collection_date_formats.yaml), and
@@ -863,6 +817,15 @@ export default function AdminAnnotate() {
                                         // to "YYYY" / "YYYY-MM" / "YYYY-MM-DD" (see find_dates()) -
                                         // exactly what this picker reads and writes (lib/collectionDate.ts).
                                         <CollectionDatePicker
+                                            idPrefix={`field-${key}`}
+                                            value={fields[key]}
+                                            onChange={(value) => handleFieldChange(key, value)}
+                                        />
+                                    ) : key === 'country' ? (
+                                        // Searchable, constrained to Asia - see
+                                        // CountryPicker.tsx for why a plain text
+                                        // input isn't used here anymore.
+                                        <CountryPicker
                                             idPrefix={`field-${key}`}
                                             value={fields[key]}
                                             onChange={(value) => handleFieldChange(key, value)}

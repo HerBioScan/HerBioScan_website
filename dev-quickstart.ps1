@@ -14,17 +14,32 @@ start-dev.ps1 -SkipHerbascan -SeaweedIp).
 
 Usage:
   .\dev-quickstart.ps1                      # setup, then update-ip + start-dev automatically
-  .\dev-quickstart.ps1 -Profiles id,dig      # also set up ai-identification / OCR pipeline venvs (+ launch them)
+  .\dev-quickstart.ps1 -Profiles id,dig      # also set up ai-identification / OCR pipeline venvs (+ launch them);
+                                             #   dig also runs `ollama pull` for the OCR pipeline's LLM
+  .\dev-quickstart.ps1 -Profiles herbascan   # also clone + set up the HerbaScan repo (see below) (+ launch it)
+  .\dev-quickstart.ps1 -Profiles herbascan -HerbascanGpu   # same, with CUDA torch + onnxruntime-gpu instead of CPU
   .\dev-quickstart.ps1 -Redis                # also brings up the redis container + points cache/session/queue at it
-  .\dev-quickstart.ps1 -Full                 # everything this script can set up: -Profiles id,dig -Redis
+  .\dev-quickstart.ps1 -Full                 # everything this script can set up: -Profiles id,dig,herbascan -Redis
   .\dev-quickstart.ps1 -SkipImages           # skip the ~2.1GB demo image set (homepage gallery stays empty)
-  .\dev-quickstart.ps1 -SkipModels           # skip model weights + images entirely
+  .\dev-quickstart.ps1 -SkipModels           # skip model weights + images entirely (HerbaScan's too)
   .\dev-quickstart.ps1 -SetupOnly            # stop after setup -- don't touch IPs, don't launch anything
   .\dev-quickstart.ps1 -Status               # read-only -- report what's missing/broken, change nothing
 
--Full is scoped to what this script can actually do -- unlike quickstart.ps1's
--Full, it does NOT cover HerbaScan or SDM (this script never does, see below);
-it only folds in -Profiles id,dig and -Redis.
+-Full is scoped to what this script can actually do -- it matches quickstart.ps1's
+-Full except for SDM, which this script never covers (see below). It does not imply
+-HerbascanGpu; pass that yourself on a CUDA machine.
+
+-Profiles herbascan sets up HerbaScan (the separate HerBioScan-Segmentation repo,
+a sibling folder of this one -- override with -HerbascanPath): clones it if missing,
+creates its .venv, installs it (+ the ruler_match extra, + detectron2 cloned and built
+if MSVC Build Tools are present), downloads its weights (~18GB, `herbascan
+--download-weights`), and writes its herbascan\api\.env with the matching
+HERBASCAN_API_KEY / callback token from herbarium_digitisation\.env. -SkipModels skips
+the weights download only.
+
+-Profiles dig also runs `ollama pull` (model from digitisation_pipeline\.env's LLM_MODEL,
+default qwen2.5:7b-instruct), starting `ollama serve` just long enough for the pull if the
+Ollama server isn't already up. Ollama itself must be installed (checked up front).
 
 update-ip.ps1 always applies this team's fixed 3-machine IP table regardless
 of -Profiles -- it's this team's normal day-to-day arrangement, not a
@@ -39,12 +54,14 @@ temporary SeaweedFS instance below) since start-dev.ps1 never starts one.
 
 Prerequisites this script checks for but does NOT install: PHP 8.2.35, Composer,
 Node 20+, PostgreSQL (running, with an empty herbarium_db already created),
-Python 3.11. If any are missing it prints exactly which version, where to get
+Python 3.11, plus Ollama for -Profiles dig and git for -Profiles herbascan (and,
+for HerbaScan's detectron2 build, MSVC C++ Build Tools -- warned about, not
+required). If any are missing it prints exactly which version, where to get
 it, and what to do right after installing it (see $Prerequisites below) --
 full detail in docs/INSTALLATION_MANUAL.md §3.1. PHP's own extensions/upload
 limits ARE handled automatically (step 0a below), unlike the others.
-HerbaScan and the SDM pipeline are never set up by this script either -- see
-handover/QUICKSTART.md's SDM/WFO sections, run as-is from this checkout.
+The SDM pipeline is never set up by this script -- see handover/QUICKSTART.md's
+SDM/WFO sections, run as-is from this checkout.
 
 Safe to re-run: never regenerates APP_KEY/tokens that are already set, never
 overwrites an existing s3.json, and never re-runs db:seed against a database
@@ -57,11 +74,14 @@ param(
     [switch]$SkipImages,
     [switch]$SkipModels,
     [switch]$SetupOnly,
-    [switch]$Status
+    [switch]$Status,
+    [switch]$HerbascanGpu,
+    # The HerbaScan repo (HerBioScan-Segmentation) -- a sibling folder of this one by default.
+    [string]$HerbascanPath = (Join-Path (Split-Path $PSScriptRoot -Parent) 'HerBioScan-Segmentation')
 )
 
 if ($Full) {
-    $Profiles = @($Profiles + @('id', 'dig') | Select-Object -Unique)
+    $Profiles = @($Profiles + @('id', 'dig', 'herbascan') | Select-Object -Unique)
     $Redis = $true
 }
 
@@ -80,6 +100,26 @@ function Get-EnvValue {
     return $null
 }
 
+# Antivirus / indexers can hold a file for a moment right after it was written, and
+# several values get written to the same file back to back -- retry instead of
+# dying halfway through (which left .env with only some of its tokens).
+function Write-LinesWithRetry {
+    param([string]$Path, $Lines)
+    # .NET rather than Set-Content: PowerShell 5.1's Set-Content also fails on a busy
+    # file with "Stream was not readable". Same ANSI encoding as Set-Content used.
+    # (.NET resolves relative paths against the process folder, not PowerShell's.)
+    $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            [System.IO.File]::WriteAllLines($full, [string[]]@($Lines), [System.Text.Encoding]::Default)
+            return
+        } catch {
+            if ($attempt -ge 20) { throw }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+}
+
 function Set-EnvValue {
     param([string]$Path, [string]$Key, [string]$Value)
     if (-not (Test-Path $Path)) {
@@ -92,12 +132,49 @@ function Set-EnvValue {
         if ($_ -match $pattern) { $found = $true; "$Key=$Value" } else { $_ }
     }
     if (-not $found) { $lines += "$Key=$Value" }
-    Set-Content -Path $Path -Value $lines
+    Write-LinesWithRetry -Path $Path -Lines $lines
 }
 
 function Test-Tool {
     param([string]$Command)
     return [bool](Get-Command $Command -ErrorAction SilentlyContinue)
+}
+
+function Test-Port {
+    param([int]$Port)
+    return [bool](Test-NetConnection -ComputerName 127.0.0.1 -Port $Port -InformationLevel Quiet -WarningAction SilentlyContinue)
+}
+
+# ollama.exe is on PATH after a normal install, but a terminal opened before the
+# install won't see it yet -- fall back to the installer's default location.
+function Get-OllamaExe {
+    $cmd = Get-Command ollama -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    $default = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'
+    if (Test-Path $default) { return $default }
+    return $null
+}
+
+# detectron2 compiles C++/CUDA ops with MSVC on Windows. pip finds the compiler
+# itself via vswhere (no developer prompt needed), so "installed" is enough.
+function Test-MsvcBuildTools {
+    if (Test-Tool 'cl') { return $true }
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (-not (Test-Path $vswhere)) { return $false }
+    $found = & $vswhere -products '*' -requires 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' -property installationPath
+    return [bool]$found
+}
+
+# Runs a native command that's allowed to fail, without tripping
+# $ErrorActionPreference='Stop' on its stderr output. Returns the exit code.
+function Invoke-Quiet {
+    param([string]$Exe, [string[]]$Arguments)
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    & $Exe @Arguments 2>&1 | Out-Null
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = $prev
+    return $code
 }
 
 function Stop-OnFailure {
@@ -213,7 +290,7 @@ function Set-PhpIniRequirements {
     }
 
     if ($changed) {
-        Set-Content -Path $iniPath -Value $lines
+        Write-LinesWithRetry -Path $iniPath -Lines $lines
         Write-Host "  Updated: $iniPath" -ForegroundColor Green
     } else {
         Write-Host "  Skip (already configured): $iniPath" -ForegroundColor DarkGray
@@ -255,6 +332,20 @@ $Prerequisites = [ordered]@{
         Url         = 'https://www.postgresql.org/download/windows/'
         PostInstall = 'During setup: set a password for the postgres superuser (write it down), keep the default port 5432, install pgAdmin 4 when offered. Then in pgAdmin 4: right-click Databases -> Create > Database, name it herbarium_db. It installs as a Windows service and starts automatically -- nothing to launch by hand. If your postgres password isn''t the default "postgres", edit DB_PASSWORD in herbarium_digitisation\.env after this script''s env step creates it.'
     }
+    # Only required for -Profiles dig / herbascan respectively -- checked up front
+    # so a missing one fails in seconds, not after hours of downloads.
+    'ollama' = @{
+        Name        = 'Ollama (required for -Profiles dig)'
+        Required    = 'any current version; needs ~5GB free for the qwen2.5:7b-instruct pull'
+        Url         = 'https://ollama.com/download/windows  (or: winget install -e --id Ollama.Ollama)'
+        PostInstall = 'Its Windows installer starts the server in the tray automatically. Confirm with "ollama --version". This script runs the model pull itself.'
+    }
+    'git' = @{
+        Name        = 'Git (required for -Profiles herbascan)'
+        Required    = 'any current version'
+        Url         = 'https://git-scm.com/download/win  (or: winget install -e --id Git.Git)'
+        PostInstall = 'Open a new terminal afterwards and confirm with "git --version". Used to clone HerBioScan-Segmentation, detectron2 and (via pip) LightGlue.'
+    }
 }
 
 function Show-PrerequisiteDetail {
@@ -276,6 +367,177 @@ function Get-ToolVersionLine {
 }
 
 # ---------------------------------------------------------------------------
+# HerbaScan (-Profiles herbascan) -- the separate HerBioScan-Segmentation repo.
+# Same steps as that repo's own QUICKSTART.md, in the same order (the CUDA torch
+# reinstall has to come before detectron2, which compiles against whatever torch
+# is installed at the time).
+# ---------------------------------------------------------------------------
+function Initialize-Herbascan {
+    $hsPy  = Join-Path $HerbascanPath '.venv\Scripts\python.exe'
+    $hsExe = Join-Path $HerbascanPath '.venv\Scripts\herbascan.exe'
+    $hsEnv = Join-Path $HerbascanPath 'herbascan\api\.env'
+
+    # 1. Repo itself.
+    if (Test-Path (Join-Path $HerbascanPath 'pyproject.toml')) {
+        Write-Host "  Skip (already present): $HerbascanPath" -ForegroundColor DarkGray
+    } else {
+        if ((Test-Path $HerbascanPath) -and (Get-ChildItem $HerbascanPath -Force | Select-Object -First 1)) {
+            Write-Host "[FAIL] $HerbascanPath exists, isn't empty and isn't the HerBioScan-Segmentation repo -- move it or pass -HerbascanPath" -ForegroundColor Red
+            exit 1
+        }
+        Write-Host "  Cloning HerBioScan-Segmentation into $HerbascanPath ..." -ForegroundColor DarkGray
+        git clone https://github.com/HerBioScan/HerBioScan-Segmentation.git $HerbascanPath
+        Stop-OnFailure "git clone HerBioScan-Segmentation"
+    }
+
+    # 2. venv + package.
+    if (-not (Test-Path $hsPy)) {
+        python -m venv (Join-Path $HerbascanPath '.venv')
+        Stop-OnFailure "python -m venv (HerbaScan)"
+    }
+    Push-Location $HerbascanPath
+    $extra = if ($HerbascanGpu) { 'gpu' } else { 'cpu' }
+    Write-Host "  pip install -e `".[dev,$extra]`" (+ ruler_match)..." -ForegroundColor DarkGray
+    & $hsPy -m pip install -e ".[dev,$extra]"
+    Stop-OnFailure "pip install -e .[dev,$extra] (HerbaScan)"
+    & $hsPy -m pip install -e ".[ruler_match]"
+    Stop-OnFailure "pip install -e .[ruler_match] (HerbaScan)"
+
+    # 3. GPU only: plain `pip install torch` is always the CPU wheel.
+    if ($HerbascanGpu) {
+        Write-Host "  Reinstalling torch from the CUDA 12.8 index..." -ForegroundColor DarkGray
+        & $hsPy -m pip uninstall -y torch torchvision torchaudio
+        & $hsPy -m pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
+        Stop-OnFailure "pip install torch (cu128)"
+        $cudaOut = (& $hsPy -c "import torch; print(torch.cuda.is_available())" | Out-String).Trim()
+        if ($cudaOut -eq 'True') {
+            Write-Host "  torch.cuda.is_available() = True" -ForegroundColor Green
+        } else {
+            Write-Host "  torch.cuda.is_available() = $cudaOut -- no usable GPU/driver for cu128 (match the index to nvidia-smi); HerbaScan will run on CPU" -ForegroundColor DarkYellow
+        }
+    }
+
+    # 4. detectron2 -- the default leaf segmenter. Vendored (gitignored, not on PyPI),
+    #    so clone it like quickstart.ps1 does. A failed/skipped build is not fatal:
+    #    HerbaScan logs a warning and falls back to SAM-HQ masks.
+    $d2Imported = (Invoke-Quiet $hsPy @('-c', 'import detectron2')) -eq 0
+    if ($d2Imported) {
+        Write-Host "  Skip (already installed): detectron2" -ForegroundColor DarkGray
+    } elseif (-not (Test-MsvcBuildTools)) {
+        Write-Host "  Skipping detectron2: MSVC C++ Build Tools not found (needed to compile it on Windows)." -ForegroundColor DarkYellow
+        Write-Host "    Install 'Desktop development with C++' from https://visualstudio.microsoft.com/visual-cpp-build-tools/ and re-run -Profiles herbascan." -ForegroundColor DarkYellow
+        Write-Host "    Until then HerbaScan falls back to SAM-HQ leaf masks -- works, but it isn't the intended setup." -ForegroundColor DarkYellow
+    } else {
+        if (-not (Test-Path 'detectron2\setup.py')) {
+            Write-Host "  Cloning detectron2 into $HerbascanPath\detectron2 (one-off)..." -ForegroundColor DarkGray
+            git clone --depth 1 https://github.com/facebookresearch/detectron2.git detectron2
+            Stop-OnFailure "git clone detectron2"
+        }
+        Write-Host "  Building detectron2 (several minutes)..." -ForegroundColor DarkGray
+        & $hsPy -m pip install -e detectron2/ --no-build-isolation
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "  detectron2 build failed (exit code $LASTEXITCODE) -- continuing; HerbaScan falls back to SAM-HQ leaf masks. See HerBioScan-Segmentation's README#detectron2." -ForegroundColor DarkYellow
+        } else {
+            Write-Host "  Installed: detectron2" -ForegroundColor Green
+        }
+    }
+
+    # 5. Weights (~18GB) -- HerbaScan's own downloader, which also re-fetches any
+    #    file whose size/hash changed upstream. Must run from the repo root (the
+    #    config's weight paths are relative).
+    if ($SkipModels) {
+        Write-Host "  HerbaScan weights skipped (-SkipModels) -- run 'herbascan --download-weights' in $HerbascanPath later" -ForegroundColor DarkGray
+    } else {
+        Write-Host "  herbascan --download-weights (~18GB first time)..." -ForegroundColor DarkGray
+        & $hsExe --download-weights
+        Stop-OnFailure "herbascan --download-weights"
+        & $hsExe --check-weights
+    }
+
+    # 6. herbascan\api\.env -- paths + callback URL only where still empty; the two
+    #    shared secrets are copied from Laravel's .env (names differ for the callback token).
+    if (-not (Test-Path $hsEnv)) {
+        Copy-Item "$hsEnv.example" $hsEnv
+        Write-Host "  Created: $hsEnv" -ForegroundColor Green
+    }
+    $uploads = Join-Path $HerbascanPath 'data\uploads'
+    $outputs = Join-Path $HerbascanPath 'data\outputs'
+    New-Item -ItemType Directory -Force $uploads, $outputs | Out-Null
+    $hsDefaults = [ordered]@{
+        'HERBASCAN_UPLOAD_DIR'  = $uploads
+        'HERBASCAN_OUTPUT_DIR'  = $outputs
+        'PORT'                  = '9000'
+        # localhost here; update-ip.ps1 patches it to the Laravel host's LAN IP.
+        'LARAVEL_CALLBACK_URL'  = 'http://localhost:8000/api/internal/herbascan/jobs'
+    }
+    foreach ($key in $hsDefaults.Keys) {
+        if (Get-EnvValue -Path $hsEnv -Key $key) {
+            Write-Host "  Skip (already set): $key" -ForegroundColor DarkGray
+        } else {
+            Set-EnvValue -Path $hsEnv -Key $key -Value $hsDefaults[$key]
+            Write-Host "  Set: $key" -ForegroundColor Green
+        }
+    }
+    $sharedSecrets = [ordered]@{ 'LARAVEL_CALLBACK_TOKEN' = 'HERBASCAN_CALLBACK_TOKEN'; 'HERBASCAN_API_KEY' = 'HERBASCAN_API_KEY' }
+    foreach ($key in $sharedSecrets.Keys) {
+        $laravelKey = $sharedSecrets[$key]
+        $want = Get-EnvValue -Path $LaravelEnv -Key $laravelKey
+        $have = Get-EnvValue -Path $hsEnv -Key $key
+        if (-not $want) {
+            Write-Host "  $LaravelEnv has no $laravelKey yet -- can't fill HerbaScan's $key" -ForegroundColor Red
+        } elseif (-not $have) {
+            Set-EnvValue -Path $hsEnv -Key $key -Value $want
+            Write-Host "  Set: $key (= Laravel's $laravelKey)" -ForegroundColor Green
+        } elseif ($have -ne $want) {
+            Write-Host "  [warn] HerbaScan's $key differs from Laravel's $laravelKey -- left as is; they must match or callbacks/API calls get 401" -ForegroundColor DarkYellow
+        } else {
+            Write-Host "  Skip (already matches Laravel's $laravelKey): $key" -ForegroundColor DarkGray
+        }
+    }
+    Pop-Location
+}
+
+# ---------------------------------------------------------------------------
+# Ollama model (-Profiles dig) -- `ollama pull` for the OCR pipeline's LLM pass.
+# Docker's ollama container fetches the same model (stock Qwen2.5 Modelfile, Q4_K_M)
+# from the HF repo instead; a plain pull yields the same model under the same name.
+# ---------------------------------------------------------------------------
+function Initialize-OllamaModel {
+    $ollama = Get-OllamaExe
+    $model = Get-EnvValue -Path 'digitisation_pipeline\.env' -Key 'LLM_MODEL'
+    if (-not $model) { $model = 'qwen2.5:7b-instruct' }
+
+    # The tray app normally has the server up already; if not, run one just long
+    # enough to pull, and stop it again (start-dev.ps1 launches its own later).
+    $serveProc = $null
+    if (-not (Test-Port 11434)) {
+        Write-Host "  Ollama server isn't running -- starting it temporarily for the pull" -ForegroundColor DarkGray
+        $serveProc = Start-Process -FilePath $ollama -ArgumentList 'serve' -WindowStyle Hidden -PassThru
+        $waited = 0
+        while (-not (Test-Port 11434) -and $waited -lt 30) { Start-Sleep -Seconds 1; $waited++ }
+        if ($waited -ge 30) {
+            Write-Host "  Ollama didn't come up on 11434 within 30s -- skipping the pull; run 'ollama pull $model' yourself later" -ForegroundColor DarkYellow
+            if ($serveProc) { Stop-Process -Id $serveProc.Id -Force -ErrorAction SilentlyContinue }
+            return
+        }
+    }
+
+    $installed = (& $ollama list | Out-String)
+    if ($installed -match "(?m)^$([regex]::Escape($model))\s") {
+        Write-Host "  Skip (already pulled): $model" -ForegroundColor DarkGray
+    } else {
+        Write-Host "  ollama pull $model (~4.7GB first time)..." -ForegroundColor DarkGray
+        & $ollama pull $model
+        Stop-OnFailure "ollama pull $model"
+        Write-Host "  Pulled: $model" -ForegroundColor Green
+    }
+
+    if ($serveProc) {
+        Stop-Process -Id $serveProc.Id -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# ---------------------------------------------------------------------------
 # -Status: read-only report, no changes, nothing started.
 # ---------------------------------------------------------------------------
 if ($Status) {
@@ -290,7 +552,8 @@ if ($Status) {
             Write-Host "[ok]   $t is on PATH ($ver)" -ForegroundColor Green
         } else {
             Write-Host "[fail] $t not found on PATH" -ForegroundColor Red
-            Show-PrerequisiteDetail -Key (if ($t -eq 'npm') { 'node' } else { $t }) -Color 'Red'
+            $prereqKey = if ($t -eq 'npm') { 'node' } else { $t }
+            Show-PrerequisiteDetail -Key $prereqKey -Color 'Red'
         }
     }
     if ((Test-Tool 'python') -or (Test-Tool 'py')) {
@@ -337,8 +600,13 @@ if ($Status) {
 
     if (Test-Path $LaravelEnv) {
         $checks = @(
+<<<<<<< Updated upstream
             'APP_KEY', 'HERBASCAN_CALLBACK_TOKEN', 'IQC_CALLBACK_TOKEN', 'CC_CALLBACK_TOKEN',
+            'OCR_CALLBACK_TOKEN', 'OCR_API_KEY', 'IDENTIFICATION_API_KEY', 'REVERB_APP_ID', 'REVERB_APP_KEY', 'REVERB_APP_SECRET'
+=======
+            'APP_KEY', 'HERBASCAN_CALLBACK_TOKEN', 'HERBASCAN_API_KEY', 'IQC_CALLBACK_TOKEN', 'CC_CALLBACK_TOKEN',
             'OCR_CALLBACK_TOKEN', 'IDENTIFICATION_API_KEY', 'REVERB_APP_ID', 'REVERB_APP_KEY', 'REVERB_APP_SECRET'
+>>>>>>> Stashed changes
         )
         foreach ($k in $checks) {
             if (Get-EnvValue -Path $LaravelEnv -Key $k) { Write-Host "[ok]   $LaravelEnv has $k" -ForegroundColor Green }
@@ -401,6 +669,55 @@ if ($Status) {
         else { Write-Host "[fail] $($venvChecks[$path]) venv missing" -ForegroundColor Red }
     }
 
+    if ($Profiles -contains 'dig') {
+        $ollamaExe = Get-OllamaExe
+        if (-not $ollamaExe) {
+            Write-Host "[fail] ollama not installed" -ForegroundColor Red
+            Show-PrerequisiteDetail -Key 'ollama' -Color 'Red'
+        } else {
+            Write-Host "[ok]   ollama installed ($ollamaExe)" -ForegroundColor Green
+            $statusModel = Get-EnvValue -Path 'digitisation_pipeline\.env' -Key 'LLM_MODEL'
+            if (-not $statusModel) { $statusModel = 'qwen2.5:7b-instruct' }
+            if (Test-Port 11434) {
+                $have = (& $ollamaExe list | Out-String)
+                if ($have -match "(?m)^$([regex]::Escape($statusModel))\s") { Write-Host "[ok]   ollama model $statusModel pulled" -ForegroundColor Green }
+                else { Write-Host "[fail] ollama model $statusModel not pulled -- re-run dev-quickstart.ps1 -Profiles dig (or: ollama pull $statusModel)" -ForegroundColor Red }
+            } else {
+                Write-Host "[warn] ollama server isn't running on 11434 -- can't check whether $statusModel is pulled" -ForegroundColor DarkYellow
+            }
+        }
+    }
+
+    if ($Profiles -contains 'herbascan') {
+        $hsPy = Join-Path $HerbascanPath '.venv\Scripts\python.exe'
+        $hsEnv = Join-Path $HerbascanPath 'herbascan\api\.env'
+        if (Test-Path (Join-Path $HerbascanPath 'pyproject.toml')) { Write-Host "[ok]   HerbaScan repo present ($HerbascanPath)" -ForegroundColor Green }
+        else { Write-Host "[fail] HerbaScan repo missing at $HerbascanPath -- run dev-quickstart.ps1 -Profiles herbascan to clone it" -ForegroundColor Red }
+        if (Test-Path $hsPy) {
+            Write-Host "[ok]   HerbaScan .venv exists" -ForegroundColor Green
+            if ((Invoke-Quiet $hsPy @('-c', 'import detectron2')) -eq 0) { Write-Host "[ok]   detectron2 importable" -ForegroundColor Green }
+            else { Write-Host "[warn] detectron2 not installed -- HerbaScan falls back to SAM-HQ leaf masks (needs MSVC Build Tools to build)" -ForegroundColor DarkYellow }
+            Push-Location $HerbascanPath
+            & (Join-Path $HerbascanPath '.venv\Scripts\herbascan.exe') --check-weights
+            Pop-Location
+        } else {
+            Write-Host "[fail] HerbaScan .venv missing" -ForegroundColor Red
+        }
+        if (Test-Path $hsEnv) {
+            foreach ($k in @('HERBASCAN_UPLOAD_DIR', 'HERBASCAN_OUTPUT_DIR', 'LARAVEL_CALLBACK_URL', 'LARAVEL_CALLBACK_TOKEN', 'HERBASCAN_API_KEY')) {
+                if (Get-EnvValue -Path $hsEnv -Key $k) { Write-Host "[ok]   HerbaScan .env has $k" -ForegroundColor Green }
+                else { Write-Host "[fail] HerbaScan .env is missing $k" -ForegroundColor Red }
+            }
+            $pairs = [ordered]@{ 'LARAVEL_CALLBACK_TOKEN' = 'HERBASCAN_CALLBACK_TOKEN'; 'HERBASCAN_API_KEY' = 'HERBASCAN_API_KEY' }
+            foreach ($k in $pairs.Keys) {
+                $a = Get-EnvValue -Path $hsEnv -Key $k; $b = Get-EnvValue -Path $LaravelEnv -Key $pairs[$k]
+                if ($a -and $b -and $a -ne $b) { Write-Host "[fail] HerbaScan's $k doesn't match Laravel's $($pairs[$k]) -- 401s" -ForegroundColor Red }
+            }
+        } else {
+            Write-Host "[fail] $hsEnv missing" -ForegroundColor Red
+        }
+    }
+
     if ((Test-Tool 'php') -and (Test-Path $LaravelEnv)) {
         Push-Location herbarium_digitisation
         $countOut = php artisan tinker --execute="echo \App\Models\HerbariumSheets::count();" 2>&1
@@ -433,6 +750,8 @@ foreach ($t in @('php', 'composer', 'node', 'npm')) {
     if (-not (Test-Tool $t)) { $missingPrereqs += $t }
 }
 if (-not ((Test-Tool 'python') -or (Test-Tool 'py'))) { $missingPrereqs += 'python' }
+if (($Profiles -contains 'dig') -and -not (Get-OllamaExe)) { $missingPrereqs += 'ollama' }
+if (($Profiles -contains 'herbascan') -and -not (Test-Tool 'git')) { $missingPrereqs += 'git' }
 
 if ($missingPrereqs.Count -gt 0) {
     Write-Host "Missing prerequisite(s) -- install these first, then re-run this script:" -ForegroundColor Red
@@ -486,7 +805,10 @@ if (Test-Tool 'docker') {
 
 # 1. Env files -- never overwrites one that already exists.
 Write-Host "[1/10] Env files" -ForegroundColor Yellow
-& ".\setup-env.ps1" -Profiles $Profiles
+# herbascan is left out: Initialize-Herbascan below clones the repo and writes its
+# own .env (setup-env.ps1's herbascan target is for Docker's decoupled mode, and
+# would just warn here since the repo doesn't exist yet on a first run).
+& ".\setup-env.ps1" -Profiles @($Profiles | Where-Object { $_ -ne 'herbascan' })
 
 # 1b. Optional -- bring up the redis container (no native install path for
 #     it) and point cache/session/queue at it. Left running when this script
@@ -500,8 +822,13 @@ if ($Redis) {
         Write-Host "  docker isn't on PATH -- redis has no native install path here, only the docker-compose.yml container. Install Docker Desktop, or drop -Redis." -ForegroundColor Red
         exit 1
     }
-    docker compose --profile redis up -d redis
-    Stop-OnFailure "docker compose --profile redis up -d redis"
+    docker info | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  Docker Desktop isn't running -- start it, then re-run with -Redis (or drop -Redis)." -ForegroundColor Red
+        exit 1
+    }
+    docker compose --profile redis up -d --wait redis
+    Stop-OnFailure "docker compose --profile redis up -d --wait redis"
 
     # REDIS_CLIENT defaults to 'phpredis' (config/database.php) when absent --
     # the native PECL extension, not installed here (predis, a pure-PHP client
@@ -553,14 +880,26 @@ if (Get-EnvValue -Path $LaravelEnv -Key 'APP_KEY') {
     Write-Host "  Set: APP_KEY" -ForegroundColor Green
 }
 
-# 4. Callback tokens + Reverb realtime credentials, 8 values in one go.
-#    Native needs no "also paste into root .env" step -- VITE_REVERB_APP_KEY
-#    expands from REVERB_APP_KEY via .env.example's own substitution line.
+# 4. Callback tokens + Reverb realtime credentials, 9 values in one go (same set
+#    as quickstart.ps1). Native needs no "also paste into root .env" step --
+#    VITE_REVERB_APP_KEY expands from REVERB_APP_KEY via .env.example's own
+#    substitution line.
 Write-Host "[4/10] Callback + Reverb tokens" -ForegroundColor Yellow
-if (Get-EnvValue -Path $LaravelEnv -Key 'HERBASCAN_CALLBACK_TOKEN') {
+# Checked key by key: a run that died partway leaves only some of them set, so
+# fill whatever is missing (never regenerating one that already has a value).
+$tokenKeys = @(
+    'HERBASCAN_CALLBACK_TOKEN', 'HERBASCAN_API_KEY', 'IQC_CALLBACK_TOKEN', 'CC_CALLBACK_TOKEN',
+    'OCR_CALLBACK_TOKEN', 'IDENTIFICATION_API_KEY', 'REVERB_APP_ID', 'REVERB_APP_KEY', 'REVERB_APP_SECRET'
+)
+$missingTokens = @($tokenKeys | Where-Object { -not (Get-EnvValue -Path $LaravelEnv -Key $_) })
+if ($missingTokens.Count -eq 0) {
     Write-Host "  Skip (already set): callback/Reverb tokens" -ForegroundColor DarkGray
 } else {
-    $tokenPhp = "echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32)), 'REVERB_APP_ID='.random_int(100000, 999999), 'REVERB_APP_KEY='.bin2hex(random_bytes(20)), 'REVERB_APP_SECRET='.bin2hex(random_bytes(20))]);"
+<<<<<<< Updated upstream
+    $tokenPhp = "echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_API_KEY='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32)), 'REVERB_APP_ID='.random_int(100000, 999999), 'REVERB_APP_KEY='.bin2hex(random_bytes(20)), 'REVERB_APP_SECRET='.bin2hex(random_bytes(20))]);"
+=======
+    $tokenPhp = "echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'HERBASCAN_API_KEY='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32)), 'REVERB_APP_ID='.random_int(100000, 999999), 'REVERB_APP_KEY='.bin2hex(random_bytes(20)), 'REVERB_APP_SECRET='.bin2hex(random_bytes(20))]);"
+>>>>>>> Stashed changes
     Push-Location herbarium_digitisation
     $tokenOutput = php artisan tinker --execute="$tokenPhp"
     Stop-OnFailure "php artisan tinker (token generation)"
@@ -570,15 +909,23 @@ if (Get-EnvValue -Path $LaravelEnv -Key 'HERBASCAN_CALLBACK_TOKEN') {
     foreach ($line in $tokenOutput) {
         if ($line -match '^([A-Z0-9_]+)=(.+)$') { $tokens[$matches[1]] = $matches[2].Trim() }
     }
-    foreach ($key in $tokens.Keys) {
+    foreach ($key in $missingTokens) {
+        if (-not $tokens.ContainsKey($key)) {
+            Write-Host "[FAIL] token generation returned no value for $key" -ForegroundColor Red
+            exit 1
+        }
         Set-EnvValue -Path $LaravelEnv -Key $key -Value $tokens[$key]
     }
+    Write-Host "  Set: callback/Reverb tokens ($($missingTokens.Count))" -ForegroundColor Green
+}
 
+<<<<<<< Updated upstream
     # Propagate to the other services' own .env files -- same key names there.
     $propagate = @{
         'IQC_CALLBACK_TOKEN'     = 'image_quality_check\.env'
         'CC_CALLBACK_TOKEN'      = 'colour_correction\.env'
         'OCR_CALLBACK_TOKEN'     = 'digitisation_pipeline\.env'
+        'OCR_API_KEY'            = 'digitisation_pipeline\.env'
         'IDENTIFICATION_API_KEY' = 'ai_service_identification\.env'
     }
     foreach ($key in $propagate.Keys) {
@@ -587,7 +934,27 @@ if (Get-EnvValue -Path $LaravelEnv -Key 'HERBASCAN_CALLBACK_TOKEN') {
             Set-EnvValue -Path $target -Key $key -Value $tokens[$key]
         }
     }
-    Write-Host "  Set: callback/Reverb tokens (8)" -ForegroundColor Green
+    Write-Host "  Set: callback/Reverb tokens (9)" -ForegroundColor Green
+=======
+# Copy the shared ones into each service's own .env (same key names there). Runs
+# every time, so a service .env created later (new profile) gets its value too.
+$propagate = @{
+    'IQC_CALLBACK_TOKEN'     = 'image_quality_check\.env'
+    'CC_CALLBACK_TOKEN'      = 'colour_correction\.env'
+    'OCR_CALLBACK_TOKEN'     = 'digitisation_pipeline\.env'
+    'IDENTIFICATION_API_KEY' = 'ai_service_identification\.env'
+}
+foreach ($key in $propagate.Keys) {
+    $target = $propagate[$key]
+    $value = Get-EnvValue -Path $LaravelEnv -Key $key
+    if ($value -and (Test-Path $target) -and ((Get-EnvValue -Path $target -Key $key) -ne $value)) {
+        Set-EnvValue -Path $target -Key $key -Value $value
+        Write-Host "  Copied: $key -> $target" -ForegroundColor Green
+    }
+}
+if ($Profiles -notcontains 'herbascan') {
+    Write-Host "  (HerbaScan's own .env is filled in by -Profiles herbascan)" -ForegroundColor DarkGray
+>>>>>>> Stashed changes
 }
 
 # 5. SeaweedFS binary -- a plain executable, not a system install.
@@ -689,13 +1056,18 @@ if ($SkipModels) {
     Stop-OnFailure "pip install huggingface_hub"
     & '.venv\Scripts\python.exe' fetch_models.py --check-only
 
+    # Same fetch flags as quickstart.ps1 (minus --herbascan/--sdm, which this
+    # script never covers).
+    $fetchArgs = @()
+    if (-not $SkipImages) { $fetchArgs += '--images' }
+    # Real digitisation-job images; only once the seeder fixture is committed, so a missing HF zip can't fail setup.
+    if (-not $SkipImages -and (Test-Path 'herbarium_digitisation\database\data\real_jobs\jobs.json')) { $fetchArgs += '--digitisation-samples' }
+    & '.venv\Scripts\python.exe' fetch_models.py @fetchArgs
+    Stop-OnFailure "fetch_models.py $fetchArgs"
+
     if ($SkipImages) {
-        & '.venv\Scripts\python.exe' fetch_models.py
-        Stop-OnFailure "fetch_models.py"
         Write-Host "  Seeded images skipped (-SkipImages) -- homepage gallery will be empty" -ForegroundColor DarkGray
     } else {
-        & '.venv\Scripts\python.exe' fetch_models.py --images
-        Stop-OnFailure "fetch_models.py --images"
         New-Item -ItemType Directory -Force herbarium_digitisation\app\Console\util | Out-Null
         $csvPath = 'herbarium_digitisation\app\Console\util\seeder_image_mapping.csv'
         if (-not (Test-Path $csvPath)) {
@@ -725,9 +1097,18 @@ if ($n -match '^\d+$' -and [int]$n -gt 0) {
     Stop-OnFailure "php artisan storage:migrate-to-s3"
     php artisan db:seed --force
     Stop-OnFailure "php artisan db:seed"
-    php artisan herbarium:generate-thumbnails
+    # memory_limit=-1 matches docker-compose.yml's `migrate` service -- full-size
+    # specimen scans can exceed even the 1024M php.ini limit set above.
+    php -d memory_limit=-1 artisan herbarium:generate-thumbnails
     Stop-OnFailure "php artisan herbarium:generate-thumbnails"
 }
+
+# Reference-image thumbnails for the identification page's result cards --
+# docker-compose.yml's `migrate` service runs this right after the one above;
+# it was missing here. Outside the seed gate on purpose: it's idempotent (skips
+# thumbnails that already exist), so an already-seeded machine picks it up too.
+php -d memory_limit=-1 artisan sample:generate-thumbnails
+Stop-OnFailure "php artisan sample:generate-thumbnails"
 Pop-Location
 
 if ($weedProcess) {
@@ -764,7 +1145,15 @@ if ($Profiles -contains 'dig') {
     }
     & 'digitisation_pipeline\ocr-env\Scripts\python.exe' -m pip install -r digitisation_pipeline\requirements.txt
     Stop-OnFailure "pip install -r digitisation_pipeline\requirements.txt"
-    Write-Host "  Note: --Profiles dig also needs an NVIDIA GPU, GLM-OCR weights placed by hand in digitisation_pipeline\models\glm-ocr, and Ollama running with 'ollama pull qwen2.5:7b-instruct' -- none of that is fetched here." -ForegroundColor DarkGray
+    Write-Host "  Note: -Profiles dig also needs an NVIDIA GPU (nothing here can provide that). The GLM-OCR weights in digitisation_pipeline\models\glm-ocr were fetched by step 8 unless -SkipModels." -ForegroundColor DarkGray
+
+    Write-Host "[10a] Ollama model (ollama pull)" -ForegroundColor Yellow
+    Initialize-OllamaModel
+}
+
+if ($Profiles -contains 'herbascan') {
+    Write-Host "[10b] HerbaScan ($HerbascanPath)" -ForegroundColor Yellow
+    Initialize-Herbascan
 }
 
 if ($SetupOnly) {
@@ -792,18 +1181,21 @@ if ($SetupOnly) {
 #     localhost defaults instead.
 Write-Host ""
 Write-Host "[launch 1/2] update-ip.ps1 (this team's LAN-IP split)" -ForegroundColor Yellow
-& ".\update-ip.ps1"
+& ".\update-ip.ps1" -HerbascanPath $HerbascanPath
 Stop-OnFailure "update-ip.ps1"
 
 # 12. start-dev.ps1 -- opens one window per service. -SkipOcr/-SkipOllama
 #     unless -Profiles included 'dig' above, since neither the OCR venv nor
 #     the qwen2.5 model were set up in that case. HerbaScan is left
 #     unskipped either way -- start-dev.ps1 already prints a harmless red
-#     note and moves on if ../HerbaScan (or -HerbascanPath) isn't there,
-#     since this script never sets it up itself.
+#     note and moves on if -HerbascanPath isn't there (i.e. -Profiles
+#     herbascan was never run). Redis needs no flag here: start-dev.ps1 starts
+#     the container by itself whenever .env points a driver at redis (-Redis).
+#     Hashtable splat (not an array of '-Flag' strings) so each one binds as a
+#     real named parameter.
 Write-Host "[launch 2/2] start-dev.ps1" -ForegroundColor Yellow
-$startDevArgs = @()
-if ($Profiles -notcontains 'dig') { $startDevArgs += @('-SkipOcr', '-SkipOllama') }
+$startDevArgs = @{ HerbascanPath = $HerbascanPath }
+if ($Profiles -notcontains 'dig') { $startDevArgs['SkipOcr'] = $true; $startDevArgs['SkipOllama'] = $true }
 & ".\start-dev.ps1" @startDevArgs
 
 Write-Host ""

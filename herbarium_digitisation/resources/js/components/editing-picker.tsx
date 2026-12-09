@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { Check, ChevronLeft, ChevronRight, FilePenLine, ImageOff, Leaf, ScanSearch, Search, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, FilePenLine, Leaf, ScanSearch, Search, X } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
@@ -8,6 +8,7 @@ import { WorkflowStepper } from '@/components/workflow-stepper';
 import { withFrom } from '@/lib/backNavigation';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
+import { imageNotFoundPlaceholder } from '@/lib/utils';
 import type { WorkflowStep } from '@/lib/workflow-progress';
 import {
     GlassCard,
@@ -31,6 +32,7 @@ type SheetOption = {
     filename?: string;
     job_name: string | null;
     scientific_name: string | null;
+    genus: string | null;
     collector_name: string | null;
     locality: string | null;
     country: string | null;
@@ -60,13 +62,9 @@ const Panel = styled(GlassCard)`
     gap: 1.25rem;
 `;
 
+// Stretch to the grid row so it ends level with the species card.
 const SidePanel = styled(Panel)`
-    position: sticky;
-    top: 1rem;
-
-    @media (max-width: 1000px) {
-        position: static;
-    }
+    align-self: stretch;
 `;
 
 const Label = styled.h2`
@@ -319,6 +317,12 @@ const ActionCard = styled.div<{ $off?: boolean }>`
     border-radius: 0.9rem;
     border: 1px solid ${(p) => p.theme.mutedText}25;
     opacity: ${(p) => (p.$off ? 0.75 : 1)};
+    /* Share the side panel's spare height; button pinned to the bottom. */
+    flex: 1;
+
+    & > button:last-child {
+        margin-top: auto;
+    }
 
     .head {
         display: flex;
@@ -485,15 +489,14 @@ type CardProps = {
 /** One selectable specimen card; the caller decides which lines to show. */
 function SheetCardView({ sheet, on, onSelect, title, lines, badge }: CardProps) {
     // an image that fails to load falls back to the placeholder, as in the species catalogue
+    const { t } = useTranslation();
     const [broken, setBroken] = useState(false);
     return (
         <SheetCard type="button" $on={on} aria-pressed={on} onClick={onSelect}>
             {sheet.thumbnail_url && !broken ? (
                 <img className="thumb" src={sheet.thumbnail_url} alt="" loading="lazy" onError={() => setBroken(true)} />
             ) : (
-                <div className="thumb">
-                    <ImageOff size={28} />
-                </div>
+                <img className="thumb" src={imageNotFoundPlaceholder(160, 120, t('common.noImage'))} alt={t('common.noImage')} />
             )}
             {on && (
                 <span className="tick">
@@ -533,11 +536,14 @@ export function EditingPicker({
     jobName,
     jobStage,
     initialView,
+    preselect,
 }: {
     jobId?: string | null;
     jobName?: string | null;
     jobStage?: keyof typeof JOB_STAGE_KEY | null;
     initialView?: 'catalogue' | 'pending';
+    /** Open on this species with this sheet already selected (the plant detail page's Edit button). */
+    preselect?: (SpeciesOption & { sheet_id: number }) | null;
 }) {
     const { t } = useTranslation();
     const [query, setQuery] = useState('');
@@ -631,7 +637,7 @@ export function EditingPicker({
             .catch(() => setFailed(true));
     };
 
-    const pick = (option: SpeciesOption) => {
+    const pick = (option: SpeciesOption, selectSheetId?: number) => {
         setOpen(false);
         setSpecies(option);
         setQuery(option.scientific_name);
@@ -641,10 +647,19 @@ export function EditingPicker({
             .then((list) => {
                 setSheets(list);
                 setFailed(false);
-                if (list.length === 1) setSelected(list[0]);
+                const wanted = selectSheetId !== undefined ? list.find((s) => s.sheet_id === selectSheetId) : undefined;
+                if (wanted) setSelected(wanted);
+                else if (list.length === 1) setSelected(list[0]);
             })
             .catch(() => setFailed(true));
     };
+
+    // Opened from a plant's detail page: go straight to its species with that sheet selected.
+    useEffect(() => {
+        if (!preselect) return;
+        pick({ plant_id: preselect.plant_id, scientific_name: preselect.scientific_name, sheets_count: preselect.sheets_count }, preselect.sheet_id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const clear = () => {
         setQuery('');
@@ -835,7 +850,11 @@ export function EditingPicker({
                                             title={s.saved ? (s.collector_name ?? t('common.unknown')) : (s.filename ?? t('common.unknown'))}
                                             lines={[
                                                 ...(s.saved
-                                                    ? [[s.locality, s.country].filter(Boolean).join(', ') || '—', date(s.collection_date)]
+                                                    ? [
+                                                          s.genus ? t('annotate.picker.genusLine', { genus: s.genus }) : '',
+                                                          [s.locality, s.country].filter(Boolean).join(', ') || '—',
+                                                          date(s.collection_date),
+                                                      ].filter(Boolean)
                                                     : [t('annotate.picker.notSaved')]),
                                                 // in the all-jobs view, say which job a sheet belongs to
                                                 ...(pendingView && !jobId && s.job_name ? [t('annotate.picker.jobChip', { name: s.job_name })] : []),
@@ -858,7 +877,7 @@ export function EditingPicker({
                     {chosen ? (
                         <>
                             <Selected>
-                                {chosen.thumbnail_url ? <img src={chosen.thumbnail_url} alt="" /> : <div className="thumb" />}
+                                {chosen.thumbnail_url ? <img src={chosen.thumbnail_url} alt="" /> : <img className="thumb" src={imageNotFoundPlaceholder(160, 120, t('common.noImage'))} alt={t('common.noImage')} />}
                                 <div>
                                     <div className="name">{chosen.saved ? (chosen.scientific_name ?? t('common.unknown')) : (chosen.filename ?? t('common.unknown'))}</div>
                                     {chosen.saved ? (
@@ -915,7 +934,7 @@ export function EditingPicker({
                             </ActionCard>
                         </>
                     ) : (
-                        <Placeholder>
+                        <Placeholder style={{ flex: 1, justifyContent: 'center' }}>
                             <FilePenLine size={32} />
                             <p>{t('annotate.picker.selectPrompt')}</p>
                         </Placeholder>

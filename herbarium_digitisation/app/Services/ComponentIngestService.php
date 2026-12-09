@@ -104,6 +104,17 @@ class ComponentIngestService
                     'error' => $e->getMessage(),
                 ]);
             }
+
+            // Herbascan's measurement rows arrive without a component_type; the class (leaf_whole,
+            // leaf_partial, ...) is only known now that the components are stored and linked by leaf_name.
+            try {
+                PlantMeasurement::fillComponentTypes($job->getKey());
+            } catch (\Throwable $e) {
+                Log::error('ComponentIngestService: filling measurement component types failed', [
+                    'job_id' => $job->external_job_id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
 
         return $summary;

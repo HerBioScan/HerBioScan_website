@@ -46,6 +46,13 @@ class AnnotationController extends Controller
             ? ExtractJob::query()->visibleTo($user)->where('external_job_id', $jobId)
                 ->selectRaw('job_name, ('.DigitisationController::JOB_CATEGORY_SQL.') as stage')->first()
             : null;
+        // ?select_sheet= (the plant detail page's Edit button): open the picker on that sheet's species
+        // with the sheet already selected, so the user chooses metadata editing or segmentation review.
+        $selectSheetId = $request->integer('select_sheet') ?: null;
+        $selectSheet = $selectSheetId !== null ? HerbariumSheets::find($selectSheetId) : null;
+        $selectSpecies = $selectSheet?->plant_id !== null
+            ? PlantSpecies::query()->withCount(['sheets as sheets_count'])->find($selectSheet->plant_id)
+            : null;
 
         return Inertia::render('user/annotate', [
             'openAnnotation' => match (true) {
@@ -58,6 +65,12 @@ class AnnotationController extends Controller
             'view' => $request->query('view') === 'pending' ? 'pending' : 'catalogue',
             'jobName' => $job?->job_name,
             'jobStage' => $job?->stage,
+            'preselect' => $selectSpecies ? [
+                'sheet_id' => $selectSheet->sheet_id,
+                'plant_id' => $selectSpecies->plant_id,
+                'scientific_name' => $selectSpecies->scientific_name,
+                'sheets_count' => (int) $selectSpecies->sheets_count,
+            ] : null,
         ]);
     }
 
@@ -182,6 +195,7 @@ class AnnotationController extends Controller
             'job_id' => $job?->external_job_id,
             'job_name' => $job?->job_name,
             'scientific_name' => $sheet->scientific_name,
+            'genus' => $sheet->genus,
             'collector_name' => $sheet->collector_name,
             'locality' => $sheet->locality,
             'country' => $sheet->country,
@@ -215,6 +229,7 @@ class AnnotationController extends Controller
             'job_name' => $job?->job_name,
             'filename' => $image->original_filename,
             'scientific_name' => null,
+            'genus' => null,
             'collector_name' => null,
             'locality' => null,
             'country' => null,
@@ -568,6 +583,37 @@ class AnnotationController extends Controller
                 }
             }
 
+            // The species picker (SpeciesPicker.tsx) only ever commits an
+            // existing catalog row, carrying its id alongside the display
+            // text in edited_details.species_plant_id. Without this, this
+            // branch only ever wrote scientific_name as plain text - a
+            // re-identification here never updated plant_id, so the sheet
+            // kept showing up grouped under its OLD species on the species
+            // page while displaying the NEW name on its own detail view.
+            $rawPlantId = trim((string) ($details['species_plant_id'] ?? ''));
+            if ($rawPlantId !== '' && ctype_digit($rawPlantId)) {
+                $species = PlantSpecies::find((int) $rawPlantId);
+                if ($species) {
+                    $updates['plant_id'] = $species->plant_id;
+                    $updates['scientific_name'] = $species->scientific_name;
+                }
+            }
+
+            // SHEET_FIELD_MAP only ever writes the raw "coordinates" text
+            // column - MapController's pin placement reads latitude/
+            // longitude instead (see HerbariumSheetIngestionService::
+            // publishFromImage, which already does this parse on first
+            // publish). Without this, re-editing coordinates here updates
+            // the text shown on the sheet's own detail view but never moves
+            // its pin on /map - the bug this was chasing.
+            if (isset($updates['coordinates'])) {
+                [$parsedLat, $parsedLng] = $this->herbariumSheets->parseCoordinates($updates['coordinates']);
+                if ($parsedLat !== null && $parsedLng !== null) {
+                    $updates['latitude'] = $parsedLat;
+                    $updates['longitude'] = $parsedLng;
+                }
+            }
+
             if (isset($updates['collection_date'])) {
                 // The picker only ever writes "YYYY", "YYYY-MM" or
                 // "YYYY-MM-DD" - PartialDate parses those strictly so a
@@ -592,6 +638,15 @@ class AnnotationController extends Controller
             // a real edit and shouldn't clutter the history with a no-op row.
             $changes = [];
             foreach ($updates as $column => $newValue) {
+                // Written to the sheet (below) but not logged on their own -
+                // plant_id has no history label and only ever changes
+                // alongside scientific_name, which already is logged;
+                // latitude/longitude are derived from coordinates, which
+                // already is logged too.
+                if (in_array($column, ['plant_id', 'latitude', 'longitude'], true)) {
+                    continue;
+                }
+
                 $oldValue = $sheet->getAttribute($column);
                 $oldValue = $oldValue instanceof \DateTimeInterface
                     ? Carbon::instance($oldValue)->toDateString()
@@ -599,6 +654,16 @@ class AnnotationController extends Controller
                 $comparableNewValue = $newValue instanceof \DateTimeInterface
                     ? Carbon::instance($newValue)->toDateString()
                     : $newValue;
+
+                // A row saved before collection_date_precision existed has it
+                // null, which (per that column's own migration) means "assume
+                // day" - the same precision re-saving an untouched full date
+                // always resolves to. Without this, every first edit of a
+                // legacy sheet logs a no-op "day" change purely from
+                // backfilling that metadata.
+                if ($column === 'collection_date_precision') {
+                    $oldValue ??= PartialDate::PRECISION_DAY;
+                }
 
                 if ((string) $oldValue !== (string) $comparableNewValue) {
                     $changes[$column] = ['old' => $oldValue, 'new' => $comparableNewValue];
@@ -618,6 +683,8 @@ class AnnotationController extends Controller
                     'changes' => $changes,
                     'edited_at' => now(),
                 ]);
+
+                HerbariumSheets::forgetMapCache();
             }
         }
 

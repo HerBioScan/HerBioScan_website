@@ -12,12 +12,13 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parent.parent / ".env")
 
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from PIL import Image
 
 from glm_pipeline import process_image
 from models import load_glm, load_yolo
 from multistage import Classifier
+from service_auth import check_startup, require_service_token
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 PIPELINE_ROOT = os.path.dirname(APP_DIR)
@@ -50,6 +51,9 @@ OCR_CALLBACK_TIMEOUT = _env_int("OCR_CALLBACK_TIMEOUT", 20, aliases=["OCR_CALLBA
 OCR_MAX_FILE_BYTES = _env_int("OCR_MAX_FILE_BYTES", 50 * 1024 * 1024)
 OCR_MAX_FILES = _env_int("OCR_MAX_FILES", 500)
 READ_CHUNK_BYTES = 1024 * 1024
+
+# Fail fast on a missing shared secret before the (slow) model load.
+check_startup()
 
 classifier = Classifier()
 
@@ -269,7 +273,7 @@ def _run_batch(
         }, callback_base_url)
 
 
-@app.post("/api/v1/jobs/upload")
+@app.post("/api/v1/jobs/upload", dependencies=[Depends(require_service_token)])
 async def upload_job(
     background_tasks: BackgroundTasks,
     job_id: str = Form(...),

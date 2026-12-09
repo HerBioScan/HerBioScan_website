@@ -146,7 +146,7 @@ healthcheck: pg_isready -q -d herbarium_db -U postgres
 - **Healthcheck** gates everything downstream: `migrate` waits on
   `condition: service_healthy` before running a single migration.
 - **Data location**: `herbarium-pgdata` volume — wiped only by
-  `docker volume rm cos40005_computing_technology_project_a_herbarium-pgdata`
+  `docker volume rm herbioscan_website_herbarium-pgdata`
   (used deliberately once, to fix a double-seed — see handbook).
 
 ### `migrate` — one-shot migration/seed runner

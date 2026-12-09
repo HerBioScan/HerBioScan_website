@@ -70,7 +70,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Forgot-password email: Laravel's default content, with a HerbaScan greeting
+     * Forgot-password email: Laravel's default content, with a HerBioScan greeting
      * instead of "Hello!" (matches the account-approved / invitation emails).
      */
     protected function configureResetPasswordMail(): void
@@ -84,7 +84,7 @@ class AppServiceProvider extends ServiceProvider
 
             return (new MailMessage)
                 ->subject(Lang::get('Reset Password Notification'))
-                ->greeting('Welcome to HerbaScan!')
+                ->greeting('Welcome to HerBioScan!')
                 ->line(Lang::get('You are receiving this email because we received a password reset request for your account.'))
                 ->action(Lang::get('Reset Password'), $url)
                 ->line(Lang::get('This password reset link will expire in :count minutes.', ['count' => $expire]))

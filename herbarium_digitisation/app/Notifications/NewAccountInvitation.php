@@ -25,8 +25,8 @@ class NewAccountInvitation extends Notification
         ], false));
 
         return (new MailMessage)
-            ->subject('Your HerbaScan account has been created')
-            ->greeting('Welcome to HerbaScan!')
+            ->subject('Your HerBioScan account has been created')
+            ->greeting('Welcome to HerBioScan!')
             ->line('An administrator has created an account for you.')
             ->line('Click the button below to set your password and get started.')
             ->action('Set your password', $url)

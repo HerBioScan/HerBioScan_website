@@ -7,11 +7,13 @@ use App\Models\ExtractJobArtifact;
 use App\Models\ExtractJobComponent;
 use App\Models\ExtractJobImage;
 use App\Models\HerbariumSheets;
+use App\Models\Institutions;
 use App\Models\PlantMeasurement;
 use App\Models\PlantSpecies;
 use App\Models\User;
 use App\Services\PlantSpeciesResolutionService;
 use App\Services\UploadStorageService;
+use App\Support\SheetLocation;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -83,10 +85,20 @@ class RealDigitisationJobSeeder extends Seeder
 
             if ($sheet) {
                 $species = $sheet['plant_species'] ?? null;
-                unset($sheet['plant_species']);
-                HerbariumSheets::create($sheet + [
+                $institution = $sheet['institution'] ?? null;
+                unset($sheet['plant_species'], $sheet['institution']);
+                HerbariumSheets::create([
+                    ...$sheet,
                     'source_image_id' => $image->image_id,
                     'plant_id' => $species ? $this->plantId($species) : null,
+                    'institution_id' => $institution ? Institutions::where('institution_name', $institution)->value('institution_id') : null,
+                    // the export has no region (it is null in the file): read it off the locality, as for the GBIF sheets
+                    'region' => $sheet['region'] ?? SheetLocation::region(
+                        $sheet['country'] ?? null,
+                        isset($sheet['latitude']) ? (float) $sheet['latitude'] : null,
+                        isset($sheet['longitude']) ? (float) $sheet['longitude'] : null,
+                        $sheet['locality'] ?? null,
+                    ),
                 ]);
             }
         }
@@ -99,6 +111,10 @@ class RealDigitisationJobSeeder extends Seeder
         foreach ($data['measurements'] as $m) {
             PlantMeasurement::create($m + ['job_id' => $job->job_id]);
         }
+
+        // The export carries component_type = null (Herbascan never sent it); the class is on the
+        // component, matched by leaf_name - the same fill the live callback runs after ingest.
+        PlantMeasurement::fillComponentTypes($job->job_id);
     }
 
     /** Same resolver the live app used when the sheet was saved; falls back to an exact name match. */

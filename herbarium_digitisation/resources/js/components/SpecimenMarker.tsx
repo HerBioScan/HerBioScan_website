@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { createGlobalStyle } from 'styled-components';
-import { Marker, Tooltip, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Marker, Tooltip, useMap } from 'react-leaflet';
+import { createGlobalStyle } from 'styled-components';
+import { NoImage } from '@/components/no-image';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
 import { typography } from '@/styles/shared';
@@ -67,6 +68,9 @@ export function SmartMarker({
     const pinPosition = position ?? (rep.coords as [number, number]);
     const markerRef = useRef<L.Marker>(null);
     const isHoveredRef = useRef(false);
+    // A tooltip image that fails to load shows the standard "No image" picture instead of a broken icon.
+    const [failedSrc, setFailedSrc] = useState<string | null>(null);
+    const imgFailed = !!rep.image && failedSrc === rep.image;
     const [direction, setDirection] = useState<
         'top' | 'bottom' | 'left' | 'right'
     >('top');
@@ -163,29 +167,32 @@ export function SmartMarker({
                             >
                                 {formatScientificName(rep.name)}
                             </strong>
-                            {rep.image && (
-                                <div
-                                    style={{
-                                        width: '100%',
-                                        height: '140px',
-                                        backgroundColor: '#f9f9f9',
-                                        borderRadius: '4px',
-                                        overflow: 'hidden',
-                                        display: 'flex',
-                                        justifyContent: 'center',
-                                    }}
-                                >
+                            <div
+                                style={{
+                                    width: '100%',
+                                    height: '140px',
+                                    backgroundColor: '#f9f9f9',
+                                    borderRadius: '4px',
+                                    overflow: 'hidden',
+                                    display: 'flex',
+                                    justifyContent: 'center',
+                                }}
+                            >
+                                {rep.image && !imgFailed ? (
                                     <img
                                         src={rep.image}
                                         alt={rep.name}
+                                        onError={() => setFailedSrc(rep.image)}
                                         style={{
                                             maxHeight: '100%',
                                             maxWidth: '100%',
                                             objectFit: 'contain',
                                         }}
                                     />
-                                </div>
-                            )}
+                                ) : (
+                                    <NoImage width={164} height={140} />
+                                )}
+                            </div>
                         </>
                     ) : (
                         <>
@@ -196,7 +203,9 @@ export function SmartMarker({
                                     color: '#333',
                                 }}
                             >
-                                {t('specimenPanel.specimensAtLocation', { n: count })}
+                                {t('specimenPanel.specimensAtLocation', {
+                                    n: count,
+                                })}
                             </strong>
                             <div style={{ width: '100%', textAlign: 'left' }}>
                                 {group.slice(0, 4).map((s) => (

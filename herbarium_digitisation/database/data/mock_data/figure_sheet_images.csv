@@ -1,0 +1,259 @@
+json_id,species,image_url,gbif_id,gbif_institution,catalog_number,licence,grade
+264,Dipterocarpus confertus,https://editedimages.s3-accelerate.amazonaws.com/BISH1189367.webp,5956391552,BISH,139705,http://creativecommons.org/licenses/by-nc/4.0/,same herbarium
+281,Dipterocarpus confertus,https://editedimages.s3-accelerate.amazonaws.com/BISH1189364.webp,5956455001,BISH,139703,http://creativecommons.org/licenses/by-nc/4.0/,same herbarium
+287,Dipterocarpus confertus,https://editedimages.s3-accelerate.amazonaws.com/BISH1189365.webp,5956473340,BISH,26821,http://creativecommons.org/licenses/by-nc/4.0/,same herbarium
+290,Dipterocarpus oblongifolius,https://editedimages.s3-accelerate.amazonaws.com/BISH1189410.webp,5956412419,BISH,139352,http://creativecommons.org/licenses/by-nc/4.0/,same herbarium
+293,Dipterocarpus confertus,https://editedimages.s3-accelerate.amazonaws.com/BISH1189366.webp,5956552854,BISH,139704,http://creativecommons.org/licenses/by-nc/4.0/,same herbarium
+294,Dipterocarpus confertus,https://editedimages.s3-accelerate.amazonaws.com/BISH1189363.webp,5956389818,BISH,26820,http://creativecommons.org/licenses/by-nc/4.0/,same herbarium
+297,Dipterocarpus oblongifolius,https://editedimages.s3-accelerate.amazonaws.com/BISH1189409.webp,5956342313,BISH,578516,http://creativecommons.org/licenses/by-nc/4.0/,same herbarium
+302,Dipterocarpus oblongifolius,https://editedimages.s3-accelerate.amazonaws.com/BISH1189411.webp,5956289802,BISH,15703,http://creativecommons.org/licenses/by-nc/4.0/,same herbarium
+588,Dipterocarpus oblongifolius,https://iiif.rbge.org.uk/herb/iiif/E00416692/manifest,574924823,RBGE,E00416692,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, matched without date"
+616,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/6bb96d27ce3b7fd9cba659ba5379fc32.jpg,5284358919,K,K005440061,http://creativecommons.org/licenses/by/4.0/,same herbarium
+620,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/d1b073f5a3944f7bd272f445fc27e099.jpg,5284353472,K,K005440059,http://creativecommons.org/licenses/by/4.0/,same herbarium
+621,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/5268cc8928b51f1605c8c5d3c9d29a7e.jpg,5284351654,K,K005440068,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+622,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/3bedd3fbd52b03a0994311500a06c744.jpg,5284351407,K,K005440067,http://creativecommons.org/licenses/by/4.0/,same herbarium
+623,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/0dfbb99935ddfa5dcf3c85bc7c57687f.jpg,5284349033,K,K005440060,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+626,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/662ef56932d8e6dbae1e39c7a5dae34f.jpg,5284344649,K,K005440072,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+634,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/3550f0cca8cce923edd1e2fdb6a9d8c6.jpg,5284338229,K,K005440071,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+638,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/e984354a514fb1142260d4f4fe4a4dd0.jpg,5284337183,K,K005440058,http://creativecommons.org/licenses/by/4.0/,same herbarium
+639,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/e50b8d2665ddbebe6023608d3c8a721d.jpg,5284336941,K,K005440057,http://creativecommons.org/licenses/by/4.0/,same herbarium
+640,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/1d52a171dc5cd7e1f68a20be2076bc06.jpg,5284336698,K,K005440056,http://creativecommons.org/licenses/by/4.0/,same herbarium
+721,Dipterocarpus oblongifolius,https://s3.amazonaws.com/huhspecimenimages/JPG/02301351.jpg,5169601354,A,barcode-02301351,https://huh.harvard.edu/access-digital-reproductions-works-public-domain,same herbarium
+816,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/120aee3e92a2f1ccffe26ad0cc649fba.jpg,5028747533,K,K005440175,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+817,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/457d23b12979ce53010861315c4aa2f1.jpg,5028747532,K,K005440157,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+851,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/25020208d2bc4cdb230622b694e04dcb.jpg,5028742358,K,K001396362,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+852,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/6b80e405550d86e9454a5f1b1ba68eba.jpg,5028742357,K,K001396344,http://creativecommons.org/licenses/by/4.0/,same herbarium
+867,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/7e55004322f61f6b592fa556835729c3.jpg,5028741630,K,K005440176,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+868,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/3ea0968635a56b6cf465d9f325d72ff4.jpg,5028741629,K,K005440158,http://creativecommons.org/licenses/by/4.0/,same herbarium
+894,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/31b35ffa0a3d7b617c7ec4ad7601fc3b.jpg,5028738734,K,K005440160,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+898,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/a4a6ea764e05f1c17b3b4d47ea735443.jpg,5028665608,K,K001396372,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+899,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/80361ec6555cf8269d5035f827f7a7e4.jpg,5028737462,K,K001396345,http://creativecommons.org/licenses/by/4.0/,same herbarium
+929,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/5d0a45cb0fb8cc3dadbdc9bd89a6f141.jpg,5028735101,K,K005440169,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+953,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/a6226d97b9a5ecb2df725961fb87973d.jpg,5028733178,K,K005440055,http://creativecommons.org/licenses/by/4.0/,same herbarium
+975,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/35221daf2de2449c2024f58e8d366776.jpg,5028727580,K,K001396366,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+976,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/dc5cace1ae8888b6c49792744312b650.jpg,5028727579,K,K001396348,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+989,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/50aad747c1bbc1292b1da6840afd4e15.jpg,5028684484,K,K001396368,http://creativecommons.org/licenses/by/4.0/,same herbarium
+990,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/25e82af5715bded9b0ad3abd8dc72982.jpg,5028724852,K,K001396353,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1035,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/b5b75b6eb64fab652d7d17e00ced1c12.jpg,5028720829,K,K001396350,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1061,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/142a1092b6649b3ae302face6c3477f9.jpg,5028715952,K,K001396374,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+1062,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/fe5d6c8fa703af08a16ba08f1595ca35.jpg,5028718826,K,K001396346,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1087,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/e76e520a5253545549d89628fe9de70b.jpg,5028716858,K,K001396376,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1088,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/4c489c3333c257227c7bfb91c1930088.jpg,5028716857,K,K001396358,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1104,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/c458bcc5173bef18632d9c55a4d8b073.jpg,5028718827,K,K001396364,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+1105,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/1025b054aa6a4d28c036e12b7d8baf1b.jpg,5028715951,K,K001396356,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1122,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/c403906184ab13d35c61cc187f5439f1.jpg,5028714801,K,K001396341,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1137,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/3a776e46c6ee0c6553bf76e86e146d9c.jpg,5028713395,K,K001396365,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1138,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/b6cac195f2934cee67df373aa767d471.jpg,5028713394,K,K001396347,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1150,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/2dbb377e50b4e931ae209f658ee49a29.jpg,5028710407,K,K001396360,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1165,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/cd8833853da10820c52302f81af43228.jpg,5028709393,K,K001396373,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1166,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/53a51afd5e3e8b12867155dab9657054.jpg,5028681484,K,K001396361,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+1178,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/7dc4c35659f1517d885a597be23a7701.jpg,5028706364,K,K001396351,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1209,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/5101efadda03409f050e3c359e579dba.jpg,5028699662,K,K005440174,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1210,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/0a89a7a6f306faaf1c0dd6915eb2e0b4.jpg,5028699661,K,K005440156,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1221,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/a77220eb9fe24c82871ba9c468610e0d.jpg,5028695646,K,K005440171,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1259,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/41f8333f3befc74122c58f50d726c052.jpg,5028692770,K,K005440149,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1318,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/f266ff7f04a0047c85b9a4a4d2c3a37a.jpg,5028724853,K,K001396371,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1334,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/94148454f36389aba8c81e1dba60798e.jpg,5028683506,K,K001396357,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1350,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/f41941010b44c4f199c87bbef7795c92.jpg,5028682497,K,K001396370,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+1361,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/e3f635352936920848ac030b2ce3571c.jpg,5028709392,K,K001396355,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+1362,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/f4801a319b49877ca5adbf619f78bf44.jpg,5028681483,K,K001396343,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1390,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/bb320c357cceba72f3eddedd3e30ddae.jpg,5028679475,K,K001396359,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1429,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/2d590730d1056cfe7b8fb036f23b3223.jpg,5028678229,K,K005440170,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1493,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/197f4daf93bbbafc8de17f8bb0c64777.jpg,5028737463,K,K001396363,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+1509,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/9c86f7a93c59dc00949c40971d7dd243.jpg,5028664329,K,K005440155,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1564,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/3df758d44fb94bdc41af0866eafeb3a5.jpg,912525637,K,K000671048,http://creativecommons.org/licenses/by/4.0/,duplicate at another herbarium
+1565,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/c3ce968a220c1999bab0b5db95f8c61a.jpg,912525681,K,K000671049,http://creativecommons.org/licenses/by/4.0/,duplicate at another herbarium
+1584,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/5859bcc1558f01d8707a2a71637c6aec.jpg,4929004147,K,K005440118,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+1585,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/be7f0ac139bb74cf4e450d52982f2441.jpg,4929022970,K,K005440108,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1592,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/7ed802783205bc78e336df7140fc41e2.jpg,4929019922,K,K005440140,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1593,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/fd964315b9c1bf4001d6201c91887e07.jpg,4929019920,K,K005440085,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1598,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/b0a3ae91c8c05dd4b6737af1cce16630.jpg,4929018408,K,K005440138,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1599,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/5e5376996dec2f898f15ef4bfcc35188.jpg,4929018407,K,K005440127,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1601,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/d6a5b77033f7db1df8b5a2f1abc004ae.jpg,4929000699,K,K005440148,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1602,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/2c2ace89e5fb3131692362a1510dbdf5.jpg,4929017379,K,K005440131,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+1603,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/b42bea593ff515e045fab3141410a8c8.jpg,4929017378,K,K005440120,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+1604,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/7c84f01ff65b6c51d2097f365fed9581.jpg,4929017268,K,K005440147,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1605,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/bb3e7e4c5d7d4dc76755806dd4b2646a.jpg,4929017267,K,K005440136,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1606,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/0583356cdfd543914f460268875a78c3.jpg,4929017266,K,K005440125,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1607,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/15da66bfde4dbf352ca94875a8b760e8.jpg,4929017264,K,K005440103,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1633,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/9b2084fdbf405cd671c4ca030136b0b6.jpg,4928996384,K,K005440143,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1634,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/a6d1d520f19fe630fa39d931cca798ee.jpg,4929009185,K,K005440133,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1635,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/fba9243026a9359dec778057fc2a89e0.jpg,4929009184,K,K005440122,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1636,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/ded1b2c742d3a575ecbe17cd3a3b3aaa.jpg,4929009182,K,K005440100,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1638,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/258f16528a1d519c9ad4cc9cdb8bb573.jpg,4929009180,K,K005440078,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1645,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/07141c3dd6b95dcc3d461d1f072deb70.jpg,4929005497,K,K005440146,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1646,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/a630700870165e4d2b32d267def19718.jpg,4929005496,K,K005440135,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1647,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/b48fbb37044482ec6545d626c18443e4.jpg,4929005495,K,K005440124,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1648,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/4b3126a686169d004379883fe791fa9b.jpg,4929005493,K,K005440102,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1650,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/9022d7eea016e1a0f5384c73e52a30c5.jpg,4929004148,K,K005440129,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1651,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/11e23f3736aff086ca6512007932dfcb.jpg,4929022971,K,K005440119,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+1653,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/35ec1f0702528fc17b3eab8acdfac49e.jpg,4928992957,K,K005069661,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+1667,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/cd56c866f5940501dd3076db99035627.jpg,4929017380,K,K005440142,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1668,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/30b27e1f31c45780d8f70ee44f3f8524.jpg,4929000698,K,K005440137,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1669,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/09e48205a028a337330eea309eafc3c7.jpg,4929000697,K,K005440126,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1670,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/e5ca335b435fed091800745e5841f109.jpg,4929000695,K,K005440104,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1675,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/32f8bb3c62f68d0173849c96ab8e20e5.jpg,4928997566,K,K005440141,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1676,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/8de48ddbe51f3ee167c5d5716c39da9d.jpg,4928997565,K,K005440130,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1678,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/db946b201ba836729195e43b40e36575.jpg,4928997563,K,K005440086,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1679,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/48a124104b45d144c74cd03d586d7b44.jpg,4929009186,K,K005440144,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1680,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/c23d4d3224e79bedf8689fe3458be1f2.jpg,4928996383,K,K005440132,http://creativecommons.org/licenses/by/4.0/,"same herbarium, several sheets fit"
+1681,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/18d4e8acc12e0f7e3c2b1e421d826803.jpg,4928996382,K,K005440121,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1699,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/0611ea57459647683c7b784927d971c9.jpg,4928991345,K,K005440139,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1700,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/cd414138798b447b875e17ad04de0656.jpg,4928991344,K,K005440128,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1701,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/4e744f266f4bdaceb0d128742d6f50c7.jpg,4928991343,K,K005440117,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1703,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/0a39d972175fb5ab6e88bac116bd9ea5.jpg,4928990723,K,K005440145,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1704,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/7f4c4ef0505810a6faca05cb65625627.jpg,4928990722,K,K005440134,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1705,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/723a22aec4bfc90e16dae24798e65fef.jpg,4928990721,K,K005440123,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1706,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/cfbf3e7602d2b7394dad4b91a9ea53df.jpg,4928990718,K,K005440079,http://creativecommons.org/licenses/by/4.0/,"same herbarium, matched without date"
+1757,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/d0d47767b87236ee2557c5cef0504c03.jpg,4601923975,K,K001905634,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1766,Dipterocarpus confertus,https://d2jcv3kl45hlgi.cloudfront.net/fc7bf05d1e185d19e4e888e5ad665195.jpg,4519456762,K,K001635636,http://creativecommons.org/licenses/by/4.0/,same herbarium
+1771,Dipterocarpus oblongifolius,https://d2jcv3kl45hlgi.cloudfront.net/dafbd0754f8df3d559ca5ebce5af5164.jpg,4519449765,K,K001635633,http://creativecommons.org/licenses/by/4.0/,same herbarium
+3025,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.4403681/format/large,3353012378,,L.4403681,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+3027,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.4403275/format/large,3353005361,,L.4403275,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+3033,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.4403417/format/large,3352989366,,L.4403417,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4266,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422225/format/large,2516172044,,L.2422225,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4267,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422211/format/large,2514409350,,L.2422211,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4295,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413755/format/large,2516171898,,L.2413755,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4296,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413740/format/large,2516171897,,L.2413740,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4334,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/U.1294577/format/large,2515498596,,U.1294577,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4377,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.3787632/format/large,2515074679,,L.3787632,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4394,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.3787190/format/large,2514925573,,L.3787190,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4401,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422205/format/large,2514434348,,L.2422205,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4425,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413736/format/large,2514416169,,L.2413736,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4426,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413720/format/large,2514434206,,L.2413720,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4433,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422164/format/large,2514319349,,L.2422164,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4435,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422169/format/large,2514415315,,L.2422169,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4436,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422153/format/large,2514431316,,L.2422153,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, matched without date"
+4471,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422262/format/large,2514411318,,L.2422262,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4473,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422163/format/large,2514411316,,L.2422163,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4528,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413726/format/large,2514420214,,L.2413726,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4537,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422248/format/large,2514409351,,L.2422248,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, several sheets fit"
+4538,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422232/format/large,2514418323,,L.2422232,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4568,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413457/format/large,2514383207,,L.2413457,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4571,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422206/format/large,2514416308,,L.2422206,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4572,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422183/format/large,2514416307,,L.2422183,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4600,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413735/format/large,2514434207,,L.2413735,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4608,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422253/format/large,2514415316,,L.2422253,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4609,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422168/format/large,2514431317,,L.2422168,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4646,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422257/format/large,2514414327,,L.2422257,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, matched without date"
+4647,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422235/format/large,2514414326,,L.2422235,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4648,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422220/format/large,2514414325,,L.2422220,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4676,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413751/format/large,2514361216,,L.2413751,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4682,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422277/format/large,2514411319,,L.2422277,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4683,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422261/format/large,2514422345,,L.2422261,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4685,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422162/format/large,2514422343,,L.2422162,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4716,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413451/format/large,2514411172,,L.2413451,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4720,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422247/format/large,2514418324,,L.2422247,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, several sheets fit"
+4721,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422210/format/large,2516172043,,L.2422210,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4743,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413741/format/large,2514409215,,L.2413741,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4772,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413725/format/large,2514401212,,L.2413725,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4778,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422279/format/large,2514399345,,L.2422279,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4779,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422158/format/large,2514399344,,L.2422158,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4812,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413453/format/large,2514399196,,L.2413453,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4816,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422284/format/large,2514397368,,L.2422284,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4817,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422185/format/large,2514397367,,L.2422185,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4846,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167890/format/large,2513478997,,L.1167890,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4854,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422228/format/large,2514395377,,L.2422228,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4855,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422190/format/large,2514395376,,L.2422190,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4874,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413721/format/large,2514395238,,L.2413721,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4884,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422237/format/large,2514394346,,L.2422237,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4885,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422200/format/large,2514394345,,L.2422200,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4910,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413730/format/large,2514394206,,L.2413730,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4920,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422268/format/large,2514383350,,L.2422268,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4921,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422231/format/large,2514383349,,L.2422231,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4923,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.1165090/format/large,2513479040,,L.1165090,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4950,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413458/format/large,2514418181,,L.2413458,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4956,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422217/format/large,2514381339,,L.2422217,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4957,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422194/format/large,2514381338,,L.2422194,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4980,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413746/format/large,2514318221,,L.2413746,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4989,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422288/format/large,2514380308,,L.2422288,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4990,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422273/format/large,2514380307,,L.2422273,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+4991,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422188/format/large,2514308329,,L.2422188,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5026,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422258/format/large,2514304367,,L.2422258,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, several sheets fit"
+5027,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422222/format/large,2514378369,,L.2422222,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5052,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413752/format/large,2514378227,,L.2413752,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5060,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422226/format/large,2514377334,,L.2422226,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5085,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413756/format/large,2514377194,,L.2413756,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5092,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422278/format/large,2514372333,,L.2422278,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5093,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422263/format/large,2514372332,,L.2422263,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5095,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422157/format/large,2514372330,,L.2422157,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5129,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413452/format/large,2514372184,,L.2413452,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5133,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422227/format/large,2514371353,,L.2422227,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5134,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422212/format/large,2514371352,,L.2422212,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5154,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1165050/format/large,2513478109,,L.1165050,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5162,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422193/format/large,2514363356,,L.2422193,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5183,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413724/format/large,2514363219,,L.2413724,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5191,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422236/format/large,2514361353,,L.2422236,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5192,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422221/format/large,2514361352,,L.2422221,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5218,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413750/format/large,2514414189,,L.2413750,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5227,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422283/format/large,2514359332,,L.2422283,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5228,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422199/format/large,2514359331,,L.2422199,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5229,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422184/format/large,2514359330,,L.2422184,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5254,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167892/format/large,2513479740,,L.1167892,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5263,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422285/format/large,2514319350,,L.2422285,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5264,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422289/format/large,2514431319,,L.2422289,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5289,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413717/format/large,2514319210,,L.2413717,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5297,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422216/format/large,2514318357,,L.2422216,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5298,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422201/format/large,2514318356,,L.2422201,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5321,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413747/format/large,2514381203,,L.2413747,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5322,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413731/format/large,2514318220,,L.2413731,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5329,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422267/format/large,2514317354,,L.2422267,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5330,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422252/format/large,2514317353,,L.2422252,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5360,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413456/format/large,2514317211,,L.2413456,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5362,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422272/format/large,2514308330,,L.2422272,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5363,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422189/format/large,2514380306,,L.2422189,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5396,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422259/format/large,2514378370,,L.2422259,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, several sheets fit"
+5397,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.1165088/format/large,2513480161,,L.1165088,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5398,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422159/format/large,2514304365,,L.2422159,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5441,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167880/format/large,2513478642,,L.1167880,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5455,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167894/format/large,2513480122,,L.1167894,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5459,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167885/format/large,2513478938,,L.1167885,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5464,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167886/format/large,2513480527,,L.1167886,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5472,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167898/format/large,2513480839,,L.1167898,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5479,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167883/format/large,2513479864,,L.1167883,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5495,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167895/format/large,2513480906,,L.1167895,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5497,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167876/format/large,2513480071,,L.1167876,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5501,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167893/format/large,2513480942,,L.1167893,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5509,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167881/format/large,2513480077,,L.1167881,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5516,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167896/format/large,2513481200,,L.1167896,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5524,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167875/format/large,2513480516,,L.1167875,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5525,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167887/format/large,2513481398,,L.1167887,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5526,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167897/format/large,2513481584,,L.1167897,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5531,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167891/format/large,2513482044,,L.1167891,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5544,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167888/format/large,2513482274,,L.1167888,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5547,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167878/format/large,2513481075,,L.1167878,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5564,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422243/format/large,2514304366,,L.2422243,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5568,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167889/format/large,2513482502,,L.1167889,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5570,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167877/format/large,2513481261,,L.1167877,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5571,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167879/format/large,2513481558,,L.1167879,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5577,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.1165089/format/large,2513479959,,L.1165089,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5583,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167882/format/large,2513481905,,L.1167882,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5593,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413715/format/large,2514359192,,L.2413715,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5612,Dipterocarpus oblongifolius,https://medialib.naturalis.nl/file/id/L.2422132/format/large,2514383347,,L.2422132,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5615,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413716/format/large,2514397227,,L.2413716,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5618,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167884/format/large,2513482405,,L.1167884,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5621,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1167874/format/large,2513483376,,L.1167874,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5633,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.2413742/format/large,2514371218,,L.2413742,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5636,Dipterocarpus confertus,https://medialib.naturalis.nl/file/id/L.1165052/format/large,2513477932,,L.1165052,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5705,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13098503&h=2000,2236186656,US,US 2394732,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, several sheets fit"
+5713,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13103169&h=2000,2236194044,US,US 2394731,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, several sheets fit"
+5718,Dipterocarpus confertus,https://collections.nmnh.si.edu/media/?i=13095859&h=2000,2236180293,US,US 2946432,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5727,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13107567&h=2000,2236165959,US,US 2129110,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5735,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13103590&h=2000,2236156681,US,US 3522819,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5739,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13105706&h=2000,2236152836,US,US 2939046,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5758,Dipterocarpus confertus,https://collections.nmnh.si.edu/media/?i=13099288&h=2000,2236124888,US,US 3564581,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, matched without date"
+5760,Dipterocarpus confertus,https://collections.nmnh.si.edu/media/?i=13103903&h=2000,2236123431,US,US 2188621,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5762,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13109643&h=2000,2236121551,US,US 2317102,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, matched without date"
+5783,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13107362&h=2000,2236091369,US,US 2927894,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5789,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13098056&h=2000,2236085718,US,US 2376912,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5794,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13102581&h=2000,2236076905,US,US 2912941,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5835,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13097625&h=2000,2236011710,US,US 3033764,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5897,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13097340&h=2000,2235911202,US,US 2846902,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5917,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13109127&h=2000,2235877721,US,US 3655434,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5918,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13091868&h=2000,2235876757,US,US 2394733,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, matched without date"
+5939,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13100638&h=2000,2235818498,US,US 2962955,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5950,Dipterocarpus confertus,https://collections.nmnh.si.edu/media/?i=13108747&h=2000,2235807403,US,US 2317071,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, matched without date"
+5962,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13096004&h=2000,2235787131,US,US 2953367,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5967,Dipterocarpus confertus,https://collections.nmnh.si.edu/media/?i=13098899&h=2000,2235778717,US,US 3222487,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5987,Dipterocarpus oblongifolius,https://collections.nmnh.si.edu/media/?i=13106500&h=2000,2235754918,US,US 2953366,http://creativecommons.org/publicdomain/zero/1.0/,same herbarium
+5991,Dipterocarpus confertus,https://collections.nmnh.si.edu/media/?i=13103384&h=2000,2235748785,US,US 3564486,http://creativecommons.org/publicdomain/zero/1.0/,"same herbarium, matched without date"

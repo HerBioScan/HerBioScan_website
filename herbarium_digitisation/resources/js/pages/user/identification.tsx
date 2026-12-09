@@ -2333,7 +2333,8 @@ export default function Identification() {
                             {imageUrl &&
                                 !predictionloading &&
                                 !jobFailed &&
-                                !jobMeta?.is_shared && (
+                                !jobMeta?.is_shared &&
+                                jobMeta?.can_edit !== false && (
                                     <VerificationCard $isColumn>
                                         {Boolean(jobMeta?.is_corrected) && (
                                             <CorrectedSpeciesBanner>

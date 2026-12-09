@@ -1,13 +1,18 @@
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { Leaf, User, Calendar, MapPin, Building2, Ruler } from 'lucide-react';
 import React from 'react';
 import styled from 'styled-components';
-import { withFrom } from '@/lib/backNavigation';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
-import { Pagination } from '@/components/pagination';
 import { BackLink } from '@/components/back-link';
+import { LeafComparison } from '@/components/leaf-comparison';
+import type { LeafComparisonData } from '@/components/leaf-comparison';
+import { LeafTrend } from '@/components/leaf-trend';
+import type { LeafTrendData } from '@/components/leaf-trend';
+import { NoImage } from '@/components/no-image';
+import { Pagination } from '@/components/pagination';
 import { useBackTarget } from '@/hooks/use-back-target';
+import { withFrom } from '@/lib/backNavigation';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
@@ -16,6 +21,7 @@ import {
     PageContainer,
     MainContent,
     SectionHeading,
+    FilterPill,
     HistoryCard,
     CardTitleArea,
     CardImageStage,
@@ -27,17 +33,25 @@ import {
     typography,
 } from '@/styles/shared';
 
-type ComponentType = 'whole_leaf' | 'blade' | 'petiole';
+// Pipeline classes (leaf_whole, leaf_partial, ...) plus the older blade / petiole.
+type ComponentType = 'leaf_whole' | 'leaf_partial' | 'blade' | 'petiole';
 
-const COMPONENT_TYPES: ComponentType[] = ['whole_leaf', 'blade', 'petiole'];
+// Only these have size statistics; a partial leaf is measured on its visible part, so it is only counted.
+const SIZE_TYPES: ComponentType[] = ['leaf_whole', 'blade', 'petiole']; // keep in step with PlantMeasurementAggregationService::SIZE_TYPES
 
-// 12 divides evenly into the 1–4 columns SectionGrid's minmax(300px) produces,
-// so a full page never leaves a lone card on its last row.
-const PAGE_SIZE = 8;
+// Per-sheet measurement rows shown on a card before "+n more".
+const MAX_SAMPLE_ROWS = 3;
+
+// Cards per row in SectionGrid; fixed so the layout doesn't change on resize.
+const GRID_COLUMNS = 3;
+
+// Two full rows of GRID_COLUMNS, so a full page never leaves a partial row.
+const PAGE_SIZE = GRID_COLUMNS * 2;
 
 type TranslateFn = ReturnType<typeof useTranslation>['t'];
 
 interface SampleMeasurement {
+    component_type: ComponentType;
     component_name: string | null;
     perimeter: number | null;
     area: number | null;
@@ -46,9 +60,19 @@ interface SampleMeasurement {
 
 interface MeasurementAverage {
     count: number;
-    avg_perimeter: number;
-    avg_area: number;
-    avg_aspect_ratio: number;
+    // absent for count-only types (partial leaves); null when no value was numeric
+    avg_perimeter?: number | null;
+    avg_area?: number | null;
+    avg_aspect_ratio?: number | null;
+    sd_perimeter?: number | null;
+    sd_area?: number | null;
+    sd_aspect_ratio?: number | null;
+    min_perimeter?: number | null;
+    min_area?: number | null;
+    min_aspect_ratio?: number | null;
+    max_perimeter?: number | null;
+    max_area?: number | null;
+    max_aspect_ratio?: number | null;
 }
 
 interface HerbariumSheetSummary {
@@ -62,7 +86,7 @@ interface HerbariumSheetSummary {
     collection_date: string | null;
     sheet_thumbnail_path: string | null;
     institution_name: string | null;
-    measurements: Partial<Record<ComponentType, SampleMeasurement>>;
+    measurements: SampleMeasurement[];
 }
 
 interface IdentificationRequestSummary {
@@ -115,6 +139,9 @@ interface SpeciesDetailPageProps {
     identificationRequests: IdentificationRequestSummary[];
     synonyms: WfoLookupResult | null;
     measurementAverages: Partial<Record<ComponentType, MeasurementAverage>>;
+    verifiedOnly?: boolean;
+    leafComparison?: LeafComparisonData | null;
+    leafTrend?: LeafTrendData | null;
 }
 
 const GeneralInfoLayout = styled.div`
@@ -146,8 +173,8 @@ const SampleImageContainer = styled.div`
 `;
 
 const SampleImage = styled.img`
-    max-width: 100%;
-    max-height: 380px;
+    width: 100%;
+    height: 380px;
     object-fit: contain;
     border-radius: 4px;
 `;
@@ -227,24 +254,30 @@ const SectionBlock = styled.div`
     margin-bottom: 2.5rem;
 `;
 
+// Holds a card grid and its pagination together.
+const CardsContainer = styled.div`
+    width: 100%;
+`;
+
+// The grid keeps a fixed column count, so on narrow screens it scrolls
+// sideways here instead of reflowing; the pagination below stays in view.
+const GridScroll = styled.div`
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+`;
+
 const SectionGrid = styled.div`
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    grid-template-columns: repeat(${GRID_COLUMNS}, minmax(260px, 1fr));
     gap: 2rem;
+    min-width: calc(${GRID_COLUMNS} * 260px + ${GRID_COLUMNS - 1} * 2rem);
 `;
 
 const CardImagePreview = styled.img`
     width: 100%;
     height: 100%;
     object-fit: contain;
-`;
-
-const EmptyImageText = styled.span`
-    font-size: ${typography.sizes.small};
-    text-transform: uppercase;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: ${(p) => p.theme.mutedText};
 `;
 
 const MetaLine = styled.div`
@@ -343,14 +376,28 @@ function formatDate(dateStr: string | null, t: TranslateFn): string {
 
 function formatMeasurement(value: number | null | undefined, unit: string, t: TranslateFn): string {
     if (value === null || value === undefined) return t('common.notAvailable');
-    return `${value}${unit ? ` ${unit}` : ''}`;
+    // The API may send decimals as strings; show at most 2 decimal places.
+    const num = Number(value);
+    if (!Number.isFinite(num)) return t('common.notAvailable');
+    const rounded = Math.round(num * 100) / 100;
+    return `${rounded}${unit ? ` ${unit}` : ''}`;
 }
 
 export default function SpeciesDetailPage() {
     const backTarget = useBackTarget();
     const { t } = useTranslation();
-    const { species, referenceImages = [], herbariumSheets, identificationRequests, synonyms, measurementAverages } =
+    const { species, referenceImages = [], herbariumSheets, identificationRequests, synonyms, measurementAverages, verifiedOnly = false, leafComparison, leafTrend } =
         usePage().props as unknown as SpeciesDetailPageProps;
+    const wholeLeaf = measurementAverages.leaf_whole;
+
+    // Reload this page with the verified-only switch flipped, keeping the other query params (e.g. from=).
+    const toggleVerified = () => {
+        const params = new URLSearchParams(window.location.search);
+        if (verifiedOnly) params.delete('verified');
+        else params.set('verified', '1');
+        const query = params.toString();
+        router.get(`${window.location.pathname}${query ? `?${query}` : ''}`, {}, { preserveScroll: true });
+    };
     // Both lists arrive whole (the request list is filtered by binomial in PHP,
     // so it can't be paged in SQL), so each section pages client-side.
     const [sheetPage, setSheetPage] = React.useState(1);
@@ -391,12 +438,12 @@ export default function SpeciesDetailPage() {
                                 species.thumbnail_url ??
                                 species.sample_sheet_image_path ??
                                 species.sample_field_photo_path ??
-                                imageNotFoundPlaceholder(380, 380, t('speciesDetail.noSampleImage'))
+                                imageNotFoundPlaceholder(380, 380, t('common.noImage'))
                             }
                             alt={species.scientific_name}
                             onError={(e) => {
                                 (e.target as HTMLImageElement).src =
-                                    imageNotFoundPlaceholder(380, 380, t('speciesDetail.noSampleImage'));
+                                    imageNotFoundPlaceholder(380, 380, t('common.noImage'));
                             }}
                         />
                     </SampleImageContainer>
@@ -414,28 +461,28 @@ export default function SpeciesDetailPage() {
                                 <label>
                                     <Ruler size={14} /> {t('speciesDetail.measuredSamples')}
                                 </label>
-                                <p>{measurementAverages.whole_leaf?.count ?? '—'}</p>
+                                <p>{wholeLeaf?.count ?? '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
                                     <Ruler size={14} /> {t('speciesDetail.avgLeafArea')}
                                 </label>
-                                <p>{measurementAverages.whole_leaf ? formatMeasurement(measurementAverages.whole_leaf.avg_area, 'cm²', t) : '—'}</p>
+                                <p>{wholeLeaf ? formatMeasurement(wholeLeaf.avg_area, 'cm²', t) : '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
                                     <Ruler size={14} /> {t('speciesDetail.avgLeafPerimeter')}
                                 </label>
-                                <p>{measurementAverages.whole_leaf ? formatMeasurement(measurementAverages.whole_leaf.avg_perimeter, 'cm', t) : '—'}</p>
+                                <p>{wholeLeaf ? formatMeasurement(wholeLeaf.avg_perimeter, 'cm', t) : '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
                                 <label>
                                     <Ruler size={14} /> {t('speciesDetail.avgAspectRatio')}
                                 </label>
-                                <p>{measurementAverages.whole_leaf?.avg_aspect_ratio ?? '—'}</p>
+                                <p>{wholeLeaf?.avg_aspect_ratio ?? '—'}</p>
                             </InfoItem>
 
                             <InfoItem>
@@ -493,6 +540,14 @@ export default function SpeciesDetailPage() {
                 <SectionBlock>
                     <SectionHeading>
                         <span>{t('speciesDetail.speciesAverages')}</span>
+                        <span>
+                            <FilterPill as={Link} href={`/species/compare?a=${species.plant_id}${verifiedOnly ? '&verified=1' : ''}`} $active={false}>
+                                {t('speciesDetail.compareWith')}
+                            </FilterPill>{' '}
+                            <FilterPill $active={verifiedOnly} onClick={toggleVerified}>
+                                {t('speciesDetail.verifiedOnly')}
+                            </FilterPill>
+                        </span>
                     </SectionHeading>
 
                     {Object.keys(measurementAverages).length === 0 ? (
@@ -501,25 +556,56 @@ export default function SpeciesDetailPage() {
                         <InfoGrid>
                             {(Object.keys(measurementAverages) as ComponentType[]).map((componentType) => {
                                 const avg = measurementAverages[componentType]!;
+                                const isSize = SIZE_TYPES.includes(componentType);
+                                // SD (min-max), blank where the statistic does not exist (n < 2)
+                                const spread = (sd?: number | null, min?: number | null, max?: number | null, unit = '') =>
+                                    min == null || max == null
+                                        ? t('common.notAvailable')
+                                        : `${sd != null ? `±${sd}` : '–'} (${min}–${max}${unit ? ` ${unit}` : ''})`;
                                 return (
                                     <InfoItem key={componentType}>
                                         <label>
                                             <Ruler size={14} /> {t(`species.organs.${componentType}`)} (
                                             {t(avg.count === 1 ? 'speciesDetail.sampleCount' : 'speciesDetail.samplesCount', { n: avg.count })})
                                         </label>
-                                        <p style={{ fontSize: typography.sizes.medium }}>
-                                            {t('speciesDetail.averagesLine', {
-                                                area: formatMeasurement(avg.avg_area, 'cm²', t),
-                                                perimeter: formatMeasurement(avg.avg_perimeter, 'cm', t),
-                                                ratio: avg.avg_aspect_ratio,
-                                            })}
-                                        </p>
+                                        {isSize ? (
+                                            <>
+                                                <p style={{ fontSize: typography.sizes.medium }}>
+                                                    {t('speciesDetail.averagesLine', {
+                                                        area: formatMeasurement(avg.avg_area, 'cm²', t),
+                                                        perimeter: formatMeasurement(avg.avg_perimeter, 'cm', t),
+                                                        ratio: avg.avg_aspect_ratio ?? t('common.notAvailable'),
+                                                    })}
+                                                </p>
+                                                <p style={{ fontSize: typography.sizes.medium, opacity: 0.75 }}>
+                                                    {t('speciesDetail.spreadLine', {
+                                                        area: spread(avg.sd_area, avg.min_area, avg.max_area, 'cm²'),
+                                                        perimeter: spread(avg.sd_perimeter, avg.min_perimeter, avg.max_perimeter, 'cm'),
+                                                        ratio: spread(avg.sd_aspect_ratio, avg.min_aspect_ratio, avg.max_aspect_ratio),
+                                                    })}
+                                                </p>
+                                            </>
+                                        ) : (
+                                            <p style={{ fontSize: typography.sizes.medium }}>{t('speciesDetail.partialNote')}</p>
+                                        )}
                                     </InfoItem>
                                 );
                             })}
                         </InfoGrid>
                     )}
                 </SectionBlock>
+
+                {leafComparison && (
+                    <SectionBlock>
+                        <LeafComparison data={leafComparison} verifiedOnly={verifiedOnly} onToggleVerified={toggleVerified} />
+                    </SectionBlock>
+                )}
+
+                {leafTrend && (
+                    <SectionBlock>
+                        <LeafTrend data={leafTrend} />
+                    </SectionBlock>
+                )}
 
                 <SectionBlock>
                     <SectionHeading>
@@ -531,7 +617,8 @@ export default function SpeciesDetailPage() {
                             {t('speciesDetail.noSheets')}
                         </EmptyStateText>
                     ) : (
-                        <>
+                        <CardsContainer>
+                        <GridScroll>
                         <SectionGrid>
                             {visibleSheets.map((sheet) => (
                                 <Link
@@ -557,11 +644,11 @@ export default function SpeciesDetailPage() {
                                                     loading="lazy"
                                                     onError={(e) => {
                                                         (e.target as HTMLImageElement).src =
-                                                            imageNotFoundPlaceholder(300, 180, t('species.noImage'));
+                                                            imageNotFoundPlaceholder(300, 180, t('common.noImage'));
                                                     }}
                                                 />
                                             ) : (
-                                                <EmptyImageText>{t('history.noImage')}</EmptyImageText>
+                                                <NoImage width={300} height={180} />
                                             )}
                                         </CardImageStage>
 
@@ -582,29 +669,37 @@ export default function SpeciesDetailPage() {
                                                 <span><Building2 size={12} /> {t('speciesDetail.institution')}</span>
                                                 <span>{sheet.institution_name || t('common.notAvailable')}</span>
                                             </MetaLine>
-                                            {COMPONENT_TYPES.map((componentType) => {
-                                                const m = sheet.measurements[componentType];
-                                                return (
-                                                    <MetaLine key={componentType}>
-                                                        <span><Ruler size={12} /> {t(`species.organs.${componentType}`)}</span>
-                                                        <span>
-                                                            {m
-                                                                ? t('speciesDetail.sheetMeasurementLine', {
-                                                                      area: formatMeasurement(m.area, 'cm²', t),
-                                                                      perimeter: formatMeasurement(m.perimeter, 'cm', t),
-                                                                  })
-                                                                : t('speciesDetail.sheetNoMeasurement')}
-                                                        </span>
-                                                    </MetaLine>
-                                                );
-                                            })}
+                                            {sheet.measurements.length === 0 && (
+                                                <MetaLine>
+                                                    <span><Ruler size={12} /> {t('speciesDetail.measuredSamples')}</span>
+                                                    <span>{t('speciesDetail.sheetNoMeasurement')}</span>
+                                                </MetaLine>
+                                            )}
+                                            {sheet.measurements.slice(0, MAX_SAMPLE_ROWS).map((m, i) => (
+                                                <MetaLine key={`${m.component_name ?? i}`}>
+                                                    <span><Ruler size={12} /> {t(`species.organs.${m.component_type}`)}</span>
+                                                    <span>
+                                                        {t('speciesDetail.sheetMeasurementLine', {
+                                                            area: formatMeasurement(m.area, 'cm²', t),
+                                                            perimeter: formatMeasurement(m.perimeter, 'cm', t),
+                                                        })}
+                                                    </span>
+                                                </MetaLine>
+                                            ))}
+                                            {sheet.measurements.length > MAX_SAMPLE_ROWS && (
+                                                <MetaLine>
+                                                    <span />
+                                                    <span>{t('speciesDetail.moreMeasurements', { n: sheet.measurements.length - MAX_SAMPLE_ROWS })}</span>
+                                                </MetaLine>
+                                            )}
                                         </ProgressFooter>
                                     </HistoryCard>
                                 </Link>
                             ))}
                         </SectionGrid>
+                        </GridScroll>
                         <Pagination page={sheetPage} totalPages={sheetTotalPages} onChange={setSheetPage} />
-                        </>
+                        </CardsContainer>
                     )}
                 </SectionBlock>
 
@@ -618,7 +713,8 @@ export default function SpeciesDetailPage() {
                             {t('speciesDetail.noRequests')}
                         </EmptyStateText>
                     ) : (
-                        <>
+                        <CardsContainer>
+                        <GridScroll>
                         <SectionGrid>
                             {visibleRequests.map((req) => {
                                 const displaySpecies = req.corrected_species ?? req.predicted_species;
@@ -642,9 +738,9 @@ export default function SpeciesDetailPage() {
                                             <CardImageStage $height="180px">
                                                 {req.is_corrected && <HumanBadge>{t('history.humanCorrected')}</HumanBadge>}
                                                 {req.image_url ? (
-                                                    <CardImagePreview src={req.image_url} alt={t('history.specimenAlt')} loading="lazy" />
+                                                    <CardImagePreview src={req.image_url} alt={t('history.specimenAlt')} loading="lazy" onError={(e) => { (e.target as HTMLImageElement).src = imageNotFoundPlaceholder(300, 180, t('common.noImage')); }} />
                                                 ) : (
-                                                    <EmptyImageText>{t('history.noImage')}</EmptyImageText>
+                                                    <NoImage width={300} height={180} />
                                                 )}
                                             </CardImageStage>
 
@@ -677,8 +773,9 @@ export default function SpeciesDetailPage() {
                                 );
                             })}
                         </SectionGrid>
+                        </GridScroll>
                         <Pagination page={requestPage} totalPages={requestTotalPages} onChange={setRequestPage} />
-                        </>
+                        </CardsContainer>
                     )}
                 </SectionBlock>
 

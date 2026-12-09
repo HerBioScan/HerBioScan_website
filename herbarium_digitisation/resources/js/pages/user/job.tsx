@@ -4,6 +4,7 @@ import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { LoadingIndicator } from '@/components/loading-indicator';
+import { NoImage } from '@/components/no-image';
 import { Pagination } from '@/components/pagination';
 import { withFrom } from '@/lib/backNavigation';
 import { resolveXsrfCookie } from '@/lib/csrf';
@@ -162,9 +163,29 @@ const STAGE_BADGE: Record<JobStage, { tone: StatusTone; key: TranslationKey }> =
 
 // ─── Styled components ────────────────────────────────────────────────────────
 
-const HistoryGrid = styled.div`
+// Cards per row; fixed so the layout doesn't change on resize (same as the Species page).
+// PAGE_SIZE (9) fills exactly three rows.
+const GRID_COLUMNS = 3;
+const CARD_MIN_WIDTH = '380px';
+const CARD_MAX_WIDTH = '480px';
+
+// Holds the card grid and its pagination together.
+const CardsContainer = styled.div`
+    width: 100%;
+`;
+
+// On screens too narrow for GRID_COLUMNS cards the grid scrolls sideways here
+// instead of reflowing; the pagination below stays in view.
+const GridScroll = styled.div`
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+`;
+
+const CardGrid = styled.div`
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    grid-template-columns: repeat(${GRID_COLUMNS}, minmax(${CARD_MIN_WIDTH}, ${CARD_MAX_WIDTH}));
+    justify-content: center;
     gap: 2rem;
     padding-bottom: 3rem;
 `;
@@ -175,14 +196,6 @@ const CardImagePreview = styled.img<{ $rotation: number }>`
     object-fit: contain;
     transform: ${({ $rotation }) => `rotate(${$rotation}deg)`};
     transform-origin: center;
-`;
-
-const EmptyImageText = styled.span`
-    font-size: ${typography.sizes.small};
-    text-transform: uppercase;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: ${(props) => props.theme.mutedText};
 `;
 
 const ClickableModule = styled(Link)<{ $enabled: boolean }>`
@@ -788,7 +801,7 @@ function PendingReviewCard({
                         onError={() => setImgFailed(true)}
                     />
                 ) : (
-                    <EmptyImageText>{t('job.noPreviewYet')}</EmptyImageText>
+                    <NoImage width={300} height={400} />
                 )}
             </CardImageStage>
 
@@ -892,7 +905,7 @@ function JobCard({
                         onError={() => setImgFailed(true)}
                     />
                 ) : (
-                    <EmptyImageText>{t('job.noPreview')}</EmptyImageText>
+                    <NoImage width={300} height={400} />
                 )}
             </CardImageStage>
 
@@ -1211,34 +1224,38 @@ export default function HistoryPage() {
                         {/* Newest first, one flat list: sections would bury the latest jobs
                             (e.g. a fresh failed job under 6 older completed ones). The
                             filter pills above are the categories. */}
-                        <HistoryGrid>
-                            {visibleJobs.map((item) =>
-                                getJobStage(item) === 'pending_start' ? (
-                                    <PendingReviewCard
-                                        key={item.job_id}
-                                        item={item}
-                                        onOpen={() => setReviewJobId(item.job_id)}
-                                        onRemove={handleRemove}
-                                        removing={removingJobId === item.job_id}
-                                    />
-                                ) : (
-                                    <JobCard
-                                        key={item.job_id}
-                                        item={item}
-                                        onRetry={handleRetry}
-                                        retrying={retryingJobId === item.job_id}
-                                    />
-                                )
-                            )}
-                        </HistoryGrid>
+                        <CardsContainer>
+                            <GridScroll>
+                                <CardGrid>
+                                    {visibleJobs.map((item) =>
+                                        getJobStage(item) === 'pending_start' ? (
+                                            <PendingReviewCard
+                                                key={item.job_id}
+                                                item={item}
+                                                onOpen={() => setReviewJobId(item.job_id)}
+                                                onRemove={handleRemove}
+                                                removing={removingJobId === item.job_id}
+                                            />
+                                        ) : (
+                                            <JobCard
+                                                key={item.job_id}
+                                                item={item}
+                                                onRetry={handleRetry}
+                                                retrying={retryingJobId === item.job_id}
+                                            />
+                                        )
+                                    )}
+                                </CardGrid>
+                            </GridScroll>
 
-                        <Pagination
-                            page={page}
-                            totalPages={totalPages}
-                            onChange={(p) =>
-                                setPages((prev) => ({ ...prev, [activeFilter]: p }))
-                            }
-                        />
+                            <Pagination
+                                page={page}
+                                totalPages={totalPages}
+                                onChange={(p) =>
+                                    setPages((prev) => ({ ...prev, [activeFilter]: p }))
+                                }
+                            />
+                        </CardsContainer>
 
                         {jobsByKey[cacheKey] === undefined && !error ? (
                             <LoadingIndicator label={t('job.loading')} />

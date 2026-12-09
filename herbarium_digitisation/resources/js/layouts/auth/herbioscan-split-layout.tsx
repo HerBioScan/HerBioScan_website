@@ -5,7 +5,7 @@ import { LanguageSwitcher } from '@/components/language-switcher';
 import { useTranslation } from '@/lib/i18n';
 import { typography } from '@/styles/shared';
 
-// Split-screen shell (form on the left, HerbaScan info panel on the right) shared by
+// Split-screen shell (form on the left, HerBioScan info panel on the right) shared by
 // the request-access and awaiting-approval pages.
 
 const GlobalStyle = createGlobalStyle`
@@ -152,7 +152,7 @@ export const SplitBottomText = styled.p`
     }
 `;
 
-export default function HerbascanSplitLayout({
+export default function HerBioScanSplitLayout({
     children,
 }: {
     children: ReactNode;
@@ -172,7 +172,7 @@ export default function HerbascanSplitLayout({
                     <FormInner>
                         <Logo>
                             <AppLogoIcon style={{ width: '1.75rem', height: '1.75rem' }} />
-                            HerbaScan
+                            HerBioScan
                         </Logo>
 
                         {children}
@@ -187,7 +187,7 @@ export default function HerbascanSplitLayout({
                         ))}
                     </DotPattern>
 
-                    <WebsiteTitle>HerbaScan</WebsiteTitle>
+                    <WebsiteTitle>HerBioScan</WebsiteTitle>
 
                     <WebsiteDescription>
                         {t('auth.registerPanelDesc')}

@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>HerbaScan — Phone Upload</title>
+    <title>HerBioScan — Phone Upload</title>
     <style>
         :root { color-scheme: light dark; }
         * { box-sizing: border-box; }

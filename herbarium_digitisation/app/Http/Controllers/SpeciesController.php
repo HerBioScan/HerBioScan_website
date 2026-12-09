@@ -10,7 +10,10 @@ use App\Models\PlantSpecies;
 use App\Models\SpeciesAttribute;
 use App\Services\PlantMeasurementAggregationService;
 use App\Services\WfoSpeciesLookupService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -28,8 +31,10 @@ class SpeciesController extends Controller
     public function __construct(
         private WfoSpeciesLookupService $wfoLookup,
         private PlantMeasurementAggregationService $measurements,
-    ) {
-    }
+    ) {}
+
+    /** Sorts sheets that have no image at all after those that have one (false before true). */
+    private const NO_IMAGE_SQL = '(COALESCE(sheet_thumbnail_path, sheet_original_path, sheet_image_path) IS NULL)';
 
     public function index(Request $request)
     {
@@ -57,9 +62,13 @@ class SpeciesController extends Controller
             'specimensMeta' => $specimensResult['meta'],
             'attributes' => $attributes,
             'speciesAttributeMap' => (object) $this->speciesAttributeMap(),
-            'measurementBounds' => $this->measurements->globalBoundsByComponentType(),
+            'measurementBounds' => $this->measurements->globalBoundsByComponentType($request->boolean('verified')),
+            'verifiedOnly' => $request->boolean('verified'),
         ]);
     }
+
+    // Enough for a picker's dropdown to page through by typing a more specific query.
+    private const SEARCH_LIMIT = 20;
 
     /**
      * Case-insensitive "contains" pattern for use with `LOWER(column) LIKE ?`.
@@ -71,6 +80,32 @@ class SpeciesController extends Controller
         $escaped = addcslashes(mb_strtolower($search), '\\%_');
 
         return "%{$escaped}%";
+    }
+
+    /**
+     * The full plant_species catalog (unlike AnnotationController::species(),
+     * which only lists species that already have a sheet), for a species
+     * picker that links a sheet to an existing catalog row by plant_id
+     * rather than free-typed text - see SpeciesPicker.tsx.
+     */
+    public function search(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('q', ''));
+
+        $species = PlantSpecies::query()
+            ->when($search !== '', fn ($q) => $q->whereRaw(
+                'LOWER(scientific_name) LIKE ?',
+                [$this->likePattern($search)],
+            ))
+            ->whereNotNull('scientific_name')
+            ->orderBy('scientific_name')
+            ->limit(self::SEARCH_LIMIT)
+            ->get(['plant_id', 'scientific_name']);
+
+        return response()->json($species->map(fn (PlantSpecies $plant) => [
+            'plant_id' => $plant->plant_id,
+            'scientific_name' => $plant->scientific_name,
+        ])->values());
     }
 
     /**
@@ -86,6 +121,7 @@ class SpeciesController extends Controller
         $attributeIds = $this->toIntArray($request->query('attrs', []));
         $ranges = $this->parseRanges($request->query('ranges', []));
         $page = max(1, (int) $request->query('page', 1));
+        $verified = $request->boolean('verified');
 
         $query = PlantSpecies::query()->with('traits:attribute_id');
 
@@ -106,8 +142,8 @@ class SpeciesController extends Controller
         // qualifies before pagination can be computed. Without one, only the
         // page actually being displayed needs averages, so that lookup is
         // deferred past the forPage() slice below.
-        if (!empty($ranges)) {
-            $measurementAverages = $this->measurements->averagesByPlantIds($candidates->pluck('plant_id')->all());
+        if (! empty($ranges)) {
+            $measurementAverages = $this->measurements->averagesByPlantIds($candidates->pluck('plant_id')->all(), $verified);
 
             $candidates = $candidates->filter(function ($plant) use ($ranges, $measurementAverages) {
                 $averages = $measurementAverages[$plant->plant_id] ?? [];
@@ -127,7 +163,7 @@ class SpeciesController extends Controller
         $pageItems = $candidates->forPage($page, $perPage)->values();
 
         if (empty($ranges)) {
-            $measurementAverages = $this->measurements->averagesByPlantIds($pageItems->pluck('plant_id')->all());
+            $measurementAverages = $this->measurements->averagesByPlantIds($pageItems->pluck('plant_id')->all(), $verified);
         }
 
         // One representative image per species, chosen deterministically so a card
@@ -168,6 +204,7 @@ class SpeciesController extends Controller
 
         $sheets = $query
             ->select('sheet_id', 'plant_id', 'scientific_name', 'collector_name', 'locality', 'country', 'collection_date', 'sheet_thumbnail_path', 'sheet_original_path', 'sheet_image_path')
+            ->orderByRaw(self::NO_IMAGE_SQL)
             ->orderByRaw('collection_date DESC NULLS LAST')
             ->orderByDesc('sheet_id')
             ->limit($limit)
@@ -234,6 +271,7 @@ class SpeciesController extends Controller
         $ranges = $this->parseRanges($request->query('ranges', []));
         $page = max(1, (int) $request->query('page', 1));
         $highlightSheetId = $request->query('highlight');
+        $verified = $request->boolean('verified');
         $currentUserId = $request->user()?->user_id;
 
         $query = HerbariumSheets::query()
@@ -265,9 +303,10 @@ class SpeciesController extends Controller
 
         // Measurement-range filter: compared against each sheet's OWN averages
         // (not its species'), so it has to be resolved in PHP before paginating.
-        if (!empty($ranges)) {
+        if (! empty($ranges)) {
             $sheetAverages = $this->measurements->averagesBySheetIds(
                 (clone $query)->pluck('sheet_id')->all(),
+                $verified,
             );
 
             $passingIds = collect($sheetAverages)->filter(function ($averages) use ($ranges) {
@@ -284,20 +323,26 @@ class SpeciesController extends Controller
             $query->whereIn('sheet_id', $passingIds);
         }
 
-        $query->orderByDesc('created_at')->orderByDesc('sheet_id');
+        $query->orderByRaw(self::NO_IMAGE_SQL)->orderByDesc('created_at')->orderByDesc('sheet_id');
 
         // Jump straight to the page containing the just-saved specimen (the
         // annotation editor redirects here with ?highlight=<sheet_id>) instead
         // of landing on page 1 of an unrelated list.
-        if ($highlightSheetId && !$request->filled('page')) {
-            $target = HerbariumSheets::query()->find($highlightSheetId, ['sheet_id', 'created_at']);
+        if ($highlightSheetId && ! $request->filled('page')) {
+            $target = HerbariumSheets::query()
+                ->selectRaw('sheet_id, created_at, '.self::NO_IMAGE_SQL.' as no_image')
+                ->find($highlightSheetId);
 
             if ($target) {
-                $countBefore = (clone $query)->where(function ($w) use ($target) {
-                    $w->where('created_at', '>', $target->created_at)
-                        ->orWhere(function ($w2) use ($target) {
-                            $w2->where('created_at', $target->created_at)
-                                ->where('sheet_id', '>', $target->sheet_id);
+                // the sheets listed before the target, in the order above
+                $noImage = $target->no_image ? 'true' : 'false';
+                $countBefore = (clone $query)->where(function ($w) use ($target, $noImage) {
+                    $w->whereRaw(self::NO_IMAGE_SQL." < {$noImage}")
+                        ->orWhere(function ($same) use ($target, $noImage) {
+                            $same->whereRaw(self::NO_IMAGE_SQL." = {$noImage}")->where(function ($newer) use ($target) {
+                                $newer->where('created_at', '>', $target->created_at)
+                                    ->orWhere(fn ($tie) => $tie->where('created_at', $target->created_at)->where('sheet_id', '>', $target->sheet_id));
+                            });
                         });
                 })->count();
 
@@ -316,6 +361,7 @@ class SpeciesController extends Controller
             'collection_date',
             'sheet_thumbnail_path',
             'sheet_original_path',
+            'sheet_image_path',
             'source_image_id',
             'created_at',
             'last_annotated_at',
@@ -349,7 +395,11 @@ class SpeciesController extends Controller
                 'locality' => $sheet->locality,
                 'country' => $sheet->country,
                 'collection_date' => $sheet->collection_date?->toIso8601String(),
-                'thumbnail_url' => $sheet->sheet_thumbnail_path ? $this->signedUrl($sheet->sheet_thumbnail_path) : null,
+                'thumbnail_url' => $sheet->sheet_thumbnail_path
+                    ? $this->signedUrl($sheet->sheet_thumbnail_path)
+                    : ($sheet->sheet_original_path
+                        ? $this->signedUrl($sheet->sheet_original_path)
+                        : $sheet->sheet_image_path),
                 'created_at' => $sheet->created_at?->toIso8601String(),
                 'uploaded_by_user_id' => $uploader?->user_id,
                 'uploaded_by_name' => $uploader?->name,
@@ -362,23 +412,30 @@ class SpeciesController extends Controller
         return ['data' => $data, 'meta' => $this->meta($page, $perPage, $total)];
     }
 
-    public function show($plantId)
+    public function show(Request $request, $plantId)
     {
+        $verified = $request->boolean('verified');
         $plant = PlantSpecies::find($plantId);
 
-        if (!$plant) {
+        if (! $plant) {
             return Inertia::render('user/species-detail', [
                 'species' => null,
                 'herbariumSheets' => [],
                 'identificationRequests' => [],
                 'synonyms' => null,
                 'measurementAverages' => [],
+                'verifiedOnly' => $verified,
+                'leafComparison' => null,
+                'leafTrend' => null,
             ]);
         }
 
         $sheets = HerbariumSheets::query()
-            ->join('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
+            // left join: sheets digitised through the pipeline have no institutions row, only the
+            // free-text institution_name, and must still be listed
+            ->leftJoin('institutions', 'herbarium_sheets.institution_id', '=', 'institutions.institution_id')
             ->where('herbarium_sheets.plant_id', $plant->plant_id)
+            ->orderByRaw(self::NO_IMAGE_SQL)
             ->orderByDesc('herbarium_sheets.collection_date')
             ->select([
                 'herbarium_sheets.sheet_id',
@@ -392,11 +449,11 @@ class SpeciesController extends Controller
                 'herbarium_sheets.sheet_thumbnail_path',
                 'herbarium_sheets.sheet_original_path',
                 'herbarium_sheets.sheet_image_path',
-                'institutions.institution_name',
+                DB::raw('COALESCE(herbarium_sheets.institution_name, institutions.institution_name) as institution_name'),
             ])
             ->get();
 
-        $sampleMeasurementsBySheetId = $this->measurements->samplesBySheetIds($sheets->pluck('sheet_id')->all());
+        $sampleMeasurementsBySheetId = $this->measurements->samplesBySheetIds($sheets->pluck('sheet_id')->all(), $verified);
 
         $sheets = $sheets->map(function ($sheet) use ($sampleMeasurementsBySheetId) {
             $resolvedOriginal = $sheet->sheet_original_path
@@ -407,7 +464,7 @@ class SpeciesController extends Controller
                 ? $this->signedUrl($sheet->sheet_thumbnail_path)
                 : $resolvedOriginal;
 
-            $sheet->measurements = $sampleMeasurementsBySheetId[$sheet->sheet_id] ?? [];
+            $sheet->measurements = $sampleMeasurementsBySheetId[$sheet->sheet_id] ?? [];  // list: every measured leaf of the sheet
 
             return $sheet;
         });
@@ -421,12 +478,13 @@ class SpeciesController extends Controller
         $identifications = IdentificationRequest::query()
             ->with('user:user_id,name')
             ->where(function ($query) use ($binomial) {
-                $query->where('predicted_species', 'like', $binomial . '%')
-                    ->orWhere('corrected_species', 'like', $binomial . '%');
+                $query->where('predicted_species', 'like', $binomial.'%')
+                    ->orWhere('corrected_species', 'like', $binomial.'%');
             })
             ->get()
             ->filter(function ($request) use ($binomial) {
                 $text = $request->corrected_species ?: $request->predicted_species;
+
                 return $text && $this->binomial($text) === $binomial;
             })
             ->sortByDesc('created_at')
@@ -434,8 +492,8 @@ class SpeciesController extends Controller
 
         // Reference figures/plates live in public/images/species as Genus_epithet_<n>.png.
         // ponytail: filesystem glob, no table; move to a DB column if captions/credits are needed.
-        $referenceImages = collect(glob(public_path('images/species/' . str_replace(' ', '_', $binomial) . '_*.png')) ?: [])
-            ->map(fn ($file) => '/images/species/' . basename($file))
+        $referenceImages = collect(glob(public_path('images/species/'.str_replace(' ', '_', $binomial).'_*.png')) ?: [])
+            ->map(fn ($file) => '/images/species/'.basename($file))
             ->sort(SORT_NATURAL)
             ->values();
 
@@ -445,8 +503,170 @@ class SpeciesController extends Controller
             'herbariumSheets' => $sheets,
             'identificationRequests' => $identifications,
             'synonyms' => $this->wfoLookup->check($plant->scientific_name),
-            'measurementAverages' => $this->measurements->averagesByPlantIds([$plant->plant_id])[$plant->plant_id] ?? [],
+            'measurementAverages' => $this->measurements->averagesByPlantIds([$plant->plant_id], $verified)[$plant->plant_id] ?? [],
+            'verifiedOnly' => $verified,
+            'leafComparison' => $this->leafComparison($request, $plant->plant_id, $verified),
+            'leafTrend' => $this->leafTrend($request, $plant->plant_id, $verified),
         ]);
+    }
+
+    /** Default cutoff of the "Leaf size over time" view: sheets collected before it are "past", the rest "recent". */
+    private const TREND_DEFAULT_SPLIT = 2000;
+
+    /**
+     * The "Leaf size over time" view. A sheet is one specimen, so its leaves are not independent: each
+     * dated sheet becomes one point, the average area and perimeter of its measured whole leaves (partial
+     * leaves excluded). Sheets are split by collection year, before ?trend_split=YYYY (historical) and
+     * from it on (recent); a period's average is the mean of its sheets, so every specimen counts once,
+     * and the change is the recent average against the historical one. When the default 2000 leaves one
+     * period empty, the cutoff becomes the midpoint of the oldest and newest collection year. Leaves of
+     * undated sheets are only counted.
+     *
+     * @return array<string, mixed>
+     */
+    private function leafTrend(Request $request, int $plantId, bool $verified): array
+    {
+        // a leaf without an area (unmeasured, or an empty value) is left out, never counted as 0
+        $measured = $this->measurements->leavesForPlant($plantId, $verified)->whereNotNull('area');
+        $dated = $measured->filter(fn ($leaf) => $leaf->collection_date !== null);
+
+        $sheets = $dated->groupBy('sheet_id')->map(function ($leaves) {
+            $collected = Carbon::parse($leaves->first()->collection_date);
+            $perimeter = $leaves->avg('perimeter'); // skips nulls; null when none has one
+
+            return [
+                'sheet_id' => (int) $leaves->first()->sheet_id,
+                'collected' => $collected->toDateString(),
+                'year' => $collected->year,
+                'leaves' => $leaves->count(),
+                'exact_area' => $leaves->avg(fn ($leaf) => (float) $leaf->area), // unrounded, for the period averages
+                'avg_area' => round($leaves->avg(fn ($leaf) => (float) $leaf->area), 2),
+                'avg_perimeter' => $perimeter === null ? null : round($perimeter, 2),
+            ];
+        })->sortBy([['collected', 'asc'], ['sheet_id', 'asc']])->values();
+        $years = $sheets->pluck('year')->unique()->sort()->values();
+
+        $splits = fn (int $year) => $sheets->contains(fn ($sheet) => $sheet['year'] < $year) && $sheets->contains(fn ($sheet) => $sheet['year'] >= $year);
+        $asked = (int) $request->input('trend_split');
+        $split = match (true) {
+            $asked >= 1700 && $asked <= 2100 => $asked,
+            $years->count() < 2 => null,
+            $splits(self::TREND_DEFAULT_SPLIT) => self::TREND_DEFAULT_SPLIT,
+            default => intdiv($years->first() + $years->last() + 1, 2),
+        };
+
+        $period = fn (string $key, $group) => [
+            'key' => $key,
+            'from' => $group->min('year'),
+            'to' => $group->max('year'),
+            'sheets' => $group->count(),
+            'leaves' => $group->sum('leaves'),
+            'avg_area' => $group->isEmpty() ? null : round($group->avg('exact_area'), 2),
+        ];
+        $periods = $split === null ? [] : [
+            $period('historical', $sheets->filter(fn ($sheet) => $sheet['year'] < $split)),
+            $period('recent', $sheets->filter(fn ($sheet) => $sheet['year'] >= $split)),
+        ];
+
+        $before = $periods[0]['avg_area'] ?? null;
+        $after = $periods[1]['avg_area'] ?? null;
+        $change = $before !== null && $after !== null ? [
+            'area' => round($after - $before, 2),
+            'area_pct' => $before > 0 ? round(($after - $before) / $before * 100, 1) : null,
+        ] : null;
+
+        return [
+            'split' => $split,
+            'undated' => $measured->count() - $dated->count(),
+            'periods' => $periods,
+            'change' => $change,
+            'sheets' => $sheets->map(fn ($sheet) => Arr::except($sheet, 'exact_area'))->all(),
+        ];
+    }
+
+    /**
+     * The "Leaf comparison" view: the species' pipeline-segmented leaves grouped by region or country
+     * (?compare_by=region|country; region when any sheet has one), at most two groups side by side
+     * (?compare[]=Peninsular Malaysia&compare[]=Sarawak; the two with most whole leaves when none is
+     * given). ?country=Malaysia keeps only the leaves of sheets from that country, which is what lets two
+     * regions of one country be compared. The grid of each group shows up to 4 representative whole leaves
+     * (nearest the group's median mask-based area, one per sheet, the rule of the species compare page)
+     * unless ?all=1, which lists every leaf, largest first; ?partial=1 then adds partial leaves (still
+     * never averaged). The group statistics are over every leaf either way. The numbers are Herbascan's mask-based measurements
+     * (plant_measurements), the polygon only draws the leaf; a leaf with no measurement is listed but left
+     * out of the statistics. Each leaf is the leaf of its own image, so it carries that
+     * sheet's region, locality and id; each group carries its statistics and the leaf records, with the
+     * polygon and the image to cut each from.
+     *
+     * @return array<string, mixed>
+     */
+    private function leafComparison(Request $request, int $plantId, bool $verified): array
+    {
+        $partial = $request->boolean('partial');
+        $showAll = $request->boolean('all');
+        $allLeaves = $this->measurements->leavesForPlant($plantId, $verified, $partial);
+        $label = fn ($leaf, string $field) => trim((string) $leaf->{$field}) ?: null;
+        // every value of a field with its whole-leaf and sheet counts, biggest first
+        $choices = fn ($leaves, string $field) => $leaves->where('component_type', 'leaf_whole')
+            ->groupBy(fn ($leaf) => $label($leaf, $field) ?? '')
+            ->forget('')
+            ->map(fn ($group, $value) => ['value' => (string) $value, 'leaves' => $group->count(), 'sheets' => $group->pluck('sheet_id')->unique()->count()])
+            ->sortByDesc('leaves')
+            ->values()
+            ->all();
+
+        // the secondary filter: one country's sheets only
+        $country = trim((string) $request->input('country')) ?: null;
+        $leaves = $country === null ? $allLeaves : $allLeaves->filter(fn ($leaf) => $label($leaf, 'country') === $country)->values();
+
+        $options = [
+            'country' => $choices($allLeaves, 'country'), // all of them, so the country can be switched
+            'region' => $choices($leaves, 'region'),       // the regions inside the chosen country
+        ];
+        $by = match ($request->input('compare_by')) {
+            'country' => 'country',
+            'region' => 'region',
+            default => $choices($allLeaves, 'region') !== [] ? 'region' : 'country',
+        };
+        $choosable = $by === 'country' ? $options['country'] : $options['region'];
+
+        $selected = collect($request->input('compare', []))
+            ->filter(fn ($value) => is_string($value) && trim($value) !== '')
+            ->map(fn ($value) => trim($value))
+            ->unique()
+            ->take(2)
+            ->values();
+        if ($selected->isEmpty()) {
+            $selected = collect($choosable)->pluck('value')->take(2);
+        }
+
+        $groups = $selected->map(function (string $value) use ($leaves, $by, $label, $showAll) {
+            $inGroup = $leaves->filter(fn ($leaf) => $label($leaf, $by) === $value)->values();
+
+            return [
+                'value' => $value,
+                // always over every leaf of the group, whatever the grid shows
+                'stats' => $this->measurements->groupStatistics($inGroup),
+                // the grid: up to 4 representative whole leaves, or every leaf with ?all=1
+                'leaves' => $this->measurements->leafRecords($showAll ? $inGroup : $this->measurements->representativeLeaves($inGroup)),
+                'total' => $inGroup->count(),
+            ];
+        })->all();
+
+        // whole leaves whose sheet has neither country nor region: segmented, but in no group
+        $unlocated = $allLeaves->where('component_type', 'leaf_whole')
+            ->filter(fn ($leaf) => $label($leaf, 'country') === null && $label($leaf, 'region') === null);
+
+        return [
+            'by' => $by,
+            'country' => $country,
+            'partial' => $partial,
+            'show_all' => $showAll,
+            'unlocated' => ['leaves' => $unlocated->count(), 'sheets' => $unlocated->pluck('sheet_id')->unique()->count()],
+            'options' => $options,
+            'selected' => $selected->all(),
+            'groups' => $groups,
+        ];
     }
 
     /**
@@ -457,6 +677,7 @@ class SpeciesController extends Controller
     private function binomial(string $name): string
     {
         $tokens = preg_split('/\s+/', trim($name));
+
         return implode(' ', array_slice($tokens, 0, 2));
     }
 
@@ -469,7 +690,7 @@ class SpeciesController extends Controller
             $raw = $raw === '' ? [] : explode(',', $raw);
         }
 
-        if (!is_array($raw)) {
+        if (! is_array($raw)) {
             return [];
         }
 
@@ -478,7 +699,7 @@ class SpeciesController extends Controller
 
     /**
      * @param  int[]  $attributeIds
-     * @return array<int, int[]>  attribute ids grouped by category
+     * @return array<int, int[]> attribute ids grouped by category
      */
     private function groupAttributeIdsByCategory(array $attributeIds): array
     {
@@ -492,7 +713,7 @@ class SpeciesController extends Controller
             ->whereIn('attribute_id', $attributeIds)
             ->get(['attribute_id', 'category'])
             ->each(function ($attribute) use (&$groups) {
-                $key = $attribute->category ?? 'uncategorised:' . $attribute->attribute_id;
+                $key = $attribute->category ?? 'uncategorised:'.$attribute->attribute_id;
                 $groups[$key][] = (int) $attribute->attribute_id;
             });
 
@@ -528,17 +749,20 @@ class SpeciesController extends Controller
             $raw = $raw === '' ? [] : (json_decode($raw, true) ?? []);
         }
 
-        if (!is_array($raw)) {
+        if (! is_array($raw)) {
             return $result;
         }
 
         foreach ($raw as $organ => $fields) {
-            if (!is_array($fields)) {
+            if (! is_array($fields)) {
                 continue;
             }
 
+            // whole_leaf is the pre-pipeline name of leaf_whole; old bookmarked URLs still use it.
+            $organ = $organ === 'whole_leaf' ? 'leaf_whole' : $organ;
+
             foreach ($fields as $field => $range) {
-                if (!is_array($range) || !isset($range['min'], $range['max'])) {
+                if (! is_array($range) || ! isset($range['min'], $range['max'])) {
                     continue;
                 }
 

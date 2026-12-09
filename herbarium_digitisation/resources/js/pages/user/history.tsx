@@ -1,17 +1,18 @@
+import { Link, router } from '@inertiajs/react';
+import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
 import React from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { AppFooter } from '@/components/app-footer';
 import { AppSidebar } from '@/components/app-sidebar';
 import { LoadingIndicator } from '@/components/loading-indicator';
+import { NoImage } from '@/components/no-image';
 import { Pagination } from '@/components/pagination';
+import { withFrom } from '@/lib/backNavigation';
+import { resolveXsrfCookie } from '@/lib/csrf';
 import { formatDisplayDateTime } from '@/lib/formatDisplayDateTime';
 import { formatScientificName } from '@/lib/formatScientificName';
-import { resolveXsrfCookie } from '@/lib/csrf';
 import { useTranslation } from '@/lib/i18n';
-import { withFrom } from '@/lib/backNavigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, router } from '@inertiajs/react';
-import { ChevronRight, X, Maximize2, Lock } from 'lucide-react';
 import {
     PageContainer,
     MainContent,
@@ -58,9 +59,29 @@ const FETCH_INIT: RequestInit = {
     credentials: 'same-origin',
 };
 
-const HistoryGrid = styled.div`
+// Cards per row; fixed so the layout doesn't change on resize (same as the Species page).
+// PAGE_SIZE (9) fills exactly three rows.
+const GRID_COLUMNS = 3;
+const CARD_MIN_WIDTH = '380px';
+const CARD_MAX_WIDTH = '480px';
+
+// Holds the card grid and its pagination together.
+const CardsContainer = styled.div`
+    width: 100%;
+`;
+
+// On screens too narrow for GRID_COLUMNS cards the grid scrolls sideways here
+// instead of reflowing; the pagination below stays in view.
+const GridScroll = styled.div`
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+`;
+
+const CardGrid = styled.div`
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    grid-template-columns: repeat(${GRID_COLUMNS}, minmax(${CARD_MIN_WIDTH}, ${CARD_MAX_WIDTH}));
+    justify-content: center;
     gap: 2rem;
     padding-bottom: 3rem;
 `;
@@ -93,14 +114,6 @@ const CardImagePreview = styled.img`
     width: 100%;
     height: 100%;
     object-fit: contain;
-`;
-
-const EmptyImageText = styled.span`
-    font-size: ${typography.sizes.small};
-    text-transform: uppercase;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: ${(props) => props.theme.mutedText};
 `;
 
 // Fills the space between the image and "Created" and centres the card's info in it,
@@ -332,7 +345,7 @@ function JobCard({
                         onError={() => setImgFailed(true)}
                     />
                 ) : (
-                    <EmptyImageText>{t('job.noPreview')}</EmptyImageText>
+                    <NoImage width={300} height={400} />
                 )}
             </CardImageStage>
 
@@ -657,26 +670,30 @@ export default function HistoryPage() {
                             })}
                         </FilterBar>
 
-                        <HistoryGrid>
-                            {jobs.map((job) => (
-                                <JobCard
-                                    key={job.id}
-                                    job={job}
-                                    getBadgeTone={getBadgeTone}
-                                    formatConfidence={formatConfidence}
-                                    onRetry={handleRetry}
-                                    retrying={retryingJobId === job.id}
-                                />
-                            ))}
-                        </HistoryGrid>
+                        <CardsContainer>
+                            <GridScroll>
+                                <CardGrid>
+                                    {jobs.map((job) => (
+                                        <JobCard
+                                            key={job.id}
+                                            job={job}
+                                            getBadgeTone={getBadgeTone}
+                                            formatConfidence={formatConfidence}
+                                            onRetry={handleRetry}
+                                            retrying={retryingJobId === job.id}
+                                        />
+                                    ))}
+                                </CardGrid>
+                            </GridScroll>
 
-                        <Pagination
-                            page={page}
-                            totalPages={totalPages}
-                            onChange={(p) =>
-                                setPages((prev) => ({ ...prev, [activeFilter]: p }))
-                            }
-                        />
+                            <Pagination
+                                page={page}
+                                totalPages={totalPages}
+                                onChange={(p) =>
+                                    setPages((prev) => ({ ...prev, [activeFilter]: p }))
+                                }
+                            />
+                        </CardsContainer>
 
                         {jobsByKey[cacheKey] === undefined && !loadError ? (
                             <LoadingIndicator label={t('history.loading')} />

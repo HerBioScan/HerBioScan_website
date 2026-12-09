@@ -78,6 +78,13 @@ class PublishSdmOutputs extends Command
 
         $envLookupPublished = $this->publishEnvLookup($outputsPath, $disk, $prefix, $dryRun, $force);
 
+        if (! $dryRun && $published > 0) {
+            // One forget for the whole run, not per species - index() returns
+            // every model in one response, so any change means it needs a
+            // fresh query next time regardless of which species it was.
+            SpeciesDistributionModel::forgetIndexCache();
+        }
+
         $this->newLine();
         $this->table(
             ['Metric', 'Count'],
@@ -167,6 +174,10 @@ class PublishSdmOutputs extends Command
                 ]
             );
 
+            if ($plant !== null) {
+                SpeciesDistributionModel::forgetShowCache($plant->plant_id);
+            }
+
             foreach ($futureScenarios as $scenario) {
                 $destPath = $scenarioTifPaths[$scenario['scenario_name']] ?? null;
                 if ($destPath === null) {
@@ -241,6 +252,18 @@ class PublishSdmOutputs extends Command
         $this->line('  env_lookup (global environmental-conditions grid)');
         $this->uploadFile($binLocal, "{$prefix}/env_lookup/predictors_lookup.bin", $disk, $dryRun, $force);
         $this->uploadFile($jsonLocal, "{$prefix}/env_lookup/predictors_lookup.json", $disk, $dryRun, $force);
+
+        // EnvironmentalConditionController caches its own local copy of these
+        // two files indefinitely (see its cachedLookupFiles()) since they
+        // only ever change here - deleting them makes the next lookup
+        // request re-download the just-published version instead of serving
+        // the previous publish's grid until someone notices and clears it by
+        // hand.
+        if (! $dryRun) {
+            $appCacheDir = storage_path('app/sdm-env-lookup');
+            @unlink("{$appCacheDir}/predictors_lookup.bin");
+            @unlink("{$appCacheDir}/predictors_lookup.json");
+        }
 
         return true;
     }

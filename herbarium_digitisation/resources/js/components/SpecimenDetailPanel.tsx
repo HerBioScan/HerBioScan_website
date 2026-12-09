@@ -1,9 +1,11 @@
-import styled from 'styled-components';
 import { router } from '@inertiajs/react';
+import { useState } from 'react';
+import styled from 'styled-components';
+import { NoImage } from '@/components/no-image';
 import { currentLocation } from '@/lib/backNavigation';
 import { formatScientificName } from '@/lib/formatScientificName';
-import { typography } from '@/styles/shared';
 import { useTranslation } from '@/lib/i18n';
+import { typography } from '@/styles/shared';
 
 const SpecimenCard = styled.div`
     flex: 1;
@@ -120,6 +122,10 @@ export function SpecimenDetailPanel({
     onBackToGroup,
 }: SpecimenDetailPanelProps) {
     const { t } = useTranslation();
+    // Image URLs that failed to load; they show the standard "No image" picture instead of a broken icon.
+    const [failed, setFailed] = useState<Set<string>>(() => new Set());
+    const markFailed = (url: string) => setFailed((prev) => new Set(prev).add(url));
+    const shows = (url: string | null | undefined): url is string => !!url && !failed.has(url);
     return (
         <SpecimenCard
             style={{
@@ -179,10 +185,12 @@ export function SpecimenDetailPanel({
                                 key={s.id}
                                 onClick={() => onSelectFromGroup(s)}
                             >
-                                {s.image ? (
+                                {shows(s.image) ? (
                                     <img
                                         src={s.image}
                                         alt={s.name}
+                                        loading="lazy"
+                                        onError={() => markFailed(s.image as string)}
                                         style={{
                                             width: '40px',
                                             height: '40px',
@@ -192,14 +200,11 @@ export function SpecimenDetailPanel({
                                         }}
                                     />
                                 ) : (
-                                    <div
-                                        style={{
-                                            width: '40px',
-                                            height: '40px',
-                                            background: '#f0f0f0',
-                                            borderRadius: '6px',
-                                            flexShrink: 0,
-                                        }}
+                                    <NoImage
+                                        width={40}
+                                        height={40}
+                                        label={false}
+                                        style={{ width: '40px', height: '40px', borderRadius: '6px', flexShrink: 0 }}
                                     />
                                 )}
                                 <div>
@@ -227,7 +232,7 @@ export function SpecimenDetailPanel({
                 </div>
             ) : selectedSpecimen ? (
                 <div style={{ textAlign: 'left', width: '100%' }}>
-                    {selectedSpecimen.image ? (
+                    {shows(selectedSpecimen.image) ? (
                         <img
                             key={selectedSpecimen.id}
                             src={selectedSpecimen.image}
@@ -240,26 +245,14 @@ export function SpecimenDetailPanel({
                                 marginBottom: '12px',
                                 backgroundColor: '#f8f9fa',
                             }}
-                            onError={(e) => {
-                                (e.target as HTMLImageElement).src =
-                                    'https://via.placeholder.com/300x400?text=Image+Not+Found';
-                            }}
+                            onError={() => markFailed(selectedSpecimen.image as string)}
                         />
                     ) : (
-                        <div
-                            style={{
-                                height: '200px',
-                                background: '#f0f0f0',
-                                borderRadius: '8px',
-                                marginBottom: '12px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: typography.sizes.small,
-                            }}
-                        >
-                            {t('specimenPanel.noImage')}
-                        </div>
+                        <NoImage
+                            width={300}
+                            height={200}
+                            style={{ height: '200px', borderRadius: '8px', marginBottom: '12px' }}
+                        />
                     )}
 
                     <h4

@@ -8,6 +8,12 @@ use Illuminate\Support\Facades\Storage;
 
 class EnvironmentalConditionController extends Controller
 {
+    // Belt-and-suspenders only - the real invalidation is sdm:publish
+    // deleting these files itself (see PublishSdmOutputs::publishEnvLookup).
+    // This only matters if that delete never ran (publish crashed first) or
+    // the files were restored by hand from an old backup.
+    private const LOOKUP_MAX_AGE_SECONDS = 86400; // 24h
+
     /**
      * Labels/units for the 9 variables the lookup grid carries (the
      * survivors of 04_variable_selection.R's correlation filter) -- keeps
@@ -137,9 +143,10 @@ class EnvironmentalConditionController extends Controller
      * same SDM_OUTPUTS_DISK/SDM_OUTPUTS_PREFIX the suitability rasters use
      * and caches them on local disk (not a Cache::remember of their
      * contents -- readCell() needs real fseek() random access, which
-     * means an actual file). Cached indefinitely: these only change when
-     * sdm:publish re-runs export_env_lookup.py's output, which isn't a
-     * per-request concern.
+     * means an actual file). sdm:publish deletes these two files whenever it
+     * re-publishes the env lookup grid, so that's the real invalidation;
+     * LOOKUP_MAX_AGE_SECONDS below is just a time-based fallback in case
+     * that delete is ever missed.
      *
      * @return array{0: string, 1: array}|null [local .bin path, decoded sidecar JSON]
      */
@@ -152,7 +159,10 @@ class EnvironmentalConditionController extends Controller
         $binLocal = "{$localDir}/predictors_lookup.bin";
         $jsonLocal = "{$localDir}/predictors_lookup.json";
 
-        if (! file_exists($binLocal) || ! file_exists($jsonLocal)) {
+        $stale = file_exists($binLocal) && file_exists($jsonLocal)
+            && (time() - filemtime($binLocal)) > self::LOOKUP_MAX_AGE_SECONDS;
+
+        if (! file_exists($binLocal) || ! file_exists($jsonLocal) || $stale) {
             $binRemote = "{$prefix}/env_lookup/predictors_lookup.bin";
             $jsonRemote = "{$prefix}/env_lookup/predictors_lookup.json";
 

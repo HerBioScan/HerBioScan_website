@@ -94,11 +94,15 @@ return [
     |
     | OCR extraction pipeline used after IQC is accepted. Laravel submits the
     | accepted images and receives asynchronous callbacks with per-image
-    | llm_verified fields.
+    | llm_verified fields. OCR_API_KEY guards the submit direction
+    | (sent as X-Service-Token, see App\Support\ServiceToken); callback_token
+    | guards the opposite direction (VerifyOcrCallbackToken on the callback
+    | route). Leave either empty to disable that direction's check in dev.
     |
     */
     'ocr_pipeline' => [
         'url' => env('OCR_PIPELINE_URL', 'http://127.0.0.1:8002'),
+        'api_key' => env('OCR_API_KEY'),
         'callback_base_url' => env('OCR_CALLBACK_BASE_URL'),
         'callback_token' => env('OCR_CALLBACK_TOKEN'),
     ],

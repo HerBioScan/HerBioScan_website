@@ -303,7 +303,7 @@ The `/species-distribution` page, the specimen-detail map inset, and the range-o
 1. **Get the pipeline outputs** — run `python fetch_models.py --sdm` from the repo root (downloads them from the Hugging Face repo, ~13.6 GB, ~13.7 GB extracted), or ask a teammate for the `sdm_pipeline/outputs/` folder. Either way they live as a sibling of `herbarium_digitisation/`:
 
    ```
-   COS40005_Computing_Technology_Project_A/
+   HerBioScan_website/
    ├── herbarium_digitisation/
    └── sdm_pipeline/
        └── outputs/

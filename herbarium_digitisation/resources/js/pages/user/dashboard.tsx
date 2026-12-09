@@ -17,7 +17,7 @@ import styled from 'styled-components';
 import { currentLocation } from '@/lib/backNavigation';
 import { AppSidebar } from '@/components/app-sidebar';
 import { LoadingIndicator } from '@/components/loading-indicator';
-import { LanguageSwitcher } from '@/components/language-switcher';
+import { useNoImageFallback } from '@/components/no-image';
 import { formatScientificName } from '@/lib/formatScientificName';
 import { useTranslation } from '@/lib/i18n';
 import {
@@ -610,13 +610,6 @@ const HeaderRow = styled.div`
     gap: 1rem;
 `;
 
-const HeaderActions = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-shrink: 0;
-`;
-
 const workflowStages = [
     {
         key: 'extraction',
@@ -707,6 +700,7 @@ const pipelineSteps = [
 export default function Home() {
     const scrollRef = useRef<HTMLDivElement>(null);
     const { t } = useTranslation();
+    const noImage = useNoImageFallback();
     const { auth } = usePage().props as any;
     const userName = auth?.user?.name ?? t('common.guest');
 
@@ -750,9 +744,6 @@ export default function Home() {
                         </h1>
                         <p>{t('dashboard.hero.subtitle')}</p>
                     </PageHeader>
-                    <HeaderActions>
-                        <LanguageSwitcher />
-                    </HeaderActions>
                 </HeaderRow>
 
                 <PipelineSection>
@@ -859,8 +850,9 @@ export default function Home() {
                                         style={{ cursor: 'pointer' }}
                                     >
                                         <img
-                                            src={item.image_path}
+                                            src={item.image_path || noImage.src}
                                             alt={item.name}
+                                            onError={noImage.onError}
                                         />
                                         <GalleryNameOverlay>
                                             <span>
@@ -967,6 +959,10 @@ export default function Home() {
                                 )}
                                 <br />•{' '}
                                 {t('dashboard.about.metadata.moduleHerbascan')}
+                                <br />•{' '}
+                                {t('dashboard.about.metadata.moduleCatalogue')}
+                                <br />•{' '}
+                                {t('dashboard.about.metadata.moduleDistribution')}
                             </span>
                         </MetaGridItem>
                     </AboutSidePanel>

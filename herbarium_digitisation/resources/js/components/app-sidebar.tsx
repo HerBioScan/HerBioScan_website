@@ -19,9 +19,11 @@ import {
     Printer,
     Sprout,
     ChevronRight,
-    RefreshCw,
     ScanLine,
     ToggleLeft,
+    Sun,
+    Moon,
+    Languages,
 } from 'lucide-react';
 import { usePage, Link } from '@inertiajs/react';
 import AppLogoIcon from '@/components/app-logo-icon';
@@ -36,12 +38,9 @@ import {
     markNotificationRead,
     subscribeNotifications,
 } from '@/lib/notificationStore';
-import { useServiceStatus } from '@/hooks/use-service-status';
-import {
-    rankServices,
-    SERVICE_ICONS,
-    statusToneFor,
-} from '@/lib/serviceStatus';
+import { useAppearance } from '@/hooks/use-appearance';
+import { LOCALE_LABELS, useChangeLocale } from '@/components/language-switcher';
+import { SUPPORTED_LOCALES } from '@/hooks/use-locale';
 
 interface CollapsibleProps {
     $isCollapsed: boolean;
@@ -371,31 +370,76 @@ const SubMenu = styled.div<AdminAwareProps>`
     }
 `;
 
-/* Dark Mode Toggle Styles */
-const ThemeToggleBtn = styled.button`
+// Language switcher sits above the bell/theme row. Clipped so the full toggle
+// doesn't poke out of the rail while the sidebar width is still animating.
+const LanguageRow = styled.div`
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.8rem 1.2rem;
-    margin-bottom: 1rem;
-    border-radius: 12px;
-    border: 1px solid ${(props) => props.theme.background};
-    background: ${(props) => props.theme.background};
-    color: ${(props) => props.theme.text};
-    cursor: pointer;
-    font-weight: 600;
-    font-size: ${typography.sizes.small};
-    transition: all 0.2s;
+    justify-content: center;
+    width: 100%;
+    overflow: hidden;
+    margin-bottom: clamp(0.25rem, 1vh, 0.5rem);
+`;
 
-    &:hover {
-        border-color: ${(props) => props.theme.accent};
+// Collapsed rail is too narrow for the full toggle; the sidebar expands on
+// hover anyway, so this is only an indicator of the current language.
+const LanguageIndicator = styled.div`
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.3rem 0;
+    color: ${(props) => props.theme.text};
+    opacity: 0.8;
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    white-space: nowrap;
+
+    svg {
+        width: 1.1rem;
+        height: 1.1rem;
     }
 `;
 
-const BellRow = styled.div`
+// Expanded: full-width tabs styled like the bell/theme buttons, with the
+// active language filled in the accent colour like an active nav link.
+const LanguageTabs = styled.div`
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.25rem;
+    width: 100%;
+`;
+
+const LanguageTab = styled.button<{ $active: boolean }>`
+    min-width: 0;
+    padding: clamp(0.3rem, 1.4vh, 0.6rem) 0;
+    border-radius: 12px;
+    border: none;
+    font-size: ${typography.sizes.small};
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    background: ${(props) =>
+        props.$active ? props.theme.accent : 'transparent'};
+    color: ${(props) => (props.$active ? 'white' : props.theme.text)};
+    opacity: ${(props) => (props.$active ? 1 : 0.8)};
+    box-shadow: ${(props) =>
+        props.$active ? '0 4px 12px rgba(74, 103, 65, 0.2)' : 'none'};
+    transition: all 0.2s ease-in-out;
+
+    &:hover {
+        background: ${(props) =>
+            props.$active ? props.theme.accent : props.theme.background};
+        color: ${(props) => (props.$active ? 'white' : props.theme.accent)};
+        opacity: 1;
+    }
+`;
+
+// Collapsed: bell on top, theme toggle below. Expanded: side by side.
+const BellRow = styled.div<CollapsibleProps>`
     position: relative;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: ${(props) =>
+        props.$isCollapsed ? '1fr' : '1fr 1fr'};
     gap: 0.25rem;
     width: 100%;
     margin-bottom: clamp(0.25rem, 1vh, 0.75rem);
@@ -428,138 +472,6 @@ const BellButton = styled.button`
         flex-shrink: 0;
     }
 `;
-
-const StatusPopover = styled.div`
-    position: absolute;
-    left: calc(100% + 0.75rem);
-    bottom: 0;
-    width: 18rem;
-    max-height: 70vh;
-    overflow-y: auto;
-    background: ${(props) => props.theme.cardBg};
-    border: 1px solid ${(props) => props.theme.background};
-    border-radius: 12px;
-    padding: 0.4rem;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-    z-index: 1200;
-`;
-
-const StatusHeader = styled.div`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.4rem 0.6rem;
-    font-size: ${typography.sizes.small};
-    font-weight: 800;
-    color: ${(props) => props.theme.text};
-`;
-
-const StatusRefreshBtn = styled.button<{ $spinning?: boolean }>`
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.6rem;
-    height: 1.6rem;
-    border-radius: 50%;
-    border: none;
-    background: transparent;
-    color: ${(props) => props.theme.text};
-    cursor: pointer;
-
-    &:hover:not(:disabled) {
-        background: ${(props) => props.theme.background};
-        color: ${(props) => props.theme.accent};
-    }
-
-    &:disabled {
-        opacity: 0.6;
-        cursor: default;
-    }
-
-    svg {
-        width: 0.9rem;
-        height: 0.9rem;
-        animation: ${(props) =>
-            props.$spinning
-                ? 'sidebar-status-spin 0.8s linear infinite'
-                : 'none'};
-    }
-
-    @keyframes sidebar-status-spin {
-        to {
-            transform: rotate(360deg);
-        }
-    }
-`;
-
-const StatusRow = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.4rem 0.6rem;
-    border-radius: 8px;
-    font-size: ${typography.sizes.small};
-    font-weight: 600;
-    color: ${(props) => props.theme.text};
-
-    &:hover {
-        background: ${(props) => props.theme.background};
-    }
-
-    svg {
-        width: 1rem;
-        height: 1rem;
-        flex-shrink: 0;
-        color: ${(props) => props.theme.accent};
-    }
-
-    span:first-of-type {
-        flex: 1;
-    }
-`;
-
-const StatusText = styled.span<{ $tone: 'success' | 'warning' | 'error' }>`
-    font-weight: 700;
-    color: ${(props) =>
-        props.$tone === 'success'
-            ? '#22c55e'
-            : props.$tone === 'error'
-              ? '#ef4444'
-              : '#f59e0b'};
-`;
-
-const SERVICE_GREEN = '#22c55e';
-
-// Pie chart: grey disc with a green slice covering the share of services online.
-function ServicePie({
-    online,
-    total,
-    checked,
-}: {
-    online: number;
-    total: number;
-    checked: boolean;
-}) {
-    const frac = checked && total > 0 ? online / total : 0;
-    const angle = frac * 2 * Math.PI;
-    const x = 10 + 9 * Math.sin(angle);
-    const y = 10 - 9 * Math.cos(angle);
-    return (
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-            <circle cx="10" cy="10" r="9" fill="currentColor" opacity="0.25" />
-            {frac >= 1 ? (
-                <circle cx="10" cy="10" r="9" fill={SERVICE_GREEN} />
-            ) : (
-                frac > 0 && (
-                    <path
-                        d={`M10 10 L10 1 A9 9 0 ${frac > 0.5 ? 1 : 0} 1 ${x} ${y} Z`}
-                        fill={SERVICE_GREEN}
-                    />
-                )
-            )}
-        </svg>
-    );
-}
 
 const BellUnreadDot = styled.span<AdminAwareProps>`
     position: absolute;
@@ -648,9 +560,9 @@ export function AppSidebar() {
     // with query params (e.g. /species?page=2) still highlights correctly.
     const path = url.split('?')[0];
     const { t } = useTranslation();
-    const [isDark, setIsDark] = useState(
-        document.documentElement.classList.contains('dark'),
-    );
+    const { resolvedAppearance, updateAppearance } = useAppearance();
+    const isDark = resolvedAppearance === 'dark';
+    const { locale, changeLocale } = useChangeLocale();
     // const sharedProps = props as any;
 
     const user = props.auth?.user;
@@ -828,20 +740,6 @@ export function AppSidebar() {
         },
     ];
 
-    // Service status (pie chart button)
-    const {
-        services: serviceStatuses,
-        loading: statusLoading,
-        checked: statusChecked,
-        refresh: refreshServiceStatus,
-    } = useServiceStatus(true);
-    const [isStatusOpen, setIsStatusOpen] = useState(false);
-    const onlineCount = serviceStatuses.filter(
-        (s) => s.status === 'online',
-    ).length;
-    const rankedServices = rankServices(serviceStatuses, statusChecked);
-
-
     // Notifications
     // State lives in a module-level store (see lib/notificationStore.ts) because
     // this component remounts on every Inertia navigation; the store keeps one
@@ -852,21 +750,20 @@ export function AppSidebar() {
     );
     const [isPanelOpen, setIsPanelOpen] = useState(false);
 
-    // A click anywhere outside the bell buttons, the service popover and the notification panel closes
-    // whichever is open; a click outside the sidebar also collapses it.
+    // A click anywhere outside the bell buttons and the notification panel closes
+    // the panel; a click outside the sidebar also collapses it.
     useEffect(() => {
-        if (!isStatusOpen && !isPanelOpen) return;
+        if (!isPanelOpen) return;
         const onPointerDown = (e: MouseEvent) => {
             const target = e.target as Node;
             if (bellRowRef.current?.contains(target)) return;
             if ((target as Element).closest?.('[role="dialog"]')) return;
-            setIsStatusOpen(false);
             setIsPanelOpen(false);
             if (!sidebarRef.current?.contains(target)) setIsHovered(false);
         };
         document.addEventListener('mousedown', onPointerDown);
         return () => document.removeEventListener('mousedown', onPointerDown);
-    }, [isStatusOpen, isPanelOpen]);
+    }, [isPanelOpen]);
 
     useEffect(() => {
         const userId = user?.user_id;
@@ -897,19 +794,6 @@ export function AppSidebar() {
     //     });
     // };
 
-    const toggleTheme = () => {
-        const html = document.documentElement;
-        if (html.classList.contains('dark')) {
-            html.classList.remove('dark');
-            localStorage.setItem('appearance', 'light');
-            setIsDark(false);
-        } else {
-            html.classList.add('dark');
-            localStorage.setItem('appearance', 'dark');
-            setIsDark(true);
-        }
-    };
-
     return (
         <SidebarSlot $isCollapsed={isVisuallyCollapsed}>
             <SidebarContainer
@@ -921,7 +805,7 @@ export function AppSidebar() {
                     // While a popover is open, only an outside click should
                     // collapse the sidebar -- not simply moving the mouse
                     // off it, which would otherwise strand the popover.
-                    if (!isStatusOpen && !isPanelOpen) setIsHovered(false);
+                    if (!isPanelOpen) setIsHovered(false);
                 }}
                 style={
                     {
@@ -960,7 +844,7 @@ export function AppSidebar() {
                     </BrandIconWrapper>
 
                     <BrandText $isCollapsed={isVisuallyCollapsed}>
-                        <span>HERBASCAN</span>
+                        <span>HERBIOSCAN</span>
                     </BrandText>
                 </Brand>
 
@@ -1048,20 +932,39 @@ export function AppSidebar() {
                     )}
                 </Nav>
 
-                {/* Theme Toggle Button */}
-                {/* <ThemeToggleBtn onClick={toggleTheme}>
-        {isDark ? <Sun size={16} /> : <Moon size={16} />}
-        {isDark ? 'Light Mode' : 'Dark Mode'}
-      </ThemeToggleBtn> */}
+                <LanguageRow>
+                    {isVisuallyCollapsed ? (
+                        <LanguageIndicator title={t('nav.language')}>
+                            <Languages size={18} />
+                            <span>{LOCALE_LABELS[locale]}</span>
+                        </LanguageIndicator>
+                    ) : (
+                        <LanguageTabs
+                            role="group"
+                            aria-label={t('nav.language')}
+                        >
+                            {SUPPORTED_LOCALES.map((code) => (
+                                <LanguageTab
+                                    key={code}
+                                    type="button"
+                                    $active={locale === code}
+                                    aria-pressed={locale === code}
+                                    onClick={() => changeLocale(code)}
+                                >
+                                    {LOCALE_LABELS[code]}
+                                </LanguageTab>
+                            ))}
+                        </LanguageTabs>
+                    )}
+                </LanguageRow>
 
-                <BellRow ref={bellRowRef}>
+                <BellRow ref={bellRowRef} $isCollapsed={isVisuallyCollapsed}>
                     {user && (
                         <BellButton
                             type="button"
                             title={t('nav.notifications')}
                             aria-label={t('nav.notifications')}
                             onClick={() => {
-                                setIsStatusOpen(false);
                                 setIsPanelOpen((prev) => !prev);
                             }}
                         >
@@ -1073,80 +976,17 @@ export function AppSidebar() {
                     )}
                     <BellButton
                         type="button"
-                        title={
-                            statusChecked
-                                ? t('dashboard.serviceStatus.summary', {
-                                      online: onlineCount,
-                                      total: serviceStatuses.length,
-                                  })
-                                : t('dashboard.serviceStatus.pending')
+                        title={isDark ? t('nav.lightMode') : t('nav.darkMode')}
+                        aria-label={
+                            isDark ? t('nav.lightMode') : t('nav.darkMode')
                         }
-                        aria-expanded={isStatusOpen}
-                        onClick={() => {
-                            setIsPanelOpen(false);
-                            setIsStatusOpen((v) => !v);
-                        }}
+                        onClick={() =>
+                            updateAppearance(isDark ? 'light' : 'dark')
+                        }
                         style={user ? undefined : { gridColumn: '1 / -1' }}
                     >
-                        <ServicePie
-                            online={onlineCount}
-                            total={serviceStatuses.length}
-                            checked={statusChecked}
-                        />
+                        {isDark ? <Sun size={18} /> : <Moon size={18} />}
                     </BellButton>
-
-                    {isStatusOpen && (
-                        <StatusPopover>
-                            <StatusHeader>
-                                <span>
-                                    {statusChecked
-                                        ? t('dashboard.serviceStatus.summary', {
-                                              online: onlineCount,
-                                              total: serviceStatuses.length,
-                                          })
-                                        : t('dashboard.serviceStatus.pending')}
-                                </span>
-                                <StatusRefreshBtn
-                                    type="button"
-                                    onClick={refreshServiceStatus}
-                                    disabled={statusLoading}
-                                    $spinning={statusLoading}
-                                    aria-label={t(
-                                        'dashboard.serviceStatus.refresh',
-                                    )}
-                                >
-                                    <RefreshCw />
-                                </StatusRefreshBtn>
-                            </StatusHeader>
-                            {rankedServices.map(({ key, status }) => {
-                                const Icon = SERVICE_ICONS[key];
-                                return (
-                                    <StatusRow key={key}>
-                                        <Icon />
-                                        <span>
-                                            {t(
-                                                `dashboard.serviceStatus.services.${key}`,
-                                            )}
-                                        </span>
-                                        <StatusText
-                                            $tone={
-                                                status === 'checking'
-                                                    ? 'warning'
-                                                    : (statusToneFor(status) as
-                                                          | 'success'
-                                                          | 'warning'
-                                                          | 'error')
-                                            }
-                                        >
-                                            {t(
-                                                `dashboard.serviceStatus.status.${status}`,
-                                            )}
-                                        </StatusText>
-                                    </StatusRow>
-                                );
-                            })}
-                        </StatusPopover>
-                    )}
                 </BellRow>
 
                 <NotificationPanel

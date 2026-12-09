@@ -366,7 +366,7 @@ export default function Login() {
                     <FormInner>
                         <Logo>
                             <AppLogoIcon style={{ width: '1.75rem', height: '1.75rem' }} />
-                            HerbaScan
+                            HerBioScan
                         </Logo>
 
                         <FormTitle>{t('auth.loginTitle')}</FormTitle>

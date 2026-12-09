@@ -1,0 +1,5 @@
+json_id,species,image_url,gbif_id,gbif_institution,catalog_number,licence,grade
+723,Dipterocarpus orbicularis,https://wis.botany.wisc.edu/MAD/Types-2/00000760MAD.jpg,5077582261,WIS,00000760MAD,http://creativecommons.org/licenses/by-nc/4.0/,"same collection date and collectors; image licence not stated, record is CC BY-NC"
+1984,Dipterocarpus orbicularis,https://data.brin.go.id/api/access/datafile/169659,4067108024,BRIN,,http://creativecommons.org/licenses/by-nc/4.0/,same collectors and coordinates
+5978,Dipterocarpus orbicularis,https://collections.nmnh.si.edu/media/?i=13107273&h=2000,2235767691,US,US 837857,http://creativecommons.org/publicdomain/zero/1.0/,same collector and date
+6314,Dipterocarpus orbicularis,https://collections.nmnh.si.edu/media/?i=10101189&h=2000,1317378494,US,US 568312,http://creativecommons.org/publicdomain/zero/1.0/,same collector and date

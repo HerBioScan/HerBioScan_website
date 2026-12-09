@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ServiceToken;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -29,7 +30,8 @@ class OcrPipelineService
     ): array
     {
         $request = Http::timeout(120)
-            ->asMultipart();
+            ->asMultipart()
+            ->withHeaders(ServiceToken::headers('ocr_pipeline'));
 
         $manifest = [];
         $attachedCount = 0;
