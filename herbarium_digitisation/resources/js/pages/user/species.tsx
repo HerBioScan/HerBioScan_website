@@ -152,7 +152,9 @@ const GridScroll = styled.div`
 const SpeciesGrid = styled.div`
     display: grid;
     grid-template-columns: repeat(${GRID_COLUMNS}, minmax(${CARD_MIN_WIDTH}, ${CARD_MAX_WIDTH}));
-    justify-content: center;
+    /* "safe": centre the cards only while they fit. When the grid is wider than GridScroll,
+       plain "center" pushes the overflow equally to the left, where it cannot be scrolled to. */
+    justify-content: safe center;
     gap: 1.5rem;
 `;
 
