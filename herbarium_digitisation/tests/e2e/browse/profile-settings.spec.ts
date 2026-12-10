@@ -68,12 +68,13 @@ test('settings/profile: name can be updated', async ({ page }) => {
 
 test('settings/appearance: Dark mode sets the dark class and sticks', async ({ page }) => {
     await page.goto('/settings/appearance');
-    await page.getByRole('button', { name: 'Dark' }).click();
+    // exact: the sidebar's own theme button is named "Switch to dark/light mode".
+    await page.getByRole('button', { name: 'Dark', exact: true }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
     await page.reload();
     await expect(page.locator('html')).toHaveClass(/dark/);
 
-    await page.getByRole('button', { name: 'Light' }).click();
+    await page.getByRole('button', { name: 'Light', exact: true }).click();
     await expect(page.locator('html')).not.toHaveClass(/dark/);
 });
 

@@ -42,11 +42,24 @@ test('/plant-details for a missing sheet shows the not-found state', async ({ pa
 });
 
 test('/job lists runs and splits them by outcome', async ({ page }) => {
+    // The number of seeded jobs changes with the seeders, so the expected per-outcome totals are
+    // read from the jobs API (which counts the extract_jobs table); the page must show the same.
+    const api = await page.request.get('/api/digitisation/jobs?per_page=9&page=1&filter=all', {
+        headers: { Accept: 'application/json' },
+    });
+    expect(api.ok()).toBe(true);
+    const { counts } = await api.json();
+    // The seeders leave both finished and failed runs, otherwise the split below proves nothing.
+    expect(counts.completed).toBeGreaterThan(0);
+    expect(counts.failed).toBeGreaterThan(0);
+    expect(counts.all).toBe(
+        counts.pending_start + counts.in_progress + counts.in_review + counts.completed + counts.failed,
+    );
+
     await page.goto('/job');
-    const completedTab = page.getByText(/COMPLETED\s*\d+/i).first();
-    await expect(completedTab).toBeVisible();
-    // 502 from the original seeders; the real jobs add more completed ones.
-    expect(Number((await completedTab.innerText()).match(/\d+/)![0])).toBeGreaterThanOrEqual(502);
-    await expect(page.getByText(/FAILED\s*1\b/i).first()).toBeVisible();
-    await expect(page.getByText('OCR MODULE').first()).toBeVisible();
+    await expect(page.getByText(new RegExp(`COMPLETED\\s*${counts.completed}\\b`, 'i')).first()).toBeVisible();
+    await expect(page.getByText(new RegExp(`FAILED\\s*${counts.failed}\\b`, 'i')).first()).toBeVisible();
+    // A job is one card (commit 2f5171f8 replaced the per-module cards): its run name and a link to its progress.
+    await expect(page.getByText('Run Name').first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /VIEW DETAILS/ }).first()).toBeVisible();
 });

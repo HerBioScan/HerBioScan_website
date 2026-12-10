@@ -20,7 +20,8 @@ test('all four stages start disabled', async ({ page }) => {
         'Image Quality Check',
         'Colour Correction',
         'OCR',
-        'HerbaScan',
+        // The HerbaScan stage is shown under its generic name since commit 36790ced.
+        'Leaf Measurement',
     ]) {
         await expect(page.getByRole('switch', { name: `Toggle ${name}` })).toHaveAttribute(
             'aria-checked',
@@ -42,7 +43,11 @@ test('toggling a stage persists across reloads and reaches the upload page', asy
     const staff = await ctx.newPage();
     await staff.route('**/api/service-status', (route) => route.fulfill({ json: { services: [] } })); // see fixtures.ts
     await staff.goto('/digitisation', { waitUntil: 'domcontentloaded' });
-    await expect(staff.getByText(/Image Quality Check: On/)).toBeVisible();
+    // The upload page summarises the pipeline in a drop-down: "Pipeline · 1/4 on", one row per stage.
+    await staff.getByRole('button', { name: 'Pipeline · 1/4 on' }).click();
+    const stages = staff.getByRole('menu');
+    await expect(stages).toContainText(/Image Quality Check\s*On/);
+    await expect(stages).toContainText(/Colour Correction\s*Off/);
     await ctx.close();
 });
 

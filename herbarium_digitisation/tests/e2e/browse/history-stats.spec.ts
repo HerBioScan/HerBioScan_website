@@ -30,14 +30,23 @@ test.describe('identification history', () => {
 });
 
 test.describe('statistics', () => {
+    // The seeded collection grows as the seeders do (and other specs add sheets), so the expected
+    // total is read from the records endpoint, which counts the sheets table independently of the
+    // summary endpoint behind the "Total Entries" figure the page shows.
+    let allSheets = 0;
+
     test.beforeEach(async ({ page }) => {
+        const records = await page.request.get('/stats-records?page=1');
+        expect(records.ok()).toBe(true);
+        allSheets = (await records.json()).total;
+        expect(allSheets).toBeGreaterThan(0);
         await page.goto('/stats');
     });
 
     test('shows collection totals and charts', async ({ page, expectNoPageErrors }) => {
         await expect(page.getByRole('heading', { name: 'Data Analytics' })).toBeVisible();
         await expect(page.getByText('Total Entries', { exact: false }).first()).toBeVisible();
-        await expect(page.getByText('500', { exact: true }).first()).toBeVisible();
+        await expect(page.getByText(String(allSheets), { exact: true }).first()).toBeVisible();
         await expect(page.getByText('Top 10 Species Collected')).toBeVisible();
         expectNoPageErrors();
     });
@@ -47,11 +56,12 @@ test.describe('statistics', () => {
         // The page has several selects (century, coordinates); the country filter is the one that lists countries.
         await page.locator('select').filter({ has: page.locator('option', { hasText: 'Malaysia' }) }).selectOption('Malaysia');
         const body = await (await filtered).json();
-        expect(body.total).toBeLessThan(500);
+        expect(body.total).toBeGreaterThan(0);
+        expect(body.total).toBeLessThan(allSheets);
         await expect(page.getByText(String(body.total), { exact: true }).first()).toBeVisible();
 
         await page.getByRole('button', { name: /clear/i }).click();
-        await expect(page.getByText('500', { exact: true }).first()).toBeVisible();
+        await expect(page.getByText(String(allSheets), { exact: true }).first()).toBeVisible();
     });
 
     test('records table paginates', async ({ page }) => {
@@ -59,6 +69,7 @@ test.describe('statistics', () => {
         await page.getByRole('button', { name: 'Next ›' }).click();
         const body = await (await next).json();
         expect(body.page).toBe(2);
-        expect(body.total).toBe(500);
+        expect(body.total).toBe(allSheets);
+        expect(body.total_pages).toBe(Math.ceil(allSheets / body.per_page));
     });
 });

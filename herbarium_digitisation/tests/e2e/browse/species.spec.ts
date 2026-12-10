@@ -30,7 +30,8 @@ test('a species opens its detail page with measurements', async ({ page, expectN
     await page.locator('a[href^="/species/1?"]').first().click();
     await expect(page).toHaveURL(/\/species\/1(\?|$)/);
     await expect(page.getByText('Dipterocarpus acutangulus').first()).toBeVisible();
-    await expect(page.getByText(/MEASURED SAMPLES/i)).toBeVisible();
+    // The species summary label; sheets without a measurement repeat the same words in their own rows.
+    await expect(page.locator('label').filter({ hasText: /MEASURED SAMPLES/i })).toBeVisible();
     await expect(page.getByText(/AVG\. LEAF AREA/i)).toBeVisible();
     await expect(page.getByText(/DIGITISED SHEETS/i)).toBeVisible();
     expectNoPageErrors();

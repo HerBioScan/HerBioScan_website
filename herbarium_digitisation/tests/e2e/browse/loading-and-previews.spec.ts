@@ -701,6 +701,10 @@ test.describe('CTPB-227 species card specimen preview panel', () => {
         const second = await cardAt(page, 3);
         mode = 'empty';
         await page.keyboard.press('Escape');
+        await expect(panel(page)).toHaveCount(0);
+        // The pointer is still resting on the "Try again" button, which sits over the next
+        // card; take it off the page first so hovering the card is a real mouse-enter.
+        await page.mouse.move(0, 0);
         await second.card.hover();
         await expect(panel(page)).toContainText(
             'No specimens recorded for this species.',
