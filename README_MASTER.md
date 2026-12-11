@@ -2,6 +2,15 @@
 
 Herbarium specimen digitisation monorepo. One Laravel/React main app plus four independent microservices.
 
+> **Start with the shorter guides.** [`docs/INSTALLATION_MANUAL.md`](docs/INSTALLATION_MANUAL.md)
+> (Docker vs. native, one-command setup) and, for the full walkthroughs,
+> [`handover/QUICKSTART.md`](handover/QUICKSTART.md) (Docker) and
+> [`handover/QUICKSTART-DEV.md`](handover/QUICKSTART-DEV.md) (native) are the maintained
+> setup paths. This document is the deeper reference. For using the app, see
+> [`docs/USER_MANUAL.md`](docs/USER_MANUAL.md). The product is now called **HerBioScan**;
+> "Herbascan" below is the leaf-measurement service (sibling repo `HerBioScan-Segmentation`).
+> Where this guide and the manuals above disagree, the manuals win.
+
 | Directory                                       | Stack                                                           | Port        |
 | ----------------------------------------------- | --------------------------------------------------------------- | ----------- |
 | `herbarium_digitisation/`                     | Laravel 12 + React 19 (Inertia) — main app                     | 8000        |
@@ -18,14 +27,14 @@ SeaweedFS (S3-compatible object storage) serves ports **8333** (S3 API) / **8888
 
 ## 1. Prerequisites
 
-- [ ] PHP 8.2+, Composer — see [§2](#2-main-app--install--configure) if Composer isn't installed yet
+- [ ] PHP **8.2.35** (not just "8.2+": earlier 8.2.x builds have two critical unauthenticated RCE vulnerabilities, and 8.2 reaches end-of-life 2026-12-31), Composer — see [§2](#2-main-app--install--configure) if Composer isn't installed yet
 - [ ] Node.js 20+, npm
 - [ ] PostgreSQL (local install **or** Docker) — see [§3](#3-database-postgresql)
 - [ ] SeaweedFS — see [§4](#4-seaweedfs-object-storage)
 - [ ] Python 3.11 + `venv` (for each microservice)
 - [ ] Docker Desktop — only if using the Docker Postgres option
 - [ ] R + RTools — only if regenerating SDM pipeline outputs from scratch (see [§10](#10-sdm-pipeline-regenerating-outputs-from-scratch))
-- [ ] NVIDIA GPU + local GLM-OCR weights in `digitisation_pipeline/models/glm-ocr` — see [§7.3](#73-ocr-pipeline-port-8002)
+- [ ] NVIDIA GPU (the GLM-OCR weights in `digitisation_pipeline/models/glm-ocr` are fetched by `python fetch_models.py`) — see [§7.3](#73-ocr-pipeline-port-8002)
 - [ ] Ollama — see [§7.3](#73-ocr-pipeline-port-8002)
 
 ---
@@ -301,7 +310,7 @@ php artisan reverb:start                          # WebSocket server, port 8080 
 powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 ```
 
-Ollama and the OCR pipeline (GLM-OCR, GPU required) start automatically (pass `-SkipOllama`/`-SkipOcr` to skip). Herbascan is opt-in — the script prompts `Start <service>? (y/N)` if its prerequisite (`-HerbascanPath` existing) is met; answer `n` or pass `-SkipHerbascan` to skip without the prompt.
+Ollama and the OCR pipeline (GLM-OCR, GPU required) start automatically (pass `-SkipOllama`/`-SkipOcr` to skip). Herbascan is opt-in — the script prompts `Start <service>? (y/N)` if its prerequisite (`-HerbascanPath` existing) is met; answer `n` or pass `-SkipHerbascan` to skip without the prompt. Other flags: `-SkipSeaweed`, `-SkipLaravel` (don't start `artisan serve`, e.g. when Apache serves port 8000), `-Redis` (also start the redis container) and `-UsePostgresDocker`.
 
 ### Debug
 
@@ -404,7 +413,7 @@ back `skipped` (no error).
 
 ### 7.3 OCR Pipeline (port 8002)
 
-Single GLM-OCR service: YOLO text-region detection → concat crops → GLM-OCR → multistage classifier (Pass 1 regex/taxonomy + Pass 2 RAG-guided LLM via Ollama), async callbacks to Laravel. GLM is the only engine — there are no `ocr_engine` / `fallback_policy` request fields. **Requires an NVIDIA GPU** and the GLM-OCR weights placed locally in `digitisation_pipeline/models/glm-ocr` (no downloader is provided; optional LoRA adapter via `GLM_ADAPTER_PATH`).
+Single GLM-OCR service: YOLO text-region detection → concat crops → GLM-OCR → multistage classifier (Pass 1 regex/taxonomy + Pass 2 RAG-guided LLM via Ollama), async callbacks to Laravel. GLM is the only engine — there are no `ocr_engine` / `fallback_policy` request fields. **Requires an NVIDIA GPU** and the GLM-OCR weights in `digitisation_pipeline/models/glm-ocr` (fetched by `python fetch_models.py`, which `quickstart.ps1`/`dev-quickstart.ps1` run for you; optional LoRA adapter via `GLM_ADAPTER_PATH`).
 
 **Ollama required** for the LLM cross-checking step — install it from
 [ollama.com/download](https://ollama.com/download) first (the app also runs a background
@@ -618,6 +627,11 @@ only, or `PCD_ARCHIVE_DIR` to change where the zip goes. Keep the zip: the migra
 
 Internal callback routes (`/api/internal/iqc/jobs`, `/api/internal/colour-correction/jobs`, `/api/internal/ocr/jobs`, and `/api/internal/herbascan/jobs`, which also carries the re-segmentation callback) require a shared-secret bearer token per microservice, or Laravel returns 401 (500 if the env var is missing/empty — treated as misconfigured, never silently accepted).
 
+> `quickstart.ps1` / `dev-quickstart.ps1` do all of this for you: they generate every
+> secret (the five below, plus `HERBASCAN_API_KEY`, `OCR_API_KEY` and the Reverb app id/key/secret)
+> and write them to every service's `.env`. The manual steps below are only for setups that
+> don't use those scripts.
+
 1. **Generate** (run once, keep the output):
    ```powershell
    php artisan tinker --execute="echo implode(PHP_EOL, ['HERBASCAN_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IQC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'CC_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'OCR_CALLBACK_TOKEN='.bin2hex(random_bytes(32)), 'IDENTIFICATION_API_KEY='.bin2hex(random_bytes(32))]);"
@@ -644,11 +658,7 @@ AI identification is synchronous (no callback), so its key guards the opposite d
 
 The `/species-distribution` page, specimen-detail map inset, and `/map` range-overlay toggle display suitability rasters produced offline by `sdm_pipeline/` (a separate R pipeline — never talks to Laravel directly). A Laravel command publishes a finished run's outputs into the app.
 
-<<<<<<< Updated upstream
-`sdm_pipeline/outputs/` (~200MB+) is **not committed** — generated data. `python fetch_models.py --sdm` downloads it from the HF repo (`outputs.zip`, 13.6 GB, about 14.7 GB extracted) into `sdm_pipeline/outputs/`. It also fetches `sdm_pipeline/data/env/predictors_full.tif` (1.82 GB), used only for step 5.
-=======
-`sdm_pipeline/outputs/` (~200MB+) is **not committed** — generated data. `python fetch_models.py --sdm` downloads it from the HF repo (~14.7 GB, a plain directory tree — no zip) into `sdm_pipeline/outputs/`.
->>>>>>> Stashed changes
+`sdm_pipeline/outputs/` (~200MB+) is **not committed** — generated data. `python fetch_models.py --sdm` downloads it from the HF repo (~14.7 GB, a plain directory tree — no zip) into `sdm_pipeline/outputs/`. It also fetches `sdm_pipeline/data/env/predictors_full.tif` (1.82 GB), used only for step 5.
 
 1. **Get the outputs** from a teammate, place as a sibling of `herbarium_digitisation/`:
 
@@ -689,7 +699,6 @@ The `/species-distribution` page, specimen-detail map inset, and `/map` range-ov
    php artisan sdm:publish             # uploads .tif rasters + writes species_distribution_models rows
    php artisan sdm:publish --force     # re-upload files that already exist (e.g. after a pipeline rerun)
    ```
-<<<<<<< Updated upstream
 
    Docker: run it in the `app` container, e.g. `docker compose exec app php artisan sdm:publish` (`sdm_pipeline/outputs` is bind-mounted read-only). Publishing **copies** ~13.7 GB of rasters to `SDM_OUTPUTS_DISK`: `local` writes `storage/app/private/sdm` on the host, `s3` writes into SeaweedFS (inside Docker's virtual disk, which grows but never shrinks on its own). Both serve signed URLs (`Storage::disk('local')->temporaryUrl()` checked; see `sdm_pipeline/SETUP.md`). After editing `.env`, run `docker compose up -d` to recreate the containers. Once published, the app no longer reads `sdm_pipeline/outputs/`.
 5. **Map-click environmental lookup** (optional). Clicking the map shows nine climate and soil values for that point, read from a precomputed grid `outputs/env_lookup/` that is **not** in the downloaded outputs. Until it is published, clicks return "Environmental data is not published yet"; nothing else is affected.
@@ -704,8 +713,6 @@ The `/species-distribution` page, specimen-detail map inset, and `/map` range-ov
    ```
 
    The raster is only needed to generate the grid and can be deleted after publishing. The app caches the downloaded grid in `storage/app/sdm-env-lookup/` indefinitely; delete that folder after re-publishing a changed grid.
-=======
->>>>>>> Stashed changes
 6. **View**: `/species-distribution` (switch Continuous / Binary TSS / Binary ROC / Uncertainty), the map inset on a specimen detail page, and the overlay toggle on `/map`.
 
 ### 10. SDM Pipeline — regenerating outputs from scratch

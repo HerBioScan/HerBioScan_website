@@ -1,14 +1,13 @@
-# HerbaScan User Manual
+# HerBioScan User Manual
 
-This manual is for people **using** the HerbaScan herbarium digitisation platform —
+This manual is for people **using** the HerBioScan herbarium digitisation platform —
 botanists and administrators — not for developers setting it up. If you're looking for
 installation/deployment instructions instead, see `handover/QUICKSTART.md`.
 
 This covers account creation and roles, the dashboard, personal account settings, the
 full digitisation process end to end, browsing/correcting the resulting catalogue,
 generating printable labels, the map/statistics/species-distribution pages, species
-identification with its own history, and the admin-only pages. See the note at the very
-end for a few pages deliberately left out, and why.
+identification with its own history, and the admin-only pages.
 
 ---
 
@@ -126,11 +125,13 @@ place to manage your own account.
 ### Preferences
 
 - **Preferred Language** — changes the UI language immediately and is saved to your
-  account, so it follows you to any device you log in from.
-- **Display Mode (Light/Dark)** — unlike language, this is remembered **only in this
-  browser**, not saved to your account — switching computers or browsers won't carry
-  your choice over, and you may occasionally see a brief flash of the old theme in a
-  popup (like the 2FA QR code dialog below) right after switching, until you reload.
+  account, so it follows you to any device you log in from. You can also switch
+  language from the **sidebar** without opening your Profile.
+- **Display Mode (Light/Dark)** — a light/dark toggle sits in the sidebar. Unlike
+  language, this is remembered **only in this browser**, not saved to your account —
+  switching computers or browsers won't carry your choice over, and you may occasionally
+  see a brief flash of the old theme in a popup (like the 2FA QR code dialog below)
+  right after switching, until you reload.
 
 ### Two-Factor Authentication (2FA)
 
@@ -223,13 +224,14 @@ minutes, a banner appears telling you the job may be stuck.
 
 For each accepted image, you'll see:
 
-- **Original vs. colour-corrected comparison** — toggle between the two versions of the
-  photo.
+- **Original vs. colour-corrected comparison** — a toggle (with a compare view) just
+  below the photo switches between the two versions.
 - **Raw extracted text** — exactly what the OCR engine read off the label, unedited, for
   reference.
-- **Editable fields** — species, genus, locality, collection date, coordinates, and other
-  label details, pre-filled from what OCR extracted. Correct anything that's wrong
-  directly in these fields:
+- **Editable fields** — species, genus, locality, collection date, country, coordinates,
+  and other label details, pre-filled from what OCR extracted. Correct anything that's
+  wrong directly in these fields:
+  - **Country** is chosen from a country picker rather than typed free-hand.
   - **Coordinates** can be typed, or picked from a small embedded map — picking from the
     map is more reliable, since a free-typed coordinate in an unusual format (e.g. with
     `°`/`N`/`S`) may not be understood.
@@ -237,15 +239,15 @@ For each accepted image, you'll see:
 
 ### Saving
 
-Click **Save** on an image once its details look right. This is not a draft — saving is
-what actually adds (or updates) this specimen in the herbarium catalogue. There's no
-separate "publish" step beyond this.
+Click **Save** — in the Details card's footer for the image you're editing — once its
+details look right. This is not a draft — saving is what actually adds (or updates) this
+specimen in the herbarium catalogue. There's no separate "publish" step beyond this.
 
 - If the species name you typed isn't recognised by the species catalogue, you'll see a
   warning next to Save — your other edits are still saved; only the species link is
   affected.
-- Made a mistake and want to undo adding this image as a specimen? Use **Remove from
-  herbarium sheets** to unlink it. You can edit and save again afterward.
+- Made a mistake and want to undo adding this image as a specimen? Use **Remove Sample**
+  (next to Save) to unlink it. You can edit and save again afterward.
 
 **Note:** an image that was rejected during the quality-check step never appears on this
 review screen at all — if you need to recover a photo that was mistakenly rejected, you
@@ -362,9 +364,24 @@ read-only overview, not an editing screen:
   synonym of X").
 - **Species averages** — measurements averaged across every recorded sample, broken
   down by plant part.
+- **Leaf comparison** — the species' segmented leaves, grouped by **country** or
+  **region** (your choice under *Compare by*), shown as two groups side by side with all
+  leaves cut out of their sheets at one scale, plus area/perimeter/aspect-ratio
+  statistics for each group. A country filter lets you compare two regions of one
+  country. By default it shows representative leaves (nearest the median, one per
+  specimen); *Show all leaves* lists every one, and *Include partial leaves* adds partly
+  visible leaves (which are never averaged). Leaves from specimens with no country or
+  region recorded can't be grouped — the page says how many were left out, and adding a
+  location to those specimens brings them in.
+- **Leaf size over time** — each dot is one dated sheet's average whole-leaf area,
+  compared between a "historical" and a "recent" period, with the change in average
+  area. It needs measured sheets from at least two collection years; with only a few
+  sheets in a period, treat the result as indicative only. A **Verified only** switch
+  restricts the leaf views to verified measurements.
 - Two separate, paginated galleries: every **digitised sheet** recorded under this
   species, and every **identification request** that matched it — each card links back
   to that record's own full page (Sections 10 and 16 respectively).
+- **Compare with…** — opens the side-by-side species comparison below.
 
 One quirk worth knowing: the quick stat cards at the very top only ever show
 whole-leaf measurements — if a species has only been measured by blade/petiole so far
@@ -374,6 +391,26 @@ missing data, just a different section.
 
 To correct anything you see here, go to the specific specimen's full record (next
 section) — this overview page itself has no edit controls.
+
+### Comparing two species
+
+From a species page, click **Compare with…** to open **Compare species**, which puts two
+species side by side. Pick a species in each slot (they must be different — the page
+tells you if both slots hold the same one or one wasn't found). Rows line up across the
+two columns so each trait can be read straight across:
+
+- **Measured from specimen images** — whole-leaf mask measurements for each species
+  (number of leaves and specimens, then area, perimeter and aspect ratio as mean ± SD
+  with the range below). Descriptive only; "not measured" means no measurement exists.
+- **From species descriptions** — recorded characters of each species (not measured from
+  the photos). Rows where the two species differ are highlighted, and each category has
+  an info button explaining what it means. "Not recorded" means the species data has no
+  value for it.
+- **Representative whole leaves** — up to four per species, nearest the species' median
+  area, one per specimen, drawn at one scale for both species so sizes are directly
+  comparable.
+- **Regions** — you can limit both species to the regions they share, so the comparison
+  uses like-for-like locations.
 
 ## 10. Viewing and Correcting a Specimen's Full Record
 
@@ -464,6 +501,10 @@ an interactive map — useful for browsing collections by location rather than b
 - **Heatmap toggle** — switches from individual pins to a density heatmap, useful for
   spotting collection hotspots at a glance. Note: the heatmap always reflects the full
   collection, even if you have a search or year filter active.
+- **Hide approximate** — many older sheets only have the centre point of their country or
+  state as coordinates, not a real collection spot. These "approximate" locations are
+  **hidden by default**, and a note on the map says how many are hidden. Switch **Hide
+  approximate** off to show them as well.
 - **Search box** — filters pins by specimen/species name as you type.
 - **Year slider** — filter to a single year or a year range using the toggle next to it.
 - **Terrain/vector basemap toggle** — switches the background map style; both work
@@ -715,22 +756,3 @@ files already present on the server and confirm. This is a **full replace**, not
 merge — it's meant for a deliberate, one-time (or occasional refresh) operation, not
 routine use. Progress streams live while it processes; if it ever looks stuck, reload
 the page and check the recent-runs list below for the real status.
-
----
-
-## A note on what's deliberately left out
-
-A few real pages in the app aren't covered above, on purpose:
-
-- **The Manual Annotation workspace's bulk/batch tooling** — beyond the single-record
-  "fix this specimen" flow in Section 10, there's a separate folder-upload and
-  bulk-export system for building OCR training data. That's a specialised,
-  dataset-curation feature rather than day-to-day specimen correction, so it's left out
-  here; ask if you'd like it added.
-- **The `/digitisation/review` page** — a lighter, alternate skin of the exact same
-  quality-check review mechanics already covered in Section 5 (reachable only from the
-  Job page for a batch that hasn't been submitted yet). No new concept to learn, so no
-  separate section.
-- **A handful of `/settings/*` pages** (a legacy profile/password/appearance/two-factor
-  set) exist in the codebase but aren't linked from anywhere in the app's navigation —
-  Section 4's Profile page is the one real, reachable place for all of that.

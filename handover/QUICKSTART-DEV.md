@@ -226,7 +226,6 @@ powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 
 Done: `http://localhost:8000`, login `test@example.com` / `1234` (or `admin123@gmail.com` / `Admin123!`).
 
-<<<<<<< Updated upstream
 ## Optional: serve the Laravel backend through Apache/XAMPP instead of `artisan serve`
 
 `php artisan serve` (step 11's Laravel window) is single-worker only on Windows —
@@ -275,13 +274,9 @@ Verify with `curl http://<LAN-IP>:8000/up` — should return `200` — and that 
 IQC/CC/OCR job's callback actually lands (check `storage/logs/laravel.log` for the
 `/api/internal/.../jobs` hit).
 
-HerbaScan (leaf/plant measurements) and the SDM pipeline (species distribution maps)
-are never set up by this doc or by `dev-quickstart.ps1` — both are heavier, GPU-bound,
-and not different between Docker and native. Use
-=======
 The SDM pipeline (species distribution maps) is never set up by this doc or by
-`dev-quickstart.ps1` — it's heavy and not different between Docker and native. Use
->>>>>>> Stashed changes
+`dev-quickstart.ps1` — it's heavy and not different between Docker and native. (HerbaScan
+leaf/plant measurements *are* covered: see the HerbaScan section below.) Use
 [`handover/QUICKSTART.md`](../handover/QUICKSTART.md)'s **SDM (species distribution
 models)** and **WFO (World Flora Online) species data** sections as-is: every command
 in them is plain `python`/`Rscript`/`php artisan` already, with nothing Docker-specific

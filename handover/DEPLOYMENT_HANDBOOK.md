@@ -1,5 +1,7 @@
 # Deployment Handbook
 
+> **Historical log.** This handbook records how the Dockerisation was done and may be out of date. For current setup steps, see [`QUICKSTART.md`](QUICKSTART.md) (Docker) or [`QUICKSTART-DEV.md`](QUICKSTART-DEV.md) (native).
+
 Handover notes for the Dockerisation effort. Goal: containerise every service for a foolproof client-PC setup, starting from a native (`start-dev.ps1`) dev environment spread across teammates' machines by LAN IP.
 
 **For the copy-paste first-time setup steps, see [`QUICKSTART.md`](QUICKSTART.md).** Everything below is the reference documentation: why each step works the way it does, what's in each volume, env-file/profile requirements, and the historical record of how the Dockerisation effort got here. The "Detailed Setup Guide" section immediately below was verified live (2026-10-28) against this repo's actual `docker-compose.yml` and `.env.example` files, including a clean run against a brand-new, fully isolated Postgres volume to simulate a true first-time clone.

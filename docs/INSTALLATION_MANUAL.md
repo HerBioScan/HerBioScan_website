@@ -1,9 +1,14 @@
 
-# HerbaScan Installation & Deployment Manual
+# HerBioScan Installation & Deployment Manual
 
 This manual is for whoever is **setting up a copy of this system to run** — a new
 teammate, a demo machine, or a deployment — not for using the finished app (see
 `docs/USER_MANUAL.md` for that). There are two ways to run the stack; pick one.
+
+> **Naming:** the platform is now called **HerBioScan**. "HerbaScan" survives only as
+> the name of the leaf/plant-measurement service (the `herbascan` Docker profile, the
+> `-Profiles herbascan` flag, the `HERBASCAN_*` environment keys) — those identifiers
+> are unchanged, so use them exactly as written below.
 
 ---
 
@@ -30,7 +35,7 @@ the rest of this project's documentation assumes by default.
 ```
 
 This single command does everything for the base stack: creates every service's `.env`
-file, generates `APP_KEY`, generates and propagates the 9 callback/Reverb tokens (no
+file, generates `APP_KEY`, generates and propagates every callback/API/Reverb token (no
 manual copy-pasting between files), fetches model weights and seed images, brings the
 stack up with `docker compose`, and seeds the database the first time only. It's safe
 to re-run later — it never regenerates a token or re-seeds a database that already has
@@ -50,7 +55,7 @@ Each of these can be combined (e.g. `-Profiles id -SkipImages`):
 | --------------------------------------- | ------------------------------------------------------------------ | ------------------ |
 | `.\quickstart.ps1`                     | base stack only (`herbarium_digitisation` + `iqc` + `cc`)        | ~2.1GB (seed images) |
 | `.\quickstart.ps1 -Profiles id`        | + species identification (`ai-identification`)                   | included above      |
-| `.\quickstart.ps1 -Profiles dig`       | + OCR (`digitisation-pipeline`, `ollama`) — GPU required         | none (GLM-OCR weights are manual, see below) |
+| `.\quickstart.ps1 -Profiles dig`       | + OCR (`digitisation-pipeline`, `ollama`) — GPU required         | included above (GLM-OCR weights come from the default model fetch, see below) |
 | `.\quickstart.ps1 -Profiles herbascan` | + HerbaScan (leaf/plant measurements) — GPU required, clones `../HerBioScan-Segmentation/detectron2` if missing | ~18GB |
 | `.\quickstart.ps1 -Sdm`                | + species-distribution maps, published after the DB is seeded      | ~13.6GB |
 | `.\quickstart.ps1 -Redis`              | + redis container, points cache/session/queue at it                | — |
@@ -60,9 +65,9 @@ Each of these can be combined (e.g. `-Profiles id -SkipImages`):
 | `.\quickstart.ps1 -RotateS3Secret`     | replaces the default SeaweedFS secret before first boot            | — |
 
 Notes:
-- `-Profiles dig` still needs the GLM-OCR weights placed by hand in
-  `digitisation_pipeline\models\glm-ocr` (get them from a teammate) — nothing in this
-  repo can fetch them automatically. Ollama's own container pulls `qwen2.5:7b-instruct`
+- `-Profiles dig` needs an NVIDIA GPU. The GLM-OCR weights (`digitisation_pipeline\models\glm-ocr`)
+  are fetched for you by `fetch_models.py` as part of the default model fetch, so don't
+  pass `-SkipModels` if you want OCR. Ollama's own container pulls `qwen2.5:7b-instruct`
   itself on first start.
 - `-Profiles herbascan` needs the sibling `../HerBioScan-Segmentation` repo already cloned; the script
   clones `detectron2` into it for you if missing, but not `HerbaScan` itself.
@@ -93,7 +98,12 @@ script's `-Profiles herbascan`/`-Sdm` or `handover/QUICKSTART.md`'s manual steps
 docker compose up -d              # start everything again after a reboot/stop
 docker compose down                # stop everything (keeps data)
 start-docker-services.bat          # start/stop + optional Tailscale HTTPS sharing
+.\rebuild-docker.ps1               # rebuild images + recreate containers after code changes
 ```
+
+`rebuild-docker.ps1` flags: `-All` (also rebuild the `id`, `dig` and `herbascan` profiles —
+large, GPU stack), `-NoCache` (ignore the layer cache), `-BuildOnly` (build without
+restarting containers).
 
 ---
 
@@ -219,8 +229,8 @@ automatable without system-level installs. It handles: **`php.ini`** (enables th
 required extensions and raises `upload_max_filesize`/`post_max_size`/`memory_limit`/
 `max_execution_time` to the minimums in §3.1 above — bootstraps `php.ini` itself from
 `php.ini-production`/`-development` if none is loaded yet; only ever raises a value,
-never lowers one you already set higher by hand), env files, `APP_KEY`, the 9
-callback/Reverb tokens (incl. `HERBASCAN_API_KEY`), **downloading the SeaweedFS binary itself if it isn't already at
+never lowers one you already set higher by hand), env files, `APP_KEY`, every
+callback/API/Reverb token (incl. `HERBASCAN_API_KEY`), **downloading the SeaweedFS binary itself if it isn't already at
 `C:\seaweedfs`** (and writing its default `s3.json`), `composer install`/`npm install`,
 starting SeaweedFS just long enough to create its storage bucket and push seeded images
 to it, running migrations and the first-time seed, fetching model weights and seed
@@ -279,9 +289,11 @@ powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
 Launches every native service in its own window: Laravel, Vite, the queue workers,
 Reverb, the scheduler, SeaweedFS, AI identification, IQC, Colour Correction, and
 (unless skipped) Ollama and the OCR pipeline. Flags: `-SkipOllama`, `-SkipOcr`,
-`-SkipHerbascan`, `-SkipSeaweed`, `-UsePostgresDocker` (if you're using the Docker
-Postgres option instead of a local install), `-HerbascanPath`/`-SeaweedPath` to
-override their default locations.
+`-SkipHerbascan`, `-SkipSeaweed`, `-SkipLaravel` (don't start `php artisan serve` —
+use this when Apache serves the app on port 8000 instead), `-Redis` (also start the
+redis container), `-UsePostgresDocker` (if you're using the Docker Postgres option
+instead of a local install), `-HerbascanPath`/`-SeaweedPath` to override their default
+locations.
 
 For a lighter footprint (just the website, no AI/OCR services), `start-website.bat`
 starts only Laravel, Vite, and SeaweedFS, with a yes/no prompt for Colour Correction and
@@ -301,6 +313,7 @@ OCR if their environments already exist.
 
 `README_MASTER.md` and `handover/DEPLOYMENT_HANDBOOK.md` go deeper still (every
 microservice in depth, mobile/LAN access, the database, tests, PDF labels, and the
-*why* behind the Docker design) but haven't been updated/consolidated to match this
-manual and the two quickstart docs above yet — treat anything in them that conflicts
-with this manual as stale until that pass happens.
+*why* behind the Docker design). `README_MASTER.md` has been brought in line with this
+manual; `handover/DEPLOYMENT_HANDBOOK.md` is a historical log of the Dockerisation work
+and may be out of date — where either conflicts with this manual or the two quickstart
+docs above, trust those.

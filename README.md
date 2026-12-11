@@ -359,7 +359,6 @@ The `/species-distribution` page, the specimen-detail map inset, and the range-o
 
    Re-run with `php artisan sdm:publish --force` to re-upload files that already exist on the target disk (e.g. after a pipeline rerun with updated rasters, or after running step 4 for the first time on an already-published `outputs/` folder).
 
-<<<<<<< Updated upstream
    Running the Docker stack? Run the same commands inside the `app` container, e.g. `docker compose exec app php artisan sdm:publish` (`sdm_pipeline/outputs` is bind-mounted into it read-only). After a successful publish the rasters are served from the target disk and the app no longer reads `sdm_pipeline/outputs/`.
 
 5. **Enable the map-click environmental lookup** (optional). Clicking the map on `/species-distribution` shows nine climate and soil values for that point (temperature and precipitation bioclim variables, soil carbon, sand, nitrogen). They come from a small precomputed grid, `outputs/env_lookup/`, which is **not** part of the downloaded outputs and has to be generated once. Until it is published, a click returns "Environmental data is not published yet"; everything else works.
@@ -376,8 +375,6 @@ The `/species-distribution` page, the specimen-detail map inset, and the range-o
 
    `predictors_full.tif` is only needed to generate the grid; once it is published the raster can be deleted. The app downloads the grid once to `storage/app/sdm-env-lookup/` and caches it there indefinitely, so if you re-publish a changed grid, delete that folder. Details: `sdm_pipeline/README.md`.
 
-=======
->>>>>>> Stashed changes
 6. **View it** — visit `/species-distribution`, switch between the layer buttons (Continuous / Binary TSS / Binary ROC / Uncertainty), and check the map inset on a specimen detail page plus the overlay toggle on `/map` for a specimen belonging to a published species.
 
 ### Regenerating the pipeline outputs from scratch
